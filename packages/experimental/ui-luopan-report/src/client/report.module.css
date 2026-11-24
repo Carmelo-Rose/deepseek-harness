@@ -149,31 +149,36 @@
 .picksCountMain { color: var(--dsw-alias-state-warn-label); font-weight: 500; }
 .card .picksNote { color: var(--dsw-alias-label-secondary); }
 .card .picksNote button { margin: 0 0 0 6px; }
-.picksTable { --pick-cols: minmax(0, 1fr) 5.5em 4.5em 3em; margin-top: 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; overflow: hidden; }
-.picksWithImages { --pick-cols: 36px minmax(0, 1fr) 5.5em 4.5em 3em; }
-.picksHead, .card .pickRow { display: grid; grid-template-columns: var(--pick-cols); column-gap: 10px; align-items: center; }
+.picksTable { --pick-cols: minmax(0, 1fr) 84px 60px 64px; margin-top: 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; overflow: hidden; }
+.picksWithImages { --pick-cols: 48px minmax(0, 1fr) 84px 60px 64px; }
+.picksHead, .pickRow { display: grid; grid-template-columns: var(--pick-cols); column-gap: 10px; align-items: center; }
 .picksHead { padding: 6px 10px; font-size: 11px; color: var(--dsw-alias-label-tertiary); border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .picksHead span:nth-last-child(-n+3) { text-align: right; }
 .picksGroup + .picksGroup { border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .picksGroupTitle { display: flex; gap: 6px; align-items: baseline; padding: 6px 10px 2px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
 .picksGroupTitle span { font-weight: 400; color: var(--dsw-alias-label-tertiary); }
 .picksGroupMain { color: var(--dsw-alias-state-warn-label); }
-.card .pickRow { width: 100%; margin: 0; padding: 6px 10px; border: 0; border-radius: 0; text-align: left; background: transparent; }
-.card .pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
-.card .pickRow[aria-current='true'] { background: color-mix(in srgb, var(--dsw-alias-link) 10%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-link); }
-.card .pickRow:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
-.pickThumb { display: block; width: 36px; height: 36px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
-.pickMain { min-width: 0; display: flex; flex-direction: column; }
-.pickTitle, .pickReason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pickReason { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.pickRow { position: relative; padding: 6px 10px; }
+.pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.pickRow[data-active] { background: color-mix(in srgb, var(--dsw-alias-link) 10%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-link); }
+.card .pickOpen { width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickOpen::after { content: ''; position: absolute; inset: 0; }
+.pickOpen:focus-visible { outline: none; }
+.pickOpen:focus-visible::after { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
+.pickLinks { display: flex; gap: 10px; font-size: 12px; }
+.pickLinks a { position: relative; z-index: 1; color: var(--dsw-alias-link); text-decoration: none; }
+.pickLinks a:hover { text-decoration: underline; }
+.pickThumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
+.pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pickNum { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pickSoft { color: var(--dsw-alias-label-tertiary); }
 .card .picksMore { display: block; margin: 0 10px 8px; padding: 2px 0; border: 0; font-size: 12px; color: var(--dsw-alias-link); }
 .card .picksHint { margin: 8px 0 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 @container (max-width: 420px) {
-  .picksTable { --pick-cols: minmax(0, 1fr) 4.5em 4em; }
-  .picksWithImages { --pick-cols: 36px minmax(0, 1fr) 4.5em 4em; }
-  .picksHead span:last-child, .card .pickRow > span:last-child { display: none; }
+  .picksTable { --pick-cols: minmax(0, 1fr) 80px 52px; }
+  .picksWithImages { --pick-cols: 40px minmax(0, 1fr) 80px 52px; }
+  .pickThumb { width: 40px; height: 40px; }
+  .picksHead span:last-child, .pickRow > span:last-child { display: none; }
 }
 
 /* Recommendation detail in the right sidebar */
@@ -181,7 +186,7 @@
 .picksNav h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .picksStep { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .panel .picksStep button { padding: 3px 8px; font-size: 12px; }
-.picksDetail { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.picksDetail { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
 .picksHero { display: block; width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
 .picksDetailVerdict { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .picksDetailVerdict .picksBadge { margin: 0; }

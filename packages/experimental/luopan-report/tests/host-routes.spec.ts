@@ -413,10 +413,10 @@ describe('luopan report delivery route (real Loader composition)', () => {
 
 describe('luopan picks lane (real Loader composition)', () => {
   /** Import one sheet into the booted plugin's picks.db, imported at 2026-11-24 09:30 Beijing time. */
-  async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾'): Promise<string> {
+  async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾', compassPath?: string): Promise<string> {
     const csvPath = join(root!, `sheet-${String(Math.random()).slice(2)}.csv`)
     await writeFile(csvPath, pickCsv(rows))
-    return importPicks({ csvPath, category, dbPath: join(root!, 'picks.db'), now: new Date('2026-11-24T01:30:00Z') }).batchId
+    return importPicks({ csvPath, category, dbPath: join(root!, 'picks.db'), now: new Date('2026-11-24T01:30:00Z'), ...compassPath === undefined ? {} : { compassPath } }).batchId
   }
 
   function deliverPicks(base: string, batchId: string): Promise<Response> {
@@ -440,7 +440,7 @@ describe('luopan picks lane (real Loader composition)', () => {
     return session?.snapshotEvents().filter(event => event.type === 'luopan/picks-published') ?? []
   }
 
-  it('publishes a pick card into the daily 推荐 Session once per batch and marks updated sheets', async () => {
+  it('publishes a pick card into the daily AI选品 Session once per batch and marks updated sheets', async () => {
     const app = await boot()
     const batchId = await importSheet()
 
@@ -456,7 +456,7 @@ describe('luopan picks lane (real Loader composition)', () => {
       },
     }])
     const session = context?.sessions.get(SessionId('luopan-picks-2026-11-24'))
-    expect(session?.snapshotEvents().some(event => event.type === 'session/title' && event.data.title === '推荐 · 2026-11-24')).toBe(true)
+    expect(session?.snapshotEvents().some(event => event.type === 'session/title' && event.data.title === 'AI选品 · 2026-11-24')).toBe(true)
     expect(publishedEvents('luopan-picks-2026-11-24')).toEqual([])
 
     const repeated = await deliverPicks(app.base, batchId)
@@ -483,28 +483,28 @@ describe('luopan picks lane (real Loader composition)', () => {
 
   it('serves a published card’s rows with collector images, and nothing for coordinates it did not publish', async () => {
     const app = await boot()
-    const compass = new DatabaseSync(join(root!, 'compass.db'))
+    const compassPath = join(root!, 'import-compass.db')
+    const compass = new DatabaseSync(compassPath)
     compass.exec(`
-      CREATE TABLE products_snapshot (run_id TEXT, product_id TEXT, image TEXT);
-      CREATE TABLE ranking_event (run_id TEXT, product_id TEXT, image TEXT);
+      CREATE TABLE products_snapshot (run_id TEXT, product_id TEXT, image TEXT, product_url TEXT);
+      CREATE TABLE ranking_event (run_id TEXT, product_id TEXT, image TEXT, product_url TEXT);
     `)
-    compass.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?)').run('r1', '3851330819125805497', 'https://img.test/old.jpg')
-    compass.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?)').run('r2', '3851330819125805497', 'https://img.test/new.jpg')
-    compass.prepare('INSERT INTO ranking_event VALUES (?, ?, ?)').run('r1', '3583464131224860917', 'https://img.test/event.jpg')
+    compass.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?, ?)').run('r1', '3851330819125805497', 'https://img.test/new.jpg', 'https://shop.test/1')
+    compass.prepare('INSERT INTO ranking_event VALUES (?, ?, ?, ?)').run('r1', '3583464131224860917', 'https://img.test/event.jpg', 'https://shop.test/2')
     compass.close()
-    expect((await deliverPicks(app.base, await importSheet())).status).toBe(200)
+    expect((await deliverPicks(app.base, await importSheet(PICK_ROWS, '围巾', compassPath))).status).toBe(200)
 
     const response = await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })
     expect(response.status).toBe(200)
     const reply = await response.json() as {
       card: { pickId: string; counts: object }
-      items: Array<{ title: string; image: string; sourceLinks: unknown[] }>
+      items: Array<{ title: string; image: string; productUrl: string; sourceLinks: unknown[] }>
     }
     expect(reply.card).toMatchObject({ pickId: '1', counts: { 推荐: 2, 需要人看: 1 } })
-    expect(reply.items.map(item => [item.title, item.image])).toEqual([
-      ['刺绣围巾礼盒四件套', 'https://img.test/new.jpg'],
-      ['澳洲羊毛小围巾', 'https://img.test/event.jpg'],
-      ['纯色针织短围脖', ''],
+    expect(reply.items.map(item => [item.title, item.image, item.productUrl])).toEqual([
+      ['刺绣围巾礼盒四件套', 'https://img.test/new.jpg', 'https://shop.test/1'],
+      ['澳洲羊毛小围巾', 'https://img.test/event.jpg', 'https://shop.test/2'],
+      ['纯色针织短围脖', '', ''],
     ])
     expect(reply.items[1]?.sourceLinks).toHaveLength(2)
 
@@ -515,10 +515,9 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(context?.sessions.get(SessionId('luopan-picks-2026-11-25'))).toBeUndefined()
   })
 
-  it('still serves rows without images when compass.db cannot answer the image join', async () => {
+  it('serves rows without images when the import had no collector database', async () => {
     const app = await boot()
     expect((await deliverPicks(app.base, await importSheet())).status).toBe(200)
-    // The booted compass.db has no snapshot tables, so the image join fails.
     const response = await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })
     expect(response.status).toBe(200)
     const reply = await response.json() as { items: Array<{ image: string }> }

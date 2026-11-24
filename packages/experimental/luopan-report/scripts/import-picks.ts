@@ -2,8 +2,10 @@
  * Import one recommendation sheet into picks.db and optionally announce it.
  *
  *   pnpm luopan:import-picks <csv> --category 围巾 [--db <picks.db>] [--source grok]
- *                            [--gateway <url> | --backend <url>] [--token-file <file>]
+ *                            [--compass <compass.db>] [--gateway <url> | --backend <url>] [--token-file <file>]
  *
+ * --compass  Collector database the main images and product links are copied from
+ *            (default LUOPAN_DB_PATH, then the server path); unreadable only leaves them empty.
  * --gateway  POST { version: 1, lane: "picks", batchId } to the gateway's luopan
  *            delivery endpoint, which fans the batch out to the picks lane's recipients.
  * --backend  POST a full delivery envelope straight to one tenant backend's
@@ -20,6 +22,7 @@ import { PICKS_LANE, importPicks } from '../src/picks-import.ts'
 
 const TOKEN_HEADER = 'x-dsh-luopan-token'
 const DEFAULT_DB = 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db'
+const DEFAULT_COMPASS = 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db'
 
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({
@@ -28,6 +31,7 @@ async function main(): Promise<number> {
       'category': { type: 'string' },
       'db': { type: 'string' },
       'source': { type: 'string' },
+      'compass': { type: 'string' },
       'gateway': { type: 'string' },
       'backend': { type: 'string' },
       'token-file': { type: 'string' },
@@ -35,7 +39,7 @@ async function main(): Promise<number> {
   })
   const csvPath = positionals[0]
   if (csvPath === undefined || values.category === undefined) {
-    console.error('usage: import-picks <csv> --category <品类> [--db <picks.db>] [--gateway <url> | --backend <url>] [--token-file <file>]')
+    console.error('usage: import-picks <csv> --category <品类> [--db <picks.db>] [--compass <compass.db>] [--gateway <url> | --backend <url>] [--token-file <file>]')
     return 1
   }
   // `pnpm run` starts scripts in the repository root; resolve user paths where the command was typed.
@@ -47,6 +51,7 @@ async function main(): Promise<number> {
       csvPath: resolve(here, csvPath),
       category: values.category,
       dbPath,
+      compassPath: resolve(here, values.compass ?? process.env.LUOPAN_DB_PATH ?? DEFAULT_COMPASS),
       ...values.source === undefined ? {} : { source: values.source },
     })
   } catch (error) {
@@ -54,6 +59,8 @@ async function main(): Promise<number> {
     return 1
   }
   console.log(`${result.duplicate ? 'already imported' : 'imported'}: ${result.batchId} (${result.category}, ${String(result.rowCount)} rows) → ${dbPath}`)
+  console.log(`main images: ${String(result.imageCount)}/${String(result.rowCount)}`)
+  if (result.collectorError !== undefined) console.warn(`collector database unreadable, images left empty: ${result.collectorError}`)
 
   const target = values.gateway ?? values.backend
   if (target === undefined) return 0

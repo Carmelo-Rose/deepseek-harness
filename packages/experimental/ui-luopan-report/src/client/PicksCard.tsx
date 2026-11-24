@@ -1,6 +1,7 @@
 /**
- * Read-only recommendation card: a compact list grouped by verdict, one line
- * per product. Choosing a product opens its full detail in the right sidebar.
+ * Read-only AI pick card: a compact list grouped by verdict, one row per
+ * product with its main image, key figures, and direct links. Choosing a
+ * product opens its full detail in the right sidebar.
  * Rows load from the tenant-authorized card-data route; the header renders
  * from the Session event alone, so a failed read never hides that a card was
  * published.
@@ -10,7 +11,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import './picks-definition.ts'
 import { webUrl } from './api.ts'
-import { RECOMMENDED, buyingOf, groupItems, multipleOf, orderedCounts, short, type Buying } from './picks-view.ts'
+import { RECOMMENDED, buyingOf, cheapestLead, groupItems, multipleOf, orderedCounts, sellingPriceOf, type Buying } from './picks-view.ts'
 import css from './report.module.css'
 
 /** Rows a non-推荐 group shows before its 再显示 button. */
@@ -58,7 +59,6 @@ export function PicksCard({ node, loadPicks, openPick, useSelectedPick, t }: Pro
 
   const items = reply?.items ?? []
   const withImages = items.some(item => webUrl(item.image) !== undefined)
-  const source = card.source === 'grok' ? 'Grok' : card.source
 
   return <section className={css.card} data-luopan-picks={card.pickId}>
     <header className={css.cardHeader}>
@@ -66,7 +66,7 @@ export function PicksCard({ node, loadPicks, openPick, useSelectedPick, t }: Pro
         {t('picks.title', { category: card.category, total: card.total })}
         {card.revision > 1 && <span className={css.picksBadge}>{t('picks.revision')}</span>}
       </strong>
-      <small>{card.dataWindow === '' ? source : t('picks.window', { source, window: card.dataWindow })}</small>
+      {card.dataWindow !== '' && <small>{t('picks.window', { window: card.dataWindow })}</small>}
     </header>
     <p className={css.picksCounts}>
       {orderedCounts(card.counts).map(([verdict, count]) => (
@@ -116,7 +116,7 @@ function PickGroup({ verdict, items, selected, withImages, t, onOpen }: GroupPro
   </div>
 }
 
-/** One product line: thumbnail, title with a one-line reason, and three aligned numbers. */
+/** One product row: thumbnail, title over its direct links, and three aligned numbers. */
 interface RowProps {
   item: PickItemView
   active: boolean
@@ -127,19 +127,33 @@ interface RowProps {
 
 function PickRow({ item, active, withImage, t, onOpen }: RowProps) {
   const image = webUrl(item.image)
+  const price = sellingPriceOf(item.priceText)
   const buying = buyingOf(item)
   const multiple = multipleOf(item)
-  return <button type="button" className={css.pickRow} aria-current={active ? 'true' : undefined} onClick={onOpen}>
+  const product = webUrl(item.productUrl)
+  const compass = webUrl(item.compassUrl)
+  const offer = webUrl(cheapestLead(item)?.url ?? '')
+  const links: Array<[string, string | undefined]> = [
+    [t('picks.link.douyin'), product],
+    [t('picks.link.compass'), compass],
+    ['1688', offer],
+  ]
+  // The title button covers the whole row (see .pickOpen); the links sit above it.
+  return <div className={css.pickRow} data-active={active || undefined}>
     {withImage && (image === undefined
       ? <span className={css.pickThumb} />
       : <img className={css.pickThumb} src={image} alt={t('image.alt', { title: item.title })} loading="lazy" referrerPolicy="no-referrer" />)}
-    <span className={css.pickMain}>
-      <span className={css.pickTitle}>{item.title}</span>
-      {item.reason !== '' && <span className={css.pickReason}>{item.reason}</span>}
-    </span>
-    <span className={css.pickNum}>{item.priceText === '' ? '—' : short(item.priceText)}</span>
+    <div className={css.pickMain}>
+      <button type="button" className={css.pickOpen} title={item.title} aria-current={active ? 'true' : undefined} onClick={onOpen}>
+        {item.title}
+      </button>
+      <span className={css.pickLinks}>{links.map(([label, url]) => url !== undefined
+        && <a key={label} href={url} target="_blank" rel="noreferrer">{label}</a>)}</span>
+    </div>
+    <span className={price?.stated === true ? css.pickNum : `${css.pickNum} ${css.pickSoft}`}
+      title={price?.stated === false ? item.priceText : undefined}>{price?.text ?? '—'}</span>
     <span className={buying.kind === 'confirmed' ? css.pickNum : `${css.pickNum} ${css.pickSoft}`}
       title={buying.kind === 'lead' ? item.sourceGrade : undefined}>{buyingText(buying, t)}</span>
     <span className={multiple === undefined ? `${css.pickNum} ${css.pickSoft}` : css.pickNum}>{multiple ?? '—'}</span>
-  </button>
+  </div>
 }

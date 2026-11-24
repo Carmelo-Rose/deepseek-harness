@@ -3,10 +3,13 @@
  * recommendation sheet, read by the delivery and card-data routes.
  *
  * The store is separate from the collector's `compass.db` and only the import
- * script writes it. A batch is immutable once written: its id is a digest of
- * source, category, and file bytes, so importing the same file twice finds the
- * existing batch instead of writing a second one. `source` names where the
- * picks came from (`grok` today); later sources share the same tables.
+ * script writes it. A batch's sheet content is immutable once written: its id
+ * is a digest of source, category, and file bytes, so importing the same file
+ * twice finds the existing batch instead of writing a second one. Each row also
+ * keeps the collector's main image and product link as they were at import, so
+ * reading a card never scans `compass.db`; importing the same file again fills
+ * the ones still missing. `source` names where the picks came from (`grok`
+ * today); later sources share the same tables.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks-db
  */
 
@@ -30,8 +33,16 @@ export interface PickBatch {
   importedAt: string
 }
 
+/** What the collector knows about one product; empty fields are unknown. */
+export interface CollectorFacts {
+  /** Main image URL. */
+  image: string
+  /** Douyin product page URL. */
+  productUrl: string
+}
+
 /** One stored pick row. */
-export type PickRow = ParsedPick
+export type PickRow = ParsedPick & CollectorFacts
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS pick_batch (
@@ -68,6 +79,8 @@ const SCHEMA = `
     reason TEXT NOT NULL,
     data_date TEXT NOT NULL,
     evidence TEXT NOT NULL,
+    image TEXT NOT NULL DEFAULT '',
+    product_url TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (batch_id, seq)
   );
 `
@@ -164,6 +177,8 @@ export function listPickItems(db: DatabaseSync, batchId: string): PickRow[] {
     reason: text(row.reason),
     dataDate: text(row.data_date),
     evidence: text(row.evidence),
+    image: text(row.image),
+    productUrl: text(row.product_url),
   }))
 }
 
@@ -180,13 +195,14 @@ export function insertPickBatch(db: DatabaseSync, batch: PickBatch, items: reado
       batch.batchId, batch.beijingTime, batch.category, batch.source, batch.fileSha256,
       batch.rowCount, batch.dataWindow, batch.importedAt,
     )
-    const insert = db.prepare(`INSERT INTO pick_item VALUES (${new Array(23).fill('?').join(', ')})`)
+    const insert = db.prepare(`INSERT INTO pick_item VALUES (${new Array(25).fill('?').join(', ')})`)
     for (const item of items) {
       insert.run(
         batch.batchId, item.seq, item.verdict, item.title, item.productId, item.compassUrl, item.shop,
         item.priceText, item.payBand, item.ordersBand, item.rankChange, item.filmable, item.sourceGrade,
         item.sourcePrice, item.sourceText, JSON.stringify(item.sourceLinks), item.multiple, item.peers,
         item.review, item.season, item.reason, item.dataDate, item.evidence,
+        item.image, item.productUrl,
       )
     }
     db.exec('COMMIT')
@@ -197,25 +213,46 @@ export function insertPickBatch(db: DatabaseSync, batch: PickBatch, items: reado
 }
 
 /**
- * Newest main image per product from the collector's snapshots, then its events.
- * Products the collector never saw are simply absent from the result.
+ * Fill the collector facts a stored batch still lacks; known values stay as they are.
+ * @param db - writable connection.
+ * @param batchId - batch digest.
+ * @param facts - collector facts per product id.
+ */
+export function fillCollectorFacts(db: DatabaseSync, batchId: string, facts: ReadonlyMap<string, CollectorFacts>): void {
+  const update = db.prepare(`
+    UPDATE pick_item SET image = CASE WHEN image = '' THEN ? ELSE image END,
+      product_url = CASE WHEN product_url = '' THEN ? ELSE product_url END
+    WHERE batch_id = ? AND product_id = ?
+  `)
+  for (const [productId, { image, productUrl }] of facts) update.run(image, productUrl, batchId, productId)
+}
+
+/**
+ * Newest main image and product link per product, from the collector's
+ * snapshots, then its events. Products the collector never saw are absent. The
+ * tables have no product index, so this scans them: call it while importing,
+ * never while serving a request.
  * @param compass - read-only `compass.db` connection.
  * @param productIds - Douyin product ids.
- * @returns product id → image URL.
+ * @returns product id → facts.
  */
-export function latestProductImages(compass: DatabaseSync, productIds: readonly string[]): Map<string, string> {
-  const images = new Map<string, string>()
+export function latestCollectorFacts(compass: DatabaseSync, productIds: readonly string[]): Map<string, CollectorFacts> {
+  const facts = new Map<string, CollectorFacts>()
   const ids = [...new Set(productIds.filter(id => id !== ''))]
-  if (ids.length === 0) return images
+  if (ids.length === 0) return facts
   const placeholders = ids.map(() => '?').join(', ')
   for (const table of ['products_snapshot', 'ranking_event']) {
     const rows = compass.prepare(
-      `SELECT product_id, image FROM ${table} WHERE product_id IN (${placeholders}) AND image IS NOT NULL AND image != '' ORDER BY run_id DESC`,
+      `SELECT product_id, image, product_url FROM ${table} WHERE product_id IN (${placeholders}) ORDER BY run_id DESC`,
     ).all(...ids)
     for (const row of rows) {
       const id = text(row.product_id)
-      if (!images.has(id)) images.set(id, text(row.image))
+      const known = facts.get(id)
+      facts.set(id, {
+        image: known?.image || text(row.image),
+        productUrl: known?.productUrl || text(row.product_url),
+      })
     }
   }
-  return images
+  return facts
 }

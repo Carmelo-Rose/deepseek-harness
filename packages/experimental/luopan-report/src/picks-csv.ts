@@ -1,8 +1,8 @@
 /**
- * Parse one Grok recommendation sheet (CSV) into pick rows.
+ * Parse one agent-written recommendation sheet (CSV) into pick rows.
  *
- * Columns are matched by header name, never by position: Grok may reorder or
- * add columns without breaking an import. Only the product and verdict
+ * Columns are matched by header name, never by position: the agent may
+ * reorder or add columns without breaking an import. Only the product and verdict
  * columns are required; a sheet missing either is refused before anything is
  * written. Free-text cells are kept verbatim, and the few structured facts the
  * card needs (product id, compass link, 1688 links and their prices, the
@@ -155,15 +155,22 @@ function columnsOf(header: readonly string[]): Partial<Record<Field, number>> {
   return columns
 }
 
+/** A URL inside free text; it stops at whitespace, quotes, or CJK punctuation. */
+const CELL_URL = /https?:\/\/[^\s，。；;、（）()"“”<>]+/g
+
 /**
- * Split a `title | https://…` product cell.
+ * Split a product cell that carries its link, whatever separates the two
+ * (`title | https://…`, `title https://…`, or a line break).
  * @param cell - the product cell.
- * @returns the title and the trailing URL, if any.
+ * @returns the title without URLs, and the link naming a product id (else the first link), if any.
  */
 export function splitTitleCell(cell: string): { title: string; url: string } {
-  const match = /^(.*?)\s*\|\s*(https?:\/\/\S+)\s*$/s.exec(cell)
-  if (match === null) return { title: cell.trim(), url: '' }
-  return { title: (match[1] ?? '').trim(), url: match[2] ?? '' }
+  const urls = cell.match(CELL_URL) ?? []
+  const title = cell.replace(CELL_URL, ' ').replace(/^[\s|｜]+|[\s|｜]+$/g, '')
+  return {
+    title: title === '' ? cell.trim() : title,
+    url: urls.find(url => productIdOf(url) !== '') ?? urls[0] ?? '',
+  }
 }
 
 /**
@@ -181,16 +188,20 @@ export function productIdOf(url: string): string {
 }
 
 /**
- * Offer links as Grok writes them; tracking query strings are dropped. The
- * query stops at whitespace or CJK punctuation, because Grok writes the
+ * Offer links as the agent writes them; tracking query strings are dropped. The
+ * query stops at whitespace or CJK punctuation, because the agent writes the
  * clause right after a link with no space (`….html，选中…¥52/盒`).
  */
 const OFFER = /https?:\/\/detail\.1688\.com\/offer\/(\d+)\.html(?:\?[^\s，。；;、（）()]*)?/g
+/** A list marker such as ①. */
+const NUMBERED = /[\u2460-\u2473]/
 /** A stated price such as `¥52` or `¥13.90`. */
 const PRICE = /¥\s*(\d+(?:\.\d+)?)/
 
 /**
  * Extract every 1688 offer lead with its label and the first price stated after it.
+ * The price normally belongs to the clause right after the link; in a list
+ * numbered ①②③ the whole numbered entry belongs to its link.
  * A lead whose own segment says it was excluded (排除 / 不计) is dropped.
  * @param text - buying-price cell.
  * @returns unique leads in order of appearance.
@@ -209,21 +220,27 @@ export function sourceLinksOf(text: string): PickSourceLink[] {
     if (/排除|不计/.test(clause) || seen.has(url)) return
     seen.add(url)
     const before = text.slice(index === 0 ? 0 : (matches[index - 1]?.index ?? 0) + (matches[index - 1]?.[0].length ?? 0), start)
-    const label = (before.split(/[；;。：:，,）)]/).at(-1) ?? '').replace(/^[\s\d）)、.]+/, '').replace(/线索|另核/g, '').trim()
-    const price = PRICE.exec(clause)
+    const label = (before.split(/[；;。：:，,）)]/).at(-1) ?? '').replace(/^[\s\d\u2460-\u2473）)、.]+/, '').replace(/线索|另核/g, '').trim()
+    const numbered = NUMBERED.test(text.slice(0, start))
+    const price = PRICE.exec(numbered ? after.split(NUMBERED)[0] ?? '' : clause)
     links.push({ url, label, ...price === null ? {} : { price: Number(price[1]) } })
   })
   return links
 }
 
 /**
- * Grade the 1688 match the cell reports.
+ * Grade the 1688 match the cell reports. The opening statement decides when it
+ * names a grade; a later remark such as `本轮未找到明确2个装SKU` concerns one
+ * configuration and must not overrule it.
  * @param text - buying-price cell.
  * @param links - leads already extracted from it.
  * @returns 同款, 疑似同款, or 未找到.
  */
 export function sourceGradeOf(text: string, links: readonly PickSourceLink[]): string {
-  if (/均未确认|未找到/.test(text)) return '未找到'
+  const opening = text.split(/[（(；;。：:]/)[0] ?? ''
+  if (/均未确认|未找到/.test(opening)) return '未找到'
+  if (/未确认|待确认|疑似|近似/.test(opening)) return '疑似同款'
+  if (links.length === 0 && /均未确认|未找到/.test(text)) return '未找到'
   if (/未确认|待确认|疑似|近似/.test(text)) return '疑似同款'
   if (confirmedPriceOf(text) !== '' || links.length > 0) return '同款'
   return '未找到'

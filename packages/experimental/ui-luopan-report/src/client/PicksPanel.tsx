@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { webUrl } from './api.ts'
 import { buyingText } from './PicksCard.tsx'
 import {
-  RECOMMENDED, buyingOf, cheapestLead, multipleOf, orderedItems, parsePicksAddress, short, textSegments, type PickSelection,
+  RECOMMENDED, buyingOf, cheapestLead, multipleOf, orderedItems, parsePicksAddress, sellingPriceOf, short, textSegments, type PickSelection,
 } from './picks-view.ts'
 import css from './report.module.css'
 
@@ -103,7 +103,7 @@ function PickDetail({ item, t }: { item: PickItemView; t: T }) {
   const leadUrl = lead === undefined ? undefined : webUrl(lead.url)
   const buying = buyingOf(item)
   const facts: Array<[string, string, boolean]> = [
-    [t('picks.col.price'), item.priceText === '' ? '—' : short(item.priceText), false],
+    [t('picks.col.price'), sellingPriceOf(item.priceText)?.text ?? '—', sellingPriceOf(item.priceText)?.stated !== true],
     [t('picks.col.buy'), buyingText(buying, t), buying.kind !== 'confirmed'],
     [t('picks.col.multiple'), multipleOf(item) ?? '—', multipleOf(item) === undefined],
     [t('picks.fact.filmable'), item.filmable === '' ? '—' : short(item.filmable), false],

@@ -53,11 +53,11 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 <a id="recommendation-cards"></a>
 ## 推荐卡片
 
-`picks` 线路发布的是推荐表，而不是采集批次。`pnpm luopan:import-picks <csv> --category 围巾`（在存有 `picks.db` 的机器上运行）按表头名解析推荐表——只要求「商品」「结论」两列，列顺序和多出的列都不影响——并把一个固化批次写入 `picks.db`（`pick_batch` + `pick_item`；默认 `D:\hyk_sort\apps\luopan-picks\picks.db`，可用 `--db` 或 `LUOPAN_PICKS_DB_PATH` 覆盖）。批次 id 是来源、品类和文件字节的摘要，同一文件再次导入会复用原批次。随后 `--gateway <url>` 带共享 token 发送 `{ version: 1, lane: "picks", batchId }`，由 gateway 分发；`--backend <url>` 把完整信封直接发给一个后端，用于本地测试。
+`picks` 线路发布的是推荐表，而不是采集批次。`pnpm luopan:import-picks <csv> --category 围巾`（在存有 `picks.db` 的机器上运行）按表头名解析推荐表——只要求「商品」「结论」两列，列顺序和多出的列都不影响——并把一个固化批次写入 `picks.db`（`pick_batch` + `pick_item`；默认 `D:\hyk_sort\apps\luopan-picks\picks.db`，可用 `--db` 或 `LUOPAN_PICKS_DB_PATH` 覆盖）。批次 id 是来源、品类和文件字节的摘要，同一文件再次导入会复用原批次。导入时还会从采集端的 `compass.db`（`--compass`，默认 `LUOPAN_DB_PATH` 或服务机路径；先查快照，再查异动）把每个商品最新的主图和抖音商品链接复制进该行；商品未被采集过或 `compass.db` 不可读时留空，不会失败，再次导入同一文件会补上仍为空的值。随后 `--gateway <url>` 带共享 token 发送 `{ version: 1, lane: "picks", batchId }`，由 gateway 分发；`--backend <url>` 把完整信封直接发给一个后端，用于本地测试。
 
-`picks` 投递从 `picks.db` 而不是 `compass.db` 读批次，并跳过范围校验（推荐表不是榜单切片）。它折叠进 `luopan-picks-<日期>`（标题 `推荐 · <日期>`，日期取导入时的北京日期），成为一条只带计数的 `luopan/picks-published` 事件——品类、来源、榜单窗口、各结论行数，以及 `revision`（当天该品类已有几张表，改过的表因此显示为更新版）。host 侧 `luopanPicks` 投影让重复投递和 `luopanReports` 一样幂等，应答的 `url` 是 `/?session=<id>&picks=<n>`。
+`picks` 投递从 `picks.db` 而不是 `compass.db` 读批次，并跳过范围校验（推荐表不是榜单切片）。它折叠进 `luopan-picks-<日期>`（标题 `AI选品 · <日期>`，日期取导入时的北京日期），成为一条只带计数的 `luopan/picks-published` 事件——品类、来源、榜单窗口、各结论行数，以及 `revision`（当天该品类已有几张表，改过的表因此显示为更新版）。host 侧 `luopanPicks` 投影让重复投递和 `luopanReports` 一样幂等，应答的 `url` 是 `/?session=<id>&picks=<n>`。
 
-`POST /__luopan/picks/items { sessionId, pickId }` 为浏览器卡片返回 `{ card, items }`。它经过同一道连接校验，只接受已存在的 `luopan-picks-<日期>` 任务，并要求本租户 `luopanPicks` 索引里有这张卡，之后才读 `picks.db`。每行的 `image` 是 `compass.db` 中该商品 id 最新的主图（先查快照，再查异动）；商品未被采集过或 `compass.db` 不可读时留空，不会失败。拿货价只有当表格单元格本身就是价格时才填；未确认 1688 线索旁的价格只作为线索价保留。
+`POST /__luopan/picks/items { sessionId, pickId }` 为浏览器卡片返回 `{ card, items }`。它经过同一道连接校验，只接受已存在的 `luopan-picks-<日期>` 任务，并要求本租户 `luopanPicks` 索引里有这张卡，之后才读 `picks.db`。每行的 `image` 和 `productUrl` 是导入时存下的值；读卡片时不会扫描 `compass.db`，它的表没有商品索引。拿货价只有当表格单元格本身就是价格时才填；未确认 1688 线索旁的价格只作为线索价保留。
 
 <a id="config"></a>
 ## 配置
@@ -115,7 +115,7 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 - **刻意的沙箱绕过**——`dbPath` 和 `picksDbPath` 经 `node:sqlite` 打开，因为 `ctx.fs` 被限制在租户沙箱根内而两个库都在其外；绕过仅限这两个配置文件，且只读打开。
 - **不校验租户名**——信封里的 `user` 只做形态校验，不与运行中的租户比对；边界是每用户独立后端进程加 Workspace 解析，而 gateway 是唯一被允许把投递对准某个租户的组件。
-- **线路名只覆盖已知线路**——`main` 渲染为大盘、`acc` 渲染为服配、`picks` 渲染为推荐；未来的新线路在表格扩充前按原名渲染。
+- **线路名只覆盖已知线路**——`main` 渲染为大盘、`acc` 渲染为服配、`picks` 渲染为 AI选品；未来的新线路在表格扩充前按原名渲染。
 - **推荐表只读**——推荐卡片没有追问按钮、打勾 / 打叉或测款回填；`pick_batch.source` 和每行的 `product_id` 是以后接入算法来源或候选清单的接口。
 
 <a id="dev-note"></a>

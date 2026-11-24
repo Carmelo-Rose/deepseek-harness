@@ -36,7 +36,26 @@ export function orderedCounts(counts: Record<string, number>): Array<[string, nu
 
 /** The first clause of a free-text cell, without its parenthetical evidence. */
 export function short(text: string): string {
-  return text.split(/[（(]/)[0]?.trim() || text
+  return text.split(/[（(；;。]/)[0]?.trim() || text
+}
+
+/** A Douyin price cell reduced to its price or price band; `stated` is false when it had to be read out of a remark. */
+export interface SellingPrice {
+  text: string
+  stated: boolean
+}
+
+/**
+ * Read the price out of a Douyin price cell.
+ * @param text - cell such as `¥129`, `¥59–¥129（…）`, or `对应SKU售价未获取（页面价格带¥59-¥99…）`.
+ * @returns the first price or band, or absence when the cell names none.
+ */
+export function sellingPriceOf(text: string): SellingPrice | undefined {
+  const bare = /^\s*(\d+(?:\.\d+)?)(?:\s*[-–—~～至]\s*(\d+(?:\.\d+)?))?\s*元?\s*$/.exec(text)
+  const match = bare ?? /[¥￥]\s*(\d+(?:\.\d+)?)(?:\s*[-–—~～至]\s*[¥￥]?\s*(\d+(?:\.\d+)?))?/.exec(text)
+  if (match === null) return undefined
+  const [, low = '', high] = match
+  return { text: high === undefined ? `¥${low}` : `¥${low}-${high}`, stated: text.slice(0, match.index).trim() === '' }
 }
 
 /** The cheapest priced 1688 lead, else the first one. */
@@ -57,9 +76,18 @@ export function buyingOf(item: PickItemView): Buying {
   return { kind: item.sourceGrade === '未找到' ? 'missing' : 'unconfirmed' }
 }
 
-/** `2.5` → `2.5×`; text such as `未计算` → absence. */
+/** One decimal, rounded down so 1.96 never reads as the 2× a buyer looks for. */
+function oneDecimal(value: string): string {
+  return String(Math.floor(Number(value) * 10 + 1e-9) / 10)
+}
+
+/** `2.5` → `2.5×`, `2.4583…～2.8286…倍（价格带推算…）` → `2.4~2.8×`; text such as `未计算` → absence. */
 export function multipleOf(item: PickItemView): string | undefined {
-  return /^\d/.test(item.multiple) ? `${item.multiple}×` : undefined
+  const match = /^\s*(?:约|≈)?\s*(\d+(?:\.\d+)?)(?:…|\.{3})?(?:\s*[-–—~～至]\s*(\d+(?:\.\d+)?))?/.exec(item.multiple)
+  if (match === null) return undefined
+  const low = oneDecimal(match[1] ?? '')
+  const high = match[2] === undefined ? low : oneDecimal(match[2])
+  return low === high ? `${low}×` : `${low}~${high}×`
 }
 
 /** A piece of free text: plain text, or a URL shown under a short name. */

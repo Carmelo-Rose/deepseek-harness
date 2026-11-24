@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   PickSheetError, confirmedPriceOf, dataWindowOf, parseCsv, parsePickSheet, sourceGradeOf, sourceLinksOf, splitTitleCell,
@@ -70,11 +71,22 @@ describe('recommendation sheet parsing', () => {
     expect(confirmedPriceOf('未获取（同款待确认；卡片价¥32）')).toBe('')
     expect(sourceGradeOf('有限核查3家，均未确认同款', [])).toBe('未找到')
     expect(sourceGradeOf('未获取（未核查）', [])).toBe('未找到')
+    // A remark about one configuration does not overrule the opening statement.
+    const twoPack = '疑似同款（未确认完全同款）；①康旺 https://detail.1688.com/offer/1.html ¥2.16/条；本轮未找到明确2个装SKU。'
+    expect(sourceGradeOf(twoPack, sourceLinksOf(twoPack))).toBe('疑似同款')
+    expect(sourceGradeOf('未找到同款，近似款 https://detail.1688.com/offer/1.html', sourceLinksOf('https://detail.1688.com/offer/1.html'))).toBe('未找到')
+    // In a numbered list the whole entry belongs to its link, and the marker is not part of the name.
+    expect(sourceLinksOf(
+      '①康旺供应链 https://detail.1688.com/offer/1.html 灰色条纹；单条¥2.16；②乐铅商行 https://detail.1688.com/offer/2.html 灰色；加厚，单条SKU¥2.99/条；',
+    )).toEqual([
+      { url: 'https://detail.1688.com/offer/1.html', label: '康旺供应链', price: 2.16 },
+      { url: 'https://detail.1688.com/offer/2.html', label: '乐铅商行', price: 2.99 },
+    ])
     expect(sourceGradeOf('见 https://detail.1688.com/offer/1.html', sourceLinksOf('见 https://detail.1688.com/offer/1.html'))).toBe('同款')
     expect(sourceLinksOf('A https://detail.1688.com/offer/1.html ¥5；A 又见 https://detail.1688.com/offer/1.html ¥6')).toEqual([
       { url: 'https://detail.1688.com/offer/1.html', label: 'A', price: 5 },
     ])
-    // Grok writes the clause right after the link, with no space before CJK punctuation.
+    // The agent writes the clause right after the link, with no space before CJK punctuation.
     expect(sourceLinksOf(
       '线索（不可作确认价）：杨小佳 https://detail.1688.com/offer/11.html，选中四件套后页面显示¥52/盒；'
       + '晴初 https://detail.1688.com/offer/22.html?spm=a.b，选中同款后¥56/盒、1盒起批；'
@@ -87,6 +99,13 @@ describe('recommendation sheet parsing', () => {
 
   it('reads titles, compass ids, and ranking windows defensively', () => {
     expect(splitTitleCell('只有标题')).toEqual({ title: '只有标题', url: '' })
+    const compass = 'https://compass.example/detail?product_id=3851068531839992168&date_type=21'
+    for (const separator of [' | ', '｜', ' ', '\n']) {
+      expect(splitTitleCell(`AP｜公主款围巾${separator}${compass}`)).toEqual({ title: 'AP｜公主款围巾', url: compass })
+    }
+    expect(splitTitleCell(`围巾 https://a.example/ ${compass}`)).toEqual({ title: '围巾', url: compass })
+    expect(parsePickSheet(pickCsv([[`公主款 ${compass}`, '候补']], ['商品', '结论'])).items[0])
+      .toMatchObject({ title: '公主款', productId: '3851068531839992168', compassUrl: compass })
     expect(dataWindowOf('无日期')).toBe('')
     expect(dataWindowOf('2026-11-15~2026-11-21')).toBe('11/15~11/21')
     expect(parsePickSheet(pickCsv([['T | https://compass.example/detail?product_id=abc', '推荐']], ['商品', '结论'])).items[0]?.productId).toBe('')
@@ -120,6 +139,36 @@ describe('picks.db import', () => {
       expect(items.map(item => item.verdict)).toEqual(['推荐', '推荐', '需要人看'])
       expect(items[1]?.sourceLinks).toHaveLength(2)
       expect(getPickBatch(db, 'picks-missing')).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('copies collector images and links, survives an unreadable collector, and fills gaps on re-import', async () => {
+    const paths = await sheet()
+    const compassPath = join(root!, 'compass.db')
+    const missing = importPicks({ ...paths, category: '围巾', compassPath })
+    expect(missing).toMatchObject({ duplicate: false, imageCount: 0 })
+    expect(missing.collectorError).toBeTruthy()
+
+    const compass = new DatabaseSync(compassPath)
+    for (const table of ['products_snapshot', 'ranking_event']) {
+      compass.exec(`CREATE TABLE ${table} (run_id TEXT, product_id TEXT, image TEXT, product_url TEXT)`)
+    }
+    const snapshot = compass.prepare('INSERT INTO products_snapshot VALUES (?, ?, ?, ?)')
+    snapshot.run('r1', '3851330819125805497', 'https://img.test/old.jpg', 'https://shop.test/1')
+    snapshot.run('r2', '3851330819125805497', 'https://img.test/new.jpg', null)
+    compass.prepare('INSERT INTO ranking_event VALUES (?, ?, ?, ?)')
+      .run('r1', '3583464131224860917', 'https://img.test/event.jpg', 'https://shop.test/2')
+    compass.close()
+    const filled = importPicks({ ...paths, category: '围巾', compassPath })
+    expect(filled).toEqual({ batchId: missing.batchId, duplicate: true, rowCount: 3, category: '围巾', imageCount: 2 })
+
+    const db = openPicksDatabase(paths.dbPath, 1000)
+    try {
+      expect(listPickItems(db, filled.batchId).map(item => [item.image, item.productUrl])).toEqual([
+        ['https://img.test/new.jpg', 'https://shop.test/1'], ['https://img.test/event.jpg', 'https://shop.test/2'], ['', ''],
+      ])
     } finally {
       db.close()
     }

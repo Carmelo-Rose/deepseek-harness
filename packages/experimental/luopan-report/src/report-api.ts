@@ -196,8 +196,10 @@ export interface PickItemView {
   title: string
   productId: string
   compassUrl: string
-  /** Newest main image the collector holds for the product; empty when none. */
+  /** Main image the collector held at import; empty when none. */
   image: string
+  /** Douyin product page the collector held at import; empty when none. */
+  productUrl: string
   shop: string
   priceText: string
   payBand: string

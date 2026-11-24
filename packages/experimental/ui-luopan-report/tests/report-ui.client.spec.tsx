@@ -12,7 +12,9 @@ import type { ReportApi } from '../src/client/api.ts'
 import { ReportCard } from '../src/client/ReportCard.tsx'
 import { PicksCard } from '../src/client/PicksCard.tsx'
 import { PicksPanel } from '../src/client/PicksPanel.tsx'
-import { cheapestLead, createPickSelection, parsePicksAddress, picksAddress, textSegments } from '../src/client/picks-view.ts'
+import {
+  cheapestLead, createPickSelection, multipleOf, parsePicksAddress, picksAddress, sellingPriceOf, textSegments,
+} from '../src/client/picks-view.ts'
 import type { LuopanPicksPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import { ReportLink } from '../src/client/ReportLink.tsx'
@@ -450,6 +452,7 @@ function pickItem(overrides: Partial<PickItemView>): PickItemView {
   return {
     seq: 1, verdict: '推荐', title: '刺绣围巾礼盒', productId: '3851330819125805497',
     compassUrl: 'https://compass.example/detail?product_id=3851330819125805497', image: 'https://img.example/1.jpg',
+    productUrl: 'https://haohuo.example/detail?id=3851330819125805497',
     shop: '熹萦礼品', priceText: '¥129（详情最低¥59.9）', payBand: '¥2.5万–¥5万', ordersBand: '250–500', rankChange: '首次上榜',
     filmable: '容易（口播+开箱）', sourceGrade: '同款', sourcePrice: '¥52', sourceText: '52', sourceLinks: [],
     multiple: '2.5', peers: '3', review: '98%', season: '当季', reason: '送礼四件套', dataDate: '榜单2026/11/15～2026/11/21近7天', evidence: '',
@@ -495,27 +498,40 @@ describe('Luopan picks Chat card', () => {
     }
     return render(<PicksCard {...props} />)
   }
-  const cells = (row: HTMLElement): Array<string | null> => [...row.querySelectorAll(':scope > span')].slice(-3).map(cell => cell.textContent)
+  const rowOf = (title: RegExp): HTMLElement => {
+    const row = screen.getByRole('button', { name: title }).parentElement?.parentElement
+    if (row == null) throw new Error('the title button left its row')
+    return row
+  }
+  const cells = (title: RegExp): Array<string | null> => [...rowOf(title).querySelectorAll(':scope > span')].slice(-3).map(cell => cell.textContent)
+  const links = (title: RegExp): Array<[string | null, string | null]> => within(rowOf(title)).queryAllByRole('link')
+    .map(link => [link.textContent, link.getAttribute('href')])
 
-  it('lists every product as one compact line grouped by verdict, 推荐 first', async () => {
+  it('lists every product as one compact row grouped by verdict, 推荐 first, with its image and direct links', async () => {
     const loadPicks = vi.fn(async (): Promise<PicksItemsReply> => ({ card: picksCard, items: pickRows }))
     renderPicks(loadPicks)
 
-    expect(screen.getByText('围巾 · 4 款')).toBeTruthy()
-    expect(screen.getByText('Grok · 榜单 11/15~11/21（近 7 天）')).toBeTruthy()
+    expect(screen.getByText('AI选品 · 围巾 · 4 款')).toBeTruthy()
+    expect(screen.getByText('榜单 11/15~11/21（近 7 天）')).toBeTruthy()
+    expect(screen.queryByText(/grok/i)).toBeNull()
     expect(screen.queryByText('更新版')).toBeNull()
     expect(await screen.findByText('刺绣围巾礼盒')).toBeTruthy()
     expect(loadPicks).toHaveBeenCalledWith('1', expect.any(AbortSignal))
     expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['推荐 2', '候补 1', '需要人看 1'])
 
-    expect(cells(screen.getByRole('button', { name: /刺绣围巾礼盒/ }))).toEqual(['¥129', '¥52', '2.5×'])
-    expect(cells(screen.getByRole('button', { name: /澳洲羊毛小围巾/ }))).toEqual(['¥129', '≈¥18', '—'])
+    expect(cells(/刺绣围巾礼盒/)).toEqual(['¥129', '¥52', '2.5×'])
+    expect(cells(/澳洲羊毛小围巾/)).toEqual(['¥129', '≈¥18', '—'])
     expect(within(screen.getByRole('group', { name: '需要人看 1' })).getByText('未找到')).toBeTruthy()
     expect(within(screen.getByRole('group', { name: '候补 1' })).getByText('未确认')).toBeTruthy()
     expect(screen.getByRole('img', { name: '刺绣围巾礼盒 主图' }).getAttribute('src')).toBe('https://img.example/1.jpg')
     expect(screen.queryByRole('img', { name: '澳洲羊毛小围巾 主图' })).toBeNull()
-    // Links live in the sidebar detail; the card is a list to choose from.
-    expect(screen.queryByRole('link')).toBeNull()
+    // The reason stays in the sidebar detail; the row offers the product's own pages.
+    expect(screen.queryByText('送礼四件套')).toBeNull()
+    const douyin = ['抖音', 'https://haohuo.example/detail?id=3851330819125805497']
+    const compass = ['罗盘', 'https://compass.example/detail?product_id=3851330819125805497']
+    expect(links(/刺绣围巾礼盒/)).toEqual([douyin, compass])
+    expect(links(/澳洲羊毛小围巾/)).toEqual([douyin, compass, ['1688', 'https://detail.1688.com/offer/2.html']])
+    expect(links(/纯色短围脖/)).toEqual([douyin])
   })
 
   it('opens a product in the sidebar and marks the one shown there', async () => {
@@ -544,12 +560,29 @@ describe('Luopan picks Chat card', () => {
       .mockRejectedValueOnce(new Error('403'))
       .mockResolvedValueOnce({ card: picksCard, items: pickRows })
     renderPicks(loadPicks, { ...picksCard, dataWindow: '' })
-    expect(screen.getByText('Grok')).toBeTruthy()
-    expect(screen.getByText('正在读取推荐…')).toBeTruthy()
-    expect(await screen.findByText('无法读取推荐。')).toBeTruthy()
+    expect(screen.getByText('AI选品 · 围巾 · 4 款')).toBeTruthy()
+    expect(screen.queryByText(/榜单/)).toBeNull()
+    expect(screen.getByText('正在读取AI选品…')).toBeTruthy()
+    expect(await screen.findByText('无法读取AI选品。')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh.retry }))
     expect(await screen.findByText('刺绣围巾礼盒')).toBeTruthy()
     expect(loadPicks).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads prices and multiples out of long agent-written cells', () => {
+    expect(sellingPriceOf('¥129（详情最低¥59.9）')).toEqual({ text: '¥129', stated: true })
+    expect(sellingPriceOf('¥59–¥129')).toEqual({ text: '¥59-129', stated: true })
+    expect(sellingPriceOf('59.9-99 元')).toEqual({ text: '¥59.9-99', stated: true })
+    expect(sellingPriceOf('对应SKU售价未获取（可参考但未绑定：页面价格带¥59-¥99，最低到手价¥59.9）')).toEqual({ text: '¥59-99', stated: false })
+    expect(sellingPriceOf('未获取')).toBeUndefined()
+    expect(sellingPriceOf('')).toBeUndefined()
+    const multiple = (value: string): string | undefined => multipleOf(pickItem({ multiple: value }))
+    expect(multiple('2.5')).toBe('2.5×')
+    expect(multiple('约3倍')).toBe('3×')
+    expect(multiple('2.4583…～2.8286…倍（价格带推算，非实际SKU对齐）。59÷24＝2.4583…')).toBe('2.4~2.8×')
+    // Rounded down: 1.96 must not read as the 2× line.
+    expect(multiple('1.96')).toBe('1.9×')
+    expect(multiple('—（对应SKU售价未获取）')).toBeUndefined()
   })
 
   it('picks the cheapest priced 1688 lead, else the first one', () => {

@@ -27,7 +27,7 @@ const pickCard = z.object({
   total: z.number(), counts: z.record(z.string(), z.number()), revision: z.number(),
 })
 const pickItem = z.object({
-  seq: z.number(), verdict: text, title: text, productId: text, compassUrl: text, image: text, shop: text, priceText: text,
+  seq: z.number(), verdict: text, title: text, productId: text, compassUrl: text, image: text, productUrl: text, shop: text, priceText: text,
   payBand: text, ordersBand: text, rankChange: text, filmable: text, sourceGrade: text, sourcePrice: text, sourceText: text,
   sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().optional() })),
   multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,

@@ -28,7 +28,7 @@
  *
  * The `picks` lane reads its batch from the recommendation store `picks.db`
  * instead (see `picks.ts`): same daily Session shape (`luopan-picks-<date>`,
- * titled `推荐 · <date>`), its own `luopan/picks-published` card event and
+ * titled `AI选品 · <date>`), its own `luopan/picks-published` card event and
  * `luopanPicks` projection, and no scope check, because a pick batch is a
  * curated sheet rather than a slice of the collector's boards.
  *
@@ -122,7 +122,7 @@ export const Config: z<Config> = z.object({
   dbPath: z.string().default('D:\\hyk_sort\\apps\\luopan\\data\\compass.db').description("Absolute path of the luopan collector's compass.db."),
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
   defaultWorkspace: z.string().default('').description('Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned.'),
-  picksDbPath: z.string().default('D:\hyk_sort\apps\luopan-picks\picks.db').description('Absolute path of the recommendation store picks.db read by the picks lane.'),
+  picksDbPath: z.string().default('D:\\hyk_sort\\apps\\luopan-picks\\picks.db').description('Absolute path of the recommendation store picks.db read by the picks lane.'),
 })
 
 /** Config after schemastery applies field defaults. */
@@ -139,7 +139,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     dbPath: config.dbPath ?? 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db',
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
     defaultWorkspace: config.defaultWorkspace ?? '',
-    picksDbPath: config.picksDbPath ?? 'D:\hyk_sort\apps\luopan-picks\picks.db',
+    picksDbPath: config.picksDbPath ?? 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db',
   }
 }
 
@@ -277,7 +277,7 @@ export function apply(ctx: Context, config: Config): void {
     picksConnection?.close()
     picksConnection = undefined
   }, 'luopan-report: picks.db connection')
-  const picks = registerPicks(ctx, picksDatabase, database)
+  const picks = registerPicks(ctx, picksDatabase)
 
   registerReportDataRoutes(ctx, database)
   // Candidates need durable tenant storage; a composition without it serves

@@ -4,15 +4,15 @@
  *
  * A pick batch is written to `picks.db` by the import script. Its delivery
  * folds into the tenant's daily `luopan-picks-<date>` Session (titled
- * `推荐 · <date>`) as one `luopan/picks-published` event carrying the batch's
+ * `AI选品 · <date>`) as one `luopan/picks-published` event carrying the batch's
  * counts only, exactly like a report card: no model run, idempotent per
  * `batchId` through the host-only `luopanPicks` projection, durable before the
  * route answers. The card then reads its rows through
  * `POST /__luopan/picks/items { sessionId, pickId }`, which is fenced the same
  * way as the report data routes: connection trust first, then the pick must
  * exist in this tenant's own Session log before `picks.db` is read. Main
- * images are joined from the collector's `compass.db` by product id; a product
- * the collector never saw, or an unreadable `compass.db`, only drops images.
+ * images and product links were copied into `picks.db` at import, so serving a
+ * card never touches the collector's `compass.db`.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks
  */
 
@@ -24,14 +24,14 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { z as zod } from 'zod'
 import { existingSession, beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
 import { DeliveryError } from './http-util.ts'
-import { getPickBatch, latestProductImages, listPickItems } from './picks-db.ts'
-import { PICKS_ITEMS_PATH, type PickItemView, type PicksItemsReply } from './report-api.ts'
+import { getPickBatch, listPickItems } from './picks-db.ts'
+import { PICKS_ITEMS_PATH, type PicksItemsReply } from './report-api.ts'
 import { serve } from './report-data.ts'
 import type { LuopanPicksPublished, LuopanPicksState } from './types.ts'
 
 export { PICKS_LANE } from './picks-import.ts'
 /** Daily Session title prefix of the picks lane. */
-export const PICKS_LABEL = '推荐'
+export const PICKS_LABEL = 'AI选品'
 /** Session ids the card-data route accepts. */
 const PICKS_SESSION_ID = /^luopan-picks-\d{4}-\d{2}-\d{2}$/
 
@@ -63,14 +63,9 @@ export interface PicksLane {
  * Register the `luopanPicks` projection and the card-data route.
  * @param ctx - plugin context carrying the injected services.
  * @param picksDatabase - lazy read-only `picks.db` connection.
- * @param compassDatabase - lazy read-only `compass.db` connection, used for images only.
  * @returns the delivery half for the shared deliveries route.
  */
-export function registerPicks(
-  ctx: Context,
-  picksDatabase: () => DatabaseSync,
-  compassDatabase: () => DatabaseSync,
-): PicksLane {
+export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): PicksLane {
   let handle: ProjectionHandle<LuopanPicksState> | undefined
   const registration = ctx.sessionProjections.register({
     key: 'luopanPicks',
@@ -95,16 +90,6 @@ export function registerPicks(
   }, 'luopan-report: picks projection reader')
   const picksOf = (session: Session): readonly LuopanPicksPublished[] => handle?.stateOf(session).picks ?? []
 
-  // Images are a nicety: a missing or locked compass.db must not fail the card.
-  const images = (productIds: readonly string[]): Map<string, string> => {
-    try {
-      return latestProductImages(compassDatabase(), productIds)
-    } catch (error) {
-      ctx.logger.warn('luopan-report: pick images unavailable: %s', String(error))
-      return new Map()
-    }
-  }
-
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: PICKS_ITEMS_PATH,
@@ -117,10 +102,7 @@ export function registerPicks(
       const session = await existingSession(ctx, brandString<SessionId>(sessionId))
       const card = picksOf(session).find(entry => entry.pickId === pickId)
       if (card === undefined) throw new DeliveryError(404, 'not found')
-      const rows = listPickItems(picksDatabase(), card.batchId)
-      const imageOf = images(rows.map(row => row.productId))
-      const items: PickItemView[] = rows.map(row => ({ ...row, image: imageOf.get(row.productId) ?? '' }))
-      return { card, items }
+      return { card, items: listPickItems(picksDatabase(), card.batchId) }
     }),
   }), `luopan-report: POST ${PICKS_ITEMS_PATH}`)
 
