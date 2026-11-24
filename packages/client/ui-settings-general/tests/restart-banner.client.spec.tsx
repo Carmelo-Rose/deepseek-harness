@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 type SettingsTranslate = PropsLocale<'settings'>['t']
-const t: SettingsTranslate = (key) => (zh as Readonly<Record<string, string>>)[key] ?? key
+const t: SettingsTranslate = key => (zh as Readonly<Record<string, string>>)[key] ?? key
 
 function fixture(initial: ConnectionState | undefined = 'connected') {
   let state: ConnectionState | undefined = initial
