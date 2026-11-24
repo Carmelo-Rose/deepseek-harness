@@ -84,7 +84,7 @@ describe('generate_video', () => {
     if (result.isError) throw new Error('expected success')
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
       prompt: '一只纸飞机穿过云层',
-      aspectRatio: 'landscape',
+      aspectRatio: 'portrait',
       resolution: '768p',
       duration: 5,
       model: 'minimax-h3',
@@ -96,14 +96,14 @@ describe('generate_video', () => {
     expect(result.value).toMatchObject({
       prompt: '一只纸飞机穿过云层',
       model: 'minimax-h3', inputMode: 'references', promptSkill: true,
-      aspectRatio: '16:9',
+      aspectRatio: '9:16',
       resolution: '768p',
       duration: 5,
       video: { attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength },
     })
     expect(result.meta).toEqual({
       model: 'minimax-h3', prompt: '一只纸飞机穿过云层', inputMode: 'references', promptSkill: true,
-      aspectRatio: '16:9',
+      aspectRatio: '9:16',
       resolution: '768p',
       duration: 5,
       files: [{ attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength }],
@@ -192,6 +192,28 @@ describe('generate_video', () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     expect((await call({ model: 'wan-3.0', prompt: '商品展示', ...options })).isError).toBe(true)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([4, 12])('submits Agnes at %s seconds in 2k with a canonical ratio', async (duration) => {
+    const fetchMock = vi.fn(async (input: string | URL, _init?: RequestInit) => String(input) === GENERATE_URL
+      ? json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] }) : new Response(VIDEO))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ model: 'agnes-video-2.5', prompt: '商品展示', resolution: '2k', duration })
+    expect(result.isError).toBe(false)
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      model: 'agnes-video-2.5', prompt: '商品展示', aspectRatio: '9:16', resolution: '2k', duration, replyType: 'async',
+    })
+  })
+
+  it.each([
+    { duration: 3 }, { duration: 13 }, { resolution: '480p' }, { promptSkill: true },
+    { referenceImageUrls: Array.from({ length: 6 }, () => 'https://example.com/image.png') },
+    { referenceAudioUrls: Array.from({ length: 4 }, () => 'https://example.com/audio.mp3') },
+  ])('rejects unsupported Agnes settings before submitting: %j', async (options) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect((await call({ model: 'agnes-video-2.5', prompt: '商品展示', ...options })).isError).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

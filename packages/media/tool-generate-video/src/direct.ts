@@ -47,7 +47,7 @@ const currentJobSchema = z.object({
   jobId: z.string().min(1).transform(value => value as VideoJobId), prompt: z.string(),
   model: z.string().min(1).transform(value => value as VideoModelId),
   aspectRatio: z.enum(['16:9', '9:16', '21:9', '4:3', '1:1', '3:4']),
-  resolution: z.enum(['480p', '720p', '768p', '1080p']), duration: z.number().int().min(1).max(15),
+  resolution: z.enum(['480p', '720p', '768p', '1080p', '2k']), duration: z.number().int().min(1).max(15),
   inputMode: z.enum(['references', 'frames', 'video-reference']), seed: z.number().optional(), promptSkill: z.boolean().optional(),
   input: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('references'), images: z.array(imageSchema).readonly() }),

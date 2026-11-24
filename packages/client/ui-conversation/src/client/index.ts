@@ -84,7 +84,7 @@ export type { ConversationKey } from './locales.ts'
 export type {
   ComposerAttachment, ComposerAttachmentsOwnerProps, ComposerAttachmentsProps,
   ComposerDraftOptions,
-  ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload, DraftFileUploads,
+  ComposerFileAttachment, ComposerImageAttachment, ComposerWorkbenchOwnerProps, DraftFileUpload, DraftFileUploads,
   ComposerBarInjected, ComposerBarOwnerProps, ComposerBarProps, ComposerChainProps,
   ConversationHeaderActionOwnerProps, ConversationHeaderCornerOwnerProps, ConversationHeaderLineageOwnerProps,
   ConversationContentInputProps, ConversationContentProps,

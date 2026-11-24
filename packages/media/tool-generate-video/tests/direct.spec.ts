@@ -222,7 +222,7 @@ describe('direct video jobs', () => {
 
   it('publishes enabled model capabilities without credentials', () => {
     const catalog = ctx.get('videoGeneration')!.models()
-    expect(catalog.models.map(model => model.id)).toEqual(['minimax-h3', 'wan-3.0'])
+    expect(catalog.models.map(model => model.id)).toEqual(['minimax-h3', 'wan-3.0', 'agnes-video-2.5'])
     expect(catalog.configured).toBe(true)
     expect(JSON.stringify(catalog)).not.toContain('test-key')
   })
