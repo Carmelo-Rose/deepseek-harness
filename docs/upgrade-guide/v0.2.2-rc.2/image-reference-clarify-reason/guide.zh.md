@@ -11,7 +11,7 @@ description: "imageReferenceClarifyText 和 clarify 结果现在必须带原因�
 
 已发布子路径 `@deepseek-ai/dsh-image-generation/reference-dispatch` 的调用方，在构造 `clarify` 结果或调用 `imageReferenceClarifyText` 时必须传入原因。`ImageReferenceDispatch` 原先包含 `{ kind: 'clarify' }`。这一支现在是 `{ kind: 'clarify', reason: ImageReferenceClarifyReason }`。`ImageReferenceClarifyReason` 为 `'conflict' | 'reference-models'`。`imageReferenceClarifyText(audience)` 现在是 `imageReferenceClarifyText(audience, reason)`。
 
-`conflict` 表示提示词本身有两种读法。Image2 对这个原因仍显示 `IMAGE_REFERENCE_CLARIFY_USER_MESSAGE`。这句话不再说不同原图被分配了不同分工，也不再以「每张图各出一张，或多张图一起参考」结尾。它现在要求只保留一种读法：每张图各自修改时只写修改要求；多张图一起参考时，用「图1」和「图2」写明每张图的用途，或写上「一起参考」。`reference-models` 表示普通的逐张修改又同时要求参考模型。Image2 显示新的 `IMAGE_REFERENCE_MODELS_USER_MESSAGE`，点名「同时出参考」开关，并给出上述两种改法。`'model'` 受众在两种原因下仍得到 `IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE`。`joint` 和 `each` 不变。
+`conflict` 表示提示词本身有两种读法。Image2 对这个原因仍显示 `IMAGE_REFERENCE_CLARIFY_USER_MESSAGE`。这句话不再说不同原图被分配了不同分工，也不再以「每张图各出一张，或多张图一起参考」结尾。它现在要求只保留一种读法：每张图各自修改时只写修改要求；多张图一起参考时，用「图1」和「图2」写明每张图的用途，或写上「一起参考」。`reference-models` 表示普通的逐张修改又同时要求参考模型。Image2 显示新的 `IMAGE_REFERENCE_MODELS_USER_MESSAGE`，点名「同时出参考」开关，并给出上述两种改法。`'model'` 受众在两种原因下仍得到 `IMAGE_REFERENCE_CLARIFY_MODEL_MESSAGE`。`joint` 和 `each` 结果对象仍然只有 `kind`，没有新增字段。哪些提示词返回哪一种，这一版有变化。
 
 ## 迁移
 
