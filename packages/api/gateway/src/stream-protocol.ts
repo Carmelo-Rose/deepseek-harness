@@ -6,6 +6,13 @@ import { isRemoteJsonValue } from '@deepseek-ai/dsh-typert-protocol'
 /** Exact WebSocket route carrying every Typert Remote stream. */
 export const REMOTE_STREAM_MUX_PATH = '/api/remote.mux'
 
+/**
+ * Close code a Host or fronting gateway sends on the mux socket just before a
+ * deliberate restart (RFC 6455 registry: 1012 "Service Restart"). The Client
+ * then shows planned-update feedback instead of a generic connection fault.
+ */
+export const REMOTE_STREAM_SERVICE_RESTART_CLOSE_CODE = 1012
+
 /** Gateway-internal logical stream carrying application-selected Cordis events. */
 export const REMOTE_EVENT_STREAM_ENDPOINT = '$events'
 

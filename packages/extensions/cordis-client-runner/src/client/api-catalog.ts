@@ -577,7 +577,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConnectionState',
-    declaration: 'export type ConnectionState = \'connected\' | \'disconnected\' | \'connecting\';',
+    declaration: 'export type ConnectionState = \'connected\' | \'disconnected\' | \'connecting\' | \'restarting\';',
   },
   {
     name: 'ConnectionStateSource',
@@ -589,7 +589,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ConnectionWebSocketEventMap',
-    declaration: 'export interface ConnectionWebSocketEventMap {\n    readonly open: object;\n    readonly error: object;\n    readonly close: object;\n    readonly message: {\n        readonly data: unknown;\n    };\n}',
+    declaration: 'export interface ConnectionWebSocketEventMap {\n    readonly open: object;\n    readonly error: object;\n    readonly close: {\n        readonly code?: number;\n    };\n    readonly message: {\n        readonly data: unknown;\n    };\n}',
   },
   {
     name: 'DraftInitializationOptions',
@@ -861,7 +861,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RemoteStreamCarrierError',
-    declaration: 'export class RemoteStreamCarrierError extends Error {\n    constructor(message: string, options?: ErrorOptions);\n}',
+    declaration: 'export class RemoteStreamCarrierError extends Error {\n    readonly serviceRestart: boolean;\n    constructor(message: string, options?: ErrorOptions & {\n        readonly serviceRestart?: boolean;\n    });\n}',
   },
   {
     name: 'RemoteStreamItem',
