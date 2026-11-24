@@ -371,7 +371,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-product-pipeline` | yes | Host kernel for cloud main images, local SKU, paid detail slots, and recoverable publication |
 | `@deepseek-ai/dsh-script-cut` | yes | Local script-based action selection, persistent cut versions and review media |
 | `@deepseek-ai/dsh-tool-generate-image` | yes | Model-facing generate_image tool: image generation through the shared image-generation kernel over the MONO_IMAGE vendor |
-| `@deepseek-ai/dsh-tool-generate-video` | yes | Model-facing generate_video tool backed by MiniMax H3 with durable MP4 attachments |
+| `@deepseek-ai/dsh-tool-generate-video` | yes | MiniMax H3 and Wan 3.0 video generation with model-aware materials and durable MP4 attachments |
 | `@deepseek-ai/dsh-tool-image-to-prompt` | yes | Model-facing image_to_prompt tool: reverse-engineers an image URL into a text-to-image prompt through a configurable vision API |
 | `@deepseek-ai/dsh-tool-product-compliance` | yes | Start product compliance batches and query retained evidence without repeating detection |
 | `@deepseek-ai/dsh-tool-product-pipeline` | yes | Model-facing product_set tool over ctx.productPipeline |

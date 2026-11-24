@@ -1,6 +1,21 @@
 {
   "versions": [
     {
+      "id": "2026-11-23",
+      "confirmed": true,
+      "features": [
+        {
+          "zh": "图片生成：多张图可逐张分别修改"
+        }
+      ],
+      "improvements": [
+        {
+          "zh": "商品违禁检测：检测记录自动命名"
+        }
+      ],
+      "fixes": []
+    },
+    {
       "id": "2026-11-18",
       "confirmed": true,
       "features": [

@@ -23,8 +23,18 @@ function notes(versions: unknown[]): Record<string, unknown> {
 }
 
 it('ships the confirmed release notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-11-18')
+  expect(bundledLatestConfirmedId).toBe('2026-11-23')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-11-23',
+    confirmed: true,
+    features: [
+      item('图片生成：多张图可逐张分别修改'),
+    ],
+    improvements: [
+      item('商品违禁检测：检测记录自动命名'),
+    ],
+    fixes: [],
+  }, {
     id: '2026-11-18',
     confirmed: true,
     features: [
