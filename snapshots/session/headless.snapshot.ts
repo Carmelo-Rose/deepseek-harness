@@ -598,17 +598,17 @@ async function verifyImage2NumberedJoint(log: string, cwd: string): Promise<void
   const events = parseSessionLog(log)
   const starts = events.filter(event => event.type === 'image2/job-start')
   expect(starts, 'image2-numbered-joint: job-start count').toHaveLength(1)
-  const start = starts[0]!.data as JsonObject
+  const start = starts[0]!.data
   expect(start.prompt, 'image2-numbered-joint: prompt').toBe(IMAGE2_SCARF_PROMPT)
   expect(start.variants, 'image2-numbered-joint: variants').toBe(1)
   expect(start.eachImage, 'image2-numbered-joint: joint request has no eachImage').toBeUndefined()
   expect(start.includeReferenceModels, 'image2-numbered-joint: reference models stay off').toBeUndefined()
   const ends = events.filter(event => event.type === 'image2/job-end')
   expect(ends, 'image2-numbered-joint: job-end count').toHaveLength(1)
-  const snapshot = (ends[0]!.data as JsonObject).snapshot as JsonObject
+  const snapshot = ends[0]!.data.snapshot
   expect(snapshot.succeeded, 'image2-numbered-joint: no successful slot').toBe(0)
   expect(snapshot.failed, 'image2-numbered-joint: stub failure').toBe(1)
-  const slots = snapshot.slots as JsonObject[]
+  const slots = snapshot.slots
   expect(slots, 'image2-numbered-joint: one slot').toHaveLength(1)
   expect(slots[0]?.status).toBe('failed')
   expect(slots[0]?.errorSource).toBe('vendor')

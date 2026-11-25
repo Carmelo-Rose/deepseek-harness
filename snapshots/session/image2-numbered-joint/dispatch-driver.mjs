@@ -20,12 +20,16 @@ const second = { mediaType: 'image/png', data: pixel.toString('base64'), name: '
 
 export const name = 'image2-dispatch-driver'
 
+/** The driver reads `ctx.image2`; Cordis refuses that property without this declaration. */
+export const inject = ['image2']
+
 /**
- * @param {import('@deepseek-ai/cordis').Context} ctx - Host context with `image2`.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - Host context that injects `image2`.
  */
 export function apply(ctx) {
   const seen = new WeakSet()
-  ctx.on('agent/request', async function drive(session, next) {
+  ctx.on('agent/request', async function drive(request, next) {
+    const session = request.agent.session
     if (seen.has(session)) return next()
     seen.add(session)
     const mode = process.env.DSH_IMAGE2_DISPATCH_CASE
