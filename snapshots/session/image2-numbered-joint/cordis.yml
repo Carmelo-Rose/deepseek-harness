@@ -40,7 +40,7 @@
 - id: system-prompt
   name: '@deepseek-ai/dsh-system-prompt'
   config:
-    personaPrefix: You are a concise snapshot agent working in {{cwd}}.
+    personaPrefix: You are a concise snapshot agent working in the selected workspace.
 
 - id: goal
   name: '@deepseek-ai/dsh-goal'
@@ -83,8 +83,9 @@
       name: './vendor-stub.mjs'
     - id: image-generation
       name: '@deepseek-ai/dsh-image-generation'
+      inject: [image2VendorStub]
       config:
-        baseUrl: !!js inject('image2VendorStub').baseURL
+        baseUrl: !!js ctx.image2VendorStub.baseURL
         apiKey: fixture-key
         maxAttempts: 1
         replyType: json
