@@ -16,6 +16,7 @@ import { ReportCard } from './ReportCard.tsx'
 import { PicksCard } from './PicksCard.tsx'
 import { PicksPanel } from './PicksPanel.tsx'
 import { createPickSelection, parsePicksAddress, picksAddress } from './picks-view.ts'
+import { createPickReview } from './picks-review.ts'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { ReportLink, ReportAutoOpen } from './ReportLink.tsx'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
@@ -62,27 +63,7 @@ export function apply(ctx: Context): void {
   // One sidebar tab per card; choosing another product of that card only switches what the tab shows.
   const picksPanelId = `${id}/picks`
   const selection = createPickSelection()
-  ctx.effect(() => ctx.sidebarRightTabs.register({
-    id: picksPanelId, kind: 'luopan-picks', patterns: ['dsh-resource://luopan-picks/**'], priority: 'builtin',
-    canOpen: address => parsePicksAddress(address) !== undefined,
-    title: () => t('picks.panelTitle'),
-  }), 'luopan-report: picks sidebar type')
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
-    name: 'conversation.chat.node', key: 'luopan-picks', locale,
-    inject: (sessionId: SessionId) => ({
-      loadPicks: (pickId: string, signal: AbortSignal) => picksApi.items({ sessionId, pickId }, signal),
-      openPick: (pickId: string, seq: number) => {
-        const address = picksAddress(sessionId, pickId)
-        recordUiAction('luopan-picks', 'open', uiActionTarget(`${pickId}/${String(seq)}`))
-        selection.select(address, seq)
-        ctx.sidebarRight.openResourceIn(sessionId, address)
-      },
-      useSelectedPick: (pickId: string) => selection.useSelected(picksAddress(sessionId, pickId)),
-    }),
-  }, PicksCard))
-  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab', key: picksPanelId, locale, inject: () => ({ loadPicks: picksApi.items, selection }),
-  }, PicksPanel))
+  const review = createPickReview()
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(brandString<SessionId>(sessionId))
     if (scope === undefined) throw new Error(`luopan-report: Session ${sessionId} has no input scope`)
@@ -97,6 +78,29 @@ export function apply(ctx: Context): void {
     input.focus()
     return 'filled'
   }
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: picksPanelId, kind: 'luopan-picks', patterns: ['dsh-resource://luopan-picks/**'], priority: 'builtin',
+    canOpen: address => parsePicksAddress(address) !== undefined,
+    title: () => t('picks.panelTitle'),
+  }), 'luopan-report: picks sidebar type')
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'luopan-picks', locale,
+    inject: (sessionId: SessionId) => ({
+      sessionId,
+      review,
+      loadPicks: (pickId: string, signal: AbortSignal) => picksApi.items({ sessionId, pickId }, signal),
+      openPick: (pickId: string, seq: number) => {
+        const address = picksAddress(sessionId, pickId)
+        recordUiAction('luopan-picks', 'open', uiActionTarget(`${pickId}/${String(seq)}`))
+        selection.select(address, seq)
+        ctx.sidebarRight.openResourceIn(sessionId, address)
+      },
+      useSelectedPick: (pickId: string) => selection.useSelected(picksAddress(sessionId, pickId)),
+    }),
+  }, PicksCard))
+  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab', key: picksPanelId, locale, inject: () => ({ loadPicks: picksApi.items, selection, review, prefill }),
+  }, PicksPanel))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api: reportApi, prefill, recordUiAction }),
   }, ReportPanel))

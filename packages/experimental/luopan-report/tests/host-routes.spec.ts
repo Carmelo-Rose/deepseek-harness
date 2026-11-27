@@ -456,7 +456,7 @@ describe('luopan picks lane (real Loader composition)', () => {
     return session?.snapshotEvents().filter(event => event.type === 'luopan/picks-published') ?? []
   }
 
-  it('publishes a pick card into the daily AI选品 Session once per batch and marks updated sheets', async () => {
+  it('publishes a pick card into the daily 推荐 Session once per batch and marks updated sheets', async () => {
     const app = await boot()
     const batchId = await importSheet()
 
@@ -472,7 +472,7 @@ describe('luopan picks lane (real Loader composition)', () => {
       },
     }])
     const session = context?.sessions.get(SessionId('luopan-picks-2026-11-24'))
-    expect(session?.snapshotEvents().some(event => event.type === 'session/title' && event.data.title === 'AI选品 · 2026-11-24')).toBe(true)
+    expect(session?.snapshotEvents().some(event => event.type === 'session/title' && event.data.title === '推荐 · 2026-11-24')).toBe(true)
     expect(publishedEvents('luopan-picks-2026-11-24')).toEqual([])
 
     const repeated = await deliverPicks(app.base, batchId)

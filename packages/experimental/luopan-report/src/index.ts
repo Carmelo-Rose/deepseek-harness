@@ -28,7 +28,7 @@
  *
  * The `picks` lane reads its batch from the recommendation store `picks.db`
  * instead (see `picks.ts`): same daily Session shape (`luopan-picks-<date>`,
- * titled `AI选品 · <date>`), its own `luopan/picks-published` card event and
+ * titled `推荐 · <date>`), its own `luopan/picks-published` card event and
  * `luopanPicks` projection, and no scope check, because a pick batch is a
  * curated sheet rather than a slice of the collector's boards.
  *

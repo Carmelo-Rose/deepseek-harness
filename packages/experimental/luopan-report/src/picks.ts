@@ -4,7 +4,7 @@
  *
  * A pick batch is written to `picks.db` by the import script. Its delivery
  * folds into the tenant's daily `luopan-picks-<date>` Session (titled
- * `AI选品 · <date>`) as one `luopan/picks-published` event carrying the batch's
+ * `推荐 · <date>`) as one `luopan/picks-published` event carrying the batch's
  * counts only, exactly like a report card: no model run, idempotent per
  * `batchId` through the host-only `luopanPicks` projection, durable before the
  * route answers. The card then reads its rows through
@@ -30,8 +30,8 @@ import { serve } from './report-data.ts'
 import type { LuopanPicksPublished, LuopanPicksState } from './types.ts'
 
 export { PICKS_LANE } from './picks-import.ts'
-/** Daily Session title prefix of the picks lane. */
-export const PICKS_LABEL = 'AI选品'
+/** Daily Session title prefix of the picks lane. The card itself stays named AI选品. */
+export const PICKS_LABEL = '推荐'
 /** Session ids the card-data route accepts. */
 const PICKS_SESSION_ID = /^luopan-picks-\d{4}-\d{2}-\d{2}$/
 
