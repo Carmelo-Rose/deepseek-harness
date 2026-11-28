@@ -1,6 +1,7 @@
 /** Browser entry for the 1688 sourcing composer chip and catalog-result card. */
 
 import type { Context } from '@deepseek-ai/cordis'
+import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -23,6 +24,7 @@ export const inject = ['slots', 'conversation', 'locale']
 
 /** Register the Dewu sourcing composer chip and catalog-selection tool card. */
 export function apply(ctx: Context): void {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   ctx.effect(() => ctx.locale.register(NS, {
     zh, en, ja, es, fr, de, ru, pt,
   }), 'ui-dewu-sourcing: dictionaries')
@@ -65,5 +67,6 @@ export function apply(ctx: Context): void {
     // key; an equal priority throws at registration time. This card falls back to
     // plain text for non-Dewu job_output, so shadowing it is the intended layering.
     priority: -1,
+    inject: () => ({ recordUiAction }),
   }, DewuResultCard))
 }

@@ -29,7 +29,7 @@ kind: "package-reference"
 
 | 工具 | 参数 | 行为 |
 |---|---|---|
-| `generate_image` | `prompt`（必填）、`model`（可选 `nano-banana-2.1`，省略使用内核配置的默认模型）、`imageSize`（可选 `2K` / `4K` 高清，省略使用厂商默认分辨率）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6/8`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 发起一次内核请求并返回各槽位结果：已落盘图片（`attachmentId`、`mediaType`、`width`、`height`）加上失败槽位及其最后错误。省略 `referenceImageUrls` 时，读取最近最多 6 张用户会话附图（保留最新）经 `ctx.attachments` 转为 data URL 发送。 |
+| `generate_image` | `prompt`（必填）、`model`（可选 `nano-banana-2.1`，省略使用内核配置的默认模型）、`imageSize`（可选 `2K` / `4K` 高清，省略使用厂商默认分辨率）、`aspectRatio`（可选枚举，默认 `1:1`）、`variants`（可选枚举 `1/2/4/6/8`，默认 `1`）、`referenceImageUrls`（可选，最多 6 个 http(s) URL） | 多张图的普通修改发一次内核请求，每个槽位一张原图、提示词相同，各原图在工具时限内并行生成；忽略 `variants`，每张原图出一张。`perImage` 为 true，`variants` 是原图数，`sources` 列出每一张原图。`images` 只保留成功图，每张带 `sourceIndex`，不能按数组下标对原图。失败的槽位留在原序号，不影响其他张。内核在任何槽位开始前拒绝请求时，整次调用失败，和联合参考一样。`not-run` 只出现在旧版串行实现记录的结果里。一张图作用到另一张图上（换装、把商品放进场景、参考风格）的提示词仍是联合参考。明确的海报或共同参考仍联合，即使同时说出版本，`variants` 是这次请求的总输出张数。单独「分别出两版」、普通修改再要求多个版本，或普通修改和合成同时出现时，抛出 `ask_user_question` 指引且不调用厂商。省略 `referenceImageUrls` 时仍复用最近的用户附图。 |
 
 -----
 
@@ -89,6 +89,7 @@ schema 不变则前缀稳定。配置驱动的 `timeoutMs` 变化或插件生命
 ## 已知限制与后续工作
 
 - **此处没有模板层**：Workbench Image2 模板在 Image2 UI 里编译为提示词文本加参考图；`templateId` 绝不进入模型可见 schema。
+- **逐图读法** — 多张参考图的普通修改每张原图出一张，与 `variants` 无关。明确的合成、海报或共同参考仍是联合参考。没有这些说法的版本要求或冲突时，要求模型调用 `ask_user_question`，并且不生成。
 - **前台等待**：`execute()` 阻塞到全部槽位结束；厂商长轮询让调用时长等于槽位预算，而不是流式表面。
 - **自动参考图取最新**：省略 `referenceImageUrls` 时按时间正序取最近最多 6 张用户附图，对齐 Workbench 工具契约。
 

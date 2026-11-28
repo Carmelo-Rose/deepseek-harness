@@ -1,0 +1,108 @@
+{
+  "file": "平面AI模版提示词库.xlsx",
+  "sha256": "0cd87b0aba77d0698bf981091967aa24c7e1a2f688b7eb344894454f1df1e173",
+  "sheet": "周强",
+  "row": 5,
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageCell": "D5",
+      "promptCell": "E5",
+      "sourceImage": "xl/media/image19.jpeg",
+      "retainedImage": "source-image1.jpg",
+      "width": 790,
+      "height": 1331,
+      "originalPrompt": "一张冬日氛围电商海报人像。一位年轻亚洲女性的侧脸特写，棕色长发，涂豆沙色口红，双手合十贴在脸前，戴着米白色长毛绒半指手套：手套露出手指，手背缀有深咖色立体针织鹿角、一颗棕色木纹纽扣和一枚小麋鹿刺绣织标，绒毛丰盈柔软。她围着雾霾蓝粗针织围巾，身穿米白毛衣。背景为暖杏色虚化室内。柔和侧光，暖调治愈，浅景深，8K 写实摄影。顶部可后期叠加大号白色衬线字「Warm & Cozy」与「保暖手套」等排版文字。"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageCell": "F5",
+      "promptCell": "G5",
+      "sourceImage": "xl/media/image24.jpeg",
+      "retainedImage": "source-image2.jpg",
+      "width": 790,
+      "height": 1074,
+      "originalPrompt": "一张极简电商详情页排版图，浅暖灰背景大面积留白。中央横构图微距照片：米白色长毛绒针织面料的折叠局部，绒面中透出白色粗缝线迹，一双手轻捏面料展示厚度，绒毛蓬松丝丝分明，柔光高调，浅景深。上方居中斜体衬线英文「Focus on Details」，下方居中数行纤细中文文案小字。干净克制，8K 材质细节真实。（文字后期排版。）"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageCell": "H5",
+      "promptCell": "I5",
+      "sourceImage": "xl/media/image29.jpeg",
+      "retainedImage": "source-image3.jpg",
+      "width": 790,
+      "height": 1393,
+      "originalPrompt": "一张商业产品手持展示图。一只手从上方捏着一双米白色长毛绒半指手套的腕口，将两只手套垂挂展示：手套表面绒毛丰盈，手背各缀一对大红色立体针织鹿角、一颗棕色木纹纽扣和一枚麋鹿刺绣方织标，下方露出分指的半指开口。背景为暖杏色，手套下方铺同色毛绒毯，影棚柔光，通透明亮，暖白+正红撞色，8K 细节真实。左上预留排版区（后期加「亲肤不扎手 温柔包裹 / 轻暖 半指手套」标题）。"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageCell": "J5",
+      "promptCell": "K5",
+      "sourceImage": "xl/media/image4.jpeg",
+      "retainedImage": "source-image4.jpg",
+      "width": 790,
+      "height": 1590,
+      "originalPrompt": "一张暖调影棚电商模特特写。年轻亚洲女性棕色短卷发，妆容清透、橘粉色唇，双手戴白色长毛绒半指手套轻贴两颊，手指露出、自然张开，手套手背缀大红色立体针织鹿角、木纹纽扣与麋鹿织标，绒毛蓬松。她身穿草绿色罗纹针织毛衣内搭米白高领。背景纯净暖杏色无缝纸，柔光平打，白、红、绿撞色明快可爱，浅景深，8K 写实。（顶部 MODEL SHOW 标题后期加。）"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageCell": "L5",
+      "promptCell": "M5",
+      "sourceImage": "xl/media/image43.jpeg",
+      "retainedImage": "source-image5.jpg",
+      "width": 790,
+      "height": 1107,
+      "originalPrompt": "一张杂志留白排版电商图：照片占左侧约四分之三，右侧纯白竖条留白（后期加竖排英文）。画面为女性下半张脸与双手特写：她穿燕麦色麻花针织毛衣，双手交叉戴浅灰紫色长毛绒半指手套，手指露出轻抚下颌与毛衣，手套缀粉色立体针织鹿角、木纹纽扣和麋鹿织标。暖杏色背景，柔和漫射光，低饱和粉紫米配色，治愈温柔，8K 绒毛细节真实。"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageCell": "N5",
+      "promptCell": "O5",
+      "sourceImage": "xl/media/image48.jpeg",
+      "retainedImage": "source-image6.jpg",
+      "width": 790,
+      "height": 1335,
+      "originalPrompt": "一张冬日氛围人像特写，构图只保留人物鼻尖以下。她双手合十贴在脸前，手指露出交叠，戴米白色长毛绒半指手套，手背缀深咖色立体针织鹿角、棕色木纹纽扣与麋鹿刺绣织标，绒毛细密蓬松；身穿米白色麻花针织毛衣，棕色长发垂落。暖杏色背景，柔和暖光，米棕同色系温暖质感，浅景深，8K 真实摄影，细节丰富。"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageCell": "P5",
+      "promptCell": "Q5",
+      "sourceImage": "xl/media/image9.jpeg",
+      "retainedImage": "source-image7.jpg",
+      "width": 790,
+      "height": 1399,
+      "originalPrompt": "一张时尚电商模特特写。年轻亚洲女性棕色微卷齐肩发，脸上有自然雀斑，橘调唇色，戴金色耳环，神情慵懒直视镜头；双手举在脸颊与胸前，戴白色长毛绒半指手套，手指露出，手背缀大红色立体针织鹿角、木纹纽扣与麋鹿织标，身穿米白色罗纹毛衣。暖杏色背景，柔和影棚光，白红撞色点睛，胶片质感，8K 高清，皮肤与绒毛细节真实。"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageCell": "R5",
+      "promptCell": "S5",
+      "sourceImage": "xl/media/image14.jpeg",
+      "retainedImage": "source-image8.jpg",
+      "width": 790,
+      "height": 947,
+      "originalPrompt": "一张商业产品细节微距摄影。米白色长毛绒面料上，中央一枚棕色木纹四孔纽扣（带浅色描边字母装饰），两侧各一只大红色粗针织立体鹿角装饰探出绒面，红与米白撞色鲜明；绒毛纤长丰盈、丝丝分明，针织鹿角针脚清晰。极浅景深，焦点在纽扣，影棚柔光高调，暖白单色加红色点睛。顶部预留白色横条排版区（后期加「PARTICULARS ♥ 匠心细节」）。8K 超高清。"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageCell": "T5",
+      "promptCell": "U5",
+      "sourceImage": "xl/media/image34.jpeg",
+      "retainedImage": "source-image9.jpg",
+      "width": 790,
+      "height": 1619,
+      "originalPrompt": "一张上下双图的电商细节排版。上图：米白色长毛绒针织面料翻折边微距，绒面蓬松毛尖分明，折下露出细密针织底布，暖杏色背景，柔光浅景深。下图：同色绒面中央缝一枚米白色方形织标，织标上刺绣卡通麋鹿头像——黄色脸、红色鼻子、墨绿色鹿角，外圈浅棕月桂叶环绕，针脚清晰可爱。整体暖白低饱和，商业静物摄影，8K 材质细节真实。"
+    }
+  ],
+  "usage": "Source images illustrate people, composition and style only. Product reference images supplied at generation are the sole authority for the product. Source images are never used as generation masters."
+}

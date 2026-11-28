@@ -21,6 +21,7 @@
     { "path": "../ui-conversation/tsconfig.client.json" },
     { "path": "../ui-input-trigger" },
     { "path": "../ui-primitives" },
-    { "path": "../ui-slots" }
+    { "path": "../ui-slots" },
+    { "path": "../../feedback/ui-action-log" }
   ]
 }

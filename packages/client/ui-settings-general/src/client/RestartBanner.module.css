@@ -1,0 +1,157 @@
+/* Host-restart banner: a floating card on the toast surface, centered at the top of the frame.
+   It overlays rather than reserves space, so the page underneath never shifts. */
+
+.banner {
+  position: fixed;
+  top: calc(var(--dsh-frame-top-clearance, 0px) + 12px);
+  left: 50%;
+  /* Above the 1000 the image lightbox backdrop uses: the update notice must stay readable over a preview. */
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 12px 16px;
+  box-sizing: border-box;
+  border-radius: var(--dsw-radius-lg);
+  /* Same always-dark surface as Toast, so the notice reads as app chrome in both themes. */
+  background: var(--dsw-alias-toast-bg);
+  color: var(--dsw-alias-toast-label);
+  font-size: 14px;
+  line-height: 22px;
+  box-shadow: var(--dsw-shadow-lv3);
+  transform: translateX(-50%);
+  animation: restart-banner-in 200ms ease-out;
+  transition: opacity 200ms ease-out;
+}
+
+.banner[data-leaving] {
+  opacity: 0;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--dsw-alias-toast-action);
+}
+
+.banner[data-phase='slow'] .icon {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.banner[data-phase='recovered'] .icon {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.spinner {
+  animation: restart-spin 1s linear infinite;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 500;
+}
+
+.detail {
+  font-size: 12px;
+  line-height: 18px;
+  opacity: 0.72;
+}
+
+.action {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: none;
+  color: var(--dsw-alias-toast-action);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .action:hover {
+    opacity: 0.8;
+  }
+}
+
+.action:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* Indeterminate progress along the bottom edge: a bright segment sweeping across,
+   so the wait reads as work in progress rather than a frozen page. */
+.stream {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+}
+
+.stream::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--dsw-alias-toast-action), transparent);
+  animation: restart-stream 1.4s ease-in-out infinite;
+}
+
+@keyframes restart-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes restart-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes restart-stream {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Reduced motion keeps the words and drops the movement: no slide, spin or sweep. */
+@media (prefers-reduced-motion: reduce) {
+  .banner,
+  .spinner,
+  .stream::before {
+    animation: none;
+  }
+
+  .banner {
+    transition: none;
+  }
+
+  .stream::before {
+    width: 100%;
+    opacity: 0.4;
+  }
+}

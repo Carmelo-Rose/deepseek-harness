@@ -1,4 +1,4 @@
-/** Localized copy for report cards, category navigation, product details, and the report follow-up. */
+/** Localized copy for report cards, recommendation cards, category navigation, product details, and the report follow-up. */
 export const zh = {
   title: '罗盘报告', open: '查看完整报告', events: '异动明细', board: '榜单快照',
   'card.title': '{lane}异动', 'card.summary': '{events} 条异动 · 覆盖 {categories} 个二级类目',
@@ -24,6 +24,19 @@ export const zh = {
   'format.rules': '规则：点击、订单、支付金额都是区间，只比较档位高低，不要换算倍数；不要断言流量来源或名次变化的原因，只写“可能”；工具结果里没有的数据写“无数据”，不要推测；某轮标为“新进榜”说明此前不在榜，不能当作连续名次比较。',
   unavailable: '报告不存在或当前账号无权查看，请切换账号。', account: '切换账号', dismiss: '关闭',
   'event.NEW_ENTRY': '新进榜', 'event.RANK_UP_50': '上升 50+', 'event.RANK_UP_100': '上升 100+', 'event.RANK_UP_150': '上升 150+',
+  'picks.title': 'AI选品 · {category} · {total} 款', 'picks.revision': '更新版',
+  'picks.window': '榜单 {window}', 'picks.loading': '正在读取AI选品…', 'picks.failed': '无法读取AI选品。',
+  'picks.hint': '点一款，在右侧看完整核查', 'picks.more': '再显示 {count} 款',
+  'picks.col.product': '商品', 'picks.col.price': '抖音价', 'picks.col.buy': '拿货', 'picks.col.multiple': '倍数', 'picks.fact.filmable': '能拍',
+  'picks.buyLead': '≈{price}', 'picks.buyMissing': '未找到', 'picks.buyUnconfirmed': '未确认',
+  'picks.panelTitle': 'AI选品', 'picks.panelHeading': 'AI选品 · {category} · {total} 款',
+  'picks.prev': '上一款', 'picks.next': '下一款', 'picks.position': '{index} / {total}', 'picks.empty': '这张选品表没有商品。',
+  'picks.openCompass': '在罗盘查看', 'picks.openLead': '打开 1688 线索', 'picks.openLeadPrice': '1688 最低线索 ¥{price}',
+  'picks.reason': '判断理由', 'picks.grade': '同款判断：{grade}',
+  'picks.section.source': '1688 货源', 'picks.section.market': '市场数据', 'picks.section.basis': '核查原文',
+  'picks.link.offer': '1688 商品', 'picks.link.search': '1688 图搜', 'picks.link.compass': '罗盘', 'picks.link.douyin': '抖音', 'picks.link.other': '链接',
+  'picks.orders': '成交件数', 'picks.rank': '名次变化', 'picks.peers': '同行家数', 'picks.review': '好评率', 'picks.season': '季节',
+  'picks.filmableFull': '能不能拍', 'picks.source': '1688 核查', 'picks.dataDate': '数据日期', 'picks.evidence': '证据备注',
 }
 
 /** Dictionary keys shared by both languages. */
@@ -55,6 +68,19 @@ export const en = {
   'format.rules': 'Rules: clicks, orders, and payments are bands — compare bands only, never compute multiples; do not assert traffic sources or why ranks changed, only say "possibly"; write "no data" for anything the tool results lack instead of guessing; a round marked "new entry" means the product was off the board before, so do not compare it as a continuous rank.',
   unavailable: 'This report is missing or unavailable to this account. Switch accounts to continue.', account: 'Switch account', dismiss: 'Close',
   'event.NEW_ENTRY': 'New entry', 'event.RANK_UP_50': 'Climbed 50+', 'event.RANK_UP_100': 'Climbed 100+', 'event.RANK_UP_150': 'Climbed 150+',
+  'picks.title': 'AI picks · {category} · {total} products', 'picks.revision': 'Updated',
+  'picks.window': 'Board {window}', 'picks.loading': 'Loading AI picks…', 'picks.failed': 'Could not load these AI picks.',
+  'picks.hint': 'Choose a product to read its full check on the right', 'picks.more': 'Show {count} more',
+  'picks.col.product': 'Product', 'picks.col.price': 'Douyin', 'picks.col.buy': 'Cost', 'picks.col.multiple': 'Markup', 'picks.fact.filmable': 'Filmable',
+  'picks.buyLead': '≈{price}', 'picks.buyMissing': 'Not found', 'picks.buyUnconfirmed': 'Unconfirmed',
+  'picks.panelTitle': 'AI picks', 'picks.panelHeading': 'AI picks · {category} · {total}',
+  'picks.prev': 'Previous', 'picks.next': 'Next', 'picks.position': '{index} / {total}', 'picks.empty': 'This sheet has no products.',
+  'picks.openCompass': 'Open in Luopan', 'picks.openLead': 'Open 1688 lead', 'picks.openLeadPrice': 'Cheapest 1688 lead ¥{price}',
+  'picks.reason': 'Why', 'picks.grade': 'Same-product check: {grade}',
+  'picks.section.source': '1688 sourcing', 'picks.section.market': 'Market data', 'picks.section.basis': 'Check notes',
+  'picks.link.offer': '1688 offer', 'picks.link.search': '1688 image search', 'picks.link.compass': 'Luopan', 'picks.link.douyin': 'Douyin', 'picks.link.other': 'Link',
+  'picks.orders': 'Orders', 'picks.rank': 'Rank change', 'picks.peers': 'Peer sellers', 'picks.review': 'Positive rate', 'picks.season': 'Season',
+  'picks.filmableFull': 'Filmable', 'picks.source': '1688 check', 'picks.dataDate': 'Data date', 'picks.evidence': 'Evidence',
 } satisfies Record<ReportKey, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

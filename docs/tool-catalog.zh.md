@@ -62,7 +62,7 @@
 | `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-video-to-prompt` | `video_to_prompt` | `ctx.tools` | `tool/call`、`tool/result` | - | 本地 `videoPath` 经可选的 `ctx.fs` 服务读取；没有挂载它的组合只接受 `videoUrl`。schema 采集从不执行该工具，因此这里不会发生文件系统或厂商访问。 |
 | `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`、`ctx.imageGeneration` | `tool/call`、`a durable attachment per generated image`、`tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
-| `@deepseek-ai/dsh-tool-generate-video` | `generate_video` | `ctx.tools`、`ctx.attachments` | `tool/call`、`a durable MP4 attachment`、`tool/result` | - | 作为独立的单一用途工具直接调用 MiniMax H3 生成与结果端点，再把临时结果 URL 存为持久 MP4 附件。 |
+| `@deepseek-ai/dsh-tool-generate-video` | `generate_video` | `ctx.tools`、`ctx.attachments` | `tool/call`、`a durable MP4 attachment`、`tool/result` | - | 通过共享 GrsAI 适配生成 MiniMax H3 或 Wan 3.0 视频，校验模型素材限制和十五秒上限，持久保存下载的 MP4，而非临时结果链接。 |
 | `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`、`dewu_sourcing_run` | `ctx.tools`、`ctx.subprocess` | `tool/call`、`tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
 | `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`、`luopan_events`、`luopan_product`、`luopan_runs` | `ctx.tools` | `tool/call`、`tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
@@ -3102,7 +3102,7 @@ web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可�
 
 ### `product_set`
 
-Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，做好告诉你」) and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. You are notified in-session when the job finishes; then call job_output once and relay the result truthfully. A partial-success or failed result is never a completed set. Preserve its success/total counts, every failed source, recorded attempt count, and safe retry instructions. Only say the set is complete when every selected branch and image succeeded. When it carries a 成品目录 fenced block, copy that block verbatim into your reply, as the last thing you say: the operator opens the network drive by copying the path out of it, so never rewrite, shorten, translate, or reformat the path, and never replace the block with prose. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
+Start one product-set image pipeline for a relative product folder under the Host source root (原图 → 主图/SKU/images). Call when the user asks to make a product set, including prompts like `请制作商品套图：<relativePath>`. Returns a background job id immediately. Reply to the user in one short sentence (for example 「开始做了，完成后结果卡会显示成品路径」) and stop; a run can take many minutes. If admission reports an existing job id with an unknown outcome, query that id and never submit a duplicate automatically. Failed detail pages retry up to three times inside the job; do not start another product_set for the same failure unless the user asks. A succeeded run with a published directory delivers its path on the result card and sends no completion notice; never promise a follow-up message. Partial, failed, or cancelled runs are notified in-session; then call job_output once and relay the result truthfully. A partial-success or failed result is never a completed set. Preserve its success/total counts, every failed source, recorded attempt count, and safe retry instructions. Only say the set is complete when every selected branch and image succeeded. On success with a published directory, reply only with the verbatim path fenced block: no 成品目录 heading, completion sentence, or counts. For partial, failed, or cancelled results, report required failures and warnings before the delivery block. Never rewrite, shorten, translate, or reformat the path, or invent an unpublished path. Do not mention .dsh-images, recovery folders, slot ids, hashes, templates internals, or logs. Do not busy-poll job_output, do not sleep on the job, and do not set wait:true (the default wait is far shorter than a product-set).
 
 ```json
 {
@@ -3257,7 +3257,7 @@ Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/t
 
 ### `generate_image`
 
-调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，多张并行生成）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。返回每张图的尺寸与失败原因，如实转述张数、尺寸和失败原因，不要编造图片内容。
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
 
 ```json
 {
@@ -3295,7 +3295,7 @@ Source: [`packages/media/tool-video-to-prompt/src/index.ts`](../packages/media/t
     },
     "variants": {
       "type": "number",
-      "description": "Parallel images to generate. Defaults to 1.",
+      "description": "Total images for a joint reference. Defaults to 1. An ordinary edit of several sources ignores it and makes one image per source.",
       "enum": [
         1,
         2,
@@ -3328,7 +3328,7 @@ generate_image and image_to_prompt share the media group but not a seam: generat
 
 ### `generate_video`
 
-调用 MiniMax H3 生成短视频。prompt 必填；aspectRatio 可选（landscape/portrait，默认 landscape）；resolution 可选（480p/768p/1080p，默认 768p）；duration 可选（默认 5 秒，480p/768p 最多 15 秒，1080p 最多 10 秒）；referenceImageUrls 最多 9 个，可省略并使用本次用户消息的附图，不复用更早消息的图片；referenceAudioUrls 最多 3 个。生成通常需要数分钟。
+生成最长 15 秒的视频。MiniMax H3 支持 1–15 秒（1080p 最多 10 秒）、480p/768p/1080p、最多 9 张参考图和 3 段音频；Wan 3.0 支持 3–15 秒、480p/720p/1080p、最多 10 张图和 5 段音频（每段最多 15 秒），或一个参考 MP4 加参考图。首尾帧必须成对，不能与其他参考素材混用。视频附件必须来自本次用户消息。生成通常需要数分钟，失败或停止后不要自动重复提交。
 
 ```json
 {
@@ -3336,46 +3336,83 @@ generate_image and image_to_prompt share the media group but not a seam: generat
   "properties": {
     "prompt": {
       "type": "string",
-      "description": "Video prompt; Chinese or English."
+      "description": "Describe the subject, motion, camera and sound."
+    },
+    "model": {
+      "type": "string",
+      "description": "Enabled video model; omission uses the configured default.",
+      "enum": [
+        "minimax-h3",
+        "wan-3.0"
+      ]
     },
     "aspectRatio": {
       "type": "string",
-      "description": "Output orientation. Defaults to landscape.",
+      "description": "Output ratio. H3 supports 16:9 and 9:16.",
       "enum": [
-        "landscape",
-        "portrait"
+        "16:9",
+        "9:16",
+        "21:9",
+        "4:3",
+        "1:1",
+        "3:4"
       ]
     },
     "resolution": {
       "type": "string",
-      "description": "Output resolution. Defaults to 768p.",
+      "description": "Model-supported resolution; H3 uses 768p, Wan uses 720p.",
       "enum": [
         "480p",
+        "720p",
         "768p",
         "1080p"
       ]
     },
     "duration": {
       "type": "number",
-      "description": "Duration in whole seconds. Defaults to 5."
+      "description": "Whole seconds, default 5; maximum 15 with model-specific limits."
     },
     "seed": {
       "type": "number",
-      "description": "Optional deterministic vendor seed."
+      "description": "Optional integer seed."
+    },
+    "promptSkill": {
+      "type": "boolean",
+      "description": "H3-only prompt optimization, default true. Omit for Wan."
     },
     "referenceImageUrls": {
       "type": "array",
-      "description": "Optional image http(s) or data URLs, at most 9.",
+      "description": "Image URLs or data URLs. Omit to use this user message’s images.",
       "items": {
         "type": "string"
       }
     },
     "referenceAudioUrls": {
       "type": "array",
-      "description": "Optional audio http(s) or data URLs, at most 3.",
+      "description": "Audio URLs or data URLs; cannot accompany frames or a reference video.",
       "items": {
         "type": "string"
       }
+    },
+    "firstFrame": {
+      "type": "string",
+      "description": "First-frame image URL or data URL; requires lastFrame."
+    },
+    "lastFrame": {
+      "type": "string",
+      "description": "Last-frame image URL or data URL; requires firstFrame."
+    },
+    "referenceVideoAttachmentId": {
+      "type": "string",
+      "description": "Attachment ID of an MP4 in the current user message, Wan only. Never send base64 here."
+    },
+    "startSeconds": {
+      "type": "number",
+      "description": "Reference video start offset, default 0, nonnegative."
+    },
+    "requireAudio": {
+      "type": "boolean",
+      "description": "Use reference video sound, default false; does not guarantee an unchanged soundtrack."
     }
   },
   "required": [
@@ -3386,7 +3423,7 @@ generate_image and image_to_prompt share the media group but not a seam: generat
 
 来源：[`packages/media/tool-generate-video/src/index.ts`](../packages/media/tool-generate-video/src/index.ts)
 
-作为独立的单一用途工具直接调用 MiniMax H3 生成与结果端点，再把临时结果 URL 存为持久 MP4 附件。
+通过共享 GrsAI 适配生成 MiniMax H3 或 Wan 3.0 视频，校验模型素材限制和十五秒上限，持久保存下载的 MP4，而非临时结果链接。
 
 <a id="deepseek-aidsh-experimental-tool-dewu-bridge"></a>
 

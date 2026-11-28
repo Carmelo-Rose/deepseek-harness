@@ -495,10 +495,10 @@ describe('package payload constraints', () => {
     ])
   })
 
-  it('publishes only the image-generation slot-result runtime leaf from the emitted tree', () => {
+  it('publishes only the image-generation pure runtime leaves from the emitted tree', () => {
     const dir = 'packages/media/image-generation'
     const manifest = JSON.parse(readFileSync(new URL('../packages/media/image-generation/package.json', import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
-    const expectedFiles = ['locale/*.json', 'lib/index.js', 'lib/types/slot-result.js', 'lib/types/**/*.d.ts', 'lib/types/**/*.d.ts.map', 'lib/**/*.js.map', 'src']
+    const expectedFiles = ['locale/*.json', 'lib/index.js', 'lib/types/slot-result.js', 'lib/types/reference-dispatch.js', 'lib/types/**/*.d.ts', 'lib/types/**/*.d.ts.map', 'lib/**/*.js.map', 'src']
 
     expect(expectedDshPackageFiles(manifest)).toEqual(expectedFiles)
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])

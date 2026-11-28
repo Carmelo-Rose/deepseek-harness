@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
 import type { ComplianceProductId, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import type {} from '@deepseek-ai/dsh-product-compliance/remote'
+import { uiActionRecorderFrom } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { ComplianceChip } from './ComplianceChip.tsx'
 import { ComplianceToolView } from './ComplianceToolView.tsx'
 import { ReportCard, ReportTitle } from './ReportCard.tsx'
@@ -37,6 +38,7 @@ export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 
  * @returns after the generated Remote contribution is available.
  */
 export async function mountProductCompliance(ctx: Context, contribution: TypertRemoteContribution): Promise<void> {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   const locale = 'productCompliance'
   const id = '@deepseek-ai/dsh-ui-product-compliance'
   ctx.effect(() => ctx.locale.register(locale, {
@@ -224,6 +226,7 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
       },
       refreshReport: (reportId: ComplianceReportId) => { api.refreshReport(sessionId, reportId) },
       useReportUpdates: createReportUpdates((reportId) => { api.refreshReport(sessionId, reportId) }),
+      recordUiAction,
     }),
   }, ReportCard))
   ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({

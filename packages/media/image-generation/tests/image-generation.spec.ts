@@ -126,7 +126,7 @@ describe('imageGeneration request validation', () => {
 
   it('rejects an unsupported variants count', async () => {
     vi.stubGlobal('fetch', vi.fn())
-    await expect(ctx.imageGeneration.generate({ ...REQUEST, variants: 3 as never }).result)
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, variants: 3 }).result)
       .rejects.toThrow('variants')
   })
 
@@ -177,6 +177,21 @@ describe('imageGeneration request validation', () => {
       variants: 2,
       slotReferenceImages: [['https://img.example/a.png']],
     }).result).rejects.toThrow('slotReferenceImages length')
+  })
+
+  it('accepts an odd slot count only with one reference list per slot', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) =>
+      String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/s.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, variants: 3 }).result)
+      .rejects.toThrow('variants must be one of 1 / 2 / 4 / 6 / 8')
+    expect(fetchMock).not.toHaveBeenCalled()
+    const snapshot = await ctx.imageGeneration.generate({
+      ...REQUEST,
+      variants: 3,
+      slotReferenceImages: [0, 1, 2].map(i => [`https://img.example/source-${String(i)}.png`]),
+    }).result
+    expect(snapshot.succeeded).toBe(3)
   })
 
   it('rejects a per-slot list longer than six', async () => {

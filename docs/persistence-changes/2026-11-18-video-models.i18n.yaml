@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-11-18-video-models.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-11-18-video-models.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-11-18-video-models:
+  en: fcadd734346ce916
+  zh: 664528a33f2debb9
+/2026-11-18-video-models/summary:
+  en: 2b73f477769b2381
+  zh: ef83bfc354cda67e
+/2026-11-18-video-models/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-11-18-video-models/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-11-18-video-models/compatibility:
+  en: be1e6140e1c85737
+  zh: 1f7c836b40788519
+/2026-11-18-video-models/verification:
+  en: 3d4762cc90445eb8
+  zh: 2968e056e4aaedc4
+/2026-11-18-video-models/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

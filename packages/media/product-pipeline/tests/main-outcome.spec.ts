@@ -31,7 +31,7 @@ describe('main image outcome reports', () => {
     })
   })
 
-  it('reports published files beside vendor failures while retaining accepted tasks for inspection', () => {
+  it.each([false, true])('reports published files beside vendor failures while retaining accepted tasks (cancelled=%s)', (cancelled) => {
     const record = productJobRecordSchema.parse({
       id: 'product-set-00000000-0000-0000-0000-000000000000', owner: 'session-test', tenant: 'test',
       sourceRoot: '/source', detailRoot: '/detail', request: { relativePath: 'p1', workflowId: 'hat-main', mainBackend: 'cloud', range: 'main' },
@@ -50,8 +50,8 @@ describe('main image outcome reports', () => {
       { stem: 'accepted', attempts: 1, reasonCode: 'submission-outcome-unknown', retryable: false },
     ] })
     const text = renderInterruptedProductSetJobOutput({ relativePath: 'p1', main: outcome,
-      publishedFiles: ['主图/done.png'], cancelled: false, unresolved: true, reason: 'task deadline reached' }, '/detail/p1')
-    expect(text).toContain('部分成功，已交付 1 张')
+      publishedFiles: ['主图/done.png'], cancelled, unresolved: true, reason: 'task deadline reached' }, '/detail/p1')
+    expect(text).toContain(cancelled ? '商品任务已取消，已完成成品保留' : '部分成功，已交付 1 张')
     expect(text).toContain('主图成功 1/3 张')
     expect(text).toContain('failed.jpg（已尝试 3 次）')
     expect(text).toContain('仅重新生成失败图片」重试 failed.jpg，已成功图片保留')

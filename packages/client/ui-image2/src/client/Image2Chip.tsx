@@ -9,6 +9,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice, Image2ReferenceModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
   ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerTool,
@@ -84,6 +85,8 @@ export interface Image2ChipInjected {
   endSubjectSend: (refs: readonly string[], committed: boolean) => void
   /** Session-authorized loader for a saved card's thumbnail. */
   loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) => Promise<string>
+  /** Local click log. Absent in a composition that has not mounted the writer. */
+  recordUiAction?: UiActionRecorder
   hooks: {
     /** The entry id holding composer tool focus, or null while none does. */
     toolFocus: ObservableSnapshot<string | null>
@@ -122,7 +125,7 @@ export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
-  loadImage, useModelStatus, t,
+  loadImage, useModelStatus, recordUiAction = () => undefined, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -542,6 +545,7 @@ export function Image2Chip({
           }))}
           onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
           onSelect={(id) => {
+            recordUiAction('image2', 'aspect-ratio', id)
             actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
             setOpen(null)
           }}

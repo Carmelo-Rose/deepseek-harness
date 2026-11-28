@@ -19,6 +19,7 @@ import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { SessionId, type SessionId as SessionIdBrand } from '@deepseek-ai/dsh-session/types'
 import type { ComfyClient } from './comfyui.ts'
 import { runLogoInpaint } from './comfyui.ts'
+import { productZipDisposition, streamProductDeliverablesZip, type ProductDeliverableFile } from './download.ts'
 import { logoRemovalPageHtml } from './logo-page.ts'
 import { readLogoRemovalPublication } from './logo-removal-publication.ts'
 import type { LogoRemovalPublication } from './types.ts'
@@ -196,7 +197,7 @@ export class LogoRemovalService {
   /**
    * Answer the page and its JSON operations.
    * @param request - GET/HEAD/POST on {@link LOGO_REMOVAL_PATH}.
-   * @returns the HTML page, a committed JSON snapshot, or an image file.
+   * @returns the HTML page, a committed JSON snapshot, an image file, or a ZIP.
    */
   fetch(request: Request): Promise<Response> {
     const batchId = request.method === 'POST' ? new URL(request.url).searchParams.get('batch') : null
@@ -243,6 +244,7 @@ export class LogoRemovalService {
       if (request.method === 'GET' && op === 'file') {
         return await this.file(requireId(url, 'batch'), requireId(url, 'item'), url.searchParams.get('kind') ?? '')
       }
+      if (request.method === 'GET' && op === 'zip') return this.zip(requireId(url, 'batch'), url.searchParams.get('ids') ?? '', request)
       if (request.method === 'POST' && op === 'image2') return jsonOk(await this.handToImage2(requireId(url, 'batch'), request))
       return jsonError(new LogoRemovalError('product-pipeline: unknown logo removal operation', 400, 'invalid-request'))
     } catch (error: unknown) {
@@ -569,6 +571,26 @@ export class LogoRemovalService {
     return this.options.outputDir || path.join(this.options.storeDir, batchId)
   }
 
+  private zip(batchId: string, ids: string, request: Request): Response {
+    const batch = this.batch(batchId)
+    const wanted = new Set(ids.split(',').map(id => id.trim()).filter(id => ID_PATTERN.test(id)))
+    const files: ProductDeliverableFile[] = []
+    const used = new Set<string>()
+    for (const item of batch.items) {
+      if (!wanted.has(item.id)) continue
+      if (item.status !== 'done' && item.status !== 'skipped') continue
+      files.push({ entry: uniqueZipName(item.name, used), absolute: this.resultPath(batch.id, item.id) })
+    }
+    if (files.length === 0) throw new LogoRemovalError('product-pipeline: nothing selected is ready to download', 404, 'not-found')
+    const headers = {
+      'content-type': 'application/zip',
+      'content-disposition': productZipDisposition('logo-removal'),
+      'cache-control': 'no-store',
+    }
+    if (request.method === 'HEAD') return new Response(null, { status: 200, headers })
+    return new Response(streamProductDeliverablesZip(files, request.signal), { status: 200, headers })
+  }
+
   private async exportResult(batch: BatchRecord, item: ItemRecord): Promise<void> {
     if (!this.options.outputDir) return
     const target = path.join(this.exportDirectory(batch.id), fileName(item.name))
@@ -661,6 +683,24 @@ function requireId(url: URL, key: string): string {
   const value = url.searchParams.get(key) ?? ''
   if (!ID_PATTERN.test(value)) throw new LogoRemovalError(`product-pipeline: ${key} must be a UUID`, 400, 'invalid-request')
   return value
+}
+
+function uniqueZipName(name: string, used: Set<string>): string {
+  const cleaned = name.replaceAll('\\', '/')
+  let candidate = cleaned
+  let suffix = 2
+  while (used.has(candidate)) {
+    const slash = cleaned.lastIndexOf('/')
+    const dir = slash >= 0 ? cleaned.slice(0, slash + 1) : ''
+    const base = slash >= 0 ? cleaned.slice(slash + 1) : cleaned
+    const dot = base.lastIndexOf('.')
+    candidate = dot > 0
+      ? `${dir}${base.slice(0, dot)}-${String(suffix)}${base.slice(dot)}`
+      : `${dir}${base}-${String(suffix)}`
+    suffix += 1
+  }
+  used.add(candidate)
+  return candidate
 }
 
 function safeReason(error: unknown): string {

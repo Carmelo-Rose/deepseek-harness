@@ -30,6 +30,8 @@ kind: "package-reference"
 | `generate(request, options?)` | 返回运行句柄：全部槽位结束后 `result` 以终态快照 resolve；`cancel()` 软取消。`options.signal` 硬中止在飞厂商请求并令 `result` reject；`options.onUpdate` 在每次槽位变化后收到新快照。 |
 | `resume(request, options?)` | 使用 `request.model` 轮询已检查点保存的 `request.taskId`，不重新提交 generate 请求，然后保存恢复的图片或返回终态失败快照。原截止时间已过时，只进行一次有界结果查询；任务仍处理中就保留 ID 并失败。 |
 
+`resolveImageReferenceDispatch`（来自 `@deepseek-ai/dsh-image-generation/reference-dispatch` 子路径）把一条提示词和原图数量读成 `joint`、`each` 或 `clarify`。它不调用厂商。Image2 和 `generate_image` 在组装内核请求前使用它。两张及以上原图的普通修改是 `each`，与调用方选的张数无关：每张原图出一张。明确的合成、海报或共同参考是 `joint`，同时说出版本也一样。一张图作用到另一张图上的提示词也是 `joint`，与逐图读法出现之前所有多图请求一致：用图号或位置指图（`图1`、`图片2`、`第二张`、`另一张`）、把商品或衣服放到另一张图上（`换到`、`放到`、`穿上`、`身上`），或参考某张图的样子。共同参考（`一起参考`）可以同时带修改。这两类提示词同时又说每张各自修改（`每张`、`分别`）时是 `clarify`。没有这些说法的版本要求，或互相冲突的提示词，是 `clarify`。`clarify` 带原因：提示词本身冲突是 `conflict`，逐图修改又要求参考模型是 `reference-models`；`imageReferenceClarifyText` 对两种原因各有一句给用户的话。带 `slotReferenceImages` 的请求可以用 1 到 8 的任意 `variants`，因为每个槽位各自调用一次厂商；共享参考图的请求仍只接受 `VARIANT_COUNTS` 里的值。
+
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重；设置 `slotReferenceImages` 时须省略）、可选 `slotReferenceImages`（每个变体槽一张列表，每张最多 6 张；槽 `i` 发送列表 `i`）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
 其他模型省略 `imageSize` 时使用厂商默认分辨率；Nano Banana 2.1 则默认高清 2K，包括它被设为默认模型时。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`-flare` 与 `-sunburst` 这几个 id 是按厂商文档加进这份清单的，没有做过真实调用探测。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及生效的 `imageSize` / `quality` / `background`（若存在）。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
@@ -88,6 +90,7 @@ kind: "package-reference"
 - **结果图不缩放**：单边超出附件准入限制（2000px）的图片按准入错误判定该槽失败；内核绝不在准入政策背后偷偷 resize。
 - **落盘媒体类型取自声明**：落盘媒体类型来自厂商响应的 `content-type`（未知类型回退 `image/png`）；附件存储会用解码字节校验，厂商头撒谎则该槽失败。
 - **结果不去重**：多槽产出完全相同的厂商输出时，按内容寻址存储每个槽各自落盘（`attachmentId` 相同），这是有意行为。
+- **逐图读法** — 多张图的普通修改，每张原图各改一次，与调用方选的张数无关。明确的合成、海报、共同参考，一张图作用到另一张图上（换装、把商品放进场景、参考风格），以及没有修改要求也没有版本要求的提示词，仍是联合参考。判断依据是一份固定的中文说法表，表外的跨图说法仍会读成逐图修改。没有这些说法的版本要求，或互相冲突时是 `clarify`，并且不调用厂商。暂不支持每张原图出多个版本。
 
 <a id="dev-note"></a>
 ### 开发备注

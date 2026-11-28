@@ -55,6 +55,7 @@ import {
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, resolveExampleMode, runLoaderSmoke } from '@deepseek-ai/dsh-loader-smoke'
 import { resolvePwshPath } from '@deepseek-ai/dsh-pwsh-local'
 import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@deepseek-ai/dsh-llm-replay'
+import { IMAGE_REFERENCE_MODELS_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const snapshotsRoot = fileURLToPath(new URL('./', import.meta.url))
@@ -583,6 +584,50 @@ const workspaceSetups: Record<string, (cwd: string) => Promise<void>> = {
       await utimes(target, mtime, mtime)
     }
   },
+}
+
+const IMAGE2_SCARF_PROMPT = '将图片1中的围巾的款式替换成图片2的款式，保留图片1围巾的系法。'
+
+/**
+ * Joint numbered-image request: one persisted job, both images in one local POST,
+ * and a vendor failure rather than a generated image.
+ * @param log - primary session captured from the headless run.
+ * @param cwd - workspace that received the stub observation.
+ */
+async function verifyImage2NumberedJoint(log: string, cwd: string): Promise<void> {
+  const events = parseSessionLog(log)
+  const starts = events.filter(event => event.type === 'image2/job-start')
+  expect(starts, 'image2-numbered-joint: job-start count').toHaveLength(1)
+  const start = starts[0]!.data as JsonObject
+  expect(start.prompt, 'image2-numbered-joint: prompt').toBe(IMAGE2_SCARF_PROMPT)
+  expect(start.variants, 'image2-numbered-joint: variants').toBe(1)
+  expect(start.eachImage, 'image2-numbered-joint: joint request has no eachImage').toBeUndefined()
+  expect(start.includeReferenceModels, 'image2-numbered-joint: reference models stay off').toBeUndefined()
+  const ends = events.filter(event => event.type === 'image2/job-end')
+  expect(ends, 'image2-numbered-joint: job-end count').toHaveLength(1)
+  const snapshot = (ends[0]!.data as JsonObject).snapshot as JsonObject
+  expect(snapshot.succeeded, 'image2-numbered-joint: no successful slot').toBe(0)
+  expect(snapshot.failed, 'image2-numbered-joint: stub failure').toBe(1)
+  const slots = snapshot.slots as JsonObject[]
+  expect(slots, 'image2-numbered-joint: one slot').toHaveLength(1)
+  expect(slots[0]?.status).toBe('failed')
+  expect(slots[0]?.errorSource).toBe('vendor')
+  expect(JSON.parse(await readFile(join(cwd, 'vendor-posts.json'), 'utf8'))).toEqual([
+    { path: '/v1/api/generate', imageCount: 2 },
+  ])
+}
+
+/**
+ * Per-image edit with reference models: the product throws before a job or a
+ * vendor call. The thrown sentence is a workspace file, not a session event.
+ * @param log - primary session captured from the headless run.
+ * @param cwd - workspace that received the refusal observation.
+ */
+async function verifyImage2ReferenceRefusal(log: string, cwd: string): Promise<void> {
+  const events = parseSessionLog(log)
+  expect(events.some(event => event.type.startsWith('image2/job-')), 'image2-each-reference-refusal: no job event').toBe(false)
+  expect(JSON.parse(await readFile(join(cwd, 'vendor-posts.json'), 'utf8'))).toEqual([])
+  expect(await readFile(join(cwd, 'rejection.txt'), 'utf8')).toBe(`${IMAGE_REFERENCE_MODELS_USER_MESSAGE}\n`)
 }
 
 async function collectScenarios(): Promise<HeadlessScenario[]> {
@@ -1563,6 +1608,16 @@ describe('headless recorded-session snapshots', () => {
               expect(log).toContain('# Office task routing')
             }
             if (scenario.name === 'advanced-toolchain') verifyAdvancedToolchain(actualLogs)
+            if (scenario.name === 'image2-numbered-joint') {
+              const log = actualLogs[0]?.content
+              if (log === undefined) throw new Error('image2-numbered-joint: primary Session is missing')
+              await verifyImage2NumberedJoint(log, cwd)
+            }
+            if (scenario.name === 'image2-each-reference-refusal') {
+              const log = actualLogs[0]?.content
+              if (log === undefined) throw new Error('image2-each-reference-refusal: primary Session is missing')
+              await verifyImage2ReferenceRefusal(log, cwd)
+            }
             if (scenario.name === 'hat-detail-order') {
               const log = actualLogs[0]?.content
               if (log === undefined) throw new Error('hat-detail-order: primary Session is missing')

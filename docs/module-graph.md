@@ -345,6 +345,7 @@ flowchart TD
   subgraph group_feedback["packages/feedback"]
     pkg_command_feedback["command-feedback"]
     pkg_message_feedback["message-feedback"]
+    pkg_ui_action_log["ui-action-log"]
   end
   subgraph group_guard["packages/guard"]
     pkg_intent_clarification_prompt["intent-clarification-prompt"]
@@ -546,6 +547,7 @@ flowchart TD
   pkg_credentials_local --> pkg_home_paths
   pkg_credentials_local --> pkg_launch_environment
   pkg_experimental_liveshare --> pkg_scope
+  pkg_ui_action_log --> pkg_typert_protocol
   pkg_anonymous_user_id --> pkg_brand
   pkg_anonymous_user_id --> pkg_home_paths
   pkg_media_upload_tos --> pkg_media_upload
@@ -1897,6 +1899,7 @@ flowchart TD
 | [`computer-use`](../packages/computer-use/computer-use) | `computer-use` | [`brand`](../packages/util/brand) |
 | [`credentials-local`](../packages/credentials/credentials-local) | `credentials` | [`atomic-write`](../packages/util/atomic-write), [`credentials`](../packages/credentials/credentials), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment) |
 | [`experimental-liveshare`](../packages/experimental/liveshare) | `experimental` | [`scope`](../packages/core/scope) |
+| [`ui-action-log`](../packages/feedback/ui-action-log) | `feedback` | [`typert-protocol`](../packages/typert/protocol) |
 | [`anonymous-user-id`](../packages/identity/anonymous-user-id) | `identity` | [`brand`](../packages/util/brand), [`home-paths`](../packages/util/home-paths) |
 | [`media-upload-tos`](../packages/media/media-upload-tos) | `media` | [`media-upload`](../packages/media/media-upload) |
 | [`video-resolve-douyin`](../packages/media/video-resolve-douyin) | `media` | [`video-resolve`](../packages/media/video-resolve) |

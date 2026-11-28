@@ -68,6 +68,7 @@
     "@deepseek-ai/dsh-entitlement-policy": "workspace:*",
     "@deepseek-ai/dsh-image-generation": "workspace:*",
     "@deepseek-ai/dsh-image2-mode": "workspace:*",
+    "@deepseek-ai/dsh-ui-action-log": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",

@@ -4,7 +4,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$Work,      # built clone, e.g. D:\hyk_sort\apps\dsh-cand-<sha7>
   [Parameter(Mandatory = $true)][string]$Rel,       # NEW release dir under D:\hyk_sort\releases
-  [Parameter(Mandatory = $true)][string]$LiveRel    # live runtime dir (read only: bundle tarball + lock)
+  [Parameter(Mandatory = $true)][string]$LiveRel,   # live runtime dir (read only: bundle tarball + lock)
+  [string]$AllowChangedNotes = ''                   # released entry ids the user approved editing this once (comma list)
 )
 $ErrorActionPreference = 'Continue'
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
@@ -21,7 +22,9 @@ function Step([string]$name, [scriptblock]$body) {
 
 if (Test-Path $Rel) { throw "release dir already exists, refusing to reuse it: $Rel" }
 if (-not (Test-Path "$Work\.dsh-build\client-build-environment.json")) { throw "no client build record in $Work - build first" }
-Step 'release notes: released entries unchanged' { node "$tmp\check-release-notes.mjs" --repo $Work --live $LiveRel }
+$notesArgs = @('--repo', $Work, '--live', $LiveRel)
+if ($AllowChangedNotes) { $notesArgs += @('--allow-changed', $AllowChangedNotes) }
+Step 'release notes: released entries unchanged' { node "$tmp\check-release-notes.mjs" @notesArgs }
 New-Item -ItemType Directory -Force "$Rel\tarballs" | Out-Null
 
 Push-Location $Work

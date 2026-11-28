@@ -31,7 +31,7 @@ export const ChatFlow = memo(function ChatFlow({
 }: ChatFlowSlotProps) {
   const nodeStore = useChat(snapshot => snapshot.nodes)
   const running = useSession(snapshot => snapshot.running)
-  const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
+  const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting' || state === 'restarting')
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
   const runningStartTime = useChatNode(latestTurnAnchor ?? '', (node) => {
     const location = node?.location

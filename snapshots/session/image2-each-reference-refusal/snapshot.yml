@@ -1,0 +1,13 @@
+version: 1
+scenario: image2-each-reference-refusal
+profile: headless
+composition: image2-numbered-dispatch
+recording: authored
+header:
+  class: image2-numbered-dispatch
+  systemPromptSource: product-template-range
+  toolSchemasSource: product-template-range
+environment:
+  DSH_IMAGE2_DISPATCH_CASE: refusal
+workspace:
+  final: true

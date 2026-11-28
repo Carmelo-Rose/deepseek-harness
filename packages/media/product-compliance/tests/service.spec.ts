@@ -832,6 +832,29 @@ describe('inspection admission and retained evidence', () => {
     await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
   })
 
+  it('names an untitled session when inspection starts without user text', async () => {
+    const endpoint = await model()
+    const path = await root()
+    const ctx = await context(path, endpoint.baseUrl, [], { browserProfileDir: join(path, 'browser') })
+    const agent = await owner(ctx)
+    const materials = await ctx.productCompliance.start(agent, {
+      source: { kind: 'materials', grouping: 'single', files: [], groups: [{ name: 'MINISO-62608142', paths: [], text: '商品文案' }] },
+    }, signal())
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe('检测 · 62608142')
+    await ctx.jobs.wait(JobId(materials.jobId), 10_000, agent.id)
+    vi.spyOn(TaobaoCollector.prototype, 'collect').mockResolvedValue({ ...collected, name: 'MINISO-62608142 棉帽', requiresLogin: false })
+    vi.spyOn(TaobaoCollector.prototype, 'close').mockResolvedValue()
+    vi.spyOn(TaobaoCollector.prototype, 'release').mockResolvedValue()
+    const linked = await ctx.productCompliance.start(agent, { source: { kind: 'links', urls: [productLink] } }, signal())
+    await ctx.jobs.wait(JobId(linked.jobId), 10_000, agent.id)
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe('检测 · 62608142')
+    const fresh = await owner(ctx, 'untitled-link')
+    const started = await ctx.productCompliance.start(fresh, { source: { kind: 'links', urls: [productLink] } }, signal())
+    expect(ctx.sessionTitle.get(fresh.session)?.title).toBe('检测 · 商品')
+    await ctx.jobs.wait(JobId(started.jobId), 10_000, fresh.id)
+    expect(ctx.sessionTitle.get(fresh.session)?.title).toBe('检测 · 62608142')
+  })
+
   it('keeps a manually renamed session title when starting inspection', async () => {
     const endpoint = await model()
     const ctx = await context(await root(), endpoint.baseUrl)

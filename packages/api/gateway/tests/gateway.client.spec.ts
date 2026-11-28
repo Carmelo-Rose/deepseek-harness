@@ -307,10 +307,11 @@ class FakeWebSocket extends EventTarget {
     this.drop()
   }
 
-  drop(): void {
+  /** Close the socket from the peer's side; `code` is the close code the peer sent, when any. */
+  drop(code?: number): void {
     if (this.readyState === FakeWebSocket.CLOSED) return
     this.readyState = FakeWebSocket.CLOSED
-    this.dispatchEvent(new Event('close'))
+    this.dispatchEvent(Object.assign(new Event('close'), code === undefined ? {} : { code }))
   }
 
   receive(value: unknown): void {
@@ -2905,6 +2906,45 @@ describe('Remote stream client carrier lifecycle', () => {
         await mux.close()
         await ctx.fiber.dispose()
       }
+    })
+  })
+
+  describe('Host restart announcement', () => {
+    it.each([
+      [1012, true],
+      [1006, false],
+      [undefined, false],
+    ])('marks an established socket closed with code %s as a restart: %s', async (code, serviceRestart) => {
+      await withFakeWebSocket('https://harness.example', async () => {
+        const client = new RemoteStreamMuxClient()
+        client.start()
+        try {
+          const pending = client.open('probe/attach', {}, new AbortController().signal)[Symbol.asyncIterator]().next()
+          void pending.catch(() => undefined)
+          const socket = FakeWebSocket.sockets[0]!
+          await vi.waitFor(() => { expect(socket.sent).toHaveLength(1) })
+          socket.drop(code)
+          await expect(pending).rejects.toMatchObject({ name: 'RemoteStreamCarrierError', serviceRestart })
+        } finally {
+          await client.close()
+        }
+      })
+    })
+
+    it('marks a close with code 1012 before the socket opened as a restart', async () => {
+      await withFakeWebSocket('https://harness.example', async () => {
+        FakeWebSocket.autoOpen = false
+        const client = new RemoteStreamMuxClient()
+        client.start()
+        try {
+          const pending = client.open('probe/attach', {}, new AbortController().signal)[Symbol.asyncIterator]().next()
+          void pending.catch(() => undefined)
+          FakeWebSocket.sockets[0]!.drop(1012)
+          await expect(pending).rejects.toMatchObject({ name: 'RemoteStreamCarrierError', serviceRestart: true })
+        } finally {
+          await client.close()
+        }
+      })
     })
   })
 

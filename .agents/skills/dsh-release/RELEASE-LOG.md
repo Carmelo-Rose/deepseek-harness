@@ -17,6 +17,41 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-11-24（`9cd8ff1cf40`，服务机时间 11-24 10:35 切 `repoRoot`，10:46:37 重启网关后生效）
+
+快速通道：只带一个前端小修，不跑探针与扫描。用户 2026-11-24 要求「怎么快怎么来」。**更正**：最初记成「不重启网关也会生效」是错的，网关只在启动时读 `repoRoot`，切换后必须重启（见下方「教训」）。
+
+- 产物：runtime `baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release`，封印 `27a0c0d4`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261124-9cd8ff1c` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261124-9cd8ff1c`，网关 pid 4620 → 26004（10:46:37 用 `taskkill /F /T` 结束 `run-gateway` 的 cmd 包装进程树，ConsoleAgent 几秒内拉起，登录页 200；用户 18:45 重新放行后执行）。
+- 相对上一版：线上 `d7277bbde71` 与新提交之间只隔一个纯文档提交 `836bbf014bb`，运行时代码只多这一处修复，所以不走热修挑提交，直接构建新提交（`git cherry` 未跑：线上提交是新提交的祖先）。内容：`fix(ui-image2)` 生成图片下载遇到 WebP 自动存成 PNG（厂商偶尔对个别槽位返回 WebP，11-13 起约 2%，刘蓬霞 11-24 09:50 的任务为例）。registry 不存在。
+- 新入口：无。新上游或 key：无。新必填配置：无。新增取值词表：无。BC 跟进：无（纯前端）。
+- 更新日志：延后（1 条入台账）。
+- 核对结果：**重启网关后**（10:46–10:48）smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照），release-check PASS（封印 `27a0c0d4`，11 个租户后端都在新 runtime）；静态核对：新 runtime 的 `dsh-client-ui-image2\lib\client.js` 含转换代码，旧 runtime 没有。切换后、重启前（10:37）那次 smoke-page 与 release-check 测的是**旧版**，不算验证。**没跑**：scan-tenants、smoke-func（非付费、付费）、scan-product-jobs、scan-classifier（用户同意，理由是只改前端下载逻辑）。
+- 未验证：真实浏览器里 WebP 实际转成 PNG（单测用桩）；重启网关时的在途生成任务有没有被打断（没逐租户查）。
+- 教训：`switch-repo-root.ps1` 只改配置文件，网关启动时才读 `harness.repoRoot`，运行中不会重读。切换后 10:36、10:40 新启动的租户后端仍是旧 runtime，说明「新开的租户立即是新版」不成立。当时还因此多结束了一次刘蓬霞的租户运行器（`tenant-runner` 31724 及子进程，无在途任务，她刷新页面即恢复），对结果没有帮助。`release-check` 报「N 个租户后端在另一个 release」的真实含义就是网关还没重启。
+- 回滚：`switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261123-devd7277bbde71-release` 后**同样要重启网关**才生效；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release-20261124-103556`。
+- 过程：构建、安装、验证约 3 分钟；`seal-run.ps1` 因真实网关目录没有 `gateway.config.yaml` 失败，改用 `examples/seal-temp-gateway.example.ps1`（不传 `-OverlayNew`）一次通过。`examples/rel-install`、`examples/switch` 里写死旧网关目录和 bundle 版本，别直接用。
+
+## 2026-11-23（`d7277bbde71`，服务机时间 11-23 21:05 启动）
+
+- 产物：runtime `baoluo-dsh-runtime-20261123-devd7277bbde71-release`，封印 `8c2b3a8a`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261123-d7277bbd` 封印，再由 `switch-with-overlay.ps1` 不带 `-OverlayNew` 对真实目录校验 → 切 `repoRoot` → 重启；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261123-d7277bbd`，网关 pid 4620（旧 pid 19136）。一条龙，用户放行一次，全程没过期。
+- 相对上一版：main `c271891783a` + 更新日志 `d7277bbde71`；`git cherry` 无漏掉的热修；registry 不存在。PR：#306（图片生成多张图逐张编辑并保留对应关系）、#312（删掉三个可选灵感模板），外加 `e34d1588eba`（违禁检测未命名会话自动命名）。open PR（#279、#285–#294、#297、#298、#300、#302、#305、#313、#314、#316）用户决定都不带。更新日志提交在临时 worktree `D:\wt-rn1123` 里做，因为本地主检出有别的会话未提交的罗盘改动；本地 main 上未推送的罗盘文档提交 `7830e67` 没带。
+- 新入口：无。新上游或 key：无。新必填配置：无。新增取值词表：无（#306 是工具参数 `eachImage`，不是 entitlement 取值）。BC 跟进：无（服务机 BC 检出 = BC main `58671c3`，无未提交改动）。`DSH_MODEL_DEFAULT_RELEASE` 仍是 `prod-cf4fa08e-release`（无 registry，未改）。
+- 更新日志：新增 `2026-11-23`（2 条：「图片生成：多张图可逐张分别修改」「商品违禁检测：检测记录自动命名」）；删掉的灵感模板不写。台账无 `待写`。
+- 核对结果：smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照；首次打开弹出更新日志）；release-check PASS（封印 `8c2b3a8a`，4 个租户后端都在新 runtime）；scan-tenants 39 个 0 FAIL 0 WARN；smoke-func 非付费 PASS（classifier 6/6）；**付费 `gpt-image-2.5` 第一次 FAIL（厂商建单成功、轮询回报 `failed`）**，用户同意后重跑 33 秒出图 PASS，判断为厂商侧偶发失败；scan-product-jobs 发布前后 24h 都是 0 个任务；scan-classifier 近 3 天无记录。
+- 未验证：#306 逐张编辑的真实界面操作（要真实付费出图）；灵感模板列表少三张的界面确认；违禁检测会话命名的真实触发。
+- 回滚：overlay 没改，直接 `switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261118-dev09d0790f453-release`，再按 P3.2 重启网关（杀 `run-gateway.cmd` 进程树，`/F /T`）；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261123-devd7277bbde71-release-20261123-210505`。
+
+## 2026-11-18（`09d0790f453`，服务机时间 11-19 15:42 启动）
+
+- 产物：runtime `baoluo-dsh-runtime-20261118-dev09d0790f453-release`，封印 `6354914a`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261118-09d0790f` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261118-09d0790f`，网关 pid 19136（旧 pid 15340）。一条龙，用户放行一次，全程没过期。注意服务机时钟比笔记本快约 16 小时（笔记本 11-18 23:4x ≈ 服务机 11-19 15:4x），目录名按笔记本日期。
+- 相对上一版：多 17 个提交（main `d74c32e748a` + 更新日志 `09d0790f453`）；`git cherry` 无漏掉的热修；registry 不存在。PR：#280、#295、#296、#304、#307、#308、#310，外加去 logo ZIP 下载（直接提交）。`d74c32e748a` 是服务机 dsh-dev 上补的 #310 类型修复，#310 作者自述未跑单测/typecheck；本次构建的 run-gates 10 项全过。13 个非草稿 open PR（#279、#285–#293、#297、#298、#300）没带。
+- 新入口：无（成员界面没有视频生成入口，`labels.json` 已确认）。新上游或 key：无（视频新模型 `wan-3.0` 走同一 GrsAI/`MONO_IMAGE_API_KEY`，但成员不可见，未探测）。新必填配置：无（`tool-generate-video` 的 `model` 必须在 `enabledModels` 里，线上 overlay 和租户补丁都没覆盖视频配置，走默认值）。新增取值词表：无。BC 跟进：无（服务机 BC 已是 BC main `58671c3`，含 #295 对应的 `ui_actions.jsonl` 点击统计，新 runtime 上线后才开始有数据）。
+- 更新日志：新增 `2026-11-18`（5 条：成品预览、名创详情模板、创建主体窗口、去 logo 打包下载、失败一句中文），并按用户 11-14 的要求**删掉已发布条目 11-14 的「图片生成：额度用完提示不再显示数字」**（用户本次单独同意，`cand-install -AllowChangedNotes 2026-11-14` 一次性放过）。台账 11-09 那条用户决定舍弃。视频生成用户决定不写。
+- 构建过程：`cand-build.ps1 -Sha` 必须给**完整 40 位 sha**，短 sha 会在检出后报 `checked out <full>, expected <short>`。第一次 `cand-install` 卡在更新日志检查：11-14 的线上 bundle 是压缩写法 `var release_notes_default={`，旧脚本只认带空格的写法，已改成正则；同时给 `check-release-notes.mjs` 加了 `--allow-changed <id>`。
+- 核对结果：smoke-page PASS（八个入口、两个正式模板九张预览、提需求、违禁检测、库存核对、字标快照；首次打开弹出更新日志，说明新条目生效）；release-check PASS（封印 `6354914a`，13 个租户后端都在新 runtime）；scan-tenants 36 个 0 FAIL 0 WARN；smoke-func 非付费 PASS，付费 `gpt-image-2.5` 40 秒出图 PASS，但同一次运行里免费可达性探测报 `UND_ERR_CONNECT_TIMEOUT`/`ENOTFOUND` 判 FAIL，立即重跑恢复为惯常的 WARN，判断为瞬时网络抖动；scan-product-jobs 发布前后 24h 都是 0 个任务；scan-classifier 近 3 天无记录。
+- 未验证：商品套图「预览效果」的真实点击与成功结果卡（发布后无真实任务）；名创模板对成员是否可见（Beta 区）；创建主体弹窗、去 logo ZIP 下载的真实操作；#280 失败文案的真实触发；视频多模型（成员不可见）。`DSH_MODEL_DEFAULT_RELEASE` 仍是 `prod-cf4fa08e-release`（无 registry，未改）。
+- 回滚：overlay 没改，直接 `switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261114-deve5856e16bc8-release`，再按 P3.2 重启网关（杀 `run-gateway.cmd` 进程树，`/F /T`）；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261118-dev09d0790f453-release-20261119-154244`。
+
 ## 2026-11-14（`e5856e16bc8`，23:27 启动）
 
 - 产物：runtime `baoluo-dsh-runtime-20261114-deve5856e16bc8-release`，封印 `5b421f15`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261114-e5856e16` 封印，再对真实目录校验），备份 `D:\hyk_sort\backups\dsh-release-20261114-e5856e16`（`gateway.config.yaml`、`model-control.env`、旧 overlay `product-pipeline.cordis.yml.before`），23:27:06 启动（网关 pid 32520，旧 pid 5068）。一条龙，用户在 P2 前和构建完成后各放行一次。

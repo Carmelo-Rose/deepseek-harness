@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "entries": [
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "storyboard", "actionLabel": "分镜" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "retry", "actionLabel": "重试" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "edit", "actionLabel": "编辑" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "download", "actionLabel": "下载" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "reference", "actionLabel": "参考图" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "open", "actionLabel": "查看原图" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "regenerate", "actionLabel": "重新生成" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "save-template", "actionLabel": "保存模板" },
+    { "plugin": "image2", "pluginLabel": "图片生成", "action": "aspect-ratio", "actionLabel": "画面比例" },
+    { "plugin": "product-pipeline", "pluginLabel": "商品套图", "action": "retry", "actionLabel": "重试失败图" },
+    { "plugin": "product-pipeline", "pluginLabel": "商品套图", "action": "download", "actionLabel": "下载" },
+    { "plugin": "product-compliance", "pluginLabel": "商品合规", "action": "open", "actionLabel": "打开报告" },
+    { "plugin": "product-compliance", "pluginLabel": "商品合规", "action": "retry", "actionLabel": "重新读取" },
+    { "plugin": "dewu-sourcing", "pluginLabel": "得物选品", "action": "open", "actionLabel": "打开结果" },
+    { "plugin": "generate-video", "pluginLabel": "视频生成", "action": "edit", "actionLabel": "重新编辑" },
+    { "plugin": "generate-video", "pluginLabel": "视频生成", "action": "download", "actionLabel": "下载" },
+    { "plugin": "script-cut", "pluginLabel": "口播剪辑", "action": "open", "actionLabel": "打开审阅" },
+    { "plugin": "script-cut", "pluginLabel": "口播剪辑", "action": "retry", "actionLabel": "重试" },
+    { "plugin": "luopan", "pluginLabel": "罗盘", "action": "open", "actionLabel": "查看图片" },
+    { "plugin": "luopan-report", "pluginLabel": "罗盘日报", "action": "open", "actionLabel": "打开报告" },
+    { "plugin": "luopan-report", "pluginLabel": "罗盘日报", "action": "zoom", "actionLabel": "放大" },
+    { "plugin": "inventory-reconciliation", "pluginLabel": "库存对账", "action": "reconcile", "actionLabel": "开始核对" },
+    { "plugin": "inventory-reconciliation", "pluginLabel": "库存对账", "action": "download", "actionLabel": "下载结果" }
+  ]
+}
