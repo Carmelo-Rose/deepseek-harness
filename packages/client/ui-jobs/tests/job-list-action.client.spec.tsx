@@ -827,6 +827,20 @@ describe('JobListAction observation', () => {
     expect(stop).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: zh['row.collapseAria'].replace('{label}', 'other') })).toBeNull()
   })
+
+  it('stops observing a finished product-compliance row hidden from the roster', () => {
+    const stop = vi.fn()
+    const observe = vi.fn(() => stop)
+    const compliance = outputJob({ id: 'inspect' as JobView['id'], kind: 'product-compliance', label: '商品违禁检测' })
+    const other = job({ id: 'bash-2' as JobView['id'], label: 'other' })
+    const { rerender } = render(<JobListAction {...props([compliance, other], observe)} />)
+    openList()
+    fireEvent.click(screen.getByRole('button', { name: zh['row.expandAria'].replace('{label}', '商品违禁检测') }))
+    expect(observe).toHaveBeenCalledWith(SESSION, 'inspect')
+    rerender(<JobListAction {...props([{ ...compliance, status: 'completed', finishedAt: 1_700_000_005_000 }, other], observe)} />)
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('商品违禁检测')).toBeNull()
+  })
 })
 
 describe('JobListAction human kill', () => {
