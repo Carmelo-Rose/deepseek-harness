@@ -1,11 +1,10 @@
 /**
- * AI picks card: imported rows, then system picks, each showing 推荐.
+ * AI picks card: imported checks, algorithm picks, then buyer selections, each showing 推荐.
  * Other verdicts stay in one collapsed 不建议跟 group. After the rows load,
  * the first 推荐 opens in the right sidebar. Add, skip, and ask stay on that
  * detail. The test library lists unfilled rows first.
- * Rows load from the tenant-authorized card-data route. Algorithm climb rows
- * are review samples until a published algorithm sheet exists. The list does
- * not repeat that climb.
+ * Rows load from the tenant-authorized card-data route. Algorithm climb is on
+ * those rows when a published batch was scored. The list does not repeat that climb.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -19,7 +18,11 @@ import {
 } from './picks-review.ts'
 import css from './report.module.css'
 
-const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm' } as const
+const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm', buyer: 'picks.origin.buyer' } as const
+const SOURCE_NOTE = {
+  algorithm: { empty: 'picks.algorithm.empty', unconfigured: 'picks.algorithm.unconfigured', unavailable: 'picks.algorithm.unavailable' },
+  buyer: { empty: 'picks.buyer.empty', unconfigured: 'picks.buyer.unconfigured', unavailable: 'picks.buyer.unavailable' },
+} as const
 const SKIP_LABEL = {
   brand: 'picks.skip.brand', supply: 'picks.skip.supply', style: 'picks.skip.style',
   selling: 'picks.skip.selling', direct: 'picks.skip.direct',
@@ -146,7 +149,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
         {failed && <p className={css.picksNote}>
           {t('picks.failed')} <button type="button" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</button>
         </p>}
-        {rows.length > 0 && <PickList rows={rows} selected={selected} decisions={line.decisions} t={t} onOpen={open} />}
+        {(rows.length > 0 || reply?.sources !== undefined) && <PickList rows={rows} sources={reply?.sources} selected={selected} decisions={line.decisions} t={t} onOpen={open} />}
         {decided && <p className={css.picksBatchLink}>
           <button type="button" className={css.picksQuiet} onClick={() => { review.setView(key, 'batch') }}>{t('picks.batch.link')}</button>
         </p>}
@@ -191,8 +194,21 @@ function statusOf(decision: Decision | undefined, t: T): string | undefined {
   return t(decision.status === 'added' ? 'picks.status.added' : 'picks.status.skipped')
 }
 
-function PickList({ rows, selected, decisions, t, onOpen }: {
+function emptySourceNote(
+  origin: 'import' | 'algorithm' | 'buyer',
+  sources: PicksItemsReply['sources'],
+  count: number,
+  t: T,
+): string | undefined {
+  if (count > 0 || origin === 'import' || sources === undefined) return undefined
+  const status = sources[origin]
+  if (status === 'ready') return undefined
+  return t(SOURCE_NOTE[origin][status])
+}
+
+function PickList({ rows, sources, selected, decisions, t, onOpen }: {
   rows: readonly ReviewRow[]
+  sources: PicksItemsReply['sources']
   selected: number | undefined
   decisions: Readonly<Record<string, Decision>>
   t: T
@@ -200,7 +216,12 @@ function PickList({ rows, selected, decisions, t, onOpen }: {
 }) {
   const ordered = orderedReview(rows)
   const held = ordered.filter(row => row.item.verdict !== RECOMMENDED)
-  const origins = (['import', 'algorithm'] as const).filter(origin => ordered.some(row => row.origin === origin && row.item.verdict === RECOMMENDED))
+  const origins = (['import', 'algorithm', 'buyer'] as const).filter(origin => {
+    const has = ordered.some(row => row.origin === origin && row.item.verdict === RECOMMENDED)
+    if (has) return true
+    if (origin === 'import' || sources === undefined) return false
+    return sources[origin] !== 'ready'
+  })
   return <>
     <div className={css.picksTable}>
       <div className={css.picksHead} aria-hidden="true">
@@ -210,11 +231,17 @@ function PickList({ rows, selected, decisions, t, onOpen }: {
       </div>
       {origins.map(origin => {
         const items = ordered.filter(row => row.origin === origin && row.item.verdict === RECOMMENDED)
-        return <section key={origin} role="group" aria-label={`${t(ORIGIN_KEY[origin])} ${RECOMMENDED} ${String(items.length)}`}>
+        const note = emptySourceNote(origin, sources, items.length, t)
+        const label = note ?? `${t(ORIGIN_KEY[origin])} ${RECOMMENDED} ${String(items.length)}`
+        return <section key={origin} role="group" aria-label={label}>
           <h3 className={css.picksSource}>{t(ORIGIN_KEY[origin])}</h3>
-          <div className={css.picksGroupTitle}>{RECOMMENDED}</div>
-          {items.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
-            status={statusOf(decisions[String(row.item.seq)], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
+          {note !== undefined
+            ? <p className={css.picksNote}>{note}</p>
+            : <>
+              <div className={css.picksGroupTitle}>{RECOMMENDED}</div>
+              {items.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
+                status={statusOf(decisions[String(row.item.seq)], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
+            </>}
         </section>
       })}
     </div>

@@ -11,8 +11,10 @@
  * `POST /__luopan/picks/items { sessionId, pickId }`, which is fenced the same
  * way as the report data routes: connection trust first, then the pick must
  * exist in this tenant's own Session log before `picks.db` is read. Main
- * images and product links were copied into `picks.db` at import, so serving a
- * card never touches the collector's `compass.db`.
+ * images and product links were copied into `picks.db` at import, so the
+ * sheet itself never scans the collector's `compass.db`. Algorithm rows are
+ * scored from a separate read-only copy, and buyer rows are read from a local
+ * snapshot; neither path is the collector database.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks
  */
 
@@ -25,6 +27,7 @@ import { z as zod } from 'zod'
 import { existingSession, beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
 import { DeliveryError } from './http-util.ts'
 import { getPickBatch, listPickItems } from './picks-db.ts'
+import { originOfSource, type PicksSupplement } from './picks-sources.ts'
 import { PICKS_ITEMS_PATH, type PicksItemsReply } from './report-api.ts'
 import { serve } from './report-data.ts'
 import type { LuopanPicksPublished, LuopanPicksState } from './types.ts'
@@ -63,9 +66,13 @@ export interface PicksLane {
  * Register the `luopanPicks` projection and the card-data route.
  * @param ctx - plugin context carrying the injected services.
  * @param picksDatabase - lazy read-only `picks.db` connection.
+ * @param supplement - algorithm copy and buyer snapshot. Omission reports both as unconfigured.
  * @returns the delivery half for the shared deliveries route.
  */
-export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): PicksLane {
+export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, supplement?: PicksSupplement): PicksLane {
+  const sources = supplement ?? {
+    read: () => ({ sources: { algorithm: 'unconfigured', buyer: 'unconfigured' }, items: [] }),
+  }
   let handle: ProjectionHandle<LuopanPicksState> | undefined
   let registrationError: unknown
   const registration = ctx.sessionProjections.register({
@@ -106,7 +113,10 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): 
       const session = await existingSession(ctx, brandString<SessionId>(sessionId))
       const card = picksOf(session).find(entry => entry.pickId === pickId)
       if (card === undefined) throw new DeliveryError(404, 'not found')
-      return { card, items: listPickItems(picksDatabase(), card.batchId) }
+      const origin = originOfSource(card.source)
+      const stored = listPickItems(picksDatabase(), card.batchId).map(item => ({ ...item, origin }))
+      const live = sources.read(card.date, card.category, card.source)
+      return { card, items: [...stored, ...live.items], sources: live.sources }
     }),
   }), `luopan-report: POST ${PICKS_ITEMS_PATH}`)
 

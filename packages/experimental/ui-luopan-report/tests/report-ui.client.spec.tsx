@@ -535,16 +535,16 @@ describe('Luopan picks Chat card', () => {
     expect(loadPicks).toHaveBeenCalledWith('1', expect.any(AbortSignal))
     expect(openPick).toHaveBeenCalledWith('1', 1)
     expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual([
-      '导入的款 推荐 2', '系统找的 推荐 4',
+      '导入核查 推荐 2',
     ])
     expect(screen.queryByText(/连上/)).toBeNull()
     expect(screen.queryByText(/#28/)).toBeNull()
     expect(screen.queryByText('稳步连涨')).toBeNull()
+    expect(screen.queryByText('窄版羊绒围巾 浅灰')).toBeNull()
+    expect(screen.queryByText('加厚保暖围脖')).toBeNull()
     expect(screen.queryByRole('button', { name: '加入测款' })).toBeNull()
     expect(screen.queryByRole('button', { name: '追问此品' })).toBeNull()
-    expect(screen.getByText('AI选品 · 围巾 · 8 款')).toBeTruthy()
-    expect(screen.getByText('加厚保暖围脖')).toBeTruthy()
-    expect(within(rowOf(/加厚保暖围脖/)).queryByText(/#45/)).toBeNull()
+    expect(screen.getByText('AI选品 · 围巾 · 4 款')).toBeTruthy()
     expect(screen.queryByText('条纹围巾')).toBeNull()
     expect(screen.getByRole('button', { name: /不建议跟 · 2 款/ }).getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText('导入时的结论，不是你跳过的')).toBeTruthy()
@@ -553,7 +553,6 @@ describe('Luopan picks Chat card', () => {
     expect(cells(/澳洲羊毛小围巾/)).toEqual(['¥129', '≈¥18', '—'])
     expect(screen.getByRole('img', { name: '刺绣围巾礼盒 主图' }).getAttribute('src')).toBe('https://img.example/1.jpg')
     expect(rowOf(/澳洲羊毛小围巾/).querySelector('[data-pick-thumb]')).toBeTruthy()
-    expect(rowOf(/加厚保暖围脖/).querySelector('[data-pick-thumb]')).toBeTruthy()
     expect(within(rowOf(/刺绣围巾礼盒/)).queryByRole('link')).toBeNull()
     expect(screen.queryByText('送礼四件套')).toBeNull()
 
@@ -581,13 +580,47 @@ describe('Luopan picks Chat card', () => {
     const card = { ...picksCard, counts: { 需要人看: 7 }, total: 7, revision: 2 }
     renderPicks(async () => ({ card, items: many }), card)
     expect(screen.getByText('更新版')).toBeTruthy()
-    expect(await screen.findByText('窄版羊绒围巾 浅灰')).toBeTruthy()
+    expect(screen.queryByText('窄版羊绒围巾 浅灰')).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
-    expect(document.querySelectorAll('[data-pick-thumb]').length).toBeGreaterThan(0)
     expect(screen.queryByText('款1')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /不建议跟 · 7 款/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /不建议跟 · 7 款/ }))
+    expect(document.querySelectorAll('[data-pick-thumb]').length).toBeGreaterThan(0)
     expect(screen.getByText('款1')).toBeTruthy()
     expect(screen.getByText('款7')).toBeTruthy()
+  })
+
+  it('shows empty algorithm and buyer groups instead of sample products', async () => {
+    renderPicks(async () => ({
+      card: picksCard,
+      items: pickRows,
+      sources: { algorithm: 'empty', buyer: 'empty' },
+    }))
+    expect(await screen.findByText('刺绣围巾礼盒')).toBeTruthy()
+    expect(screen.getByText('暂无已发布批次')).toBeTruthy()
+    expect(screen.getByText('暂无买手交件')).toBeTruthy()
+    expect(screen.queryByText('窄版羊绒围巾 浅灰')).toBeNull()
+    expect(screen.queryByText('示例商品，仅供看布局')).toBeNull()
+    expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual([
+      '导入核查 推荐 2', '暂无已发布批次', '暂无买手交件',
+    ])
+  })
+
+  it('groups a buyer selection with the imported sheet and the scored row', async () => {
+    renderPicks(async () => ({
+      card: picksCard,
+      items: [
+        ...pickRows,
+        pickItem({ seq: 10001, title: '轨迹围脖', origin: 'algorithm', climb: { signal: 'surge', rounds: 1, ranks: [45, 11] } }),
+        pickItem({ seq: 20001, title: '买手押注围脖', origin: 'buyer', reason: '冲 · 把握70% · 用途清楚' }),
+      ],
+      sources: { algorithm: 'ready', buyer: 'ready' },
+    }))
+    expect(await screen.findByText('买手押注围脖')).toBeTruthy()
+    expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual([
+      '导入核查 推荐 2', '算法推荐 推荐 1', '买手选品 推荐 1',
+    ])
+    expect(screen.queryByText(/连上/)).toBeNull()
+    expect(screen.queryByText('#45')).toBeNull()
   })
 
   it('keeps the header when rows cannot be read and retries on request', async () => {
@@ -623,12 +656,14 @@ describe('Luopan picks Chat card', () => {
 
   it('keeps climb off imported rows and hides 连上 N 轮 below two rounds', () => {
     const rows = assembleRows(pickRows, 'grok')
-    expect(rows.filter(row => row.origin === 'import').every(row => row.climb === undefined && row.sample === false)).toBe(true)
-    expect(rows.filter(row => row.sample).map(row => row.item.seq)).toEqual([101, 102, 103, 104])
-    expect(rows.find(row => row.item.seq === 104)?.climb?.rounds).toBe(1)
-    const algorithm = assembleRows(pickRows, 'algorithm')
-    expect(algorithm).toHaveLength(pickRows.length)
-    expect(algorithm.every(row => row.sample === false && row.climb === undefined && row.origin === 'algorithm')).toBe(true)
+    expect(rows).toHaveLength(pickRows.length)
+    expect(rows.every(row => row.origin === 'import' && row.climb === undefined && row.sample === false)).toBe(true)
+    const climbed = assembleRows([pickItem({
+      seq: 10001, origin: 'algorithm', climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] },
+    })], 'grok')
+    expect(climbed[0]?.origin).toBe('algorithm')
+    expect(climbed[0]?.climb?.ranks).toEqual([28, 21, 15, 9])
+    expect(assembleRows([], 'grok')).toEqual([])
     expect(showClimbRounds(1)).toBe(false)
     expect(showClimbRounds(2)).toBe(true)
     expect(climbTrajectory([28, 21, 15, 9])).toBe('#28 → #21 → #15 → #9')
@@ -681,15 +716,15 @@ describe('Luopan picks Chat card', () => {
     fireEvent.click(screen.getByRole('button', { name: '加入测款' }))
     expect(within(screen.getByRole('button', { name: /刺绣围巾礼盒/ })).getByText('已加入测款')).toBeTruthy()
     expect(await screen.findByRole('heading', { name: '澳洲羊毛小围巾' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '测款库 · 3' }))
-    expect(screen.getByText('待回填 · 2 款')).toBeTruthy()
-    expect(screen.getByText('已回填 · 1 款')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '测款库 · 1' }))
+    expect(screen.getByText('待回填 · 1 款')).toBeTruthy()
+    expect(screen.queryByText(/已回填/)).toBeNull()
     expect(screen.getAllByText('下一步：回填结果').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: '窄版羊绒围巾 浅灰' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '刺绣围巾礼盒' })).toBeTruthy()
     expect(screen.getByRole('radio', { name: '起量出单' })).toBeTruthy()
     expect(screen.getByRole('radio', { name: '有点击没转化' })).toBeTruthy()
     expect(screen.getByRole('radio', { name: '没流量/测不动' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /窄版羊绒围巾 浅灰/ }).parentElement?.parentElement?.querySelector('[data-pick-thumb]')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /刺绣围巾礼盒/ }).parentElement?.parentElement?.querySelector('img')).toBeTruthy()
     fireEvent.click(screen.getByRole('radio', { name: '起量出单' }))
     expect(screen.getByText('这款已出单。复盘只留在这里。')).toBeTruthy()
   })
@@ -720,7 +755,7 @@ describe('Luopan picks sidebar detail', () => {
 
     expect(await screen.findByRole('heading', { name: '条纹围巾' })).toBeTruthy()
     expect(loadPicks).toHaveBeenCalledWith({ sessionId, pickId: '1' }, expect.any(AbortSignal))
-    expect(screen.getByText('3 / 8')).toBeTruthy()
+    expect(screen.getByText('3 / 4')).toBeTruthy()
     expect(screen.getByRole('link', { name: '1688 图搜' }).getAttribute('href')).toContain('air.1688.com')
     expect(screen.queryByText(/imageSearch/)).toBeNull()
     expect(screen.getByRole('link', { name: '1688 商品' }).getAttribute('href')).toBe('https://detail.1688.com/offer/22.html')
@@ -742,7 +777,7 @@ describe('Luopan picks sidebar detail', () => {
       loadPicks={async () => ({ card: picksCard, items: pickRows })} />)
     expect(await screen.findByRole('heading', { name: '刺绣围巾礼盒' })).toBeTruthy()
     expect(screen.getByRole('link', { name: '在罗盘查看' })).toBeTruthy()
-    expect(screen.getByText('来源：导入的款')).toBeTruthy()
+    expect(screen.getByText('来源：导入核查')).toBeTruthy()
     expect(screen.queryByText('示例商品，仅供看布局')).toBeNull()
     expect(screen.queryByText('稳步连涨')).toBeNull()
     cleanup()
@@ -755,20 +790,24 @@ describe('Luopan picks sidebar detail', () => {
   it('shows algorithm climb as gray text and asks only after 追问此品', async () => {
     const prefill = vi.fn((): 'filled' => 'filled')
     const selection = createPickSelection()
-    selection.select(address, 101)
+    selection.select(address, 10001)
+    const algorithm = [
+      pickItem({ seq: 10001, title: '窄版羊绒围巾 浅灰', priceText: '¥99', sourcePrice: '¥24', multiple: '4.1', origin: 'algorithm', reason: '', sourceGrade: '', sourceText: '', compassUrl: '', climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] } }),
+      pickItem({ seq: 10002, title: '经典格纹羊绒', priceText: '¥139', sourcePrice: '¥35', multiple: '4.0', origin: 'algorithm', climb: { signal: 'steady', rounds: 3, ranks: [18, 12, 7] } }),
+      pickItem({ seq: 10003, title: '中长款羊绒围巾', priceText: '¥108', sourcePrice: '¥26', multiple: '4.2', origin: 'algorithm', climb: { signal: 'new', rounds: 1, ranks: [6] } }),
+      pickItem({ seq: 10004, title: '加厚保暖围脖', priceText: '¥69', sourcePrice: '¥20', multiple: '3.5', origin: 'algorithm', climb: { signal: 'surge', rounds: 1, ranks: [45, 11] } }),
+    ]
     render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} t={t} selection={selection}
       review={createPickReview()} prefill={prefill}
-      loadPicks={async () => ({ card: picksCard, items: pickRows })} />)
+      loadPicks={async () => ({ card: picksCard, items: [...pickRows, ...algorithm], sources: { algorithm: 'ready', buyer: 'empty' } })} />)
     expect(await screen.findByRole('heading', { name: '窄版羊绒围巾 浅灰' })).toBeTruthy()
     expect(prefill).not.toHaveBeenCalled()
     expect(screen.getByText('稳步连涨')).toBeTruthy()
     expect(screen.getByText('现第 9 名')).toBeTruthy()
     expect(screen.getAllByText('连上 4 轮 · #28 → #21 → #15 → #9')).toHaveLength(1)
     expect(screen.queryByText(/连续 4 轮在榜攀升/)).toBeNull()
-    const sampleNote = screen.getByText('示例商品，仅供看布局')
-    expect(sampleNote.parentElement?.querySelector('[data-pick-thumb]')).toBeTruthy()
-    expect(sampleNote.closest('[role="status"]')).toBeNull()
-    expect(screen.getByText('来源：系统找的')).toBeTruthy()
+    expect(screen.queryByText('示例商品，仅供看布局')).toBeNull()
+    expect(screen.getByText('来源：算法推荐')).toBeTruthy()
     expect(screen.getByText('4.1×')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '稳步连涨' })).toBeNull()
     expect(screen.queryByRole('heading', { name: '1688 货源' })).toBeNull()

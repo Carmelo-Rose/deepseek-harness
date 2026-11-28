@@ -57,7 +57,7 @@ The `picks` lane publishes recommendation sheets instead of collector batches. `
 
 A `picks` delivery reads that batch from `picks.db` instead of `compass.db` and skips the scope check (a sheet is not a board slice). It folds into `luopan-picks-<date>` (titled `推荐 · <date>`, date = Beijing import day) as one `luopan/picks-published` event carrying counts only — category, source, ranking window, rows per verdict, and `revision` (how many sheets of that category the day already holds, so an edited sheet shows as an update). The host-only `luopanPicks` projection makes redelivery idempotent exactly like `luopanReports`, and the reply's `url` is `/?session=<id>&picks=<n>`.
 
-`POST /__luopan/picks/items { sessionId, pickId }` answers `{ card, items }` for the browser card. It passes the same connection fence, accepts only `luopan-picks-<date>` Sessions that already exist, and needs the pick in this tenant's `luopanPicks` index before `picks.db` is read. Each row's `image` and `productUrl` are the values stored at import; serving a card never scans `compass.db`, whose tables have no product index. The buying price stays empty unless the sheet's cell is itself a price: prices next to unconfirmed 1688 leads are kept only as lead prices.
+`POST /__luopan/picks/items { sessionId, pickId }` answers `{ card, items }` for the browser card. It passes the same connection fence, accepts only `luopan-picks-<date>` Sessions that already exist, and needs the pick in this tenant's `luopanPicks` index before `picks.db` is read. Each stored row's `image` and `productUrl` are the values stored at import; those rows do not scan the collector `compass.db`. The same reply adds algorithm rows scored from `recommendationDbPath` (a read-only copy; empty when that copy has no published batch for the card's Beijing date) and buyer selections read from `buyerSnapshotPath`. The reply includes `sources` for both groups. Neither group is filled with sample products. The buying price stays empty unless the sheet's cell is itself a price: prices next to unconfirmed 1688 leads are kept only as lead prices.
 
 <a id="config"></a>
 ## Config
@@ -69,6 +69,9 @@ A `picks` delivery reads that batch from `picks.db` instead of `compass.db` and 
 | `busyTimeoutMs` | `10000` | Milliseconds one statement waits for the collector's write lock. |
 | `defaultWorkspace` | `''` | Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned to a Workspace. |
 | `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | Absolute path of the recommendation store `picks.db` the `picks` lane reads. |
+| `recommendationDbPath` | `''` | Read-only `compass.db` copy for algorithm scores. Empty uses `$DSH_HOME/compass.db` when `DSH_HOME` is set, and never `dbPath`. |
+| `buyerSnapshotPath` | `''` | Buyer handoff CSV file or directory. Empty uses `$DSH_HOME/buyer-picks` when `DSH_HOME` is set. |
+| `recommendationLimit` | `8` | Algorithm rows kept on one card, highest score first. |
 
 ```yaml
 - id: luopan-report
@@ -76,6 +79,8 @@ A `picks` delivery reads that batch from `picks.db` instead of `compass.db` and 
   config:
     dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db'
     picksDbPath: !!js process.env.LUOPAN_PICKS_DB_PATH || 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db'
+    recommendationDbPath: ''
+    buyerSnapshotPath: ''
 ```
 
 <a id="model-experience"></a>
@@ -113,10 +118,10 @@ Tool reads append normal Session request/result history and do not invalidate ex
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Deliberate sandbox bypass** — `dbPath` and `picksDbPath` are opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and both stores are outside it; the bypass is limited to those two configured files, opened read-only.
+- **Deliberate sandbox bypass** — `dbPath`, `picksDbPath`, and `recommendationDbPath` are opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and these stores are outside it; the bypass is limited to those configured files, opened read-only. The buyer snapshot is read as local CSV, not from the collector database.
 - **No tenant-name check** — the envelope's `user` is validated for shape but not compared against the running tenant; the boundary is the per-user backend process plus Workspace resolution, and the gateway is the only component allowed to aim a delivery at a tenant.
 - **Lane labels cover the known lanes** — `main` renders 大盘, `acc` renders 服配, and `picks` renders 推荐; any future lane renders as its own name until the table grows.
-- **Recommendation screening stays in the browser** — add, skip, blocked shops, downranked titles, and test results are not written to the Session log or to `picks.db`. Published rows have no climb fields. `pick_batch.source` and each row's `product_id` remain the seams a later algorithmic source attaches to.
+- **Recommendation screening stays in the browser** — add, skip, blocked shops, downranked titles, and test results are not written to the Session log or to `picks.db`. Stored sheet rows have no climb. Algorithm rows on the same reply carry the rank trajectory scored from the copy. Scoring thresholds (`recommendationHistoryRounds` 5, `surgeDeltaThreshold` 50, `lowPriceCautionMax` 15, `highPriceCautionMin` 199, `ultraLowPriceMax` 9.9) are config fields.
 
 <a id="dev-note"></a>
 ### Dev Note

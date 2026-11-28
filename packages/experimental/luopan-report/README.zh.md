@@ -57,7 +57,7 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 `picks` 投递从 `picks.db` 而不是 `compass.db` 读批次，并跳过范围校验（推荐表不是榜单切片）。它折叠进 `luopan-picks-<日期>`（标题 `推荐 · <日期>`，日期取导入时的北京日期），成为一条只带计数的 `luopan/picks-published` 事件——品类、来源、榜单窗口、各结论行数，以及 `revision`（当天该品类已有几张表，改过的表因此显示为更新版）。host 侧 `luopanPicks` 投影让重复投递和 `luopanReports` 一样幂等，应答的 `url` 是 `/?session=<id>&picks=<n>`。
 
-`POST /__luopan/picks/items { sessionId, pickId }` 为浏览器卡片返回 `{ card, items }`。它经过同一道连接校验，只接受已存在的 `luopan-picks-<日期>` 任务，并要求本租户 `luopanPicks` 索引里有这张卡，之后才读 `picks.db`。每行的 `image` 和 `productUrl` 是导入时存下的值；读卡片时不会扫描 `compass.db`，它的表没有商品索引。拿货价只有当表格单元格本身就是价格时才填；未确认 1688 线索旁的价格只作为线索价保留。
+`POST /__luopan/picks/items { sessionId, pickId }` 为浏览器卡片返回 `{ card, items }`。它经过同一道连接校验，只接受已存在的 `luopan-picks-<日期>` 任务，并要求本租户 `luopanPicks` 索引里有这张卡，之后才读 `picks.db`。已存行的 `image` 和 `productUrl` 是导入时存下的值；这些行不扫描采集端 `compass.db`。同一次应答会加上从 `recommendationDbPath` 打分得到的算法行（只读副本；该副本在卡片北京日期没有已发布批次时为空）和从 `buyerSnapshotPath` 读到的买手选品。应答带两组来源的 `sources`。两组都不用示例商品填充。拿货价只有当表格单元格本身就是价格时才填；未确认 1688 线索旁的价格只作为线索价保留。
 
 <a id="config"></a>
 ## 配置
@@ -69,6 +69,9 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 | `busyTimeoutMs` | `10000` | 单条语句等待采集端写锁的毫秒数。 |
 | `defaultWorkspace` | `''` | 投递未指名 workspace 时使用的注册表 id 或路径；为空则任务不挂到任何 Workspace。 |
 | `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | `picks` 线路读取的推荐库 `picks.db` 的绝对路径。 |
+| `recommendationDbPath` | `''` | 算法打分用的只读 `compass.db` 副本。为空时，若设置了 `DSH_HOME`，则用 `$DSH_HOME/compass.db`，从不用 `dbPath`。 |
+| `buyerSnapshotPath` | `''` | 买手交件 CSV 文件或目录。为空时，若设置了 `DSH_HOME`，则用 `$DSH_HOME/buyer-picks`。 |
+| `recommendationLimit` | `8` | 一张卡片保留的算法行数，分数高的在前。 |
 
 ```yaml
 - id: luopan-report
@@ -76,6 +79,8 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
   config:
     dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db'
     picksDbPath: !!js process.env.LUOPAN_PICKS_DB_PATH || 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db'
+    recommendationDbPath: ''
+    buyerSnapshotPath: ''
 ```
 
 <a id="model-experience"></a>
@@ -113,10 +118,10 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **刻意的沙箱绕过**——`dbPath` 和 `picksDbPath` 经 `node:sqlite` 打开，因为 `ctx.fs` 被限制在租户沙箱根内而两个库都在其外；绕过仅限这两个配置文件，且只读打开。
+- **刻意的沙箱绕过**——`dbPath`、`picksDbPath` 和 `recommendationDbPath` 经 `node:sqlite` 打开，因为 `ctx.fs` 被限制在租户沙箱根内而这些库在其外；绕过仅限这些配置文件，且只读打开。买手快照按本地 CSV 读取，不读采集库。
 - **不校验租户名**——信封里的 `user` 只做形态校验，不与运行中的租户比对；边界是每用户独立后端进程加 Workspace 解析，而 gateway 是唯一被允许把投递对准某个租户的组件。
 - **线路名只覆盖已知线路**——`main` 渲染为大盘、`acc` 渲染为服配、`picks` 渲染为推荐；未来的新线路在表格扩充前按原名渲染。
-- **筛选留在浏览器里**——加入测款、跳过、屏蔽店铺、降权标题和测款结果不写入任务日志，也不写入 `picks.db`。已发布的行没有攀升字段。`pick_batch.source` 和每行的 `product_id` 仍是以后接入算法来源的接口。
+- **筛选留在浏览器里**——加入测款、跳过、屏蔽店铺、降权标题和测款结果不写入任务日志，也不写入 `picks.db`。表里存下的行没有攀升。同一次应答里的算法行带从副本打出的名次轨迹。打分阈值（`recommendationHistoryRounds` 5、`surgeDeltaThreshold` 50、`lowPriceCautionMax` 15、`highPriceCautionMin` 199、`ultraLowPriceMax` 9.9）是配置项。
 
 <a id="dev-note"></a>
 ### 开发备注

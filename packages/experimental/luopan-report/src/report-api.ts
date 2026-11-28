@@ -189,6 +189,39 @@ export interface PickSourceLinkView {
   price?: number
 }
 
+/** Where one row on the recommendation card came from. */
+export const PICK_ORIGINS = ['import', 'algorithm', 'buyer'] as const
+
+/** One source on the recommendation card. */
+export type PickOrigin = typeof PICK_ORIGINS[number]
+
+/** Whether a live source produced rows, had nothing to score, or could not be read. */
+export const PICK_SOURCE_STATES = ['ready', 'empty', 'unconfigured', 'unavailable'] as const
+
+/** Readiness of one live source. */
+export type PickSourceState = typeof PICK_SOURCE_STATES[number]
+
+/** Climb signal shown in gray on an algorithm row. */
+export const PICK_CLIMB_SIGNALS = ['steady', 'surge', 'new'] as const
+
+/** One climb signal. */
+export type PickClimbSignal = typeof PICK_CLIMB_SIGNALS[number]
+
+/** Rank trajectory of one algorithm pick. `rounds` below 2 omits 「连上 N 轮」. */
+export interface PickClimbView {
+  signal: PickClimbSignal
+  /** Consecutive board rounds ending at the current rank. */
+  rounds: number
+  /** Oldest rank first, current rank last. */
+  ranks: number[]
+}
+
+/** Readiness of the two live sources beside the imported sheet. */
+export interface PicksSourceStatus {
+  algorithm: PickSourceState
+  buyer: PickSourceState
+}
+
 /** One pick row as the card renders it. */
 export interface PickItemView {
   seq: number
@@ -219,10 +252,16 @@ export interface PickItemView {
   reason: string
   dataDate: string
   evidence: string
+  /** Set when this row is not the card's own sheet. */
+  origin?: PickOrigin
+  /** Present only for algorithm rows scored from a published batch. */
+  climb?: PickClimbView
 }
 
-/** The card's header (as published) and every row of its batch. */
+/** The card's header, its sheet, and the live algorithm and buyer rows for that day. */
 export interface PicksItemsReply {
   card: LuopanPicksPublished
   items: PickItemView[]
+  /** Omitted only by older callers. The host always sends it. */
+  sources?: PicksSourceStatus
 }

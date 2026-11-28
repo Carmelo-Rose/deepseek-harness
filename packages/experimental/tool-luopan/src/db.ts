@@ -1150,3 +1150,36 @@ export function listReportBoardScopes(
   ).all(...runIds, ...scopePrefixes.map(prefix => `${escapeLike(prefix)}%`)) as Array<Record<string, unknown>>
   return rows.map(row => textOf(row.scope_key))
 }
+
+/**
+ * List report batches the collector has marked published.
+ * A database without the ledger tables, and a copy that holds only unpublished
+ * batches, both answer with an empty list.
+ * @param db - open read-only connection.
+ * @returns published batches in Beijing-time order.
+ */
+export function listPublishedReportBatches(db: DatabaseSync): ReportBatch[] {
+  if (!hasReportDeliveryTables(db)) return []
+  const rows = db.prepare(
+    "SELECT batch_id FROM report_delivery WHERE dsh_status = 'published' ORDER BY beijing_time ASC, batch_id ASC",
+  ).all() as Array<Record<string, unknown>>
+  const batches: ReportBatch[] = []
+  for (const row of rows) {
+    const batch = getReportBatch(db, textOf(row.batch_id))
+    if (batch !== undefined) batches.push(batch)
+  }
+  return batches
+}
+
+export {
+  RECOMMENDATION_CAUTIONS,
+  RECOMMENDATION_SIGNALS,
+  selectReportRecommendations,
+} from './recommendations.ts'
+export type {
+  LuopanRecommendationCandidate,
+  LuopanRecommendationCaution,
+  LuopanRecommendationSignal,
+  LuopanTrajectoryPoint,
+  ReportRecommendationQuery,
+} from './recommendations.ts'

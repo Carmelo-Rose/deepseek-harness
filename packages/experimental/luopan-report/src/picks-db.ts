@@ -8,8 +8,8 @@
  * twice finds the existing batch instead of writing a second one. Each row also
  * keeps the collector's main image and product link as they were at import, so
  * reading a card never scans `compass.db`; importing the same file again fills
- * the ones still missing. `source` names where the picks came from (`grok`
- * today); later sources share the same tables.
+ * the ones still missing. `source` names where the picks came from (`grok`,
+ * `buyer`, or `algorithm`); those sources share the same tables.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks-db
  */
 

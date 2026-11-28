@@ -19,7 +19,7 @@ import {
 } from './picks-review.ts'
 import css from './report.module.css'
 
-const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm' } as const
+const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm', buyer: 'picks.origin.buyer' } as const
 
 /** Row loading, the shared selection, and screening actions. */
 export interface PicksPanelActions {

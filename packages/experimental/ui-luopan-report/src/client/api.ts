@@ -32,8 +32,19 @@ const pickItem = z.object({
   payBand: text, ordersBand: text, rankChange: text, filmable: text, sourceGrade: text, sourcePrice: text, sourceText: text,
   sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().optional() })),
   multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,
+  origin: z.enum(['import', 'algorithm', 'buyer']).optional(),
+  climb: z.object({
+    signal: z.enum(['steady', 'surge', 'new']),
+    rounds: z.number(),
+    ranks: z.array(z.number()),
+  }).optional(),
 })
-const picks = z.object({ card: pickCard, items: z.array(pickItem) }) as z.ZodType<PicksItemsReply>
+const sourceState = z.enum(['ready', 'empty', 'unconfigured', 'unavailable'])
+const picks = z.object({
+  card: pickCard,
+  items: z.array(pickItem),
+  sources: z.object({ algorithm: sourceState, buyer: sourceState }).optional(),
+}) as z.ZodType<PicksItemsReply>
 const page = { total: z.number().int().nonnegative(), nextCursor: z.string().nullable() }
 
 /** One event or board row as the report endpoints return it. */

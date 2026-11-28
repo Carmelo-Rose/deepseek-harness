@@ -2,14 +2,14 @@
  * Browser-only screening for one AI picks card: add, skip, test-library
  * results, and shop or category preferences. Nothing here is written to the
  * Session log or to picks.db.
- * Algorithm climb is review sample data. Imported sheet rows never receive it.
+ * Algorithm climb comes from the card reply. Imported checks and buyer rows never receive it.
  */
 import { useSyncExternalStore } from 'react'
 import type { PickItemView } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import { verdictRank } from './picks-view.ts'
 
-/** Where a row came from. Imported checks have no board-climb fields. */
-export type PickOrigin = 'import' | 'algorithm'
+/** Where a row came from. Only algorithm rows carry board-climb fields. */
+export type PickOrigin = 'import' | 'algorithm' | 'buyer'
 
 /** Skip reasons, in the order the sheet offers them. */
 export const SKIP_REASONS = ['brand', 'supply', 'style', 'selling', 'direct'] as const
@@ -25,7 +25,7 @@ export const RESULT_KEY = { orders: 'picks.result.orders', clicks: 'picks.result
 export const REVIEW_KEY = { orders: 'picks.review.orders', clicks: 'picks.review.clicks', none: 'picks.review.none' } as const
 export const SIGNAL_KEY = { steady: 'picks.signal.steady', surge: 'picks.signal.surge', new: 'picks.signal.new' } as const
 
-/** Gray climb for one algorithm sample. The detail shows the signal, the current place, and one trail. `rounds` below 2 omits 「连上 N 轮」. */
+/** Gray climb for one algorithm row. The detail shows the signal, the current place, and one trail. `rounds` below 2 omits 「连上 N 轮」. */
 export interface ClimbInfo {
   /** Detail-only name: steady climb, sharp jump, or high new entry. */
   signal: 'steady' | 'surge' | 'new'
@@ -48,7 +48,7 @@ export interface LibrarySeed {
 export interface ReviewRow {
   item: PickItemView
   origin: PickOrigin
-  /** True for layout samples, which say so in the detail. */
+  /** True only when a row should say it is a sample. Live rows leave this false. */
   sample: boolean
   climb?: ClimbInfo
   librarySeed?: LibrarySeed
@@ -139,81 +139,41 @@ export function climbCurrent(ranks: readonly number[]): string {
 }
 
 /**
- * Classify a published sheet. Anything that is not an algorithm delivery is an imported check.
+ * Classify a published sheet when a row does not name its own source.
  * @param source - the card's `source` field, for example `grok`.
- * @returns `algorithm` only when the source name says so.
+ * @returns the group that source belongs to.
  */
 export function sheetOrigin(source: string): PickOrigin {
+  if (/buyer|买手/i.test(source)) return 'buyer'
   return /algo|算法/i.test(source) ? 'algorithm' : 'import'
 }
 
-function blankItem(overrides: Pick<PickItemView, 'seq' | 'verdict' | 'title' | 'priceText' | 'sourcePrice' | 'multiple' | 'reason'>): PickItemView {
-  return {
-    productId: '', compassUrl: '', image: '', productUrl: '', shop: '', payBand: '', ordersBand: '', rankChange: '',
-    filmable: '', sourceGrade: '', sourceText: '', sourceLinks: [], peers: '', review: '', season: '', dataDate: '', evidence: '',
-    ...overrides,
-  }
-}
-
-/** Four algorithm samples. Climb copy matches the reviewed 甲 layout; imported rows never use it. */
-const ALGORITHM_SAMPLES: readonly ReviewRow[] = [
-  {
-    sample: true, origin: 'algorithm',
-    item: blankItem({
-      seq: 101, verdict: '推荐', title: '窄版羊绒围巾 浅灰', priceText: '¥99', sourcePrice: '¥24', multiple: '4.1',
-      reason: '近期在同类里表现稳定，价格带与现有推荐接近。',
-    }),
-    climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] },
-    librarySeed: { month: 11, day: 27, result: null, sampleReview: false },
-  },
-  {
-    sample: true, origin: 'algorithm',
-    item: blankItem({
-      seq: 102, verdict: '推荐', title: '经典格纹羊绒', priceText: '¥139', sourcePrice: '¥35', multiple: '4.0',
-      reason: '格纹完整，货源稳定。',
-    }),
-    climb: { signal: 'steady', rounds: 3, ranks: [18, 12, 7] },
-    librarySeed: { month: 11, day: 27, result: 'orders', sampleReview: true },
-  },
-  {
-    sample: true, origin: 'algorithm',
-    item: blankItem({
-      seq: 103, verdict: '推荐', title: '中长款羊绒围巾', priceText: '¥108', sourcePrice: '¥26', multiple: '4.2',
-      reason: '排位靠前，价格带清楚，值得先看。',
-    }),
-    climb: { signal: 'new', rounds: 1, ranks: [6] },
-  },
-  {
-    sample: true, origin: 'algorithm',
-    item: blankItem({
-      seq: 104, verdict: '推荐', title: '加厚保暖围脖', priceText: '¥69', sourcePrice: '¥20', multiple: '3.5',
-      reason: '款式常见，价格带偏低，可以先放一放。',
-    }),
-    climb: { signal: 'surge', rounds: 1, ranks: [45, 11] },
-  },
-]
+const ORIGIN_ORDER: Record<PickOrigin, number> = { import: 0, algorithm: 1, buyer: 2 }
 
 /**
- * Published rows plus algorithm samples when the sheet is not already an algorithm delivery.
- * Samples carry climb. Published rows, including a future algorithm sheet, do not: the wire row has no climb fields.
+ * Rows from the card reply. Algorithm climb is taken from the row; nothing is invented when it is absent.
  * @param items - rows read for this card.
- * @param source - the card's source name.
- * @returns rows in sheet order, samples last.
+ * @param source - the card's source name, used when a row omits `origin`.
+ * @returns one review row per item.
  */
 export function assembleRows(items: readonly PickItemView[], source: string): ReviewRow[] {
-  const origin = sheetOrigin(source)
-  const published: ReviewRow[] = items.map(item => ({ item, origin, sample: false }))
-  return published.some(row => row.origin === 'algorithm') ? published : [...published, ...ALGORITHM_SAMPLES]
+  const fallback = sheetOrigin(source)
+  return items.map(item => ({
+    item,
+    origin: item.origin ?? fallback,
+    sample: false,
+    ...item.climb === undefined ? {} : { climb: item.climb },
+  }))
 }
 
 /**
- * Rows in card order: imported checks, then algorithm picks, each by verdict.
+ * Rows in card order: imported checks, algorithm picks, then buyer selections, each by verdict.
  * @param rows - card rows.
  * @returns a sorted copy.
  */
 export function orderedReview(rows: readonly ReviewRow[]): ReviewRow[] {
   return [...rows].sort((left, right) =>
-    (left.origin === right.origin ? 0 : left.origin === 'import' ? -1 : 1)
+    ORIGIN_ORDER[left.origin] - ORIGIN_ORDER[right.origin]
     || verdictRank(left.item.verdict) - verdictRank(right.item.verdict)
     || left.item.seq - right.item.seq)
 }
