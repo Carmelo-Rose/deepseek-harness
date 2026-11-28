@@ -1002,6 +1002,22 @@ describe('workbook product selection', () => {
     expect(screen.queryByRole('dialog', { name: '选择表格商品' })).toBeNull()
   })
 
+  it('shows the workbook picker on the page when the sheet is readable but the product is unmatched', () => {
+    const finding: ComplianceFinding = { id: 'code', ruleId: 'master-code', status: 'needs-evidence',
+      summary: '还没有找到这个商品的编码', suggestion: '请选择表格中对应的商品', evidence: { quote: '', location: '商品资料' } }
+    const { masterRecord: _record, ...product } = queueProduct('unmatched-sheet', '商品 A', [finding])
+    void _record
+    const { useResource } = reportReader({ ...report, products: [product] })
+    render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi({
+      masterChoices: vi.fn(async () => ({ version: 'book-version', rows: [{ row: 9, code: '10000002', name: '帽子' }] })),
+    })} prefill={vi.fn()} useResource={useResource} t={t} />)
+    expect(currentProduct().getByRole('button', { name: '选择表格商品' }).closest('details')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /还没有找到这个商品的编码/ }))
+    expect(screen.getByText('请选择表格中对应的商品').closest('button')).toBeNull()
+    fireEvent.click(currentProduct().getByRole('button', { name: '选择表格商品' }))
+    expect(screen.getByRole('dialog', { name: '选择表格商品' })).toBeTruthy()
+  })
+
   it('keeps selection visible on stale or failed saves and offers re-reading the workbook', async () => {
     const finding: ComplianceFinding = { id: 'code', ruleId: 'master-code', status: 'unchecked',
       summary: '商品编码未确认', suggestion: '核对', evidence: { quote: '', location: '商品资料' } }

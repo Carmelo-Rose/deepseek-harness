@@ -329,7 +329,10 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
     {view.paused !== undefined && product.retryable === true && <div className={css.productActions}>
       <RetryAction pending={pending || inFlight} retrying={inFlight} error={retryError} onResume={onResume} t={t} /></div>}
     {(product.state === 'completed' || inFlight && retained) && <div className={css.productConclusion}>
-      {inFlight ? <span className={css.hint}>{t('progressHint')}</span> : <Verdict view={view} t={t} />}</div>}
+      {inFlight ? <span className={css.hint}>{t('progressHint')}</span> : <Verdict view={view} t={t} />}
+      {!view.legacy && !unbound && product.masterRecord === undefined && product.state === 'completed'
+        && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
+    </div>}
     {(product.state === 'queued' || product.state === 'running') && view.paused === undefined && !view.hasResults && !retained
       && <p className={css.pendingResults}>{t('pendingResults')}</p>}
     <div className={css.productMain}>
@@ -354,8 +357,6 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
             {gap.details.length > 0 && <details className={css.technicalDetails}><summary>{t('technicalDetails')}</summary>
               {gap.details.map(detail => <p key={detail}>{detail}</p>)}</details>}
           </li>)}</ul>
-          {!view.legacy && !unbound && product.masterRecord === undefined && product.state === 'completed'
-            && <Button size="sm" disabled={pending} onClick={onChooseMaster}>{t('masterChoose')}</Button>}
           {view.legacy && <p className={css.hint}>{t('legacyReport')}</p>}
           {gaps.length === 0 && !view.legacy && <p className={css.hint}>{t('coverageNoResult')}</p>}
         </details>
