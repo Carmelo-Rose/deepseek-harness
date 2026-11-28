@@ -152,7 +152,14 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
         {failed && <p className={css.picksNote}>
           {t('picks.failed')} <button type="button" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</button>
         </p>}
-        {(rows.length > 0 || reply?.sources !== undefined) && <PickList rows={rows} sources={reply?.sources} selected={selected} decisions={line.decisions} t={t} onOpen={open} />}
+        {(rows.length > 0 || reply?.sources !== undefined) && <PickList
+          rows={rows}
+          sources={reply?.sources}
+          selected={selected}
+          decisions={line.decisions}
+          t={t}
+          onOpen={open}
+        />}
         {decided && <p className={css.picksBatchLink}>
           <button type="button" className={css.picksQuiet} onClick={() => { review.setView(key, 'batch') }}>{t('picks.batch.link')}</button>
         </p>}
@@ -185,8 +192,8 @@ function ConfirmBanner({ banner, t, onPrefs }: { banner: SkipBanner; t: T; onPre
   const lead = banner.kind === 'plain'
     ? t('picks.banner.plainLead', { title: banner.title })
     : banner.kind === 'blocked'
-    ? t('picks.banner.blockedLead', { title: banner.title, shop: banner.shop })
-    : t('picks.banner.downLead', { title: banner.title, category: banner.category })
+      ? t('picks.banner.blockedLead', { title: banner.title, shop: banner.shop })
+      : t('picks.banner.downLead', { title: banner.title, category: banner.category })
   return <p className={css.picksBanner}>
     {lead}<button type="button" className={css.picksQuiet} onClick={onPrefs}>{t('picks.prefs')}</button>{t('picks.banner.tail')}
   </p>
@@ -219,7 +226,7 @@ function PickList({ rows, sources, selected, decisions, t, onOpen }: {
 }) {
   const ordered = orderedReview(rows)
   const held = ordered.filter(row => row.item.verdict !== RECOMMENDED)
-  const origins = (['import', 'algorithm', 'buyer'] as const).filter(origin => {
+  const origins = (['import', 'algorithm', 'buyer'] as const).filter((origin) => {
     const has = ordered.some(row => row.origin === origin && row.item.verdict === RECOMMENDED)
     if (has) return true
     if (origin === 'import' || sources === undefined) return false
@@ -232,7 +239,7 @@ function PickList({ rows, sources, selected, decisions, t, onOpen }: {
         <span>{t('picks.col.product')}</span><span>{t('picks.col.price')}</span>
         <span>{t('picks.col.buy')}</span><span>{t('picks.col.multiple')}</span>
       </div>
-      {origins.map(origin => {
+      {origins.map((origin) => {
         const items = ordered.filter(row => row.origin === origin && row.item.verdict === RECOMMENDED)
         const note = emptySourceNote(origin, sources, items.length, t)
         const label = note ?? `${t(ORIGIN_KEY[origin])} ${RECOMMENDED} ${String(items.length)}`
@@ -347,7 +354,7 @@ function LibraryView({ line, rows, selected, t, onBack, onOpen }: {
   onBack: () => void
   onOpen: (seq: number) => void
 }) {
-  const paired = line.flatMap(entry => {
+  const paired = line.flatMap((entry) => {
     const row = rows.find(candidate => candidate.item.seq === entry.seq)
     return row === undefined ? [] : [{ entry, row }]
   })
@@ -389,7 +396,7 @@ function BatchView({ rows, decisions, t, onBack, onLibrary }: {
     </div>}
     {skipped.length > 0 && <div>
       <h3 className={css.picksSource}>{t('picks.batch.skipped', { count: skipped.length })}</h3>
-      <ul className={css.picksPlainList}>{skipped.map(row => {
+      <ul className={css.picksPlainList}>{skipped.map((row) => {
         const decision = decisions[String(row.item.seq)]
         return <li key={row.item.seq}>{row.item.title}<span>{decision === undefined ? '' : decisionNote(decision, t)}</span></li>
       })}</ul>

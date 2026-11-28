@@ -265,7 +265,7 @@ export function createPickReview(): PickReviewStore {
       if (line.skip === null) return
       write(key, { ...line, skip: { seq: line.skip.seq, reason } })
     },
-    cancelSkip: key => { write(key, { ...current(key), skip: null }) },
+    cancelSkip: (key) => { write(key, { ...current(key), skip: null }) },
     confirmSkip: (key, subject) => {
       const line = current(key)
       let blockedShops = line.blockedShops
@@ -310,7 +310,7 @@ export function createPickReview(): PickReviewStore {
       const line = current(key)
       write(key, { ...line, downweighted: line.downweighted.filter(name => name !== category) })
     },
-    resetPreferences: key => {
+    resetPreferences: (key) => {
       const line = current(key)
       write(key, { ...line, blockedShops: [], downweighted: [], banner: null })
     },

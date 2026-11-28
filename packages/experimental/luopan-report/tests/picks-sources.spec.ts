@@ -24,9 +24,12 @@ const TUNABLES = {
 }
 
 let root: string | undefined
+const opened: DatabaseSync[] = []
 
 afterEach(async () => {
   vi.unstubAllEnvs()
+  for (const db of opened) db.close()
+  opened.length = 0
   if (root !== undefined) await rm(root, { recursive: true, force: true })
   root = undefined
 })
@@ -36,7 +39,11 @@ function supplement(recommendationDbPath: string, buyerPath: string, warn = vi.f
     recommendationDbPath,
     buyerSnapshotPath: buyerPath,
     tunables: TUNABLES,
-    openDatabase: path => new DatabaseSync(path),
+    openDatabase: (path) => {
+      const db = new DatabaseSync(path)
+      opened.push(db)
+      return db
+    },
     warn,
   })
 }
@@ -44,10 +51,10 @@ function supplement(recommendationDbPath: string, buyerPath: string, warn = vi.f
 describe('recommendation and buyer paths', () => {
   it('never resolves an empty path to the collector database', () => {
     expect(recommendationCopyPath('', undefined)).toEqual({ path: '', explicit: false })
-    expect(recommendationCopyPath('', '/var/dsh')).toEqual({ path: '/var/dsh/compass.db', explicit: false })
+    expect(recommendationCopyPath('', '/var/dsh')).toEqual({ path: join('/var/dsh', 'compass.db'), explicit: false })
     expect(recommendationCopyPath('/copies/compass.db', '/var/dsh')).toEqual({ path: '/copies/compass.db', explicit: true })
     expect(buyerSnapshotPath('', undefined)).toEqual({ path: '', explicit: false })
-    expect(buyerSnapshotPath('', '/var/dsh')).toEqual({ path: '/var/dsh/buyer-picks', explicit: false })
+    expect(buyerSnapshotPath('', '/var/dsh')).toEqual({ path: join('/var/dsh', 'buyer-picks'), explicit: false })
   })
 
   it('reports unconfigured when neither path nor DSH_HOME is set', () => {
@@ -128,7 +135,7 @@ describe('recommendation and buyer paths', () => {
       event_count INTEGER, summary_json TEXT, dsh_status TEXT, dsh_report_id TEXT,
       dsh_session_id TEXT, dsh_url TEXT, wecom_status TEXT
     )`)
-    db.prepare(`INSERT INTO report_delivery VALUES ('hold', 'acc', '2026-11-27T01:00:00.000Z', '2026-11-27T09:00:00+08:00', 0, '{}', 'pending', '', '', '', 'pending')`).run()
+    db.prepare('INSERT INTO report_delivery VALUES (\'hold\', \'acc\', \'2026-11-27T01:00:00.000Z\', \'2026-11-27T09:00:00+08:00\', 0, \'{}\', \'pending\', \'\', \'\', \'\', \'pending\')').run()
     db.close()
     const buyer = join(root, 'empty-buyer')
     await mkdir(buyer)
@@ -186,9 +193,9 @@ function writeClimbCopy(path: string): void {
     ['2026-11-27T01:00:00.000Z', 9],
   ] as const
   const latest = trajectory[3][0]
-  db.prepare(`INSERT INTO report_delivery VALUES ('pub', 'acc', ?, '2026-11-27T09:00:00+08:00', 1, ?, 'published', '', '', '', 'pending')`)
+  db.prepare('INSERT INTO report_delivery VALUES (\'pub\', \'acc\', ?, \'2026-11-27T09:00:00+08:00\', 1, ?, \'published\', \'\', \'\', \'\', \'pending\')')
     .run(latest, JSON.stringify({ scope_prefix: 'video_acc' }))
-  db.prepare(`INSERT INTO report_delivery VALUES ('hold', 'acc', ?, '2026-11-27T09:00:00+08:00', 1, ?, 'pending', '', '', '', 'pending')`)
+  db.prepare('INSERT INTO report_delivery VALUES (\'hold\', \'acc\', ?, \'2026-11-27T09:00:00+08:00\', 1, ?, \'pending\', \'\', \'\', \'\', \'pending\')')
     .run(latest, JSON.stringify({ scope_prefix: 'video_acc' }))
   db.prepare('INSERT INTO report_delivery_run VALUES (?, ?)').run('pub', latest)
   const inserted = db.prepare(`

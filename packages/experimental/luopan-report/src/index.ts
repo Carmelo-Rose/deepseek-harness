@@ -201,7 +201,8 @@ function recommendationTunables(config: Config): RecommendationTunables & {
   if (!Number.isFinite(surgeDeltaThreshold) || surgeDeltaThreshold < 1) {
     throw new Error(`luopan-report: surgeDeltaThreshold must be >= 1, got ${JSON.stringify(surgeDeltaThreshold)}`)
   }
-  if (!Number.isFinite(lowPriceCautionMax) || lowPriceCautionMax < 0 || !Number.isFinite(highPriceCautionMin) || highPriceCautionMin <= lowPriceCautionMax) {
+  if (!Number.isFinite(lowPriceCautionMax) || lowPriceCautionMax < 0
+    || !Number.isFinite(highPriceCautionMin) || highPriceCautionMin <= lowPriceCautionMax) {
     throw new Error('luopan-report: lowPriceCautionMax must be >= 0 and below highPriceCautionMin')
   }
   if (!Number.isFinite(ultraLowPriceMax) || ultraLowPriceMax < 0) {
@@ -381,7 +382,7 @@ export function apply(ctx: Context, config: Config): void {
       ultraLowPriceMax: resolved.ultraLowPriceMax,
     },
     openDatabase: openRecommendation,
-    warn: message => { ctx.logger.warn(message) },
+    warn: (message) => { ctx.logger.warn(message) },
   }))
 
   registerReportDataRoutes(ctx, database)

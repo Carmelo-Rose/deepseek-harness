@@ -57,7 +57,7 @@ export function buyerCategoryOf(name: string): string {
  * @throws when `root` cannot be read.
  */
 export function readBuyerSnapshot(root: string, date: string, category: string): PickItemView[] {
-  const files = preferCorrections(listCsv(root).filter(path => {
+  const files = preferCorrections(listCsv(root).filter((path) => {
     const name = basename(path)
     return isBuyerSelectionFile(name) && buyerCategoryOf(name) === category && fileMatchesDate(name, date)
   }))

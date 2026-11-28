@@ -117,7 +117,12 @@ export function createPicksSupplement(options: {
 }
 
 function readAlgorithm(
-  options: { recommendationDbPath: string; tunables: RecommendationTunables; openDatabase: (path: string) => DatabaseSync; warn: (message: string) => void },
+  options: {
+    recommendationDbPath: string
+    tunables: RecommendationTunables
+    openDatabase: (path: string) => DatabaseSync
+    warn: (message: string) => void
+  },
   date: string,
 ): { status: PickSourceState; items: PickItemView[] } {
   const located = recommendationCopyPath(options.recommendationDbPath, process.env.DSH_HOME)
@@ -179,7 +184,9 @@ export function algorithmItems(db: DatabaseSync, date: string, tunables: Recomme
     }
   }
   return [...scored.values()]
-    .sort((left, right) => right.baseScore - left.baseScore || left.rankCurrent - right.rankCurrent || left.productId.localeCompare(right.productId))
+    .sort((left, right) => right.baseScore - left.baseScore
+      || left.rankCurrent - right.rankCurrent
+      || left.productId.localeCompare(right.productId))
     .slice(0, tunables.limit)
     .map((candidate, index) => toAlgorithmItem(candidate, ALGORITHM_SEQ + index))
 }

@@ -661,7 +661,7 @@ describe('Luopan picks Chat card', () => {
   it('keeps climb off imported rows and hides 连上 N 轮 below two rounds', () => {
     const rows = assembleRows(pickRows, 'grok')
     expect(rows).toHaveLength(pickRows.length)
-    expect(rows.every(row => row.origin === 'import' && row.climb === undefined && row.sample === false)).toBe(true)
+    expect(rows.every(row => row.origin === 'import' && row.climb === undefined && !row.sample)).toBe(true)
     const climbed = assembleRows([pickItem({
       seq: 10001, origin: 'algorithm', climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] },
     })], 'grok')
@@ -689,7 +689,7 @@ describe('Luopan picks Chat card', () => {
     renderPicks(load, picksCard, {
       review,
       openPick: (pickId, seq) => { selection.select(picksAddress(sessionId, pickId), seq) },
-      useSelectedPick: (pickId) => selection.useSelected(picksAddress(sessionId, pickId)),
+      useSelectedPick: pickId => selection.useSelected(picksAddress(sessionId, pickId)),
     })
     render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} loadPicks={load} selection={selection}
       review={review} prefill={() => 'filled'} t={t} />)
