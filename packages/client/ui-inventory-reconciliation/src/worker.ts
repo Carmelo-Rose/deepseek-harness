@@ -39,5 +39,5 @@ async function respond(message: WorkerInbound): Promise<void> {
 }
 
 function isTemplateRequest(message: WorkerInbound): message is { readonly kind: 'template' } {
-  return 'kind' in message && message.kind === 'template'
+  return 'kind' in message
 }
