@@ -517,6 +517,20 @@ describe('pick lands plain text', () => {
   })
 })
 
+describe('localized command name', () => {
+  it('repeats the localized title as the gray token so the English id stays off the row', async () => {
+    const { source } = await bench(listOk([
+      { name: 'script-cut', description: 'English catalog text', modelInvocable: true },
+    ]))
+    expect(await source.candidates(proj('s1'), req(''))).toEqual([{
+      name: 'script-cut',
+      label: 'display.script-cut.name',
+      alias: 'display.script-cut.name',
+      description: 'display.script-cut.description',
+    }])
+  })
+})
+
 describe('user-only marking', () => {
   it('prefixes the description of candidates the model cannot invoke', async () => {
     const rows: SkillRow[] = [

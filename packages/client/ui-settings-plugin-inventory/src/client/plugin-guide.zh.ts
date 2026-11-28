@@ -204,7 +204,7 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   '@deepseek-ai/dsh-client-ui-deliverables': g('ui', '回答末尾的“改动文件”“交付文件”卡片。', LEAVE),
   '@deepseek-ai/dsh-client-ui-workflow-run': g('ui', '工作流运行的展示卡片。', LEAVE),
   '@deepseek-ai/dsh-client-ui-message-feedback': g('ui', '回答下方的点赞/点踩和反馈弹窗。', LEAVE),
-  '@deepseek-ai/dsh-client-ui-model-selection': g('ui', '输入框旁的模型选择器（/model）。', '只有管理员能看到；租户用后台默认模型。'),
+  '@deepseek-ai/dsh-client-ui-model-selection': g('ui', '输入框旁的模型选择器，以及斜杠里的「模型」。', '输入 / 后选择这次对话用的模型。'),
   '@deepseek-ai/dsh-client-ui-permission-presets': g('ui', '权限模式切换（设置 → 通用，以及 /permission）。', LEAVE),
   '@deepseek-ai/dsh-client-ui-agent-preset': g('ui', '智能体预设的选择界面。', '只有管理员能看到；租户固定标准模式。'),
   '@deepseek-ai/dsh-client-ui-open-in-app': g('ui', '会话头部「Open In...」按钮：用本机软件打开工作区。', LEAVE),

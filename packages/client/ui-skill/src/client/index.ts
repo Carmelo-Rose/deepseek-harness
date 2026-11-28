@@ -186,7 +186,10 @@ export function apply(ctx: ClientContext): void {
         const description = skill.modelInvocable ? blurb : `${t('menu.userOnly')} · ${blurb}`
         return [{
           name: skill.name,
-          ...(label === undefined ? {} : { label }),
+          // The gray token is the localized command name. It matches the title
+          // for every skill that has display copy, so the English id stays off
+          // the row.
+          ...(label === undefined ? {} : { label, alias: label }),
           description,
         }]
       })
