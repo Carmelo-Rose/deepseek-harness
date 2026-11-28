@@ -513,12 +513,13 @@ describe('Luopan picks Chat card', () => {
     }
     return render(<PicksCard {...props} />)
   }
-  const rowOf = (title: RegExp): HTMLElement => {
-    const row = screen.getByRole('button', { name: title }).parentElement?.parentElement
-    if (row == null) throw new Error('the title button left its row')
+  const detailOf = (title: string): HTMLElement => screen.getByRole('button', { name: `查看 ${title} 详情` })
+  const rowOf = (title: string): HTMLElement => {
+    const row = detailOf(title).parentElement
+    if (row == null) throw new Error('the detail control left its row')
     return row
   }
-  const cells = (title: RegExp): Array<string | null> => [...rowOf(title).querySelectorAll(':scope > span')].slice(-3).map(cell => cell.textContent)
+  const cells = (title: string): Array<string | null> => [...rowOf(title).querySelectorAll(':scope > span')].slice(-3).map(cell => cell.textContent)
 
   it('lists 推荐 with a thumbnail on every row, and keeps other verdicts folded', async () => {
     const openPick = vi.fn()
@@ -549,30 +550,33 @@ describe('Luopan picks Chat card', () => {
     expect(screen.getByRole('button', { name: /不建议跟 · 2 款/ }).getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText('导入时的结论，不是你跳过的')).toBeTruthy()
 
-    expect(cells(/刺绣围巾礼盒/)).toEqual(['¥129', '¥52', '2.5×'])
-    expect(cells(/澳洲羊毛小围巾/)).toEqual(['¥129', '≈¥18', '—'])
-    expect(screen.getByRole('img', { name: '刺绣围巾礼盒 主图' }).getAttribute('src')).toBe('https://img.example/1.jpg')
-    expect(rowOf(/澳洲羊毛小围巾/).querySelector('[data-pick-thumb]')).toBeTruthy()
-    expect(within(rowOf(/刺绣围巾礼盒/)).queryByRole('link')).toBeNull()
+    expect(cells('刺绣围巾礼盒')).toEqual(['¥129', '¥52', '2.5×'])
+    expect(cells('澳洲羊毛小围巾')).toEqual(['¥129', '≈¥18', '—'])
+    expect(within(rowOf('刺绣围巾礼盒')).getByRole('button', { name: '放大查看 刺绣围巾礼盒 主图' }).querySelector('img')?.getAttribute('src')).toBe('https://img.example/1.jpg')
+    expect(rowOf('澳洲羊毛小围巾').querySelector('[data-pick-thumb]')).toBeTruthy()
+    const product = within(rowOf('刺绣围巾礼盒')).getByRole('link', { name: '刺绣围巾礼盒' })
+    expect(product.getAttribute('href')).toBe('https://haohuo.example/detail?id=3851330819125805497')
+    expect(product.getAttribute('target')).toBe('_blank')
+    expect(product.getAttribute('rel')).toContain('noreferrer')
     expect(screen.queryByText('送礼四件套')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: /不建议跟 · 2 款/ }))
     expect(screen.getByText('条纹围巾')).toBeTruthy()
     expect(screen.getByText('未确认')).toBeTruthy()
     expect(screen.getByText('未找到')).toBeTruthy()
-    expect(rowOf(/纯色短围脖/).querySelector('[data-pick-thumb]')).toBeNull()
-    expect(within(rowOf(/纯色短围脖/)).getByRole('img', { name: '纯色短围脖 主图' })).toBeTruthy()
+    expect(rowOf('纯色短围脖').querySelector('[data-pick-thumb]')).toBeNull()
+    expect(within(rowOf('纯色短围脖')).getByRole('button', { name: '放大查看 纯色短围脖 主图' })).toBeTruthy()
   })
 
   it('opens a product in the sidebar and marks the one shown there', async () => {
     const openPick = vi.fn()
     renderPicks(async () => ({ card: picksCard, items: pickRows }), picksCard, { openPick, useSelectedPick: () => 4 })
     fireEvent.click(await screen.findByRole('button', { name: /不建议跟/ }))
-    fireEvent.click(screen.getByRole('button', { name: /纯色短围脖/ }))
+    fireEvent.click(screen.getByRole('button', { name: '查看 纯色短围脖 详情' }))
     expect(openPick).toHaveBeenCalledTimes(1)
     expect(openPick).toHaveBeenCalledWith('1', 3)
-    expect(screen.getByRole('button', { name: /条纹围巾/ }).getAttribute('aria-current')).toBe('true')
-    expect(screen.getByRole('button', { name: /刺绣围巾礼盒/ }).getAttribute('aria-current')).toBeNull()
+    expect(screen.getByRole('button', { name: '查看 条纹围巾 详情' }).getAttribute('aria-current')).toBe('true')
+    expect(screen.getByRole('button', { name: '查看 刺绣围巾礼盒 详情' }).getAttribute('aria-current')).toBeNull()
   })
 
   it('keeps a placeholder thumbnail when no product has an image, and folds every non-推荐 row', async () => {
@@ -686,12 +690,12 @@ describe('Luopan picks Chat card', () => {
       review={review} prefill={() => 'filled'} t={t} />)
 
     fireEvent.click(await screen.findByRole('button', { name: /不建议跟/ }))
-    fireEvent.click(screen.getByRole('button', { name: /纯色短围脖/ }))
+    fireEvent.click(screen.getByRole('button', { name: '查看 纯色短围脖 详情' }))
     fireEvent.click(await screen.findByRole('button', { name: '跳过' }))
     expect(screen.getByRole('button', { name: /品牌\/专供跟不了/ }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: '确认跳过' }))
     expect(screen.getByText('已跳过「纯色短围脖」，并屏蔽店铺「熹萦礼品」。可在管理偏好里改。')).toBeTruthy()
-    expect(within(screen.getByRole('button', { name: /纯色短围脖/ })).getByText('已跳过')).toBeTruthy()
+    expect(within(rowOf('纯色短围脖')).getByText('已跳过')).toBeTruthy()
     expect(screen.getByRole('button', { name: '本批已看完，查看已加入测款 / 已跳过' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '管理偏好' }))
@@ -706,15 +710,15 @@ describe('Luopan picks Chat card', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '返回选品' })[0]!)
 
     fireEvent.click(screen.getByRole('button', { name: /不建议跟/ }))
-    fireEvent.click(screen.getByRole('button', { name: /条纹围巾/ }))
+    fireEvent.click(screen.getByRole('button', { name: '查看 条纹围巾 详情' }))
     fireEvent.click(screen.getByRole('button', { name: '跳过' }))
     fireEvent.click(screen.getByRole('button', { name: /直接跳过/ }))
     fireEvent.click(screen.getByRole('button', { name: '确认跳过' }))
     expect(screen.getByText('已跳过「条纹围巾」。可在管理偏好里改。')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: /刺绣围巾礼盒/ }))
+    fireEvent.click(screen.getByRole('button', { name: '查看 刺绣围巾礼盒 详情' }))
     fireEvent.click(screen.getByRole('button', { name: '加入测款' }))
-    expect(within(screen.getByRole('button', { name: /刺绣围巾礼盒/ })).getByText('已加入测款')).toBeTruthy()
+    expect(within(rowOf('刺绣围巾礼盒')).getByText('已加入测款')).toBeTruthy()
     expect(await screen.findByRole('heading', { name: '澳洲羊毛小围巾' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '测款库 · 1' }))
     expect(screen.getByText('待回填 · 1 款')).toBeTruthy()
@@ -724,9 +728,81 @@ describe('Luopan picks Chat card', () => {
     expect(screen.getByRole('radio', { name: '起量出单' })).toBeTruthy()
     expect(screen.getByRole('radio', { name: '有点击没转化' })).toBeTruthy()
     expect(screen.getByRole('radio', { name: '没流量/测不动' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /刺绣围巾礼盒/ }).parentElement?.parentElement?.querySelector('img')).toBeTruthy()
+    expect(rowOf('刺绣围巾礼盒').querySelector('img')).toBeTruthy()
+    expect(within(rowOf('刺绣围巾礼盒')).getByRole('link', { name: '刺绣围巾礼盒' }).getAttribute('target')).toBe('_blank')
     fireEvent.click(screen.getByRole('radio', { name: '起量出单' }))
     expect(screen.getByText('这款已出单。复盘只留在这里。')).toBeTruthy()
+  })
+
+  it('enlarges a list image, opens a product URL from the title, and keeps the row detail control', async () => {
+    const openPick = vi.fn()
+    const productUrl = 'https://haohuo.example/detail?id=3851330819125805497'
+    renderPicks(async () => ({
+      card: picksCard,
+      items: [
+        pickItem({ seq: 1, title: '刺绣围巾礼盒' }),
+        pickItem({ seq: 2, title: '无图有链', image: '', productUrl: 'http://haohuo.example/plain' }),
+        pickItem({ seq: 3, title: '无链有图', productUrl: '', image: 'https://img.example/empty-url.jpg' }),
+        pickItem({ seq: 4, title: '坏链无图', productUrl: 'javascript:alert(1)', image: '' }),
+        pickItem({ seq: 5, title: '空白链接', productUrl: '   ', image: '' }),
+        pickItem({ seq: 10001, title: '算法围脖', origin: 'algorithm' }),
+        pickItem({ seq: 20001, title: '买手围脖', origin: 'buyer' }),
+      ],
+      sources: { algorithm: 'ready', buyer: 'ready' },
+    }), picksCard, { openPick, useSelectedPick: () => 0 })
+
+    expect(await screen.findByText('买手围脖')).toBeTruthy()
+    expect(openPick).not.toHaveBeenCalled()
+
+    for (const title of ['刺绣围巾礼盒', '算法围脖', '买手围脖']) {
+      const link = within(rowOf(title)).getByRole('link', { name: title })
+      expect(link.getAttribute('href')).toBe(productUrl)
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.getAttribute('rel')).toContain('noopener')
+      expect(link.getAttribute('rel')).toContain('noreferrer')
+      fireEvent.click(link)
+    }
+    const httpLink = within(rowOf('无图有链')).getByRole('link', { name: '无图有链' })
+    expect(httpLink.getAttribute('href')).toBe('http://haohuo.example/plain')
+    expect(httpLink.getAttribute('target')).toBe('_blank')
+    fireEvent.click(httpLink)
+    expect(openPick).not.toHaveBeenCalled()
+
+    for (const title of ['无链有图', '坏链无图', '空白链接']) {
+      expect(within(rowOf(title)).queryByRole('link', { name: title })).toBeNull()
+      expect(() => { fireEvent.click(screen.getByText(title)) }).not.toThrow()
+    }
+    expect(openPick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(rowOf('无图有链').querySelector('[data-pick-thumb]')).toBeTruthy()
+    expect(within(rowOf('无图有链')).queryByRole('button', { name: /放大查看/ })).toBeNull()
+    expect(rowOf('坏链无图').querySelector('[data-pick-thumb]')).toBeTruthy()
+
+    fireEvent.click(within(rowOf('无链有图')).getByRole('button', { name: '放大查看 无链有图 主图' }))
+    expect(openPick).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog', { name: '商品主图预览' })
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('https://img.example/empty-url.jpg')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: '商品主图预览' })).toBeNull() })
+
+    fireEvent.click(within(rowOf('刺绣围巾礼盒')).getByRole('button', { name: '放大查看 刺绣围巾礼盒 主图' }))
+    const again = await screen.findByRole('dialog', { name: '商品主图预览' })
+    const mask = again.querySelector('[aria-hidden="true"]')
+    if (mask === null) throw new Error('missing lightbox backdrop')
+    fireEvent.mouseDown(mask)
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: '商品主图预览' })).toBeNull() })
+    expect(openPick).not.toHaveBeenCalled()
+
+    fireEvent.click(within(rowOf('刺绣围巾礼盒')).getByText('¥129'))
+    expect(openPick).toHaveBeenCalledTimes(1)
+    expect(openPick).toHaveBeenCalledWith('1', 1)
+    fireEvent.click(detailOf('无链有图'))
+    expect(openPick).toHaveBeenCalledTimes(2)
+    expect(openPick).toHaveBeenLastCalledWith('1', 3)
+    fireEvent.click(detailOf('算法围脖'))
+    fireEvent.click(detailOf('买手围脖'))
+    expect(openPick).toHaveBeenNthCalledWith(3, '1', 10001)
+    expect(openPick).toHaveBeenNthCalledWith(4, '1', 20001)
   })
 
   it('picks the cheapest priced 1688 lead, else the first one', () => {
@@ -836,6 +912,59 @@ describe('Luopan picks sidebar detail', () => {
     fireEvent.click(screen.getByRole('button', { name: '追问此品' }))
     expect(prefill).toHaveBeenCalledTimes(1)
     expect(prefill.mock.calls[0]?.[1]).toContain('加厚保暖围脖')
+  })
+
+  it('enlarges the detail image and opens the product page from the title', async () => {
+    const selection = createPickSelection()
+    selection.select(address, 2)
+    const productUrl = 'https://haohuo.example/detail?id=3851330819125805497'
+    render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} t={t} selection={selection}
+      review={createPickReview()} prefill={() => 'filled'}
+      loadPicks={async () => ({
+        card: picksCard,
+        items: [
+          pickItem({ seq: 1, title: '刺绣围巾礼盒' }),
+          pickItem({ seq: 2, title: '无链有图', productUrl: '', image: 'https://img.example/empty-url.jpg' }),
+          pickItem({ seq: 3, title: '坏链无图', productUrl: 'javascript:alert(1)', image: '' }),
+        ],
+      })} />)
+
+    expect(await screen.findByRole('heading', { name: '无链有图' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '无链有图' })).toBeNull()
+    expect(() => { fireEvent.click(screen.getByRole('heading', { name: '无链有图' })) }).not.toThrow()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '放大查看 无链有图 主图' }))
+    const dialog = await screen.findByRole('dialog', { name: '商品主图预览' })
+    expect(dialog.querySelector('img')?.getAttribute('src')).toBe('https://img.example/empty-url.jpg')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: '商品主图预览' })).toBeNull() })
+
+    fireEvent.click(screen.getByRole('button', { name: '放大查看 无链有图 主图' }))
+    const again = await screen.findByRole('dialog', { name: '商品主图预览' })
+    const mask = again.querySelector('[aria-hidden="true"]')
+    if (mask === null) throw new Error('missing lightbox backdrop')
+    fireEvent.mouseDown(mask)
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: '商品主图预览' })).toBeNull() })
+
+    fireEvent.click(screen.getByRole('button', { name: '下一款' }))
+    expect(await screen.findByRole('heading', { name: '坏链无图' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '坏链无图' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '放大查看 坏链无图 主图' })).toBeNull()
+    expect(document.querySelector('[data-pick-thumb]')).toBeTruthy()
+    expect(() => { fireEvent.click(screen.getByRole('heading', { name: '坏链无图' })) }).not.toThrow()
+
+    fireEvent.click(screen.getByRole('button', { name: '上一款' }))
+    fireEvent.click(screen.getByRole('button', { name: '上一款' }))
+    const link = await screen.findByRole('link', { name: '刺绣围巾礼盒' })
+    expect(link.getAttribute('href')).toBe(productUrl)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toContain('noreferrer')
+    expect(screen.getByRole('heading', { name: '刺绣围巾礼盒' }).contains(link)).toBe(true)
+    fireEvent.click(link)
+    expect(screen.getByRole('button', { name: '加入测款' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '追问此品' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '跳过' })).toBeTruthy()
   })
 
   it('splits free text so URLs become named segments', () => {

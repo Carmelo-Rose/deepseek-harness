@@ -15,8 +15,8 @@
   en: b651e5fbd3ad0386
   zh: 0ac7f31c699d89e8
 /deepseek-ai-dsh-experimental-ui-luopan-report/use-this-package:
-  en: 154a0634fae4cbd0
-  zh: dffd8e4ae4e0c46b
+  en: 752e71af84f5aa47
+  zh: 5c0127e8c5868f11
 /deepseek-ai-dsh-experimental-ui-luopan-report/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -44,9 +44,21 @@
 /deepseek-ai-dsh-experimental-ui-luopan-report/model-experience/report-questions/kv-cache-effect:
   en: 5745cbe4b32255a8
   zh: 8a6697b3ffa7a1a3
+/deepseek-ai-dsh-experimental-ui-luopan-report/model-experience/product-follow-up:
+  en: d410991927ece850
+  zh: 4de124671adf8776
+/deepseek-ai-dsh-experimental-ui-luopan-report/model-experience/product-follow-up/what-the-model-sees:
+  en: c91c19c30fefef2c
+  zh: 37fe9bb1f8f5040b
+/deepseek-ai-dsh-experimental-ui-luopan-report/model-experience/product-follow-up/token-effect:
+  en: 05e5d256c1782ffe
+  zh: 0484fbe60f1e3eac
+/deepseek-ai-dsh-experimental-ui-luopan-report/model-experience/product-follow-up/kv-cache-effect:
+  en: 2cb4628d43d54b0b
+  zh: 63d54fa58dbe1923
 /deepseek-ai-dsh-experimental-ui-luopan-report/known-limitations-and-deferred-work:
-  en: b6be4a6a94d88eff
-  zh: 5d6b51ff414aa70e
+  en: a8db5293a93253fb
+  zh: 09f25303fe2ad325
 /deepseek-ai-dsh-experimental-ui-luopan-report/known-limitations-and-deferred-work/dev-note:
   en: 40b75c7769deb548
   zh: 406a7231a50522fc

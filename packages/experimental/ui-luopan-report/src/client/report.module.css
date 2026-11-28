@@ -160,17 +160,22 @@
 .pickRow { position: relative; padding: 6px 10px; }
 .pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .pickRow[data-active] { background: color-mix(in srgb, var(--dsw-alias-link) 10%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-link); }
-.card .pickOpen { display: flex; gap: 6px; align-items: baseline; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; text-align: left; background: transparent; white-space: normal; }
-.pickTitleText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pickOpen::after { content: ''; position: absolute; inset: 0; }
-.pickOpen:focus-visible { outline: none; }
-.pickOpen:focus-visible::after { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
+.pickRowOpen { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
+.card .pickRowOpen, .card .pickZoom, .panel .pickZoom { margin: 0; padding: 0; border: 0; background: transparent; }
+.pickRowOpen:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
+.pickZoom { position: relative; z-index: 1; display: block; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; line-height: 0; }
+.pickZoom:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
+.pickTitleLine { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.pickTitleText { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+span.pickTitleText { pointer-events: none; }
+a.pickTitleText { color: var(--dsw-alias-link); text-decoration: none; }
+a.pickTitleText:hover { text-decoration: underline; }
 .pickLinks { display: flex; gap: 10px; font-size: 12px; }
 .pickLinks a { position: relative; z-index: 1; color: var(--dsw-alias-link); text-decoration: none; }
 .pickLinks a:hover { text-decoration: underline; }
 .pickThumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
 .pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.pickNum { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pickNum { position: relative; z-index: 1; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .pickSoft { color: var(--dsw-alias-label-tertiary); }
 @container (max-width: 420px) {
   .card[data-luopan-picks] { --pick-cols: 40px minmax(0, 1fr) 80px 52px; }
@@ -187,6 +192,8 @@
 .picksDetailVerdict { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .picksDetailVerdict .picksBadge { margin: 0; }
 .picksDetailTitle { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.4; }
+.picksDetailTitle a { color: var(--dsw-alias-link); text-decoration: none; }
+.picksDetailTitle a:hover { text-decoration: underline; }
 .picksActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .picksActions a { padding: 4px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; color: var(--dsw-alias-link); text-decoration: none; font-size: 12px; }
 .picksFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }

@@ -5,8 +5,11 @@
  * detail. The test library lists unfilled rows first.
  * Rows load from the tenant-authorized card-data route. Algorithm climb is on
  * those rows when a published batch was scored. The list does not repeat that climb.
+ * A title with an http(s) product URL opens that page in a new tab. The main
+ * image opens a preview. The rest of the row opens the sidebar detail.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import './picks-definition.ts'
@@ -280,25 +283,38 @@ function PickRow({ row, active, status, meta, t, onOpen }: {
 }) {
   const item = row.item
   const image = webUrl(item.image)
+  const product = webUrl(item.productUrl)
+  const [zoom, setZoom] = useState(false)
   const price = sellingPriceOf(item.priceText)
   const buying = buyingOf(item)
   const multiple = multipleOf(item)
+  const title = item.title
   return <div className={css.pickRow} data-active={active || undefined}>
+    <button type="button" className={css.pickRowOpen} aria-current={active ? 'true' : undefined}
+      aria-label={t('picks.openDetail', { title })} onClick={onOpen} />
     {image === undefined
       ? <span className={css.pickThumb} data-pick-thumb="" />
-      : <img className={css.pickThumb} src={image} alt={t('image.alt', { title: item.title })} loading="lazy" referrerPolicy="no-referrer" />}
+      : <button type="button" className={css.pickZoom} title={t('image.open')} aria-label={t('image.openNamed', { title })}
+        onClick={() => { setZoom(true) }}>
+        <img className={css.pickThumb} src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+      </button>}
     <div className={css.pickMain}>
-      <button type="button" className={css.pickOpen} aria-current={active ? 'true' : undefined} onClick={onOpen}>
-        <span className={css.pickTitleText}>{item.title}</span>
+      <div className={css.pickTitleLine}>
+        {product === undefined
+          ? <span className={css.pickTitleText}>{title}</span>
+          : <a className={css.pickTitleText} href={product} target="_blank" rel="noopener noreferrer">{title}</a>}
         {status !== undefined && <span className={css.picksStatus}>{status}</span>}
-      </button>
+      </div>
       {meta !== undefined && <span className={css.picksWindow}>{meta}</span>}
     </div>
     <span className={price?.stated === true ? css.pickNum : `${css.pickNum} ${css.pickSoft}`}
-      title={price?.stated === false ? item.priceText : undefined}>{price?.text ?? '—'}</span>
+      title={price?.stated === false ? item.priceText : undefined} onClick={onOpen}>{price?.text ?? '—'}</span>
     <span className={buying.kind === 'confirmed' ? css.pickNum : `${css.pickNum} ${css.pickSoft}`}
-      title={buying.kind === 'lead' ? item.sourceGrade : undefined}>{buyingText(buying, t)}</span>
-    <span className={multiple === undefined ? `${css.pickNum} ${css.pickSoft}` : css.pickNum}>{multiple ?? '—'}</span>
+      title={buying.kind === 'lead' ? item.sourceGrade : undefined} onClick={onOpen}>{buyingText(buying, t)}</span>
+    <span className={multiple === undefined ? `${css.pickNum} ${css.pickSoft}` : css.pickNum} onClick={onOpen}>{multiple ?? '—'}</span>
+    {zoom && image !== undefined && <ImageLightbox src={image} alt={t('image.alt', { title })}
+      labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
+      onClose={() => { setZoom(false) }} />}
   </div>
 }
 

@@ -3,8 +3,10 @@
  * with previous/next stepping in the card's display order. Add to testing,
  * ask, and skip live here. Opening the detail does not ask.
  * Long sheet text keeps its wording, but URLs show as short link names.
+ * The title opens an http(s) product URL in a new tab. The hero image opens a preview.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PicksItemsReply, PicksItemsRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -182,6 +184,8 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
 }) {
   const item = row.item
   const image = webUrl(item.image)
+  const product = webUrl(item.productUrl)
+  const [zoom, setZoom] = useState(false)
   const compass = webUrl(item.compassUrl)
   const lead = cheapestLead(item)
   const leadUrl = lead === undefined ? undefined : webUrl(lead.url)
@@ -203,15 +207,25 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
   return <div className={css.picksDetail}>
     <header className={css.picksNav}>
       <div>
-        <h2 className={css.picksDetailTitle}>{item.title}</h2>
+        <h2 className={css.picksDetailTitle}>
+          {product === undefined
+            ? item.title
+            : <a href={product} target="_blank" rel="noopener noreferrer">{item.title}</a>}
+        </h2>
         <p className={css.pickSoft}>{subtitle}</p>
       </div>
       <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
     </header>
     <div className={css.picksHeroBlock}>
       {image !== undefined
-        ? <img className={css.pickThumb} src={image} alt={t('image.alt', { title: item.title })} referrerPolicy="no-referrer" />
+        ? <button type="button" className={css.pickZoom} title={t('image.open')} aria-label={t('image.openNamed', { title: item.title })}
+          onClick={() => { setZoom(true) }}>
+          <img className={css.pickThumb} src={image} alt="" draggable={false} referrerPolicy="no-referrer" />
+        </button>
         : <span className={css.pickThumb} data-pick-thumb="" />}
+      {zoom && image !== undefined && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
+        labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
+        onClose={() => { setZoom(false) }} />}
       {row.sample && <p className={css.picksSampleNote}>{t('picks.sampleNote')}</p>}
     </div>
     {item.reason !== '' && <section>
