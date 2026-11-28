@@ -358,6 +358,17 @@ function readFrozenCandidateSeeds(
   return seeds
 }
 
+/** Product ids frozen into a different batch for one round. Discovery leaves them there. */
+function productsFrozenInOtherBatches(db: DatabaseSync, batchId: string, runId: string, scopePattern: string): Set<string> {
+  if (!tableColumns(db, 'ranking_event').has('product_id')) return new Set()
+  const rows = db.prepare(
+    'SELECT DISTINCT e.product_id AS product_id'
+    + ' FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
+    + " WHERE de.batch_id != ? AND e.run_id = ? AND e.scope_key LIKE ? ESCAPE '\\'",
+  ).all(batchId, runId, scopePattern) as Array<Record<string, unknown>>
+  return new Set(rows.map(row => textOf(row.product_id)).filter(id => id !== ''))
+}
+
 function mergeLatestObservation(existing: CandidateSeed, obs: SnapshotObservation, prevObs: SnapshotObservation | undefined): void {
   existing.runId = obs.runId
   existing.rankCurrent = obs.rank
@@ -382,7 +393,8 @@ function mergeLatestObservation(existing: CandidateSeed, obs: SnapshotObservatio
  * carry multi-round rank trajectories, consecutive-round counts, signal labels,
  * and upfront verification cautions. Obvious non-merchandise link titles and
  * backlog items that already dropped off their board by the batch's newest
- * snapshot round are excluded.
+ * snapshot round are excluded. A product already frozen into another batch
+ * for that newest round stays with that batch.
  * @param db - open read-only connection.
  * @param query - batch coordinates, authorized scope prefix, and scoring thresholds.
  * @returns scored candidates ordered by `baseScore` descending, then best rank, then product id.
@@ -467,6 +479,8 @@ export function selectReportRecommendations(
 
       // Discover multi-round steady climbers on each board's newest round even when
       // each individual step was below the collector's 50-rank event threshold.
+      // A product frozen into another batch for this round stays with that batch.
+      const claimedElsewhere = productsFrozenInOtherBatches(db, query.batchId, latestBatchRun, scopePattern)
       for (const [trackKey, track] of historyByScopeProduct) {
         const productId = trackKey.slice(track.latest.scopeKey.length + 1)
         if (track.latest.runId !== track.board.latest) continue
@@ -475,7 +489,10 @@ export function selectReportRecommendations(
           mergeLatestObservation(existing, track.latest, track.prev)
           continue
         }
-        if (existing !== undefined || track.prev === undefined || isJunkTitle(track.latest.title)) continue
+        if (
+          existing !== undefined || track.prev === undefined || isJunkTitle(track.latest.title)
+          || claimedElsewhere.has(productId)
+        ) continue
         const netClimb = track.first.rank - track.latest.rank
         if (track.prev.runId === track.board.prev && track.prev.rank > track.latest.rank && track.latest.rank <= 100 && netClimb >= 10) {
           seeds.set(productId, {

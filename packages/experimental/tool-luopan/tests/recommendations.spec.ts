@@ -8,13 +8,13 @@ import {
 } from '@deepseek-ai/dsh-experimental-tool-luopan/src/db.ts'
 
 const SCOPE = 'video_acc_围巾'
-const RUNS = [
-  '2026-11-24T01:00:00.000Z',
-  '2026-11-25T01:00:00.000Z',
-  '2026-11-26T01:00:00.000Z',
-  '2026-11-27T01:00:00.000Z',
+const TRAJECTORY = [
+  ['2026-11-24T01:00:00.000Z', 28],
+  ['2026-11-25T01:00:00.000Z', 21],
+  ['2026-11-26T01:00:00.000Z', 15],
+  ['2026-11-27T01:00:00.000Z', 9],
 ] as const
-const RANKS = [28, 21, 15, 9] as const
+const LATEST = TRAJECTORY[3][0]
 
 function open(): DatabaseSync {
   const db = new DatabaseSync(':memory:')
@@ -76,13 +76,13 @@ function snapshots(db: DatabaseSync, productId: string, title: string): void {
       price_range, pay_amount, clicks, card_order_count, captured_at, leaf_category_name
     ) VALUES (?, ?, ?, ?, ?, '普通店', ?, '¥89', '2500~5000', '', '', ?, '围脖')
   `)
-  RUNS.forEach((runId, index) => {
-    insert.run(runId, SCOPE, RANKS[index], productId, title, `https://haohuo.example/p/${productId}`, runId)
-  })
+  for (const [runId, rank] of TRAJECTORY) {
+    insert.run(runId, SCOPE, rank, productId, title, `https://haohuo.example/p/${productId}`, runId)
+  }
 }
 
 const QUERY = {
-  runIds: [RUNS[3]],
+  runIds: [LATEST],
   scopePrefix: 'video_acc',
   historyRounds: 5,
   surgeDeltaThreshold: 50,
@@ -101,7 +101,7 @@ describe('selectReportRecommendations', () => {
 
   it('scores a published trajectory and leaves unpublished and junk titles out of the published list', () => {
     const db = open()
-    const latest = RUNS[3]
+    const latest = LATEST
     publish(db, 'pub', 'published', latest, '2026-11-27T09:00:00+08:00')
     publish(db, 'hold', 'pending', latest, '2026-11-27T09:00:00+08:00')
     event(db, 'pub', latest, 'p-climb', '轨迹围脖', 9, 15)

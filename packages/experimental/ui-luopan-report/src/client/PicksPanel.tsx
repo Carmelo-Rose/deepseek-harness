@@ -115,7 +115,8 @@ function today(): { month: number; day: number } {
 }
 
 function ask(
-  prefill: PicksPanelActions['prefill'], sessionId: string, row: ReviewRow, t: T, setNote: (note: string) => void,
+  prefill: PicksPanelActions['prefill'], sessionId: string, row: ReviewRow, t: T,
+  setNote: (note: string | undefined) => void,
 ): void {
   const text = row.item.reason === ''
     ? t('picks.askDraftShort', { title: row.item.title })

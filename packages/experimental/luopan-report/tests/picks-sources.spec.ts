@@ -179,14 +179,13 @@ function writeClimbCopy(path: string): void {
       category_l3_name TEXT DEFAULT '', leaf_category_name TEXT DEFAULT ''
     );
   `)
-  const latest = '2026-11-27T01:00:00.000Z'
-  const runs = [
-    '2026-11-24T01:00:00.000Z',
-    '2026-11-25T01:00:00.000Z',
-    '2026-11-26T01:00:00.000Z',
-    latest,
-  ]
-  const ranks = [28, 21, 15, 9]
+  const trajectory = [
+    ['2026-11-24T01:00:00.000Z', 28],
+    ['2026-11-25T01:00:00.000Z', 21],
+    ['2026-11-26T01:00:00.000Z', 15],
+    ['2026-11-27T01:00:00.000Z', 9],
+  ] as const
+  const latest = trajectory[3][0]
   db.prepare(`INSERT INTO report_delivery VALUES ('pub', 'acc', ?, '2026-11-27T09:00:00+08:00', 1, ?, 'published', '', '', '', 'pending')`)
     .run(latest, JSON.stringify({ scope_prefix: 'video_acc' }))
   db.prepare(`INSERT INTO report_delivery VALUES ('hold', 'acc', ?, '2026-11-27T09:00:00+08:00', 1, ?, 'pending', '', '', '', 'pending')`)
@@ -205,6 +204,6 @@ function writeClimbCopy(path: string): void {
       pay_amount, clicks, card_order_count, captured_at, leaf_category_name
     ) VALUES (?, 'video_acc_围巾', ?, 'p-climb', '轨迹围脖', 'https://haohuo.example/p/climb', '¥89', '2500~5000', '', '', ?, '围脖')
   `)
-  runs.forEach((runId, index) => { snap.run(runId, ranks[index], runId) })
+  for (const [runId, rank] of trajectory) snap.run(runId, rank, runId)
   db.close()
 }

@@ -499,7 +499,7 @@ describe('Luopan picks Chat card', () => {
       loadPicks,
       openPick: () => undefined,
       useSelectedPick: () => undefined,
-      sessionId: 'luopan-picks-2026-11-24',
+      sessionId: brandString<SessionId>('luopan-picks-2026-11-24'),
       review: createPickReview(),
       t,
       openFile: unused,
@@ -675,6 +675,11 @@ describe('Luopan picks Chat card', () => {
     expect(climbTrajectory([6])).toBe('#6')
   })
 
+  /** The confirm sentence is split around the 管理偏好 button. */
+  function confirmLine(text: string): HTMLElement {
+    return screen.getByText((_content, element) => element?.tagName === 'P' && element.textContent === text)
+  }
+
   it('skips with a shop block, then adds a product into the test library', async () => {
     const sessionId = 'luopan-picks-2026-11-24'
     const review = createPickReview()
@@ -694,7 +699,7 @@ describe('Luopan picks Chat card', () => {
     fireEvent.click(await screen.findByRole('button', { name: '跳过' }))
     expect(screen.getByRole('button', { name: /品牌\/专供跟不了/ }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: '确认跳过' }))
-    expect(screen.getByText('已跳过「纯色短围脖」，并屏蔽店铺「熹萦礼品」。可在管理偏好里改。')).toBeTruthy()
+    expect(confirmLine('已跳过「纯色短围脖」，并屏蔽店铺「熹萦礼品」。可在管理偏好里改。')).toBeTruthy()
     expect(within(rowOf('纯色短围脖')).getByText('已跳过')).toBeTruthy()
     expect(screen.getByRole('button', { name: '本批已看完，查看已加入测款 / 已跳过' })).toBeTruthy()
 
@@ -714,7 +719,7 @@ describe('Luopan picks Chat card', () => {
     fireEvent.click(screen.getByRole('button', { name: '跳过' }))
     fireEvent.click(screen.getByRole('button', { name: /直接跳过/ }))
     fireEvent.click(screen.getByRole('button', { name: '确认跳过' }))
-    expect(screen.getByText('已跳过「条纹围巾」。可在管理偏好里改。')).toBeTruthy()
+    expect(confirmLine('已跳过「条纹围巾」。可在管理偏好里改。')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '查看 刺绣围巾礼盒 详情' }))
     fireEvent.click(screen.getByRole('button', { name: '加入测款' }))
@@ -838,7 +843,8 @@ describe('Luopan picks sidebar detail', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '下一款' }))
     expect(await screen.findByRole('heading', { name: '纯色短围脖' })).toBeTruthy()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一款' }).disabled).toBe(false)
+    expect(screen.getByText('4 / 4')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一款' }).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '上一款' }))
     fireEvent.click(screen.getByRole('button', { name: '上一款' }))
     expect(await screen.findByRole('heading', { name: '澳洲羊毛小围巾' })).toBeTruthy()
@@ -864,14 +870,30 @@ describe('Luopan picks sidebar detail', () => {
   })
 
   it('shows algorithm climb as gray text and asks only after 追问此品', async () => {
-    const prefill = vi.fn((): 'filled' => 'filled')
+    const prefill = vi.fn((_sessionId: string, _text: string): 'filled' => 'filled')
     const selection = createPickSelection()
     selection.select(address, 10001)
+    const blankSheet = {
+      payBand: '', ordersBand: '', rankChange: '', filmable: '', sourceGrade: '', sourceText: '',
+      peers: '', review: '', season: '', reason: '', dataDate: '', evidence: '', compassUrl: '',
+    }
     const algorithm = [
-      pickItem({ seq: 10001, title: '窄版羊绒围巾 浅灰', priceText: '¥99', sourcePrice: '¥24', multiple: '4.1', origin: 'algorithm', reason: '', sourceGrade: '', sourceText: '', compassUrl: '', climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] } }),
-      pickItem({ seq: 10002, title: '经典格纹羊绒', priceText: '¥139', sourcePrice: '¥35', multiple: '4.0', origin: 'algorithm', climb: { signal: 'steady', rounds: 3, ranks: [18, 12, 7] } }),
-      pickItem({ seq: 10003, title: '中长款羊绒围巾', priceText: '¥108', sourcePrice: '¥26', multiple: '4.2', origin: 'algorithm', climb: { signal: 'new', rounds: 1, ranks: [6] } }),
-      pickItem({ seq: 10004, title: '加厚保暖围脖', priceText: '¥69', sourcePrice: '¥20', multiple: '3.5', origin: 'algorithm', climb: { signal: 'surge', rounds: 1, ranks: [45, 11] } }),
+      pickItem({
+        ...blankSheet, seq: 10001, title: '窄版羊绒围巾 浅灰', priceText: '¥99', sourcePrice: '¥24', multiple: '4.1',
+        origin: 'algorithm', climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] },
+      }),
+      pickItem({
+        ...blankSheet, seq: 10002, title: '经典格纹羊绒', priceText: '¥139', sourcePrice: '¥35', multiple: '4.0',
+        origin: 'algorithm', climb: { signal: 'steady', rounds: 3, ranks: [18, 12, 7] },
+      }),
+      pickItem({
+        ...blankSheet, seq: 10003, title: '中长款羊绒围巾', priceText: '¥108', sourcePrice: '¥26', multiple: '4.2',
+        origin: 'algorithm', climb: { signal: 'new', rounds: 1, ranks: [6] },
+      }),
+      pickItem({
+        ...blankSheet, seq: 10004, title: '加厚保暖围脖', priceText: '¥69', sourcePrice: '¥20', multiple: '3.5',
+        origin: 'algorithm', climb: { signal: 'surge', rounds: 1, ranks: [45, 11] },
+      }),
     ]
     render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} t={t} selection={selection}
       review={createPickReview()} prefill={prefill}
