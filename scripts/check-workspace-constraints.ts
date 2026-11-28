@@ -183,6 +183,8 @@ export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifes
 }
 
 const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
+  // The admin console reads this allowlist from the installed package; the writer loads the same file.
+  '@deepseek-ai/dsh-ui-action-log': ['ui-action-catalog.json'],
   // Tools entry points share error classes and invocation stages through runtime chunks.
   '@deepseek-ai/dsh-tools': ['lib/pipeline.js', 'lib/shared-*.js'],
   '@deepseek-ai/dsh-tool-executor-ptc': ['lib/run-code.js', 'lib/_chunks/*.js'],
@@ -280,8 +282,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
 
 /** Exact tsc-emitted runtime leaves published by packages with narrow subpaths. */
 const packageEmittedTreeFiles: Readonly<Record<string, readonly string[]>> = {
-  // The bundled service root is `lib/index.js`; only this pure subpath ships from lib/types.
-  '@deepseek-ai/dsh-image-generation': ['lib/types/slot-result.js'],
+  // The bundled service root is `lib/index.js`; only these pure subpaths ship from lib/types.
+  '@deepseek-ai/dsh-image-generation': ['lib/types/slot-result.js', 'lib/types/reference-dispatch.js'],
 }
 
 function sameStringList(actual: readonly string[] | undefined, expected: readonly string[]): boolean {

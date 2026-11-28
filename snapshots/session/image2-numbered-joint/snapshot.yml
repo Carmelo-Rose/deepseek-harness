@@ -1,0 +1,14 @@
+version: 1
+scenario: image2-numbered-joint
+profile: headless
+composition: image2-numbered-dispatch
+recording: authored
+header:
+  class: image2-numbered-dispatch
+  pin: true
+  systemPromptSource: product-template-range
+  toolSchemasSource: product-template-range
+environment:
+  DSH_IMAGE2_DISPATCH_CASE: joint
+workspace:
+  final: true

@@ -1,8 +1,11 @@
+import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
+
 /**
  * Injected share of the `generate_image` toolview entry: the session-scoped
  * image resolver and continue-create handoff from the conversation service,
  * closed over the apply ctx.
  */
+
 export interface GenerateImageFace {
   /**
    * Resolve one committed image to a session-authorized browser URL
@@ -22,4 +25,6 @@ export interface GenerateImageFace {
   useAsReference: (
     images: readonly import('@deepseek-ai/dsh-attachment').ImageAttachmentRef[],
   ) => Promise<void>
+  /** Local click log. Absent when the writer is not mounted. */
+  recordUiAction?: UiActionRecorder
 }

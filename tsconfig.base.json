@@ -29,6 +29,7 @@
     // under its own tsconfig boundary.
     "paths": {
       "@deepseek-ai/dsh-image-generation/slot-result": ["./packages/media/image-generation/src/slot-result.ts"],
+      "@deepseek-ai/dsh-image-generation/reference-dispatch": ["./packages/media/image-generation/src/reference-dispatch.ts"],
       "@deepseek-ai/dsh-client-ui-file-actions": ["./packages/client/ui-file-actions/src/index.ts"],
       "@deepseek-ai/dsh-client-ui-file-actions/client": ["./packages/client/ui-file-actions/src/client/index.ts"],
       "@deepseek-ai/dsh-client-ui-file-actions/types": ["./packages/client/ui-file-actions/src/types.ts"],
@@ -680,6 +681,7 @@
       "@deepseek-ai/dsh-tool-working-directory": ["./packages/session/tool-working-directory/src"],
       "@deepseek-ai/dsh-tool-workspace-dependencies": ["./packages/skill/tool-workspace-dependencies/src"],
       "@deepseek-ai/dsh-tools": ["./packages/core/tools/src"],
+      "@deepseek-ai/dsh-ui-action-log": ["./packages/feedback/ui-action-log/src"],
       "@deepseek-ai/dsh-ui-image-to-prompt": ["./packages/media/ui-image-to-prompt/src"],
       "@deepseek-ai/dsh-ui-product-compliance": ["./packages/media/ui-product-compliance/src"],
       "@deepseek-ai/dsh-ui-script-cut": ["./packages/media/ui-script-cut/src"],

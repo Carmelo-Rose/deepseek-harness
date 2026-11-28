@@ -252,7 +252,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     }
   })
 
-  it('a Luopan report publication clears blank and advances the latest activity time', async () => {
+  it.each(['luopan/report-published', 'luopan/picks-published'] as const)('a Luopan %s card clears blank and advances the latest activity time', async (type) => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date(1_000))
@@ -260,7 +260,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
       const session = ctx.sessions.create()
       await attach(session)
       vi.setSystemTime(new Date(2_000))
-      session.append('luopan/report-published', {} as never)
+      session.append(type, {} as never)
 
       const response = await remote.list({})
       if (!response.ok) throw new Error('list failed')

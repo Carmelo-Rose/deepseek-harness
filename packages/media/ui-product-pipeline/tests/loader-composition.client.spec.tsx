@@ -275,11 +275,12 @@ describe('real Loader composition', () => {
     if (registered?.inject === undefined) throw new Error('expected result card actions')
     const face = Reflect.apply(registered.inject, undefined, [SESSION]) as Record<string, unknown>
     function hasResultActions(value: Record<string, unknown>): value is Record<string, unknown> & ProductResultActions {
-      return typeof value.prefillRetry === 'function'
+      return typeof value.prefillRetry === 'function' && typeof value.readPreview === 'function'
+        && typeof value.previewHref === 'function'
     }
     if (!hasResultActions(face)) throw new Error('expected retry draft action')
     expect(registered.component).toBe(ProductResultCard)
-    render(<ProductResultCard t={t} prefillRetry={face.prefillRetry} node={{
+    render(<ProductResultCard t={t} {...face} node={{
       key: 'result', id: 'job', kind: 'product-pipeline-result', target: 'chat', anchorSeq: 2,
       location: { kind: 'session' }, visibility: 'visible', data: {
         jobId: 'product-set-loader-test' as ProductPipelineJobId, relativePath: 'brand/hat', overall: 'partial-success',
@@ -289,6 +290,8 @@ describe('real Loader composition', () => {
         }] },
       },
     }} />)
+    await screen.findByText('成品暂时无法读取')
+    fireEvent.click(screen.getByText('部分成功'))
     fireEvent.click(screen.getByRole('button', { name: '重试失败主图' }))
     expect(draft).toHaveBeenCalledWith(expect.stringContaining('onlyMain=["front"]'))
     expect(draft).toHaveBeenCalledWith(expect.stringContaining('range=main'))

@@ -5,6 +5,7 @@ import type { ConnectionWebSocket } from '@deepseek-ai/dsh-client-connection/cli
 import {
   parseRemoteStreamServerMessage,
   REMOTE_STREAM_MUX_PATH,
+  REMOTE_STREAM_SERVICE_RESTART_CLOSE_CODE,
   type RemoteStreamClientMessage,
   type RemoteStreamServerMessage,
 } from '../stream-protocol.ts'
@@ -13,13 +14,17 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 
 /** Physical Remote stream socket failure that may be retried by a domain transport. */
 export class RemoteStreamCarrierError extends Error {
+  /** True when the peer announced a deliberate restart (close code 1012); Connection reads this flag by name. */
+  readonly serviceRestart: boolean
+
   /**
    * @param message - physical carrier failure description.
-   * @param options - optional causal error.
+   * @param options - optional causal error and whether the peer announced a restart.
    */
-  constructor(message: string, options?: ErrorOptions) {
+  constructor(message: string, options?: ErrorOptions & { readonly serviceRestart?: boolean }) {
     super(message, options)
     this.name = 'RemoteStreamCarrierError'
+    this.serviceRestart = options?.serviceRestart === true
   }
 }
 
@@ -273,17 +278,22 @@ export class RemoteStreamMuxClient {
         this.lost(socket, error)
         if (socket.readyState < 2) socket.close()
       }
-      const closed = (): void => {
+      const closed = (event: { readonly code?: number }): void => {
         socket.removeEventListener('open', opened)
         socket.removeEventListener('error', failed)
         socket.removeEventListener('message', received)
+        const serviceRestart = event.code === REMOTE_STREAM_SERVICE_RESTART_CLOSE_CODE
         if (!settled) {
           rejectCandidate(new RemoteStreamCarrierError(
             'api gateway: Remote stream WebSocket closed before opening',
+            { serviceRestart },
           ))
           return
         }
-        this.lost(socket)
+        this.lost(socket, new RemoteStreamCarrierError(
+          'api gateway: Remote stream WebSocket closed',
+          { serviceRestart },
+        ))
       }
       const received = (event: { readonly data: unknown }): void => { this.receive(socket, event.data) }
       this.cancelCandidate = rejectCandidate
@@ -343,12 +353,7 @@ export class RemoteStreamMuxClient {
     }
   }
 
-  private lost(
-    socket: ConnectionWebSocket,
-    error: RemoteStreamCarrierError = new RemoteStreamCarrierError(
-      'api gateway: Remote stream WebSocket closed',
-    ),
-  ): void {
+  private lost(socket: ConnectionWebSocket, error: RemoteStreamCarrierError): void {
     if (this.socket !== socket) return
     this.socket = undefined
     if (!this.waitForReconnect) this.failure = error

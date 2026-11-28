@@ -1,0 +1,124 @@
+{
+  "workflowId": "miniso-winter-hat-v1",
+  "status": "candidate",
+  "humanAcceptance": "pending-matching-product",
+  "productionInstalled": false,
+  "release": "beta",
+  "source": {
+    "workbook": "平面AI模版提示词库.xlsx",
+    "sha256": "0cd87b0aba77d0698bf981091967aa24c7e1a2f688b7eb344894454f1df1e173",
+    "sheet": "周强",
+    "row": 2
+  },
+  "testProduct": {
+    "sku": "62609029",
+    "source": "Z:/名创优品-待审/【原图】/62609029",
+    "purpose": "代表产品试行：拼布冷帽（灰/棕/黑色位），非提示词描述的小熊耳朵帽；用于验证管线与保真机制，非匹配产品验收。"
+  },
+  "sampleBudget": {
+    "campaignId": "miniso-winter-hat-2026-11",
+    "priorPaidSubmissions": 0,
+    "paidLimit": 20,
+    "authorizedNewSubmissions": 20
+  },
+  "runtimeSampling": {
+    "jobId": "job-5NrLZV",
+    "completed": true,
+    "newPaidSubmissions": 10,
+    "remainingSubmissions": 10,
+    "allSamplesState": "generated",
+    "humanAcceptance": "pending-matching-product"
+  },
+  "pages": [
+    {
+      "slot": "01",
+      "sha256": "4a76ef2822c057200456007c08780b61bb62044289e9150862961f1bbe7708c2",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "雪景人像；灰色色位，格纹拼布/Gemvis织唛/纽扣保真良好；右下角圆形商品缩略图伪影。"
+    },
+    {
+      "slot": "02",
+      "sha256": "91731d11914558f01cff1709e264ccad3c772289940de8759f20740025c36c46",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "纯产品海报保真失败：渲染提示词示例的米白熊耳帽与四色小帽，忽略实拍拼布冷帽；顶部标题按留白规则未渲染。"
+    },
+    {
+      "slot": "03",
+      "sha256": "72ceeccae94651a8801576373de114b04d5e31d1dd41bc0509580ab261bd576a",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "灰色色位面料微距，拼布/织唛/纽扣/彩点纱保真良好；角落商品缩略图伪影。"
+    },
+    {
+      "slot": "04",
+      "sha256": "efe06c15f34cfb99eaa0fe18326cfcf7109df8f0ee21fa8b349b94c738e82b01",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "雪景人像；灰色色位并按提示词添加熊耳（实拍无耳）；拼布保真；角落伪影。"
+    },
+    {
+      "slot": "05",
+      "sha256": "18cb6b319bbe6802be6c5e7f7e913d8e5c8111a6268f452f7ee93faac466ec34",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "棕色色位人像，青绿格纹贴近实拍；右侧竖排英文未明显渲染；角落伪影。"
+    },
+    {
+      "slot": "06",
+      "sha256": "945ed860e0f267b68bc90941fc4a5aca2f93b6da534895081e8a186f6fb95dd3",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "已生成；雪景人像页，本轮未逐页细检。"
+    },
+    {
+      "slot": "07",
+      "sha256": "7c95a1008a1c5f8912d2ad31654e4346b6cab6e732b3f48a136f8d7f62194a8c",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "黑色色位人像，手扶帽侧；无熊耳；拼布/织唛/纽扣保真；角落伪影。"
+    },
+    {
+      "slot": "08",
+      "sha256": "a66a889f2e61d17f18a4a3a1a3b86ab6e57f72f50950188dd33392a361fd0fc9",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "杂志留白排版；棕色色位并按提示词添加熊耳；竖排英文 ELEGANCE NEVER GOES OUT OF STYLE 完美渲染；角落伪影。"
+    },
+    {
+      "slot": "09",
+      "sha256": "e68665ea5a09bdf02d6513dc47d6beee5b53dc84c18a619767dd0c5d4ee839e4",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "取景遵循失败：提示词要求纯白底面料微距，实际渲染为雪景模特佩戴灰色帽；角落伪影。"
+    },
+    {
+      "slot": "10",
+      "sha256": "e0979e9d2d9352a4ad14493c9d8fc511d2f7343a45847066f588d51624ef07ff",
+      "humanStatus": "pending-matching-product",
+      "agentObservation": "已生成；面料微距页，本轮未逐页细检。"
+    }
+  ],
+  "watermark": {
+    "text": "AI 生成",
+    "position": "bottom-right",
+    "final": { "fillOpacity": 0.12, "strokeOpacity": 0.05, "shadowAlpha": 0.06, "blur": 0.8 },
+    "measuredMaxPixelDelta": { "white": 14, "black": 29, "gray": 12 },
+    "note": "应用户要求两度调淡（0.22→0.12），若隐若现但角落仍可辨认；发布时只加一层，原图/ 不加水印。15 个水印测试与 build:check 通过。"
+  },
+  "rerunRound2": {
+    "instance": "r4 (output-r2, 30min collection / 4h total)",
+    "onlySlots": ["03", "04", "05", "06", "07", "08", "09", "10"],
+    "budget": "20/20 exhausted (14 prior + 6 new for 05-10)",
+    "generated": ["01", "02", "05", "06", "07", "08", "09", "10"],
+    "acceptedNotCollected": ["03", "04"],
+    "publishedFullSet": false,
+    "manualFaintExports": ["01", "02", "03", "04", "05", "06", "07", "08"],
+    "note": "03/04 云端原任务 succeeded 但 resume 一次性查询未提取到 URL（收取缺陷），台账保持 accepted，导致齐套校验失败且后续预留触发预算耗尽；流水线未发布整套。01-08 已从恢复区/原图手动导出淡版水印供人工验收；09/10 已生成在台账但未导出。商品保真修复生效：人物页无熊耳、拼布/织唛/纽扣/黑帽口与实拍一致。",
+    "residualDefects": ["人物页底部横排缩略图版式泄漏（页01/05等）", "页05右侧竖排文字渲染为虚线伪影"]
+  },
+  "wordingFixesAppliedPostTrial": [
+    "framingRule 增加纯产品/海报/平铺/微距页画面主体必须为当前实拍本身，不得渲染示例商品颜色或造型（针对页02）。",
+    "negative 增加禁止画面角落/边缘商品缩略图、圆形小图、第二件展示图或画中画（针对全页角落伪影）。",
+    "上述措辞修复在试行后应用，未重新付费采样；其余4套同步采用。"
+  ],
+  "limitations": [
+    "试行产品为素色拼布冷帽，与模板描述的小熊耳朵帽不匹配：熊耳由提示词添加（页04/08）、页02渲染示例商品，均需在匹配熊耳产品上复核。",
+    "页09纯微距取景被渲染为模特场景，页05竖排英文未渲染而页08同文案完美——取景与文字渲染遵循不稳定，需匹配产品复验。",
+    "灰/棕/黑为62609029真实色位，颜色与设计元素保真良好；多色位人像页按色位分配，与逐页示例色不一致属预期。",
+    "其余4套（三合一/触屏/鹿角/兔子）仅依提示词 authored，尚未真实采样；转stable前需用各自匹配产品做完整管线采样与人工逐页验收。",
+    "用户决定不重跑冬帽、直接推进PR；5套以beta上架，匹配产品验收后另转stable。"
+  ]
+}

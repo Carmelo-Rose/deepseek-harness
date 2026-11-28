@@ -67,6 +67,20 @@ function regionChanged(
 }
 
 describe('applyAiWatermark', () => {
+  it('keeps the mark visible but low-contrast on light and dark backgrounds', async () => {
+    for (const background of ['#ffffff', '#000000', '#808080']) {
+      const source = await flatImage(800, 800, background, 'png')
+      const before = await raw(source)
+      const after = await raw(await applyAiWatermark(source))
+      let maxDifference = 0
+      for (let index = 0; index < before.data.length; index += 4) {
+        maxDifference = Math.max(maxDifference, Math.abs(before.data.readUInt8(index) - after.data.readUInt8(index)))
+      }
+      expect(maxDifference).toBeGreaterThan(8)
+      expect(maxDifference).toBeLessThanOrEqual(40)
+    }
+  })
+
   it('keeps size and format and marks only the bottom-right on white, black, and gray', async () => {
     expect(aiWatermarkMetrics(200)).toEqual({ fontSize: 14, margin: 8 })
     expect(aiWatermarkMetrics(3000)).toEqual({ fontSize: 64, margin: 60 })

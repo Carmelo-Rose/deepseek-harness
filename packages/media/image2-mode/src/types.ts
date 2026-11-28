@@ -30,6 +30,12 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 
 /**
+ * Slot count one recorded job ran with: an {@link Image2VariantCount}, or the
+ * source-image count of an each-image edit, which may also be 3, 5, or 7.
+ */
+export type Image2SlotCount = Image2VariantCount | 3 | 5 | 7
+
+/**
  * The models Image2 shows, in display order. These are UI identities, not
  * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
  * model (`-vip` variants included), so the UI never has to name a variant the
@@ -568,8 +574,13 @@ export interface Image2JobEventData {
   readonly referenceModels?: readonly Image2ReferenceModelChoice[]
   /** Aspect ratio used for this run. */
   readonly aspectRatio: Image2AspectRatio
-  /** Variant count used for this run. */
-  readonly variants: Image2VariantCount
+  /** Slot count used for this run. */
+  readonly variants: Image2SlotCount
+  /**
+   * Present when each slot edited its own source image: slot `i` sent only
+   * reference `i`, and `variants` is the source count. Older events omit it.
+   */
+  readonly eachImage?: true
   /** Whole snapshot at this event, so a window of only later events can still build a Node. */
   readonly snapshot: Image2JobEventSnapshot
 }
@@ -961,7 +972,7 @@ export interface Image2HistoryItem {
   /** Model + quality selection this run used; a retry replays exactly this. */
   readonly model: Image2ModelSelection
   readonly aspectRatio: Image2AspectRatio
-  readonly variants: Image2VariantCount
+  readonly variants: Image2SlotCount
   /** Whether regeneration should repeat the reference-model calls. Omitted on older rows. */
   readonly includeReferenceModels?: boolean
   /** Subset recorded for regeneration; absent on older rows means all applicable models. */
@@ -979,6 +990,12 @@ export interface Image2HistoryItem {
    * Older rows omit it. Regeneration repeats it.
    */
   readonly inspiration?: Image2InspirationUse
+  /**
+   * Present when each slot edited its own source image: slot `i` sends only
+   * reference `i`, and `variants` is the source count. Regeneration and slot
+   * retry keep that mapping. Older rows omit it.
+   */
+  readonly eachImage?: true
   readonly favorite: boolean
 }
 

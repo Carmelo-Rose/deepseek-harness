@@ -1,5 +1,6 @@
 /** Browser entry for the local inventory reconciliation composer chip. */
 import type { Context } from '@deepseek-ai/cordis'
+import { uiActionRecorderFrom, uiActionTarget } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -34,6 +35,7 @@ export const inject = ['slots', 'locale', 'conversation', 'inputTriggers', 'sess
  * @param ctx - browser context with slots and locale.
  */
 export function apply(ctx: Context): void {
+  const recordUiAction = uiActionRecorderFrom(ctx)
   const global = globalThis as { [INVENTORY_CONFIG_GLOBAL]?: unknown }
   const config = Config(global[INVENTORY_CONFIG_GLOBAL] ?? {})
   ctx.effect(() => ctx.locale.register(NS, { en, zh, ja, es, fr, de, ru, pt }), 'ui-inventory-reconciliation: dictionaries')
@@ -69,6 +71,7 @@ export function apply(ctx: Context): void {
     },
   }), 'ui-inventory-reconciliation: workbook reference')
   const stage = (sessionId: SessionIdOf, files: readonly File[], selection: () => TokenSpan): void => {
+    recordUiAction('inventory-reconciliation', 'reconcile')
     const binding = ctx.sessions.binding(sessionId)
     if (binding === undefined || files.length === 0) return
     const input = ctx.conversation.input.for(binding.ctx)
@@ -249,7 +252,10 @@ export function apply(ctx: Context): void {
   const injectActivity = (sessionId: SessionIdOf): InventoryActivityInjected => {
     const { source, download } = activities.forSession(sessionId)
     return { hooks: { inventoryActivity: source }, stage: (file, selection) => { stage(sessionId, file, selection) },
-      download }
+      download: (id) => {
+        recordUiAction('inventory-reconciliation', 'download', uiActionTarget(id))
+        download(id)
+      } }
   }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',

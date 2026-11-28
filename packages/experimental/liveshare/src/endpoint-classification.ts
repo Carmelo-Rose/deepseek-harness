@@ -112,6 +112,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'image2/splitPanels': 'owner-only',
   'videoGeneration/cancel': 'owner-only',
   'videoGeneration/generate': 'owner-only',
+  'videoGeneration/models': 'owner-only',
   'videoGeneration/remake': 'owner-only',
   'job/follow': 'owner-only', // owner background jobs
   'job/kill': 'owner-only', // owner background jobs
@@ -223,6 +224,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'dynamicCordisRunner/syncInspectManifest': 'owner-only', // owner dynamic plugin runner
   'dynamicCordisRunner/undefineFromPanel': 'owner-only', // owner dynamic plugin runner
   'sessionFeedback/record': 'owner-only', // owner command feedback
+  'uiActionLog/record': 'owner-only', // owner interface click log
   'messageFeedback/delete': 'owner-only', // owner message feedback
   'messageFeedback/list': 'owner-only', // owner message feedback
   'messageFeedback/put': 'owner-only', // owner message feedback

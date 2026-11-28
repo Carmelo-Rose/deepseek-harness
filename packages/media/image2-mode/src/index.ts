@@ -14,6 +14,7 @@ import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/ds
 import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
+import { imageReferenceClarifyText, resolveImageReferenceDispatch } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
 import type {} from '@deepseek-ai/dsh-grsai-model-status'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
@@ -91,6 +92,7 @@ import type {
   Image2SplitPanelsValue,
   Image2Success,
   Image2TemplateOrder,
+  Image2SlotCount,
   Image2VariantCount,
 } from './types.ts'
 
@@ -511,9 +513,10 @@ function resolveOptionalSelection(model: Image2ModelSelection | undefined): Imag
 function generationRequest(input: {
   readonly generationPrompt: string
   readonly aspectRatio: Image2AspectRatio
-  readonly variants: Image2VariantCount
+  readonly variants: Image2SlotCount
   readonly references: readonly ImageAttachmentRef[]
   readonly slotMasterCount?: Image2VariantCount
+  readonly eachImage?: true
 }, resolved: ReturnType<typeof resolveImage2Model>) {
   return {
     prompt: input.generationPrompt,
@@ -534,20 +537,35 @@ function kernelModelFields(resolved: ReturnType<typeof resolveImage2Model>) {
 }
 
 /**
+ * Leading per-slot images of one run: the stored master count, or every
+ * reference when each slot edits its own source image.
+ * @param input - the run's slot count, master count, and each-image flag.
+ * @returns how many leading references map one-to-one onto slots; `undefined` shares the whole list.
+ */
+function slotMastersOf(input: {
+  readonly variants: Image2SlotCount
+  readonly slotMasterCount?: Image2VariantCount
+  readonly eachImage?: true
+}): number | undefined {
+  return input.eachImage === true ? input.variants : input.slotMasterCount
+}
+
+/**
  * Kernel reference fields for one Image2 run: a shared list, or one list per
- * slot when the job stored leading masters.
- * @param input - admitted references, slot count, and optional master count.
+ * slot when the job stored leading masters or edits each source image.
+ * @param input - admitted references, slot count, optional master count, and each-image flag.
  * @returns the kernel generate fields; empty when the run has no references.
  */
 function kernelReferenceFields(input: {
   readonly references: readonly ImageAttachmentRef[]
-  readonly variants: Image2VariantCount
+  readonly variants: Image2SlotCount
   readonly slotMasterCount?: Image2VariantCount
+  readonly eachImage?: true
 }): { readonly referenceImages: readonly ImageAttachmentRef[] }
   | { readonly slotReferenceImages: readonly (readonly ImageAttachmentRef[])[] }
   | Record<string, never> {
   if (input.references.length === 0) return {}
-  const masters = input.slotMasterCount
+  const masters = slotMastersOf(input)
   if (masters === undefined) return { referenceImages: input.references }
   if (masters !== input.variants) {
     throw new Error(`image2: slotMasterCount must equal variants (${String(input.variants)}), got ${String(masters)}`)
@@ -729,12 +747,14 @@ export class Image2ModeService extends TypertRemoteService {
    * is ordinary use.
    * @param selection - the resolved model + quality selection.
    * @param variants - slots the request asks for.
+   * @param eachImage - the slot count is the source-image count, not a chosen
+   *   `image2.variants` value, so only the quota applies to it.
    * @returns the quota text when the daily limit is spent, otherwise `undefined`.
    */
-  private admitEntitlements(selection: Image2ModelSelection, variants: number): string | undefined {
+  private admitEntitlements(selection: Image2ModelSelection, variants: number, eachImage = false): string | undefined {
     const policy = this.entitlements
     if (policy === undefined) return undefined
-    if (!policy.isAllowed('image2.variants', variants as Image2VariantCount)) {
+    if (!eachImage && !policy.isAllowed('image2.variants', variants as Image2VariantCount)) {
       throw new Error(`image2: ${variants} images per run is not available on this account`)
     }
     const denial = policy.check(image2Charges(selection), variants)
@@ -870,6 +890,10 @@ export class Image2ModeService extends TypertRemoteService {
    * Start one generation and publish its progress and terminal snapshot.
    * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
    * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
+   *   An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says:
+   *   slot `i` sends only image `i`, and the job records `eachImage`.
+   *   A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE}
+   *   before any job or charge.
    */
   @Remote('generate')
   async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
@@ -877,6 +901,19 @@ export class Image2ModeService extends TypertRemoteService {
 
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const dispatch = resolveImageReferenceDispatch({
+      prompt: request.generationPrompt ?? request.prompt,
+      imageCount: request.images?.length ?? 0,
+      // A built-in template's prompt and base images were written for one joint
+      // call. A saved template is only a prompt the user typed earlier, so it
+      // reads like the same words typed now. The composer trims the compiled
+      // prompt, so only a real compile (an `@主体` note) differs after trimming.
+      locked: request.slotMasterCount !== undefined
+        || request.inspiration?.origin === 'builtin'
+        || (request.generationPrompt !== undefined && request.generationPrompt.trim() !== request.prompt.trim()),
+      includeReferenceModels: request.includeReferenceModels === true,
+    })
+    if (dispatch.kind === 'clarify') throw new Error(imageReferenceClarifyText('user', dispatch.reason))
     const receipt = Promise.withResolvers<Image2GenerateResult>()
     const controller = new AbortController()
     const state: BackgroundRun = { controller, session }
@@ -888,7 +925,7 @@ export class Image2ModeService extends TypertRemoteService {
       startedJob = value.jobId
       if (request.returnOnStart === true) receipt.resolve(success(value))
     }
-    const pending = this.generateJob(request, onStart, controller.signal)
+    const pending = this.generateJob(request, dispatch.kind === 'each', onStart, controller.signal)
     let retained = false
     const owned = pending.then(
       (result) => { receipt.resolve(result) },
@@ -907,9 +944,10 @@ export class Image2ModeService extends TypertRemoteService {
     return receipt.promise
   }
 
-  /** Admit a request and run its job to completion. */
+  /** Admit a request and run its job to completion; `eachImage` gives every source image its own slot. */
   private async generateJob(
     request: Image2GenerateRequest,
+    eachImage: boolean,
     onStart?: (value: Image2GenerateValue) => void,
     signal?: AbortSignal,
   ): Promise<Image2GenerateResult> {
@@ -932,7 +970,9 @@ export class Image2ModeService extends TypertRemoteService {
       generationPrompt: request.generationPrompt ?? request.prompt,
       selection: resolveSelection(request.model, this.entitlements),
       aspectRatio: request.aspectRatio,
-      variants: request.variants,
+      // admitImages caps the list at MAX_REFERENCE_IMAGES, inside Image2SlotCount.
+      variants: eachImage ? references.length as Image2SlotCount : request.variants,
+      ...eachImage ? { eachImage: true as const } : {},
       references,
       ...inspiration === undefined ? {} : { inspiration },
       ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
@@ -970,6 +1010,7 @@ export class Image2ModeService extends TypertRemoteService {
       ...(row.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
       ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
       ...row.slotMasterCount === undefined ? {} : { slotMasterCount: row.slotMasterCount },
+      ...row.eachImage === true ? { eachImage: true as const } : {},
       ...row.inspiration === undefined ? {} : { inspiration: row.inspiration },
     }, undefined, signal))
   }
@@ -988,16 +1029,17 @@ export class Image2ModeService extends TypertRemoteService {
     generationPrompt: string
     selection: Image2ModelSelection
     aspectRatio: Image2AspectRatio
-    variants: Image2VariantCount
+    variants: Image2SlotCount
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
+    eachImage?: true
     includeReferenceModels?: boolean
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
-    const quotaDenial = this.admitEntitlements(selection, input.variants)
+    const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true)
     const resolved = resolveImage2Model(selection)
     const jobId = randomUUID() as Image2JobId
     const createdAt = Date.now()
@@ -1008,6 +1050,7 @@ export class Image2ModeService extends TypertRemoteService {
       model: selection,
       aspectRatio: input.aspectRatio,
       variants: input.variants,
+      ...input.eachImage === true ? { eachImage: true as const } : {},
       ...input.includeReferenceModels === true ? { includeReferenceModels: true } : {},
       ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       snapshot,
@@ -1087,9 +1130,10 @@ export class Image2ModeService extends TypertRemoteService {
     generationPrompt: string
     selection: Image2ModelSelection
     aspectRatio: Image2AspectRatio
-    variants: Image2VariantCount
+    variants: Image2SlotCount
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
+    eachImage?: true
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
@@ -1291,6 +1335,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
         aspectRatio: row.aspectRatio,
         variants: row.variants,
+        ...row.eachImage === true ? { eachImage: true as const } : {},
         snapshot,
       })
       const quotaDenial = this.admitEntitlements(selection, 1)
@@ -1305,7 +1350,7 @@ export class Image2ModeService extends TypertRemoteService {
       // and references it re-runs with are the ones that produced the hole in
       // this grid. The model is the row's own, unless `override` names a
       // downgrade target for this one slot.
-      const slotRefs = image2SlotReferences(row.references, row.slotMasterCount, request.index)
+      const slotRefs = image2SlotReferences(row.references, slotMastersOf(row), request.index)
       let latest: Image2JobSnapshot | undefined
       const run = this.ctx.imageGeneration.generate({
         prompt: row.generationPrompt,
@@ -1605,9 +1650,10 @@ export class Image2ModeService extends TypertRemoteService {
     generationPrompt: string
     selection: Image2ModelSelection
     aspectRatio: Image2AspectRatio
-    variants: Image2VariantCount
+    variants: Image2SlotCount
     references: readonly ImageAttachmentRef[]
     slotMasterCount?: Image2VariantCount
+    eachImage?: true
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
   }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean): Promise<void> {
@@ -1626,6 +1672,7 @@ export class Image2ModeService extends TypertRemoteService {
       references: input.references,
       ...input.slotMasterCount === undefined ? {} : { slotMasterCount: input.slotMasterCount },
       ...input.inspiration === undefined ? {} : { inspiration: input.inspiration },
+      ...input.eachImage === true ? { eachImage: true as const } : {},
       favorite: false,
     }))
   }
