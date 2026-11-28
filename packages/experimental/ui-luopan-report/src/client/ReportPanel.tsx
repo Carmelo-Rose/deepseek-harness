@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ImageLightbox, MenuSurface, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { ReportMetaReply, ReportAccessRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { parseReportAddress, webUrl, type ReportApi, type ReportRow } from './api.ts'
@@ -35,6 +36,7 @@ export interface ReportPanelActions {
    * @returns whether the input received the text or already holds user work.
    */
   prefill: (sessionId: string, text: string) => 'filled' | 'occupied'
+  recordUiAction?: UiActionRecorder
 }
 type Copy = PropsLocale<'luopanReport'>
 type PanelProps = PropsRuntime<'sidebar.right.pane.tab'> & Copy & ReportPanelActions
@@ -297,7 +299,10 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
     </div>
 
     <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters} layout={layout}
-      onZoom={setPreview} t={t} />
+      onZoom={(image) => {
+        logUiAction(props.recordUiAction, 'luopan-report', 'zoom')
+        setPreview(image)
+      }} t={t} />
 
     {preview !== null && <ImageLightbox src={preview.src} alt={preview.alt}
       labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}

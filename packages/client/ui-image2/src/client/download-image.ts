@@ -1,0 +1,79 @@
+/** Browser-side saving of one stored image, shared by the gallery and the history dialog. */
+
+/** Delay before a converted PNG's object URL is released, so the browser has started the save. */
+const OBJECT_URL_RELEASE_MS = 60_000
+
+/**
+ * File extension implied by one image's verified media type.
+ * @param mediaType - the stored image's media type, e.g. `image/jpeg`.
+ * @returns the extension without a dot.
+ */
+export function extensionOf(mediaType: string): string {
+  return mediaType === 'image/jpeg' ? 'jpg' : mediaType.slice('image/'.length)
+}
+
+/**
+ * Filename a converted WebP is saved under: the same stem, saved as a PNG.
+ * @param filename - the name the image would be saved under unchanged.
+ * @returns the name with a trailing `.webp` or `.png` replaced by `.png`.
+ */
+export function pngFilenameOf(filename: string): string {
+  return `${filename.replace(/\.(?:webp|png)$/iu, '')}.png`
+}
+
+/** Trigger one browser download of an already-resolved image URL. */
+function saveUrl(src: string, filename: string): void {
+  const anchor = document.createElement('a')
+  anchor.href = src
+  anchor.download = filename
+  anchor.rel = 'noopener'
+  anchor.click()
+}
+
+/** Decode one image URL and re-encode it as PNG, keeping its pixels and alpha. */
+async function convertToPng(src: string): Promise<Blob> {
+  const bitmap = await createImageBitmap(await (await fetch(src)).blob())
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const context = canvas.getContext('2d')
+    if (context === null) throw new Error('Image conversion unavailable')
+    context.drawImage(bitmap, 0, 0)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob === null) reject(new Error('PNG encoding failed'))
+        else resolve(blob)
+      }, 'image/png')
+    })
+  } finally {
+    bitmap.close()
+  }
+}
+
+/**
+ * Save one stored image. The generation vendor occasionally hands back WebP, which
+ * Windows cannot preview and many upload forms reject, so a WebP is saved as a PNG;
+ * every other format is saved untouched. If the conversion fails the original WebP is
+ * still saved: a usable file in the wrong format beats a silent no-op.
+ * @param src - resolved URL of the stored image.
+ * @param filename - the name to save it under.
+ * @param mediaType - the stored image's verified media type.
+ * @returns settles once the save has been requested.
+ */
+export async function downloadImage(src: string, filename: string, mediaType: string): Promise<void> {
+  if (mediaType !== 'image/webp') {
+    saveUrl(src, filename)
+    return
+  }
+  let png: Blob
+  try {
+    png = await convertToPng(src)
+  } catch {
+    saveUrl(src, filename)
+    return
+  }
+  const url = URL.createObjectURL(png)
+  saveUrl(url, pngFilenameOf(filename))
+  setTimeout(() => { URL.revokeObjectURL(url) }, OBJECT_URL_RELEASE_MS)
+}

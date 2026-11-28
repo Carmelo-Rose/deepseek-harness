@@ -1346,17 +1346,31 @@ export class ProductCompliance extends TypertRemoteService {
       throw error
     }
     this.active.set(report.id, { controller, done, jobId })
-    if (message !== undefined) {
-      agent.session.append('user/message', message, { surfaceOp: 'append' })
-      const first = report.products[0]
-      if (first !== undefined) {
-        const title = inspectionTitle(first.sourceUrl === undefined ? first.name : '商品', report.products.length)
-        const provider = first.sourceUrl === undefined ? 'product-compliance' : `product-compliance:${report.id}`
-        try { this.ctx.get('sessionTitle')?.suggestFirst(agent.session, title, SessionTitleProviderId(provider)) }
-        catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
-      }
-    }
+    if (message !== undefined) agent.session.append('user/message', message, { surfaceOp: 'append' })
+    this.titleUntitledInspection(agent.session, report)
     return { reportId: report.id, jobId }
+  }
+
+  /**
+   * Name a Session that still has no title.
+   * @param session - Session that admitted this inspection.
+   * @param report - admitted report; its first product supplies the title.
+   */
+  private titleUntitledInspection(session: Session, report: ComplianceReport): void {
+    const first = report.products[0]
+    const titles = this.ctx.get('sessionTitle')
+    if (first === undefined || titles === undefined) return
+    try {
+      const current = titles.get(session)
+      if (current !== undefined && current.source.kind !== 'fallback') return
+      const title = inspectionTitle(first.sourceUrl === undefined ? first.name : '商品', report.products.length)
+      const provider = SessionTitleProviderId(first.sourceUrl === undefined ? 'product-compliance' : `product-compliance:${report.id}`)
+      if (titles.suggestFirst(session, title, provider) !== undefined) return
+      const standing = titles.get(session)
+      if (standing === undefined || standing.source.kind === 'fallback') titles.rename(session, title)
+    } catch (error) {
+      this.ctx.logger('productCompliance').warn('Session title update failed', error)
+    }
   }
 
   private async run(
@@ -1458,15 +1472,17 @@ export class ProductCompliance extends TypertRemoteService {
             if (index === 0 && collected.name.trim() !== '') {
               const titles = this.ctx.get('sessionTitle')
               const provider = SessionTitleProviderId(`product-compliance:${id}`)
+              const placeholder = inspectionTitle('商品', report.products.length)
+              const nextTitle = inspectionTitle(collected.name, report.products.length)
               const current = titles?.get(agent.session)
-              if (current?.source.kind === 'provider' && current.source.provider === provider) {
-                await update(index, product)
-              }
+              const owns = current?.source.kind === 'provider' && current.source.provider === provider
+              if (owns || current?.title === placeholder) await update(index, product)
               try {
                 const latest = titles?.get(agent.session)
-                if (current?.source.kind === 'provider' && current.source.provider === provider
-                  && latest?.source.kind === 'provider' && latest.source.provider === provider) {
-                  titles?.suggestFirst(agent.session, inspectionTitle(collected.name, report.products.length), provider)
+                const stillOwns = latest?.source.kind === 'provider' && latest.source.provider === provider
+                const accepted = owns && stillOwns ? titles?.suggestFirst(agent.session, nextTitle, provider) : undefined
+                if (titles !== undefined && accepted === undefined && titles.get(agent.session)?.title === placeholder) {
+                  titles.rename(agent.session, nextTitle)
                 }
               } catch (error) { this.ctx.logger('productCompliance').warn('Session title update failed', error) }
             }

@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/tool-generate-video/README.md
 /:
-  en: 31dd4185cd59d327
-  zh: d5d8d5a8c99bfe1e
+  en: 66184d12d640e918
+  zh: a4deef15e6809888
 /deepseek-ai-dsh-tool-generate-video:
   en: 38e2ee02e9a492bf
   zh: 3542fbab6215f3a9
 /deepseek-ai-dsh-tool-generate-video/summary:
-  en: 798b85ef782b8311
-  zh: 6eb8db8aedf91bb2
+  en: 0be44c47dd1a74ad
+  zh: 51cf928c5549feea
 /deepseek-ai-dsh-tool-generate-video/table-of-contents:
   en: 3614d13ff5240775
   zh: f076aa73bbb34aec
 /deepseek-ai-dsh-tool-generate-video/tool:
-  en: 6b73fdc1bcc86213
-  zh: aa099cd56ceb8832
+  en: f4076ecd8ec3b122
+  zh: 4295b7ae32b6d9f1
 /deepseek-ai-dsh-tool-generate-video/config:
-  en: b3b57b66b4e1cafd
-  zh: a7326b590465bdff
+  en: 596ff2f0b5005eaa
+  zh: 686eded97a451335
 /deepseek-ai-dsh-tool-generate-video/config/hat-reference-template:
-  en: 41eb865e5cfbfbdb
-  zh: ef15eca8837f3879
+  en: f40eda717153237c
+  zh: 8d70bc2a324dc471
 /deepseek-ai-dsh-tool-generate-video/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -42,8 +42,8 @@
   en: f8ffc2b983f05ffc
   zh: 8573891441963be4
 /deepseek-ai-dsh-tool-generate-video/model-experience/tool-result/what-the-model-sees:
-  en: 73fd0ad1e4db526d
-  zh: b710abc660b076b9
+  en: d7619f25b9b49041
+  zh: 459def8d64862eb1
 /deepseek-ai-dsh-tool-generate-video/model-experience/tool-result/token-effect:
   en: 591a40d05fc074f3
   zh: 922d119f1a2fce44

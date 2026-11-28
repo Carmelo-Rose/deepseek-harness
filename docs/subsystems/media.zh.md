@@ -18,7 +18,7 @@
 
 [`GrsaiModelStatusSnapshot`](../../packages/media/grsai-model-status/src/types.ts) 描述可选的 Host 级供应商维护观察、有效性和每日计划；[`GrsaiModelStatus`](../../packages/media/grsai-model-status/src/types.ts) 描述一条实际图片模型线路。Image2 的 `modelStatus()` 返回此观察，未挂载监控时返回 `null`。[监控包](../../packages/media/grsai-model-status/README.zh.md)拥有调度与生成准入。
 
-[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.zh.md) 在同一套服务商实现上提供 MiniMax H3 工具和直接调用的 `videoGeneration` Remote。[`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) 标明目标 Session、输出参数、上传图片和公开音频链接。`DirectVideoResult` 返回终态任务数据或 Session 缺失的拒绝结果。`CancelVideoRequest` 标明任务及其所属 Session；`CancelVideoResult` 确认本地停止或返回所属关系不符的拒绝结果。`VideoJobData` 保存完整运行或终态检查点，以读取时必须认识的 `video/generation` 事件持久化；成功检查点引用持久 MP4 附件。`OpenVideoJobs` 投影未完成任务的参数，供重启恢复使用。直接任务不创建模型 Turn，也不进入模型消息；普通 `generate_video` 工具结果仍对模型可见。
+[`@deepseek-ai/dsh-tool-generate-video`](../../packages/media/tool-generate-video/README.zh.md) 通过共享 GrsAI 适配提供 MiniMax H3 与 Wan 3.0。`VideoModelCatalog` 描述启用模型，不包含凭据。[`DirectVideoRequest`](../../packages/media/tool-generate-video/src/direct-types.ts) 标明目标 Session、选中模型、统一输出参数及带判别字段的 `DirectVideoInput`。`VideoJobDataV2` 以必需的 `video/generation-v2` 事件保存源素材角色和明确的成功输出；历史 `VideoJobData` 与帽子流程使用 `video/generation`。`OpenVideoJobs` 投影未完成参数用于重启恢复。`DirectVideoResult` 返回终态或 Session 缺失的拒绝结果；取消只确认本地停止，不取消服务商任务。直接任务不创建模型 Turn 或模型消息，普通工具结果仍对模型可见。
 
 `DirectHatRemakeRequest` 提交一张作为依据的产品图，以及归接收 Agent 所有的原视频上传凭据。固定帽子模板输出 10 秒 480p 预览。`HatRemakeCheckpoint` 保存阶段、原视频起点、观察分析、参考帧编辑提示词、原声状态及尚未审核的口型状态。共享的 `videoPromptAnalysis` 服务使用视频反推模块配置的服务商；仅理解画面的模型必须把音频标为未分析。
 
@@ -31,8 +31,11 @@ interface ImageGenerationRequest {
   readonly prompt: string
   /** Target aspect ratio. */
   readonly aspectRatio: AspectRatio
-  /** Parallel result slots. */
-  readonly variants: VariantCount
+  /**
+   * Parallel result slots: a {@link VariantCount} with shared references, or
+   * any {@link SlotCount} with {@link slotReferenceImages}.
+   */
+  readonly variants: SlotCount
   /**
    * Reference images shared by every slot, at most {@link MAX_REFERENCE_IMAGES};
    * never deduplicated here. Omit when {@link slotReferenceImages} is set.
@@ -196,6 +199,10 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
  * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
  * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
+ *   An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says:
+ *   slot `i` sends only image `i`, and the job records `eachImage`.
+ *   A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE}
+ *   before any job or charge.
  */
 @Remote('generate') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>
 
@@ -866,11 +873,17 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
 
 ```ts cordis-catalog
 /**
+ * Read enabled model capabilities without exposing credentials.
+ * @returns the configured catalog and credential availability.
+ */
+@Remote('models') models(): VideoModelCatalog
+
+/**
  * Generate directly without an LLM turn, logging status and the durable output.
  * @param request - selected settings, reference uploads, and destination Session.
  * @returns terminal job data, or a missing-Session refusal.
  */
-@Remote('generate') async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
+@Remote({ resources: { session: request => request.sessionId } }) async generate(request: DirectVideoRequest): Promise<DirectVideoResult>
 
 /**
  * Run the hat-reference template with an upload owned by the receiving Agent.
@@ -886,7 +899,7 @@ Shared direct-video service; jobs remain alive when the browser changes chats.
  * @param request - job and owning Session identities.
  * @returns whether the live run accepted the stop, or an ownership refusal.
  */
-@Remote('cancel') cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
+@Remote({ resources: { session: request => request.sessionId } }) cancel(request: CancelVideoRequest): Promise<CancelVideoResult>
 ```
 
 Types: [Agent](core.zh.md)

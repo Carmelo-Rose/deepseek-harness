@@ -17,6 +17,7 @@ Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-M
 
 - [Route](#route)
 - [Delivery Flow](#delivery-flow)
+- [Recommendation Cards](#recommendation-cards)
 - [Config](#config)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
@@ -49,6 +50,15 @@ The browser data routes `POST /__luopan/report/meta`, `/events`, and `/board` re
 
 The candidate routes `POST /__luopan/candidates/list`, `/put`, and `/remove` take the same coordinates and checks. The lane comes from the authorized report's batch, never from the request, and candidates are stored in the `luopan_candidates` storage domain keyed by `<lane>:<productId>`, so one pick is shared by every report of that lane in this tenant. `put` validates and bounds the product fields (numeric product id, text length limits, at most 500 candidates per lane) and keeps the first pick's time and source report when the product is picked again; `remove` answers whether a record existed; `list` answers the lane's candidates newest first. The routes register only when the composition provides `storageDomain`; without it they answer 404 and the panel hides its candidate controls. The `luopanReportAccess` provider supplies the same authorization to model tools. Projection version 2 rebuilds each report's allowed prefixes from its publication event. [ui-luopan-report](../ui-luopan-report/README.md) owns cards, pagination, and deep-link navigation.
 
+<a id="recommendation-cards"></a>
+## Recommendation Cards
+
+The `picks` lane publishes recommendation sheets instead of collector batches. `pnpm luopan:import-picks <csv> --category 围巾` (run on the machine holding `picks.db`) parses the sheet by header name — only 商品 and 结论 are required, column order and extra columns do not matter — and writes one frozen batch to `picks.db` (`pick_batch` + `pick_item`; default `D:\hyk_sort\apps\luopan-picks\picks.db`, overridable with `--db` or `LUOPAN_PICKS_DB_PATH`). The batch id digests source, category, and file bytes, so the same file imported again reuses its batch. The import also copies each product's newest main image and Douyin product link from the collector's `compass.db` (`--compass`, default `LUOPAN_DB_PATH` or the server path; snapshots first, then events) into the row; an unknown product or an unreadable `compass.db` leaves them empty instead of failing, and importing the same file again fills the ones still empty. `--gateway <url>` then posts `{ version: 1, lane: "picks", batchId }` with the shared token for the gateway to fan out; `--backend <url>` posts a full envelope straight to one backend for local testing.
+
+A `picks` delivery reads that batch from `picks.db` instead of `compass.db` and skips the scope check (a sheet is not a board slice). It folds into `luopan-picks-<date>` (titled `AI选品 · <date>`, date = Beijing import day) as one `luopan/picks-published` event carrying counts only — category, source, ranking window, rows per verdict, and `revision` (how many sheets of that category the day already holds, so an edited sheet shows as an update). The host-only `luopanPicks` projection makes redelivery idempotent exactly like `luopanReports`, and the reply's `url` is `/?session=<id>&picks=<n>`.
+
+`POST /__luopan/picks/items { sessionId, pickId }` answers `{ card, items }` for the browser card. It passes the same connection fence, accepts only `luopan-picks-<date>` Sessions that already exist, and needs the pick in this tenant's `luopanPicks` index before `picks.db` is read. Each row's `image` and `productUrl` are the values stored at import; serving a card never scans `compass.db`, whose tables have no product index. The buying price stays empty unless the sheet's cell is itself a price: prices next to unconfirmed 1688 leads are kept only as lead prices.
+
 <a id="config"></a>
 ## Config
 
@@ -58,12 +68,14 @@ The candidate routes `POST /__luopan/candidates/list`, `/put`, and `/remove` tak
 | `dbPath` | `D:\hyk_sort\apps\luopan\data\compass.db` | Absolute path of the collector's `compass.db`. |
 | `busyTimeoutMs` | `10000` | Milliseconds one statement waits for the collector's write lock. |
 | `defaultWorkspace` | `''` | Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned to a Workspace. |
+| `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | Absolute path of the recommendation store `picks.db` the `picks` lane reads. |
 
 ```yaml
 - id: luopan-report
   name: '@deepseek-ai/dsh-experimental-luopan-report'
   config:
     dbPath: !!js process.env.LUOPAN_DB_PATH || 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db'
+    picksDbPath: !!js process.env.LUOPAN_PICKS_DB_PATH || 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db'
 ```
 
 <a id="model-experience"></a>
@@ -101,9 +113,10 @@ Tool reads append normal Session request/result history and do not invalidate ex
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Deliberate sandbox bypass** — `dbPath` is opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and the collector checkout is outside it; the bypass is limited to that one configured file, opened read-only.
+- **Deliberate sandbox bypass** — `dbPath` and `picksDbPath` are opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and both stores are outside it; the bypass is limited to those two configured files, opened read-only.
 - **No tenant-name check** — the envelope's `user` is validated for shape but not compared against the running tenant; the boundary is the per-user backend process plus Workspace resolution, and the gateway is the only component allowed to aim a delivery at a tenant.
-- **Lane labels cover the two known lanes** — `main` renders 大盘 and `acc` renders 服配; any future lane renders as its own name until the table grows.
+- **Lane labels cover the known lanes** — `main` renders 大盘, `acc` renders 服配, and `picks` renders AI选品; any future lane renders as its own name until the table grows.
+- **Recommendation sheets are read-only** — the picks card has no follow-up button, check/cross marks, or test-result backfill; `pick_batch.source` and each row's `product_id` are the seams a later algorithmic source or candidate list attaches to.
 
 <a id="dev-note"></a>
 ### Dev Note

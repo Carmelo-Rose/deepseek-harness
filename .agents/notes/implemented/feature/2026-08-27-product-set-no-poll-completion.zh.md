@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-沿用现有 jobs 路径：启动 → 会话内完成通知 → 一次 `job_output`。收紧 `product_set` 描述与启动确认文案：模型确认启动后收手，不轮询、不用 `wait:true`，收到通知后再收集一次。后续的[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)再次收紧该描述，并接管完成文案。不以 Image2 式「模型看不见终点」的 Job Conversation Node 作为主路径；那样会挡住同会话 `onlyMain` / `onlySlots` 追问所需的终态摘要。
+沿用不轮询的 jobs 路径：模型确认启动后收手，不轮询、不用 `wait:true`，通知到达时用 `job_output` 收集一次。路径交付的成功由[成功结果卡交付决策](2026-11-18-product-set-success-card-delivery.zh.md)取消通知——结果卡即交付，不跑汇报轮；部分成功、失败与取消保留启动 → 会话内完成通知 → 一次 `job_output`。后续的[详情重试与短文案决策](../bug-fix/2026-09-15-product-set-images-retry-and-brief-copy.zh.md)再次收紧该描述，并接管完成文案。不以 Image2 式「模型看不见终点」的 Job Conversation Node 作为主路径；那样会挡住同会话 `onlyMain` / `onlySlots` 追问所需的终态摘要。
 
 ## 备选方案
 
@@ -22,4 +22,4 @@ Status: implemented
 
 ## 后果
 
-新会话应在启动确认后停下，直到完成通知。模型仍可能忽略文案；没有硬防轮询锁。带阶段的 UI 仍是可选后续工作。
+新会话在启动确认后停下；路径交付的成功以结果卡到达、不带通知，非成功结果以完成通知唤醒所属会话。模型仍可能忽略文案；没有硬防轮询锁。带阶段的 UI 仍是可选后续工作。

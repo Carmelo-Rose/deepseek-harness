@@ -372,6 +372,25 @@ Host Remote through which a product surface records a Session-level remark.
 
 Source: [`packages/feedback/command-feedback/src/index.ts`](../../packages/feedback/command-feedback/src/index.ts)
 
+<a id="ctxuiactionlog--uiactionlog"></a>
+
+### `ctx.uiActionLog` — `UiActionLog`
+
+Append one catalogued click, or drop it. The returned promise resolves after the attempt, including a drop or a failed write.
+
+```ts cordis-catalog
+/**
+ * Validate one browser request and append it when the catalog allows the pair.
+ * Unknown pairs, illegal fields, and overlong lines are not written.
+ * A filesystem failure is logged at debug and does not reject.
+ * @param request - Plugin id, action id, optional target, and optional event time.
+ * @returns Resolves when the attempt has finished.
+ */
+@Remote('record') async record(request: UiActionRecordRequest): Promise<void>
+```
+
+Source: [`packages/feedback/ui-action-log/src/index.ts`](../../packages/feedback/ui-action-log/src/index.ts)
+
 <a id="feedback-events"></a>
 
 ### `feedback/*` events

@@ -10,6 +10,7 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-conversation/tsconfig.client.json" },
     { "path": "../../client/ui-tool" },
-    { "path": "../tool-dewu-sourcing" }
+    { "path": "../tool-dewu-sourcing" },
+    { "path": "../../feedback/ui-action-log" }
   ]
 }

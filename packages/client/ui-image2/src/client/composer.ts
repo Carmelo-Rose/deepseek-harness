@@ -27,6 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
   Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
@@ -78,6 +79,7 @@ export const inject = [
  * @param ctx - client root with the Image2 Remote mounted.
  */
 export function apply(ctx: Context): void {
+  const recordUiAction = createUiActionRecorder(uiActionSender(ctx.remote))
   const image2Store = createImage2Store()
   // Root-scope instance: saved templates are workspace-level, so every Session
   // of this tab reads the one cache rather than each asking the Remote.
@@ -558,7 +560,7 @@ export function apply(ctx: Context): void {
   ): Promise<Image2ReeditResult> => {
     const restore = refillBindings.get(sessionId)
     if (restore === undefined) {
-      const message = 'image2 composer is not ready'
+      const message = t('reedit.composerNotReady')
       report(sessionId, message)
       return { kind: 'failed', message }
     }
@@ -696,6 +698,7 @@ export function apply(ctx: Context): void {
         },
         loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
           ctx.conversation.resolveImage(sessionId, ref, variant),
+        recordUiAction,
         setFocus: (id: string | null) => { focusImage2(sessionId, id) },
         setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
         setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
@@ -808,6 +811,7 @@ export function apply(ctx: Context): void {
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
+      recordUiAction,
     }),
   }, Image2JobNode))
 
@@ -821,6 +825,7 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
+      recordUiAction,
     }),
   }, Image2SplitNode))
 

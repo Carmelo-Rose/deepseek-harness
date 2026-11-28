@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>罗盘推荐逻辑</title>
+<style>
+/* Layout: one vertical scroll, 5 sections, each = one picture + one sentence. Flow rail -> score bar -> decision chain -> cause/effect rows -> gap cards */
+:root {
+  --bg: #f4f6f8; --surface: #ffffff; --fg: #16202b; --muted: #596574; --line: #dde2e8;
+  --c-rank: #2f6fed; --c-rounds: #0e9b88; --c-rise: #7a5af8; --c-amt: #e08a00; --c-neg: #d92d4b;
+  --accent: #0e9b88; --warn-bg: #fff4de; --warn-fg: #8a5300; --tag-bg: #eaf0f6;
+  --font: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151c; --surface: #18212b; --fg: #e8edf2; --muted: #9aa7b6; --line: #2a3644;
+    --c-rank: #6c9bff; --c-rounds: #3cc8b3; --c-rise: #a58fff; --c-amt: #f2a93a; --c-neg: #ff7088;
+    --accent: #3cc8b3; --warn-bg: #3a2c10; --warn-fg: #f2c277; --tag-bg: #223040; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151c; --surface: #18212b; --fg: #e8edf2; --muted: #9aa7b6; --line: #2a3644;
+  --c-rank: #6c9bff; --c-rounds: #3cc8b3; --c-rise: #a58fff; --c-amt: #f2a93a; --c-neg: #ff7088;
+  --accent: #3cc8b3; --warn-bg: #3a2c10; --warn-fg: #f2c277; --tag-bg: #223040; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.7;
+  padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 44px; }
+h1 { font-size: 28px; line-height: 1.3; margin: 0 0 8px; text-wrap: balance; }
+h2 { font-size: 20px; margin: 0 0 4px; text-wrap: balance; }
+p { margin: 0; }
+.lead { color: var(--muted); max-width: 62ch; }
+.sec > .lead { margin-bottom: 18px; }
+.num { font-variant-numeric: tabular-nums; }
+.eyebrow { font-size: 12px; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; }
+
+/* flow */
+.flow { display: flex; flex-direction: column; }
+.step { display: grid; grid-template-columns: 36px 1fr; gap: 14px; position: relative; padding-bottom: 14px; }
+.step:last-child { padding-bottom: 0; }
+.step::before { content: ""; position: absolute; left: 17px; top: 36px; bottom: 0; width: 2px; background: var(--line); }
+.step:last-child::before { display: none; }
+.dot { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 700; display: grid; place-items: center; z-index: 1; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.card b { font-size: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.tag { font-size: 12.5px; background: var(--tag-bg); border-radius: 999px; padding: 1px 10px; }
+.tag.cut { background: transparent; border: 1px solid var(--c-neg); color: var(--c-neg); }
+.tag.keep { border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+.rowlabel { font-size: 12px; color: var(--muted); }
+
+/* score */
+.bar { display: flex; height: 44px; border-radius: 8px; overflow: hidden; gap: 2px; }
+.bar > div { display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 13px; white-space: nowrap; min-width: 0; }
+:root[data-theme="dark"] .bar > div, :root:not([data-theme="light"]) .bar > div { color: #0f151c; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 14px; }
+.legend .card { border-top: 4px solid var(--k); }
+.legend small { color: var(--muted); display: block; line-height: 1.55; margin-top: 4px; }
+.note { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 10px 14px; margin-top: 14px; }
+.neg { color: var(--c-neg); }
+
+/* calculator */
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 20px; }
+@media (max-width: 640px) { .calc { grid-template-columns: 1fr; } }
+.calc label { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.calc .fields { display: grid; gap: 10px; }
+.calc input[type=number], .calc select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; }
+.calc .chk { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); }
+.calc input:disabled { opacity: .45; }
+.total { font-size: 44px; font-weight: 700; line-height: 1.1; }
+.mini { display: grid; grid-template-columns: 64px 1fr 42px; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; }
+.mini i { display: block; height: 10px; border-radius: 5px; background: var(--k); }
+.mini span.v { text-align: right; }
+
+/* decision chain */
+.chain { display: flex; flex-direction: column; gap: 0; }
+.q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.q + .down { margin: 0 0 0 24px; color: var(--muted); font-size: 13px; padding: 4px 0; }
+.pill { border-radius: 8px; padding: 6px 12px; font-weight: 700; white-space: nowrap; background: var(--accent); color: var(--bg); }
+.pill.b { background: var(--c-rise); } .pill.c { background: var(--c-amt); }
+.risk { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 16px; }
+.risk .card b { display: block; }
+.risk small { color: var(--muted); display: block; }
+
+/* cause -> effect */
+.fx { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: 6px 10px; align-items: stretch; }
+.fx .arr { display: grid; place-items: center; color: var(--muted); }
+.fx .out { border-left: 4px solid var(--k); }
+@media (max-width: 560px) { .fx { grid-template-columns: 1fr; } .fx .arr { transform: rotate(90deg); height: 18px; } }
+
+/* gaps */
+.gaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.gaps .card { border-top: 4px solid var(--c-amt); }
+.gaps .card small { display: block; color: var(--muted); margin-top: 4px; }
+.foot { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<main>
+  <header>
+    <div class="eyebrow">新版推荐 · 尚未上线 · 2026-11-17</div>
+    <h1>罗盘推荐逻辑，一页看懂</h1>
+    <p class="lead">推荐不是 AI 凭感觉选的，是按固定规则打分，从当天异动商品里挑分最高的 8 个。AI 只负责把结果说出来。“一轮”指罗盘采集一次榜单。</p>
+  </header>
+
+  <section class="sec">
+    <h2>① 每份报告走一遍这六步</h2>
+    <p class="lead">先把候选圈出来，再剔除、贴标签、打分、按你们的打标调整，最后挑 8 个。</p>
+    <div class="flow">
+      <div class="step"><div class="dot num">1</div><div class="card"><b>找候选</b>
+        <div class="row"><span class="rowlabel">只收</span><span class="tag keep">一轮涨了 50 名以上</span><span class="tag keep">新上榜</span></div>
+        <div class="row"><span class="rowlabel">不收</span><span class="tag cut">一直靠前但没大涨的款</span></div></div></div>
+      <div class="step"><div class="dot num">2</div><div class="card"><b>去掉不该推的</b>
+        <div class="row"><span class="tag cut">标题含 补差价 / 邮费 / 运费 / 定金</span><span class="tag cut">福袋 / 赠品 / 专拍 / 勿拍 / 测试链接</span><span class="tag cut">报告发出时已掉出榜单</span></div></div></div>
+      <div class="step"><div class="dot num">3</div><div class="card"><b>贴信号</b>
+        <div class="row"><span class="rowlabel">看最近 5 轮走势，标成</span><span class="tag">稳步连涨</span><span class="tag">黑马急升</span><span class="tag">高开新进</span></div></div></div>
+      <div class="step"><div class="dot num">4</div><div class="card"><b>打分</b>
+        <div class="row"><span class="rowlabel">满分约 100，规则见下一节</span></div></div></div>
+      <div class="step"><div class="dot num">5</div><div class="card"><b>按你们的打标调整</b>
+        <div class="row"><span class="tag cut">已在测款库</span><span class="tag cut">7 天内跳过过</span><span class="tag cut">屏蔽了店铺</span><span class="tag">部分类目加分 / 扣分</span></div></div></div>
+      <div class="step"><div class="dot num">6</div><div class="card"><b>挑出 8 个</b>
+        <div class="row"><span class="rowlabel">总分从高到低挑；同一小类目最多 2 个，其他类目没候选了才放宽；剩下的取最多 8 个当备选</span></div></div></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>② 100 分是怎么分的</h2>
+    <p class="lead">名次占近一半，支付金额最多只占 10 分。</p>
+    <div class="bar" role="img" aria-label="总分 100：名次 45，连续在榜 25，涨幅 20，支付金额 10，其余约 0">
+      <div style="flex:45;background:var(--c-rank)">名次 45</div>
+      <div style="flex:25;background:var(--c-rounds)">连续在榜 25</div>
+      <div style="flex:20;background:var(--c-rise)">涨幅 20</div>
+      <div style="flex:10;background:var(--c-amt)">金额 10</div>
+    </div>
+    <div class="legend">
+      <div class="card" style="--k:var(--c-rank)"><b>当前名次 · 最高 45</b><small>第 1 名 45 分，第 100 名约 23 分，第 200 名以后接近 0</small></div>
+      <div class="card" style="--k:var(--c-rounds)"><b>连续在榜 · 最高 25</b><small>1 轮 0 分，2 轮 10，3 轮 20，4 轮及以上 25。连续 3 轮以上且每轮都在涨，另加 5（仍封顶 25）</small></div>
+      <div class="card" style="--k:var(--c-rise)"><b>涨幅 · 最高 20</b><small>这一轮每涨 100 名得 12 分，涨 167 名以上封顶。刚上榜的按名次：前 30 名 16，前 80 名 11，其余 5</small></div>
+      <div class="card" style="--k:var(--c-amt)"><b>支付金额 · 最高 10</b><small>按区间下限：5000 元以上 10，2500 以上 8，1000 以上 6，500 以上 4，再低 2</small></div>
+      <div class="card" style="--k:var(--c-neg)"><b class="neg">超低价 · 扣 12</b><small>价格 9.9 元及以下直接扣 12 分</small></div>
+    </div>
+    <div class="note">和你们的选法有出入：你们第一看短视频支付金额，但金额从最低档拉到最高档，总分只多 8 分。</div>
+
+    <div class="calc card">
+      <div class="fields">
+        <b>自己试一下</b>
+        <label>当前名次<input id="rank" type="number" min="1" max="500" value="20"></label>
+        <label class="chk"><input id="isNew" type="checkbox"> 这一轮是新上榜</label>
+        <label>这一轮涨了多少名<input id="rise" type="number" min="0" max="500" value="60"></label>
+        <label>连续在榜<select id="rounds"><option value="1">1 轮</option><option value="2">2 轮</option><option value="3" selected>3 轮</option><option value="4">4 轮及以上</option></select></label>
+        <label class="chk"><input id="allUp" type="checkbox"> 每一轮都在涨</label>
+        <label>支付金额区间下限<select id="amt"><option value="10">5000 元以上</option><option value="8">2500 以上</option><option value="6">1000 以上</option><option value="4">500 以上</option><option value="2">500 以下</option></select></label>
+        <label class="chk"><input id="cheap" type="checkbox"> 价格 9.9 元及以下</label>
+      </div>
+      <div>
+        <div class="eyebrow">总分</div>
+        <div class="total num" id="total">78</div>
+        <div id="parts"></div>
+        <p class="foot" style="margin-top:12px">默认值就是上面例子：第 20 名、连续 3 轮、涨 60 名、金额 1 万以上，约 78 分。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>③ 信号：从上往下判断，先中先得</h2>
+    <p class="lead">每个推荐带一个信号，说明为什么被挑中。注意“稳步连涨”有两个入口。</p>
+    <div class="chain">
+      <div class="q card"><span>连续在榜 3 轮以上，名次比第一次看到时靠前，这一轮没掉？</span><span class="pill">是 → 稳步连涨</span></div>
+      <div class="down">否 ↓</div>
+      <div class="q card"><span>这一轮涨了 50 名以上？</span><span class="pill b">是 → 黑马急升</span></div>
+      <div class="down">否 ↓</div>
+      <div class="q card"><span>连续在榜 2 轮以上，且这一轮在涨？</span><span class="pill">是 → 稳步连涨</span></div>
+      <div class="down">否 ↓</div>
+      <div class="q card"><span>其余情况，多数是刚上榜的</span><span class="pill c">高开新进</span></div>
+    </div>
+    <h2 style="margin-top:26px;font-size:17px">风险提示：只提醒，不影响分数</h2>
+    <div class="risk">
+      <div class="card"><b>单轮冲榜</b><small>黑马急升、在榜不超过 2 轮、一轮涨 80 名以上。可能是短期投流或直播带起来的，先看下一轮还在不在</small></div>
+      <div class="card"><b>首轮新进</b><small>只在榜 1 轮，还没有多轮数据，建议小步测</small></div>
+      <div class="card"><b>品牌 / 旗舰店</b><small>店名含 旗舰、官方、专卖、自营、专营。跟款前排查商标、实拍版权和专供限制</small></div>
+      <div class="card"><b>价格偏低</b><small>最高价 15 元及以下，扣掉投流和快递后毛利薄</small></div>
+      <div class="card"><b>价格偏高</b><small>最低价 199 元及以上，注意退换货损耗和测款资金占用</small></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>④ 你们打标后，推荐怎么变</h2>
+    <p class="lead">每个账号的打标只影响自己的推荐，刷新后生效。现在是固定规则，还不会自己总结选品思路。</p>
+    <div class="fx">
+      <div class="card">加入测款库</div><div class="arr">→</div><div class="card out" style="--k:var(--c-neg)">这个款不再推荐</div>
+      <div class="card">跳过（任何原因）</div><div class="arr">→</div><div class="card out" style="--k:var(--c-neg)">这个款 7 天内不再推荐</div>
+      <div class="card">跳过原因选“品类/风格不做”</div><div class="arr">→</div><div class="card out" style="--k:var(--c-neg)">这个类目以后每个款扣 18 分，可在偏好里恢复</div>
+      <div class="card">跳过时屏蔽店铺</div><div class="arr">→</div><div class="card out" style="--k:var(--c-neg)">这家店的款都不再推荐</div>
+      <div class="card">测款结果选“起量出单”</div><div class="arr">→</div><div class="card out" style="--k:var(--accent)">这个类目以后每个款加 8 分</div>
+      <div class="card">测款结果选“没流量/测不动”，且该款带“单轮冲榜”提示</div><div class="arr">→</div><div class="card out" style="--k:var(--c-amt)">以后带“单轮冲榜”的款每次扣 8 分，最多扣 24</div>
+      <div class="card">“有点击没转化”、其他跳过原因、写备注</div><div class="arr">→</div><div class="card out" style="--k:var(--line)">目前只记录，不影响推荐</div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>⑤ 和你们平时选法不一样的 5 处</h2>
+    <p class="lead">对照 11 月 16 日的访谈整理。</p>
+    <div class="gaps">
+      <div class="card"><b>支付金额分量太轻</b><small>你们第一看短视频用户支付金额，推荐里名次 45 分、金额最多 10 分。1 万以上的款只比 250~500 的款多 8 分。</small></div>
+      <div class="card"><b>没有金额门槛</b><small>250~500 这类你们不会选的小单，只要涨得猛也可能被推。</small></div>
+      <div class="card"><b>不按你们选的品类出</b><small>你们先定品类再往深看，推荐反而打散类目，每个小类目最多 2 个。</small></div>
+      <div class="card"><b>只看涨得猛的</b><small>候选只有当天大涨或新上榜的款，稳定靠前、金额很高但没大涨的款不在候选里。</small></div>
+      <div class="card"><b>看不到的信息</b><small>达人视频能不能复刻、1688 拿货价、好评率、同款有几家在跑，推荐都不知道；3C 类目也没有排除。</small></div>
+    </div>
+    <p class="foot" style="margin-top:14px">另外，测款结果的选项（起量出单、有点击没转化、没流量）和你们在千川看的三天订单数、净成交 ROI、一小时退款率不是一套说法。</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var parts = [
+    { k: "名次", c: "--c-rank" }, { k: "在榜", c: "--c-rounds" },
+    { k: "涨幅", c: "--c-rise" }, { k: "金额", c: "--c-amt" }
+  ];
+  function calc() {
+    var rank = Math.max(1, +$("rank").value || 1);
+    var isNew = $("isNew").checked;
+    if (isNew) { $("rounds").value = "1"; }
+    $("rounds").disabled = isNew; $("rise").disabled = isNew; $("allUp").disabled = isNew;
+    var rounds = +$("rounds").value;
+    var rise = Math.max(0, +$("rise").value || 0);
+    var s = [];
+    s[0] = Math.max(0, 45 * (1 - (rank - 1) / 200));
+    var r = { 1: 0, 2: 10, 3: 20, 4: 25 }[rounds];
+    if (rounds >= 3 && $("allUp").checked) r = Math.min(25, r + 5);
+    s[1] = r;
+    s[2] = isNew ? (rank <= 30 ? 16 : rank <= 80 ? 11 : 5) : Math.min(20, rise / 100 * 12);
+    s[3] = +$("amt").value;
+    var neg = $("cheap").checked ? -12 : 0;
+    var total = Math.max(0, s[0] + s[1] + s[2] + s[3] + neg);
+    $("total").textContent = Math.round(total);
+    var html = "";
+    for (var i = 0; i < 4; i++) {
+      html += '<div class="mini" style="--k:var(' + parts[i].c + ')"><span>' + parts[i].k +
+        '</span><div><i style="width:' + (s[i] / [45, 25, 20, 10][i] * 100).toFixed(0) + '%"></i></div><span class="v num">' +
+        s[i].toFixed(1) + '</span></div>';
+    }
+    if (neg) html += '<div class="mini"><span class="neg">超低价</span><div></div><span class="v num neg">-12</span></div>';
+    $("parts").innerHTML = html;
+  }
+  ["rank", "isNew", "rise", "rounds", "allUp", "amt", "cheap"].forEach(function (id) {
+    $(id).addEventListener("input", calc);
+    $(id).addEventListener("change", calc);
+  });
+  calc();
+})();
+</script>
+</body>
+</html>

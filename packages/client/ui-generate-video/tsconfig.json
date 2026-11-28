@@ -14,11 +14,15 @@
     { "path": "../../core/session" },
     { "path": "../locale/tsconfig.client.json" },
     { "path": "../store" },
+    { "path": "../resources" },
+    { "path": "../connection/tsconfig.client.json" },
+    { "path": "../../typert/protocol" },
     { "path": "../ui-chat/tsconfig.client.json" },
     { "path": "../ui-conversation/tsconfig.client.json" },
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
     { "path": "../ui-tool" },
-    { "path": "../../util/values" }
+    { "path": "../../util/values" },
+    { "path": "../../feedback/ui-action-log" }
   ]
 }

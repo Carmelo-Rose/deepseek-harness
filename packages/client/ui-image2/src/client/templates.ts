@@ -22,9 +22,6 @@ export const IMAGE2_TEMPLATE_IDS = [
   'tpl-design-to-photo',
   'tpl-ref-gen',
   'tpl-viral-hero',
-  'tpl-night-flash',
-  'tpl-mid-century',
-  'tpl-triptych',
   'tpl-scarf-fold',
 ] as const
 
@@ -161,28 +158,6 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     prompt: viralHeroPrompt(),
     aspectRatio: '1:1',
     minImages: 1,
-  },
-  {
-    id: 'tpl-night-flash',
-    titleKey: 'template.tpl-night-flash.title',
-    descriptionKey: 'template.tpl-night-flash.description',
-    thumbnail: IMAGE2_THUMBNAILS['tpl-night-flash'],
-    prompt: '把这张照片变成夜间时髦直闪摄影风格。使用强烈的机顶直闪，让主体有明显高光、深阴影，并略微过曝。场景设在夜晚，背景昏暗、有氛围感，同时保持真实的色彩和纹理。加入抓拍般的杂志大片感、略带瑕疵的构图、运动感和自然流露的表情。突出高对比、皮肤的光泽高光和细微胶片颗粒，呈现生猛的时尚夜生活美学。',
-  },
-  {
-    id: 'tpl-mid-century',
-    titleKey: 'template.tpl-mid-century.title',
-    descriptionKey: 'template.tpl-mid-century.description',
-    thumbnail: IMAGE2_THUMBNAILS['tpl-mid-century'],
-    prompt: '把这张图变成一个逼真的中世纪现代风室内空间：线条利落，材质温暖天然，家具富有雕塑感，并用明亮、自然、富有电影感的光线突出房间肌理。保持空间为照片级写实效果，像一张高端编辑风室内摄影作品。',
-  },
-  {
-    id: 'tpl-triptych',
-    titleKey: 'template.tpl-triptych.title',
-    descriptionKey: 'template.tpl-triptych.description',
-    thumbnail: IMAGE2_THUMBNAILS['tpl-triptych'],
-    aspectRatio: '16:9',
-    prompt: '把上传的图片转成电影感的三联连续剧照（横向画幅纵向堆叠），全出血铺满边缘。每一帧都呈现同一场景中的不同时刻，并有清晰推进。通过变化构图、机位和景别来营造运动感与叙事感。采用电影感、偏冷调、高对比、黑位深邃的胶片质感，并保持自然调色。加入细微胶片颗粒、轻微动态模糊和自然瑕疵，模拟胶片摄影。保持抓拍式、情绪真实的构图，带有运动感和安静叙事。整体美学：电影感、怀旧、自然，像未经修饰的原始胶片剧照。',
   },
   {
     id: 'tpl-scarf-fold',

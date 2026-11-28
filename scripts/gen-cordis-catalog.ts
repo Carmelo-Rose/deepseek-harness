@@ -117,6 +117,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   luopanReportAccess: 'luopan.md',
   messageFeedback: 'feedback.md',
   sessionFeedback: 'feedback.md',
+  uiActionLog: 'feedback.md',
   permissionPresets: 'permission-presets.md',
   entitlementPolicy: 'entitlement-policy.md',
   planMode: 'plan.md',
@@ -530,6 +531,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   TemplateDraft: 'media.md',
   Image2CancelRequest: 'media.md',
   DirectVideoRequest: 'media.md',
+  VideoModelCatalog: 'media.md',
   DirectHatRemakeRequest: 'media.md',
   DirectVideoResult: 'media.md',
   CancelVideoRequest: 'media.md',
@@ -1317,6 +1319,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   AgentTerminalRequest: 'Agent terminal allocation fields are owned by packages/api/terminal-controller/README.md',
   TerminalScreenRequest: 'Browser terminal screen reads are owned by packages/api/terminal-controller/README.md',
   TerminalScreenPage: 'Browser terminal screen reads are owned by packages/api/terminal-controller/README.md',
+  UiActionRecordRequest: 'ui-action-log Remote request is owned by packages/feedback/ui-action-log/README.md',
 }
 
 /** Repository data policy consumed by the Cordis catalog projector. */

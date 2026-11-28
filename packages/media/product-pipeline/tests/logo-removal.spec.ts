@@ -1,6 +1,7 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { unzipSync } from 'fflate'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -419,7 +420,10 @@ describe('logo removal batch', () => {
     expect(inpaint).not.toHaveBeenCalled()
     expect(Buffer.from(await fileBytes(batch, id, failed!.id, 'original'))).toEqual(second)
     const kept = finished.value.items.find(item => item.status === 'done')!.id
-    expect((await batch.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${kept}`))).status).toBe(400)
+    const zip = await batch.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${kept}`))
+    expect(zip.status).toBe(200)
+    expect(zip.headers.get('content-type')).toContain('application/zip')
+    expect(Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer())))).toHaveLength(1)
     const handed = await post(batch, `op=image2&batch=${id}`, JSON.stringify({ ids: [kept, failed!.id] }), { 'content-type': 'application/json' })
     expect(handed.json.value).toEqual({ count: 1 })
   })
@@ -610,7 +614,13 @@ describe('logo removal batch', () => {
     expect(done.value.phase).toBe('done')
     await waitUntil(resumed, heldBatch)
     expect(done.value.items.filter(item => item.status === 'done').map(item => item.name)).toEqual(expect.arrayContaining(['nested/a.png', 'a.png', 'photo']))
-    expect((await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}`))).status).toBe(400)
+    const ready = done.value.items.filter(item => item.status === 'done' || item.status === 'skipped').map(item => item.id)
+    const zip = await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${ready.join(',')}`))
+    const names = Object.keys(unzipSync(new Uint8Array(await zip.arrayBuffer())))
+    expect(names).toContain('nested/a.png')
+    expect(names).toContain('a.png')
+    expect(names).toContain('photo')
+    expect((await resumed.fetch(new Request(`${PATH}?op=zip&batch=${id}`))).status).toBe(404)
     expect((await post(resumed, `op=submit&batch=${id}`)).status).toBe(200)
     expect((await post(resumed, `op=retry&batch=${id}&item=${skipped!.id}`)).status).toBe(400)
     expect((await post(resumed, `op=update&batch=${id}&item=${first!.id}`, JSON.stringify({ verdict: 'no-logo' }), { 'content-type': 'application/json' })).status).toBe(400)
@@ -631,6 +641,8 @@ describe('logo removal batch', () => {
       value: { items: Array<{ status: string; error?: string }> }
     }
     expect(failed.value.items[0]?.error).toContain('logo red remains')
+    const failedId = (await (await red.fetch(new Request(`${PATH}?op=status&batch=${id}`))).json() as { value: { items: Array<{ id: string }> } }).value.items[0]?.id
+    expect((await red.fetch(new Request(`${PATH}?op=zip&batch=${id}&ids=${failedId}`))).status).toBe(404)
     const odd = await open(async () => { throw new Error('disk full') })
     const oddId = String((await post(odd, 'op=create')).json.value?.id)
     await post(odd, `op=upload&batch=${oddId}&name=odd.png`, new Uint8Array(logo))

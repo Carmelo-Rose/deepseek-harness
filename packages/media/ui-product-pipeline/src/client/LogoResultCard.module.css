@@ -11,7 +11,25 @@
   line-height: 20px;
 }
 
-.title { margin: 0; font-size: inherit; font-weight: 500; }
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.titleMark {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-state-success-primary);
+}
+
 .summary { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .notice { margin: 8px 0 0; color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; }
 .bar {
@@ -29,16 +47,82 @@
   background: var(--dsw-alias-brand-primary);
   transition: width 0.3s ease;
 }
-.saved {
+
+.location {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 12px;
+  padding: 8px 6px 8px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
 }
-.savedPath {
+
+.locationIcon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.locationBody {
+  display: flex;
   flex: 1 1 auto;
   min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.locationLabel {
   color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.locationPath {
   overflow-wrap: anywhere;
 }
+
 .copyButton { flex: 0 0 auto; }
+
+.downloadPrimary {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  margin-top: 10px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.buttonIcon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (hover: hover) {
+  .downloadPrimary:hover {
+    background: var(--dsw-alias-button-primary-hover);
+  }
+}
+
+.downloadPrimary:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}

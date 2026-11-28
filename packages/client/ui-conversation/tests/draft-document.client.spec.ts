@@ -279,7 +279,10 @@ describe('draft documents in the input shell', () => {
     }
     const shell = makeShell()
     shell.setDraft(documentOf(insert))
-    const inserted = new ReferenceChipNode(insert)
+    let inserted!: ReferenceChipNode
+    shell.editor.update(() => {
+      inserted = new ReferenceChipNode(insert)
+    }, { discrete: true })
     const stored = parseStoredDraft(JSON.parse(JSON.stringify(shell.draftSnapshot)))
     expect(stored?.references[0]).toMatchObject({
       source: insert.source, ref: insert.ref, label: insert.label, thumbnailUrl: insert.thumbnailUrl,

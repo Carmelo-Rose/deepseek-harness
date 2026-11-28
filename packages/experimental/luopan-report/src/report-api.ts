@@ -12,6 +12,7 @@
  */
 
 import type { LuopanBoardRow, LuopanEvent } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
+import type { LuopanPicksPublished } from './types.ts'
 
 /** Header-ish metadata of one published report card. */
 export const REPORT_META_PATH = '/__luopan/report/meta'
@@ -25,6 +26,8 @@ export const CANDIDATES_LIST_PATH = '/__luopan/candidates/list'
 export const CANDIDATES_PUT_PATH = '/__luopan/candidates/put'
 /** Remove one product from the candidates of the report's lane. */
 export const CANDIDATES_REMOVE_PATH = '/__luopan/candidates/remove'
+/** Every row of one published recommendation card. */
+export const PICKS_ITEMS_PATH = '/__luopan/picks/items'
 
 /** Every report data request carries the report's coordinates. */
 export interface ReportAccessRequest {
@@ -169,4 +172,57 @@ export interface CandidatesRemoveRequest extends ReportAccessRequest {
 /** Whether a record existed. */
 export interface CandidatesRemoveReply {
   removed: boolean
+}
+
+/** `POST PICKS_ITEMS_PATH` body: one published recommendation card. */
+export interface PicksItemsRequest {
+  /** Daily recommendation Session, e.g. `luopan-picks-2026-11-24`. */
+  sessionId: string
+  /** Card sequence inside that Session, counting from "1". */
+  pickId: string
+}
+
+/** One 1688 supplier lead of a pick. */
+export interface PickSourceLinkView {
+  url: string
+  label: string
+  price?: number
+}
+
+/** One pick row as the card renders it. */
+export interface PickItemView {
+  seq: number
+  verdict: string
+  title: string
+  productId: string
+  compassUrl: string
+  /** Main image the collector held at import; empty when none. */
+  image: string
+  /** Douyin product page the collector held at import; empty when none. */
+  productUrl: string
+  shop: string
+  priceText: string
+  payBand: string
+  ordersBand: string
+  rankChange: string
+  filmable: string
+  /** 同款 / 疑似同款 / 未找到. */
+  sourceGrade: string
+  /** Confirmed buying price, e.g. `¥52`; empty when unconfirmed. */
+  sourcePrice: string
+  sourceText: string
+  sourceLinks: PickSourceLinkView[]
+  multiple: string
+  peers: string
+  review: string
+  season: string
+  reason: string
+  dataDate: string
+  evidence: string
+}
+
+/** The card's header (as published) and every row of its batch. */
+export interface PicksItemsReply {
+  card: LuopanPicksPublished
+  items: PickItemView[]
 }

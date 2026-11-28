@@ -5,6 +5,7 @@ import {
   IconTrashOutlineRegular, IconWarningOutlineRegular,
   Input, Modal, useNearViewport, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import { downloadImage, extensionOf } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -39,15 +40,6 @@ export interface Image2HistoryVerbs {
 function clockTime(at: number): string {
   const date = new Date(at)
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
-
-/** Trigger one browser download of an already-resolved image URL. */
-function downloadUrl(src: string, filename: string): void {
-  const anchor = document.createElement('a')
-  anchor.href = src
-  anchor.download = filename
-  anchor.rel = 'noopener'
-  anchor.click()
 }
 
 /** One stored image of a history row: the picture, and its download action. */
@@ -85,7 +77,7 @@ function HistoryThumb({ image, label, loadImage, onOpen, t }: {
 
   const download = (): void => {
     void loadImage(image, 'original').then((url) => {
-      downloadUrl(url, image.name ?? `${t('gallery.image')}.png`)
+      void downloadImage(url, image.name ?? `${t('gallery.image')}.${extensionOf(image.mediaType)}`, image.mediaType)
     }, () => {
       // Same as above: a failed read leaves the thumbnail as it is.
     })

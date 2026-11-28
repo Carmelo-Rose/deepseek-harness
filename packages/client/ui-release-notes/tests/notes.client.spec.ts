@@ -23,8 +23,31 @@ function notes(versions: unknown[]): Record<string, unknown> {
 }
 
 it('ships the confirmed release notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-11-14')
+  expect(bundledLatestConfirmedId).toBe('2026-11-23')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-11-23',
+    confirmed: true,
+    features: [
+      item('图片生成：多张图可逐张分别修改'),
+    ],
+    improvements: [
+      item('商品违禁检测：检测记录自动命名'),
+    ],
+    fixes: [],
+  }, {
+    id: '2026-11-18',
+    confirmed: true,
+    features: [
+      item('商品套图：完成后可直接预览成品'),
+      item('商品套图：新增名创详情模板'),
+    ],
+    improvements: [
+      item('图片生成：「创建主体」窗口改版，可拖入图片'),
+      item('批量去 logo：结果可打包下载'),
+      item('对话：失败时只显示一句中文原因'),
+    ],
+    fixes: [],
+  }, {
     id: '2026-11-14',
     confirmed: true,
     features: [
@@ -33,7 +56,6 @@ it('ships the confirmed release notes', () => {
       item('商品套图：成品右下角加「AI 生成」水印'),
     ],
     improvements: [
-      item('图片生成：额度用完提示不再显示数字'),
       item('罗盘：报告侧栏更简洁，品类可滚动选择'),
     ],
     fixes: [item('图片生成：历史里其他对话的图片不再加载失败')],

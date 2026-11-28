@@ -2,7 +2,7 @@
 import type { ConversationNodeDefinition, ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
-import type { HatRemakeCheckpoint, VideoJobData, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type { HatRemakeCheckpoint, VideoJobData, VideoJobDataV2, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 
@@ -13,29 +13,33 @@ export interface VideoChatData {
   remake?: HatRemakeCheckpoint
 }
 
-function directData(data: VideoJobData, seq: SessionSeq, time: number): VideoChatData {
+function directData(data: VideoJobData | VideoJobDataV2, seq: SessionSeq, time: number): VideoChatData {
+  const remake = 'remake' in data ? data.remake : undefined
+  const modelSettings = 'model' in data ? { model: data.model, inputMode: data.inputMode,
+    ...(data.input.kind === 'video-reference' ? { startSeconds: data.input.startSeconds, requireAudio: data.input.requireAudio } : {}),
+    ...(data.seed === undefined ? {} : { seed: data.seed }),
+    ...(data.promptSkill === undefined ? {} : { promptSkill: data.promptSkill }) } : {}
   const argsRaw = JSON.stringify({
-    prompt: data.prompt, aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration,
-    ...(data.remake === undefined ? {} : { templateId: data.remake.templateId }),
+    prompt: data.prompt, aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration, ...modelSettings,
+    ...(remake === undefined ? {} : { templateId: remake.templateId }),
   })
   const args = PartialArguments.fromText(argsRaw)
   if (data.status === 'running') return {
     directJobId: data.jobId,
-    ...(data.remake === undefined ? {} : { remake: data.remake }),
+    ...(remake === undefined ? {} : { remake }),
     block: { phase: 'start', callId: data.jobId, name: 'generate_video', argsRaw, args, turn: 0, step: 0, time, subCalls: [] },
   }
   const files = data.content.flatMap(block => block.type === 'file' ? [block.attachment] : [])
-  // Hat remake checkpoints retain the source upload before the generated MP4.
-  // Only expose the final file as playable result metadata.
-  const resultFiles = data.remake === undefined ? files : files.slice(-1)
+  const resultFiles = 'model' in data ? data.status === 'succeeded' ? [data.output] : []
+    : remake === undefined ? files : files.slice(-1)
   return {
     directJobId: data.jobId,
-    ...(data.remake === undefined ? {} : { remake: data.remake }),
+    ...(remake === undefined ? {} : { remake }),
     block: {
       kind: 'tool-result', seq, time, callId: data.jobId, callTime: null,
       name: 'generate_video', args, call: { name: 'generate_video', argsRaw }, content: [], isError: data.status !== 'succeeded',
-      meta: { aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration,
-        ...(data.remake === undefined ? {} : { remake: data.remake }), files: resultFiles },
+      meta: { aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration, ...modelSettings,
+        ...(remake === undefined ? {} : { remake }), files: resultFiles },
       ...data.status === 'stopped' ? { error: { name: 'VideoStopped', code: 'interrupted' } }
         : data.status === 'failed' ? { error: { name: 'VideoFailed', code: 'video-failed', reason: data.error } } : {},
       subCalls: [],
@@ -54,7 +58,7 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 export const videoDefinition: ConversationNodeDefinition<VideoChatData> = {
   kind: 'generated-video', target: 'chat',
   match: (event) => {
-    if (event.type === 'video/generation') return { id: `direct:${event.data.jobId}`, role: 'start' }
+    if (event.type === 'video/generation' || event.type === 'video/generation-v2') return { id: `direct:${event.data.jobId}`, role: 'start' }
     if (event.type === 'tool/call' && event.data.name === 'generate_video') {
       return { id: String(event.data.callId), role: 'start' }
     }
@@ -64,7 +68,7 @@ export const videoDefinition: ConversationNodeDefinition<VideoChatData> = {
     return null
   },
   start: (_context, match) => {
-    if (match.event.type === 'video/generation') return directData(match.event.data, match.event.seq, match.event.time)
+    if (match.event.type === 'video/generation' || match.event.type === 'video/generation-v2') return directData(match.event.data, match.event.seq, match.event.time)
     if (match.event.type !== 'tool/call') throw new Error('generated-video: start requires a video tool call')
     const { callId, name, arguments: argsRaw, turn, step } = match.event.data
     return { block: {
@@ -73,7 +77,7 @@ export const videoDefinition: ConversationNodeDefinition<VideoChatData> = {
     } }
   },
   update: (context, match) => {
-    if (match.event.type === 'video/generation') return directData(match.event.data, match.event.seq, match.event.time)
+    if (match.event.type === 'video/generation' || match.event.type === 'video/generation-v2') return directData(match.event.data, match.event.seq, match.event.time)
     if (match.event.type !== 'tool/result') return context.state
     const { message, meta, error } = match.event.data
     const previous = context.state.block

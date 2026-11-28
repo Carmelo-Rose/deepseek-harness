@@ -10,21 +10,24 @@ import { isDeepStrictEqual } from 'node:util'
 const NOTES_PATH = 'packages/client/ui-release-notes/src/notes/release-notes.json'
 const BACKLOG_PATH = '.agents/skills/dsh-release/release-notes-backlog.md'
 const BUNDLE_PATH ='node_modules/@deepseek-ai/dsh-client-ui-release-notes/lib/client.js'
-const BUNDLE_MARKER = 'var release_notes_default = '
+// tsdown output is sometimes minified (2026-11-14 bundle: no spaces around '='), so match both spellings.
+const BUNDLE_MARKER = /var release_notes_default\s*=\s*/
 const GROUPS = ['features', 'improvements', 'fixes']
 
 function parseArgs(argv) {
   const args = {}
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index]
-    if (name !== '--repo' && name !== '--live') throw new Error(`unknown argument ${name}`)
+    if (name !== '--repo' && name !== '--live' && name !== '--allow-changed') throw new Error(`unknown argument ${name}`)
     const value = argv[index + 1]
     if (value === undefined || value.startsWith('--')) throw new Error(`${name} needs a value`)
     args[name.slice(2)] = value
     index += 1
   }
   if (args.repo === undefined || args.live === undefined) throw new Error('both --repo and --live are required')
-  return { repo: resolve(args.repo), live: resolve(args.live) }
+  // --allow-changed <id>[,<id>]: one-off, user-approved edit of an already released entry (e.g. deleting a line).
+  const allowChanged = new Set((args['allow-changed'] ?? '').split(',').filter(id => id !== ''))
+  return { repo: resolve(args.repo), live: resolve(args.live), allowChanged }
 }
 
 /** Find the closing brace of the object that starts at `open`, ignoring braces inside strings. */
@@ -69,9 +72,9 @@ function readBundledNotes(liveDir) {
   } catch (error) {
     throw new Error(`cannot read the live client bundle at ${bundlePath}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const marker = source.indexOf(BUNDLE_MARKER)
-  if (marker < 0) throw new Error(`cannot find ${BUNDLE_MARKER.trim()} in ${bundlePath}`)
-  const open = source.indexOf('{', marker + BUNDLE_MARKER.length)
+  const found = BUNDLE_MARKER.exec(source)
+  if (found === null) throw new Error(`cannot find var release_notes_default = in ${bundlePath}`)
+  const open = source.indexOf('{', found.index + found[0].length)
   if (open < 0) throw new Error(`cannot find the bundled notes object in ${bundlePath}`)
   // The literal is generated from the same JSON schema and contains no functional JS.
   const value = Function(`"use strict"; return (${source.slice(open, objectEnd(source, open))})`)()
@@ -131,7 +134,7 @@ function backlogPending(repo) {
 }
 
 function main() {
-  const { repo, live } = parseArgs(process.argv.slice(2))
+  const { repo, live, allowChanged } = parseArgs(process.argv.slice(2))
   const notesPath = join(repo, NOTES_PATH)
   const { path: bundlePath, versions: liveVersions } = readBundledNotes(live)
   const currentVersions = versionsOf(JSON.parse(readFileSync(notesPath, 'utf8')), notesPath)
@@ -153,9 +156,10 @@ function main() {
       console.log(`OK       ${liveVersion.id}`)
       continue
     }
-    console.log(`CHANGED  ${liveVersion.id}`)
+    const allowed = allowChanged.has(liveVersion.id)
+    console.log(`CHANGED  ${liveVersion.id}${allowed ? '  (allowed by --allow-changed, user-approved one-off)' : ''}`)
     describeChanges(liveVersion, current)
-    failures += 1
+    if (!allowed) failures += 1
   }
 
   const latestLiveId = liveVersions.map(version => version.id).sort().at(-1)

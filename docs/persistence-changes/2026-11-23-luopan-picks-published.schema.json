@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:luopan/picks-published","kind":"event","event":"luopan/picks-published","surface":false,"digest":"f3cddd40555731052e72e9e217c538f8abc8a97c162bd41dc1b34e8c64055b4c"}
+  ],
+  "types": [],
+  "nodes": {
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "51418d209d3ad7c6": {"kind":"object","properties":[],"indices":[{"key":"4cd48f3e5108bd6e","value":"0657d3ca5ac4e7bf"}]},
+    "627936fec3eacf49": {"kind":"literal","value":"luopan/picks-published"},
+    "822d40ed65c83a06": {"kind":"object","properties":[{"name":"batchId","type":"4cd48f3e5108bd6e","optional":false},{"name":"category","type":"4cd48f3e5108bd6e","optional":false},{"name":"counts","type":"51418d209d3ad7c6","optional":false},{"name":"dataWindow","type":"4cd48f3e5108bd6e","optional":false},{"name":"date","type":"4cd48f3e5108bd6e","optional":false},{"name":"importedAt","type":"4cd48f3e5108bd6e","optional":false},{"name":"pickId","type":"4cd48f3e5108bd6e","optional":false},{"name":"revision","type":"0657d3ca5ac4e7bf","optional":false},{"name":"source","type":"4cd48f3e5108bd6e","optional":false},{"name":"total","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "f3cddd4055573105": {"kind":"object","properties":[{"name":"data","type":"822d40ed65c83a06","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"627936fec3eacf49","optional":false}],"indices":[]}
+  }
+}
