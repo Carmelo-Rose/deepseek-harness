@@ -30,7 +30,7 @@ This extends [tenant role entitlements](2026-09-07-tenant-role-entitlements.md),
 
 ## Consequences
 
-Tenants outside `harness.admin.roles` run on whatever model their composition selects by default and cannot change it, including a custom role that inherited an administrator's overlays. Visibility now answers to one question — is this role an administrator — instead of to the union of layers a tenant happens to receive, so granting the picker is an edit to `admin.roles` rather than a new role file.
+Tenants outside `harness.admin.roles` do not load the `ui-model-selection` row, including a custom role that inherited an administrator's overlays. The web composition loads the same plugin as `ui-model-selection-member` only when `DSH_GATEWAY_ADMIN` is the string `false`. That load keeps `/model` and leaves `conversation.input.model` unregistered while `ui-chat.memberGeneralLocked` is true. Administrators and a standalone Web app keep both entries on the original row. Visibility of the original row still answers to one question — is this role an administrator — so granting that row is an edit to `admin.roles` rather than a new role file.
 
 The launch variable is `DSH_GATEWAY_ADMIN`, published by `tenantLaunch` from `isAdminIn`. The member general-settings lock reads that same variable ([member general settings](2026-11-07-member-general-settings-lock.md)). Renaming the variable on one side only leaves the other side on the unset, unlocked behavior.
 
@@ -38,4 +38,4 @@ None of this changes the account boundary: role entitlements govern what the pro
 
 ## Testing
 
-`gateway/tests/tenant-role-entitlements.spec.ts` asserts the parsed row of the policy overlay, the complete tenant `dsh web` argv with the policy patch last, and the published administrator flag and managed roots in the child environment. `verify-cordis-config` validates the new overlay file, and `gateway/tests/admin-authorization.spec.ts` continues to own `isAdminIn` itself.
+`gateway/tests/tenant-role-entitlements.spec.ts` asserts the parsed row of the policy overlay, the complete tenant `dsh web` argv with the policy patch last, and the published administrator flag and managed roots in the child environment. `verify-cordis-config` validates the new overlay file, and `gateway/tests/admin-authorization.spec.ts` continues to own `isAdminIn` itself. The model-selection browser plugin spec keeps `/model` registered and omits the composer seat while `memberGeneralLocked` is true, and removes the seat when that snapshot turns true.

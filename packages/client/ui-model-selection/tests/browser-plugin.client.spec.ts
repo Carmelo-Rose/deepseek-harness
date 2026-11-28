@@ -7,6 +7,7 @@
  * inject face is the current the popup's next options pass marks active
  * (and the reverse), the one-shared-state contract of the dual entry.
  * Scope disposal drops the directory (HMR safety).
+ * While `memberGeneralLocked` is true, /model stays and the composer seat does not.
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
@@ -67,7 +68,10 @@ const GROUPS = [{
 }]
 
 /** Boot the plugin over fake faces + a stateful fake host (current moves on selectModel). */
-async function bench(locale: 'zh' | 'en' = 'zh') {
+async function bench(
+  locale: 'zh' | 'en' = 'zh',
+  options?: { memberLocked?: boolean | SnapshotStore<boolean> },
+) {
   const ctx = new Context()
   let defaultSelection: ModelSelection = { provider: 'deepseek-official', model: 'deepseek-v4-flash' }
   let selected = defaultSelection
@@ -157,6 +161,13 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   })
   const track = vi.fn()
   ctx.provide('productAnalytics', { enabled: true, track } as never)
+  const memberLocked = options?.memberLocked
+  if (memberLocked !== undefined) {
+    const source = typeof memberLocked === 'boolean'
+      ? { getSnapshot: () => memberLocked, subscribe: () => () => {} }
+      : memberLocked
+    ctx.provide('configForms', { memberGeneralLocked: source })
+  }
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
   await ctx.plugin(function probe() {}).await()
@@ -189,6 +200,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
       return ui
     },
     seat: () => seats.get('conversation.input.model')!,
+    hasSeat: () => seats.has('conversation.input.model'),
     hostCurrent: () => selected,
     rejectSelection: () => {
       selectionFailure = new RemoteError('session/writer-held', 'writer held', { sessionId: sid('owned') })
@@ -225,6 +237,29 @@ describe('ui-model-selection dual entry', () => {
     expect(b.seat().inject).toBeTypeOf('function')
     // Copy rides the standard locale seat.
     expect(b.seat().locale).toBe('model')
+  })
+
+  it('keeps /模型 and omits the composer seat while the member lock is on', async () => {
+    const b = await bench('zh', { memberLocked: true })
+    const command = b.contribution()
+    expect(command.name).toBe('model')
+    expect(command.label?.()).toBe(zh['command.label'])
+    expect(command.description?.()).toBe(zh['command.description'])
+    expect(command.alias?.()).toBe(zh['command.alias'])
+    expect(b.hasSeat()).toBe(false)
+  })
+
+  it('removes the composer seat when the member lock turns on and leaves /model', async () => {
+    const locked = createSnapshotStore(false)
+    const b = await bench('zh', { memberLocked: locked })
+    expect(b.hasSeat()).toBe(true)
+    expect(b.contribution().name).toBe('model')
+    locked.set(true)
+    expect(b.hasSeat()).toBe(false)
+    expect(b.contribution().alias?.()).toBe(zh['command.alias'])
+    locked.set(false)
+    expect(b.hasSeat()).toBe(true)
+    expect(b.contribution().name).toBe('model')
   })
 
   it.each([['zh', '新'], ['en', 'New']] as const)('resolves seat badge text for the active %s locale', async (locale, expected) => {

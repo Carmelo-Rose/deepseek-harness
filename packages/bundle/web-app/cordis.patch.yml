@@ -595,8 +595,9 @@
     # The gateway's last patch disables id ui-model-selection unless
     # DSH_GATEWAY_ADMIN is true. Ordinary members still need /模型 in the
     # slash menu, so the same plugin loads again only when that variable is
-    # the string false. An administrator and a standalone web app keep the
-    # single row above.
+    # the string false. That load keeps /model. The composer seat stays
+    # unregistered while ui-chat.memberGeneralLocked is true. An
+    # administrator and a standalone web app keep the single row above.
     - id: ui-model-selection-member
       name: '@deepseek-ai/dsh-client-ui-model-selection'
       disabled: !!js "process.env.DSH_GATEWAY_ADMIN !== 'false'"
