@@ -14,8 +14,8 @@ import {
   buyingOf, cheapestLead, multipleOf, parsePicksAddress, sellingPriceOf, textSegments, type PickSelection,
 } from './picks-view.ts'
 import {
-  RESULT_KEY, REVIEW_KEY, SIGNAL_KEY, assembleRows, climbTrajectory, orderedReview, reviewKey, showClimbRounds,
-  type LibraryEntry, type PickReviewStore, type ReviewRow, type TestResult,
+  RESULT_KEY, REVIEW_KEY, SIGNAL_KEY, assembleRows, climbCurrent, climbTrajectory, orderedReview, reviewKey, showClimbRounds,
+  type ClimbInfo, type LibraryEntry, type PickReviewStore, type ReviewRow, type TestResult,
 } from './picks-review.ts'
 import css from './report.module.css'
 
@@ -96,7 +96,11 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
       index={index} total={pool.length} t={t} note={note}
       onClose={onClose}
       onStep={step}
-      onAdd={() => { review.add(key, row.item.seq, today()) }}
+      onAdd={() => {
+        review.add(key, row.item.seq, today())
+        const next = pool[index + 1]
+        if (next !== undefined) selection.select(address, next.item.seq)
+      }}
       onSkip={() => { review.openSkip(key, row.item.seq) }}
       onResult={(result) => { review.setResult(key, row.item.seq, result) }}
       onAsk={() => { ask(prefill, sessionId, row, t, setNote) }} />}
@@ -134,12 +138,30 @@ function RichText({ text, t }: { text: string; t: T }) {
   })}</>
 }
 
+function filledRows(rows: Array<[string, string]>): Array<[string, string]> {
+  return rows.filter(([, value]) => value !== '')
+}
+
 function Rows({ rows, t }: { rows: Array<[string, string]>; t: T }) {
-  const shown = rows.filter(([, value]) => value !== '')
-  if (shown.length === 0) return null
-  return <dl className={css.picksRows}>{shown.map(([label, value]) => (
+  if (rows.length === 0) return null
+  return <dl className={css.picksRows}>{rows.map(([label, value]) => (
     <div key={label}><dt>{label}</dt><dd><RichText text={value} t={t} /></dd></div>
   ))}</dl>
+}
+
+/** Signal, current place, and one trail. A single-rank trail is omitted so the current place is not written twice. */
+function ClimbBlock({ climb, t }: { climb: ClimbInfo; t: T }) {
+  const current = climbCurrent(climb.ranks)
+  const trajectory = climbTrajectory(climb.ranks)
+  const parts: string[] = []
+  if (showClimbRounds(climb.rounds)) parts.push(t('picks.climb.rounds', { count: climb.rounds }))
+  if (trajectory !== current) parts.push(trajectory)
+  const rank = current.startsWith('#') ? current.slice(1) : current
+  return <div className={css.picksClimb}>
+    <p className={css.pickSoft}>{t(SIGNAL_KEY[climb.signal])}</p>
+    {rank !== '' && <p className={css.picksRankNow}>{t('picks.climb.now', { rank })}</p>}
+    {parts.length > 0 && <p className={css.pickSoft}>{parts.join(' · ')}</p>}
+  </div>
 }
 
 /** Everything the sheet says about one product, with the screening actions above the long sections. */
@@ -188,9 +210,9 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
     </header>
     <div className={css.picksHeroBlock}>
       {image !== undefined
-        ? <img className={css.picksHero} src={image} alt={t('image.alt', { title: item.title })} referrerPolicy="no-referrer" />
-        : <span className={css.picksPlaceholder} />}
-      {row.sample && <p className={css.pickSoft}>{t('picks.sampleNote')}</p>}
+        ? <img className={css.pickThumb} src={image} alt={t('image.alt', { title: item.title })} referrerPolicy="no-referrer" />
+        : <span className={css.pickThumb} data-pick-thumb="" />}
+      {row.sample && <p className={css.picksSampleNote}>{t('picks.sampleNote')}</p>}
     </div>
     {item.reason !== '' && <section>
       <h3 className={css.picksLabel}>{t('picks.reason')}</h3>
@@ -199,12 +221,7 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
     <dl className={css.picksFacts}>{prices.map(([label, value, soft]) => (
       <div key={label}><dt>{label}</dt><dd className={soft ? css.pickSoft : undefined}>{value}</dd></div>
     ))}</dl>
-    {climb !== undefined && <div className={css.picksClimb}>
-      <p className={css.pickSoft}>{t(SIGNAL_KEY[climb.signal])}</p>
-      {showClimbRounds(climb.rounds) && <p className={css.pickSoft}>{t('picks.climb.rounds', { count: climb.rounds })}</p>}
-      <p className={css.pickSoft}>{climbTrajectory(climb.ranks)}</p>
-      <p className={css.pickSoft}>{t(climb.basisKey)}</p>
-    </div>}
+    {climb !== undefined && <ClimbBlock climb={climb} t={t} />}
     {mode === 'library' && result !== null && <section>
       <h3 className={css.picksLabel}>{t('picks.library.result')}</h3>
       <p>{t(RESULT_KEY[result])}</p>
@@ -213,24 +230,26 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
     </section>}
     {mode === 'library' && result === null && entry !== undefined && <section>
       <h3 className={css.picksLabel}>{t('picks.library.fill')}</h3>
-      <div className={css.picksChoiceList}>
-        {(['orders', 'clicks', 'none'] as const).map(result => <button key={result} type="button" className={css.picksChoice} onClick={() => { onResult(result) }}>
-          {t(RESULT_KEY[result])}
+      <p className={css.picksWindow}>{t('picks.library.choose')}</p>
+      <div className={css.picksChoiceList} role="radiogroup" aria-label={t('picks.library.result')}>
+        {(['orders', 'clicks', 'none'] as const).map(choice => <button key={choice} type="button" role="radio" aria-checked={false} className={css.picksRadio} onClick={() => { onResult(choice) }}>
+          <span className={css.picksRadioMark} aria-hidden="true" />
+          {t(RESULT_KEY[choice])}
         </button>)}
       </div>
     </section>}
     {mode === 'read' && <>
       <div className={css.picksActionRow}>
-        <button type="button" onClick={onAdd}>{t('picks.add')}</button>
-        <button type="button" onClick={onAsk}>{t('picks.askProduct')}</button>
+        <button type="button" className={css.picksPrimary} onClick={onAdd}>{t('picks.add')}</button>
+        <button type="button" className={css.picksQuiet} onClick={onAsk}>{t('picks.askProduct')}</button>
       </div>
-      <button type="button" className={css.picksQuiet} onClick={onSkip}>{t('picks.skip')}</button>
+      <button type="button" className={`${css.picksQuiet} ${css.picksSkip}`} onClick={onSkip}>{t('picks.skip')}</button>
       {note !== undefined && <p className={css.picksNote} role="status">{note}</p>}
     </>}
     <div className={css.picksStep}>
-      <button type="button" disabled={index === 0} onClick={() => { onStep(-1) }}>{t('picks.prev')}</button>
+      <button type="button" className={css.picksQuiet} disabled={index === 0} onClick={() => { onStep(-1) }}>{t('picks.prev')}</button>
       <span>{t('picks.position', { index: index + 1, total })}</span>
-      <button type="button" disabled={index >= total - 1} onClick={() => { onStep(1) }}>{t('picks.next')}</button>
+      <button type="button" className={css.picksQuiet} disabled={index >= total - 1} onClick={() => { onStep(1) }}>{t('picks.next')}</button>
     </div>
     <div className={css.picksActions}>
       {compass !== undefined && <a href={compass} target="_blank" rel="noreferrer">{t('picks.openCompass')}</a>}
@@ -238,7 +257,7 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
         {lead.price === undefined ? t('picks.openLead') : t('picks.openLeadPrice', { price: lead.price })}
       </a>}
     </div>
-    <section className={css.picksSection}>
+    {(item.sourceGrade !== '' || item.sourceLinks.length > 0) && <section className={css.picksSection}>
       <h3>{t('picks.section.source')}</h3>
       {item.sourceGrade !== '' && <p className={css.pickSoft}>{t('picks.grade', { grade: item.sourceGrade })}</p>}
       {item.sourceLinks.length > 0 && <ul className={css.picksLeads}>{item.sourceLinks.map((link) => {
@@ -249,20 +268,26 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
           <span>{link.price === undefined ? '—' : `¥${String(link.price)}`}</span>
         </li>
       })}</ul>}
-    </section>
-    <section className={css.picksSection}>
+    </section>}
+    {filledRows([
+      [t('detail.pay'), item.payBand], [t('picks.orders'), item.ordersBand], [t('picks.rank'), item.rankChange],
+      [t('picks.peers'), item.peers], [t('picks.review'), item.review], [t('picks.season'), item.season],
+    ]).length > 0 && <section className={css.picksSection}>
       <h3>{t('picks.section.market')}</h3>
-      <Rows t={t} rows={[
+      <Rows t={t} rows={filledRows([
         [t('detail.pay'), item.payBand], [t('picks.orders'), item.ordersBand], [t('picks.rank'), item.rankChange],
         [t('picks.peers'), item.peers], [t('picks.review'), item.review], [t('picks.season'), item.season],
-      ]} />
-    </section>
-    <section className={css.picksSection}>
+      ])} />
+    </section>}
+    {filledRows([
+      [t('picks.filmableFull'), item.filmable], [t('picks.source'), item.sourceText],
+      [t('picks.dataDate'), item.dataDate], [t('picks.evidence'), item.evidence],
+    ]).length > 0 && <section className={css.picksSection}>
       <h3>{t('picks.section.basis')}</h3>
-      <Rows t={t} rows={[
+      <Rows t={t} rows={filledRows([
         [t('picks.filmableFull'), item.filmable], [t('picks.source'), item.sourceText],
         [t('picks.dataDate'), item.dataDate], [t('picks.evidence'), item.evidence],
-      ]} />
-    </section>
+      ])} />
+    </section>}
   </div>
 }

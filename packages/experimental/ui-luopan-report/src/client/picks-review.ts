@@ -25,7 +25,7 @@ export const RESULT_KEY = { orders: 'picks.result.orders', clicks: 'picks.result
 export const REVIEW_KEY = { orders: 'picks.review.orders', clicks: 'picks.review.clicks', none: 'picks.review.none' } as const
 export const SIGNAL_KEY = { steady: 'picks.signal.steady', surge: 'picks.signal.surge', new: 'picks.signal.new' } as const
 
-/** Gray climb copy for one algorithm sample. `rounds` below 2 hides 「连上 N 轮」. */
+/** Gray climb for one algorithm sample. The detail shows the signal, the current place, and one trail. `rounds` below 2 omits 「连上 N 轮」. */
 export interface ClimbInfo {
   /** Detail-only name: steady climb, sharp jump, or high new entry. */
   signal: 'steady' | 'surge' | 'new'
@@ -33,8 +33,6 @@ export interface ClimbInfo {
   rounds: number
   /** Oldest rank first, current rank last. */
   ranks: readonly number[]
-  /** Locale key of the official basis sentence. */
-  basisKey: 'picks.sample.basis.steady4' | 'picks.sample.basis.steady3' | 'picks.sample.basis.surge' | 'picks.sample.basis.new'
 }
 
 /** A library row planted with the review samples, before the reader adds anything. */
@@ -165,7 +163,7 @@ const ALGORITHM_SAMPLES: readonly ReviewRow[] = [
       seq: 101, verdict: '推荐', title: '窄版羊绒围巾 浅灰', priceText: '¥99', sourcePrice: '¥24', multiple: '4.1',
       reason: '近期在同类里表现稳定，价格带与现有推荐接近。',
     }),
-    climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9], basisKey: 'picks.sample.basis.steady4' },
+    climb: { signal: 'steady', rounds: 4, ranks: [28, 21, 15, 9] },
     librarySeed: { month: 11, day: 27, result: null, sampleReview: false },
   },
   {
@@ -174,7 +172,7 @@ const ALGORITHM_SAMPLES: readonly ReviewRow[] = [
       seq: 102, verdict: '推荐', title: '经典格纹羊绒', priceText: '¥139', sourcePrice: '¥35', multiple: '4.0',
       reason: '格纹完整，货源稳定。',
     }),
-    climb: { signal: 'steady', rounds: 3, ranks: [18, 12, 7], basisKey: 'picks.sample.basis.steady3' },
+    climb: { signal: 'steady', rounds: 3, ranks: [18, 12, 7] },
     librarySeed: { month: 11, day: 27, result: 'orders', sampleReview: true },
   },
   {
@@ -183,15 +181,15 @@ const ALGORITHM_SAMPLES: readonly ReviewRow[] = [
       seq: 103, verdict: '推荐', title: '中长款羊绒围巾', priceText: '¥108', sourcePrice: '¥26', multiple: '4.2',
       reason: '排位靠前，价格带清楚，值得先看。',
     }),
-    climb: { signal: 'new', rounds: 1, ranks: [6], basisKey: 'picks.sample.basis.new' },
+    climb: { signal: 'new', rounds: 1, ranks: [6] },
   },
   {
     sample: true, origin: 'algorithm',
     item: blankItem({
-      seq: 104, verdict: '候补', title: '加厚保暖围脖', priceText: '¥69', sourcePrice: '¥20', multiple: '3.5',
-      reason: '款式常见，价格带偏低，先放在候补。',
+      seq: 104, verdict: '推荐', title: '加厚保暖围脖', priceText: '¥69', sourcePrice: '¥20', multiple: '3.5',
+      reason: '款式常见，价格带偏低，可以先放一放。',
     }),
-    climb: { signal: 'surge', rounds: 1, ranks: [45, 11], basisKey: 'picks.sample.basis.surge' },
+    climb: { signal: 'surge', rounds: 1, ranks: [45, 11] },
   },
 ]
 

@@ -1,26 +1,23 @@
 /**
- * AI picks card: a quiet list grouped by source and verdict. Choosing a
- * product opens its detail in the right sidebar. Add, skip, the test library,
- * and preferences stay on this card; the first screen does not put those
- * actions on each row.
+ * AI picks card: imported rows, then system picks, each showing 推荐.
+ * Other verdicts stay in one collapsed 不建议跟 group. After the rows load,
+ * the first 推荐 opens in the right sidebar. Add, skip, and ask stay on that
+ * detail. The test library lists unfilled rows first.
  * Rows load from the tenant-authorized card-data route. Algorithm climb rows
- * are review samples until a published algorithm sheet exists.
+ * are review samples until a published algorithm sheet exists. The list does
+ * not repeat that climb.
  */
-import { useEffect, useMemo, useState } from 'react'
-import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import './picks-definition.ts'
 import { webUrl } from './api.ts'
-import { RECOMMENDED, buyingOf, cheapestLead, multipleOf, sellingPriceOf, type Buying } from './picks-view.ts'
+import { RECOMMENDED, buyingOf, multipleOf, sellingPriceOf, type Buying } from './picks-view.ts'
 import {
-  RESULT_KEY, SKIP_REASONS, assembleRows, climbCurrent, climbTrajectory, groupReview, orderedReview, reviewKey, showClimbRounds,
-  type ClimbInfo, type Decision, type LibraryEntry, type PickOrigin, type PickReviewStore, type ReviewRow, type SkipBanner, type SkipReason,
+  RESULT_KEY, SKIP_REASONS, assembleRows, orderedReview, reviewKey,
+  type Decision, type LibraryEntry, type PickReviewStore, type ReviewRow, type SkipBanner, type SkipReason,
 } from './picks-review.ts'
 import css from './report.module.css'
-
-/** Rows a non-推荐 group shows before its 再显示 button. */
-const GROUP_PREVIEW = 5
 
 const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm' } as const
 const SKIP_LABEL = {
@@ -80,8 +77,9 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   const [reply, setReply] = useState<PicksItemsReply | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [moreOpen, setMoreOpen] = useState(false)
   const selected = useSelectedPick(card.pickId)
+  const openedList = useRef(false)
+  const openedLibrary = useRef(false)
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
@@ -95,6 +93,24 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
     if (reply === null) return
     review.seed(key, rows)
   }, [reply, review, key, rows])
+  useEffect(() => {
+    if (line.view !== 'list' || rows.length === 0 || openedList.current || selected !== undefined) return
+    const first = orderedReview(rows).find(row => row.item.verdict === RECOMMENDED)
+    if (first === undefined) return
+    openedList.current = true
+    openPick(card.pickId, first.item.seq)
+  }, [line.view, rows, selected, openPick, card.pickId])
+  useEffect(() => {
+    if (line.view !== 'library') {
+      openedLibrary.current = false
+      return
+    }
+    if (openedLibrary.current) return
+    const first = line.library.find(entry => entry.result === null && rows.some(row => row.item.seq === entry.seq))
+    if (first === undefined) return
+    openedLibrary.current = true
+    openPick(card.pickId, first.seq)
+  }, [line.view, line.library, rows, openPick, card.pickId])
   useEffect(() => {
     if (line.skip === null) return
     const onKey = (event: KeyboardEvent): void => {
@@ -123,14 +139,6 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
             <button type="button" className={css.picksQuiet} onClick={() => { review.setView(key, 'library') }}>
               {libraryCount > 0 ? t('picks.libraryLinkCount', { count: libraryCount }) : t('picks.libraryLink')}
             </button>
-            <span className={css.picksMoreWrap}>
-              <button type="button" className={css.picksQuiet} aria-expanded={moreOpen} aria-haspopup="menu" onClick={() => { setMoreOpen(open => !open) }}>
-                {t('picks.moreMenu')}
-              </button>
-              {moreOpen && <MenuSurface className={css.picksMenu} role="menu">
-                <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); review.setView(key, 'prefs') }}>{t('picks.prefs')}</button>
-              </MenuSurface>}
-            </span>
           </div>
         </header>
         {card.dataWindow !== '' && <p className={css.picksWindow}>{t('picks.window', { window: card.dataWindow })}</p>}
@@ -142,7 +150,6 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
         {decided && <p className={css.picksBatchLink}>
           <button type="button" className={css.picksQuiet} onClick={() => { review.setView(key, 'batch') }}>{t('picks.batch.link')}</button>
         </p>}
-        {rows.length > 0 && <p className={css.picksHint}>{t('picks.hint')}</p>}
       </>}
       {line.view === 'library' && <LibraryView line={line.library} rows={rows} selected={selected} t={t}
         onBack={() => { review.setView(key, 'list') }} onOpen={open} />}
@@ -159,19 +166,29 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
       onCancel={() => { review.cancelSkip(key) }}
       onPrefs={() => { review.setView(key, 'prefs') }}
       onConfirm={() => {
-        review.confirmSkip(key, { seq: skipping.item.seq, title: skipping.item.title, shop: skipping.item.shop, reason: line.skip?.reason ?? 'brand' })
+        const seq = skipping.item.seq
+        review.confirmSkip(key, { seq, title: skipping.item.title, shop: skipping.item.shop, reason: line.skip?.reason ?? 'brand' })
+        const ordered = orderedReview(rows)
+        const next = ordered[ordered.findIndex(row => row.item.seq === seq) + 1]
+        if (next !== undefined) open(next.item.seq)
       }} />}
   </>
 }
 
 function ConfirmBanner({ banner, t, onPrefs }: { banner: SkipBanner; t: T; onPrefs: () => void }) {
-  if (banner.kind === 'plain') return <p className={css.picksBanner}>{t('picks.banner.plain', { title: banner.title })}</p>
-  const lead = banner.kind === 'blocked'
+  const lead = banner.kind === 'plain'
+    ? t('picks.banner.plainLead', { title: banner.title })
+    : banner.kind === 'blocked'
     ? t('picks.banner.blockedLead', { title: banner.title, shop: banner.shop })
     : t('picks.banner.downLead', { title: banner.title, category: banner.category })
   return <p className={css.picksBanner}>
     {lead}<button type="button" className={css.picksQuiet} onClick={onPrefs}>{t('picks.prefs')}</button>{t('picks.banner.tail')}
   </p>
+}
+
+function statusOf(decision: Decision | undefined, t: T): string | undefined {
+  if (decision === undefined) return undefined
+  return t(decision.status === 'added' ? 'picks.status.added' : 'picks.status.skipped')
 }
 
 function PickList({ rows, selected, decisions, t, onOpen }: {
@@ -181,56 +198,56 @@ function PickList({ rows, selected, decisions, t, onOpen }: {
   t: T
   onOpen: (seq: number) => void
 }) {
-  const withImages = rows.some(row => webUrl(row.item.image) !== undefined)
-  const origins = (['import', 'algorithm'] as const).filter(origin => rows.some(row => row.origin === origin))
-  return <div className={withImages ? `${css.picksTable} ${css.picksWithImages}` : css.picksTable}>
-    <div className={css.picksHead} aria-hidden="true">
-      {withImages && <span />}
-      <span>{t('picks.col.product')}</span><span>{t('picks.col.price')}</span>
-      <span>{t('picks.col.buy')}</span><span>{t('picks.col.multiple')}</span>
+  const ordered = orderedReview(rows)
+  const held = ordered.filter(row => row.item.verdict !== RECOMMENDED)
+  const origins = (['import', 'algorithm'] as const).filter(origin => ordered.some(row => row.origin === origin && row.item.verdict === RECOMMENDED))
+  return <>
+    <div className={css.picksTable}>
+      <div className={css.picksHead} aria-hidden="true">
+        <span />
+        <span>{t('picks.col.product')}</span><span>{t('picks.col.price')}</span>
+        <span>{t('picks.col.buy')}</span><span>{t('picks.col.multiple')}</span>
+      </div>
+      {origins.map(origin => {
+        const items = ordered.filter(row => row.origin === origin && row.item.verdict === RECOMMENDED)
+        return <section key={origin} role="group" aria-label={`${t(ORIGIN_KEY[origin])} ${RECOMMENDED} ${String(items.length)}`}>
+          <h3 className={css.picksSource}>{t(ORIGIN_KEY[origin])}</h3>
+          <div className={css.picksGroupTitle}>{RECOMMENDED}</div>
+          {items.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
+            status={statusOf(decisions[String(row.item.seq)], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
+        </section>
+      })}
     </div>
-    {origins.map(origin => <section key={origin}>
-      <h3 className={css.picksSource}>{t(ORIGIN_KEY[origin])}</h3>
-      {groupReview(rows.filter(row => row.origin === origin)).map(group => <PickGroup key={`${origin}/${group.verdict}`}
-        origin={origin} verdict={group.verdict} items={group.items} selected={selected} withImages={withImages}
-        decisions={decisions} t={t} onOpen={onOpen} />)}
-    </section>)}
-  </div>
+    {held.length > 0 && <HeldGroup items={held} selected={selected} decisions={decisions} t={t} onOpen={onOpen} />}
+  </>
 }
 
-/** One verdict group; long non-推荐 groups show their first rows until asked for more. */
-function PickGroup({ origin, verdict, items, selected, withImages, decisions, t, onOpen }: {
-  origin: PickOrigin
-  verdict: string
+/** Sheet verdicts other than 推荐. Collapsed until the reader opens it. */
+function HeldGroup({ items, selected, decisions, t, onOpen }: {
   items: ReviewRow[]
   selected: number | undefined
-  withImages: boolean
   decisions: Readonly<Record<string, Decision>>
   t: T
   onOpen: (seq: number) => void
 }) {
   const [expanded, setExpanded] = useState(false)
-  const capped = verdict !== RECOMMENDED && !expanded && items.length > GROUP_PREVIEW
-  const shown = capped ? items.slice(0, GROUP_PREVIEW) : items
-  return <div role="group" aria-label={`${t(ORIGIN_KEY[origin])} ${verdict} ${String(items.length)}`} className={css.picksGroup}>
-    <div className={css.picksGroupTitle}>{verdict}</div>
-    {shown.map(row => {
-      const decision = decisions[String(row.item.seq)]
-      const status = decision === undefined ? undefined : t(decision.status === 'added' ? 'picks.status.added' : 'picks.status.skipped')
-      return <PickRow key={row.item.seq} row={row} active={row.item.seq === selected} withImage={withImages} status={status} t={t}
-        onOpen={() => { onOpen(row.item.seq) }} />
-    })}
-    {capped && <button type="button" className={css.picksMore} onClick={() => { setExpanded(true) }}>
-      {t('picks.more', { count: items.length - GROUP_PREVIEW })}
-    </button>}
+  return <div className={css.picksHold}>
+    <button type="button" className={css.picksHoldToggle} aria-expanded={expanded} onClick={() => { setExpanded(open => !open) }}>
+      <span>{t('picks.holdCount', { count: items.length })}</span>
+      <span className={css.picksHoldNote}>{t('picks.holdNote')}</span>
+    </button>
+    {expanded && <div className={css.picksHoldBody}>
+      {items.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
+        status={statusOf(decisions[String(row.item.seq)], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
+    </div>}
   </div>
 }
 
-function PickRow({ row, active, withImage, status, t, onOpen }: {
+function PickRow({ row, active, status, meta, t, onOpen }: {
   row: ReviewRow
   active: boolean
-  withImage: boolean
   status: string | undefined
+  meta?: string
   t: T
   onOpen: () => void
 }) {
@@ -239,26 +256,16 @@ function PickRow({ row, active, withImage, status, t, onOpen }: {
   const price = sellingPriceOf(item.priceText)
   const buying = buyingOf(item)
   const multiple = multipleOf(item)
-  const links: Array<[string, string | undefined]> = [
-    [t('picks.link.douyin'), webUrl(item.productUrl)],
-    [t('picks.link.compass'), webUrl(item.compassUrl)],
-    ['1688', webUrl(cheapestLead(item)?.url ?? '')],
-  ]
-  const climb = row.origin === 'algorithm' ? row.climb : undefined
-  return <div className={climb === undefined ? css.pickRow : `${css.pickRow} ${css.picksClimbRow}`} data-active={active || undefined}>
-    {withImage && (image === undefined
-      ? <span className={css.pickThumb} />
-      : <img className={css.pickThumb} src={image} alt={t('image.alt', { title: item.title })} loading="lazy" referrerPolicy="no-referrer" />)}
+  return <div className={css.pickRow} data-active={active || undefined}>
+    {image === undefined
+      ? <span className={css.pickThumb} data-pick-thumb="" />
+      : <img className={css.pickThumb} src={image} alt={t('image.alt', { title: item.title })} loading="lazy" referrerPolicy="no-referrer" />}
     <div className={css.pickMain}>
       <button type="button" className={css.pickOpen} aria-current={active ? 'true' : undefined} onClick={onOpen}>
         <span className={css.pickTitleText}>{item.title}</span>
         {status !== undefined && <span className={css.picksStatus}>{status}</span>}
       </button>
-      <span className={css.pickLinks}>
-        {links.map(([label, url]) => url !== undefined && <a key={label} href={url} target="_blank" rel="noreferrer">{label}</a>)}
-        {climb !== undefined && showClimbRounds(climb.rounds) && <span className={css.picksClimbRounds}>{t('picks.climb.rounds', { count: climb.rounds })}</span>}
-      </span>
-      {climb !== undefined && <ClimbLines climb={climb} t={t} />}
+      {meta !== undefined && <span className={css.picksWindow}>{meta}</span>}
     </div>
     <span className={price?.stated === true ? css.pickNum : `${css.pickNum} ${css.pickSoft}`}
       title={price?.stated === false ? item.priceText : undefined}>{price?.text ?? '—'}</span>
@@ -268,15 +275,24 @@ function PickRow({ row, active, withImage, status, t, onOpen }: {
   </div>
 }
 
-/** List climb: current rank, trajectory, and the basis sentence. The signal name stays in the detail. */
-function ClimbLines({ climb, t }: { climb: ClimbInfo; t: T }) {
-  const trajectory = climbTrajectory(climb.ranks)
+function LibraryRows({ title, items, selected, t, onOpen }: {
+  title: string
+  items: ReadonlyArray<{ entry: LibraryEntry; row: ReviewRow }>
+  selected: number | undefined
+  t: T
+  onOpen: (seq: number) => void
+}) {
+  if (items.length === 0) return null
   return <>
-    <span className={css.picksRankLine}>
-      <span className={css.picksRankNow}>{climbCurrent(climb.ranks)}</span>
-      <span className={css.picksRankTrail}>{trajectory}</span>
-    </span>
-    <span className={css.picksBasis}>{t(climb.basisKey)}</span>
+    <h3 className={css.picksSource}>{title}</h3>
+    {items.map(({ entry, row }) => {
+      const sub = entry.sampleReview
+        ? t('picks.library.seeReview')
+        : t('picks.library.addedOn', { month: entry.month, day: entry.day })
+      const status = entry.result === null ? t('picks.library.next') : t(RESULT_KEY[entry.result])
+      return <PickRow key={entry.seq} row={row} active={entry.seq === selected} status={status} meta={sub} t={t}
+        onOpen={() => { onOpen(entry.seq) }} />
+    })}
   </>
 }
 
@@ -288,28 +304,22 @@ function LibraryView({ line, rows, selected, t, onBack, onOpen }: {
   onBack: () => void
   onOpen: (seq: number) => void
 }) {
-  const pending = line.filter(entry => entry.result === null).length
+  const paired = line.flatMap(entry => {
+    const row = rows.find(candidate => candidate.item.seq === entry.seq)
+    return row === undefined ? [] : [{ entry, row }]
+  })
+  const pending = paired.filter(item => item.entry.result === null)
+  const filled = paired.filter(item => item.entry.result !== null)
   return <>
     <header className={css.picksHeader}>
       <strong className={css.picksTitle}>{t('picks.library.title', { count: line.length })}</strong>
       <button type="button" className={css.picksQuiet} onClick={onBack}>{t('picks.back')}</button>
     </header>
-    {pending > 0 && <p className={css.picksWindow}>{t('picks.library.pendingNote', { count: pending })}</p>}
     {line.length === 0 && <p className={css.picksNote}>{t('picks.library.empty')}</p>}
-    {line.map(entry => {
-      const row = rows.find(candidate => candidate.item.seq === entry.seq)
-      if (row === undefined) return null
-      const sub = entry.sampleReview
-        ? t('picks.library.seeReview')
-        : t('picks.library.addedOn', { month: entry.month, day: entry.day })
-      const status = entry.result === null ? t('picks.library.pending') : t(RESULT_KEY[entry.result])
-      return <button key={entry.seq} type="button" className={css.picksLibraryRow} aria-current={entry.seq === selected ? 'true' : undefined}
-        onClick={() => { onOpen(entry.seq) }}>
-        <span className={css.pickTitleText}>{row.item.title}</span>
-        <span className={css.picksStatus}>{status}</span>
-        <span className={css.picksWindow}>{sub}</span>
-      </button>
-    })}
+    {(pending.length > 0 || filled.length > 0) && <div className={css.picksTable}>
+      <LibraryRows title={t('picks.library.pendingGroup', { count: pending.length })} items={pending} selected={selected} t={t} onOpen={onOpen} />
+      <LibraryRows title={t('picks.library.filledGroup', { count: filled.length })} items={filled} selected={selected} t={t} onOpen={onOpen} />
+    </div>}
   </>
 }
 

@@ -140,7 +140,7 @@
 }
 
 /* Recommendation cards */
-.card[data-luopan-picks] { container-type: inline-size; }
+.card[data-luopan-picks] { container-type: inline-size; --pick-cols: 48px minmax(0, 1fr) 84px 60px 64px; }
 .cardHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .card .cardHeader small { display: inline; }
 .picksBadge { display: inline-block; margin: 0 6px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; line-height: 18px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
@@ -149,8 +149,7 @@
 .picksCountMain { color: var(--dsw-alias-state-warn-label); font-weight: 500; }
 .card .picksNote { color: var(--dsw-alias-label-secondary); }
 .card .picksNote button { margin: 0 0 0 6px; }
-.picksTable { --pick-cols: minmax(0, 1fr) 84px 60px 64px; margin-top: 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; overflow: hidden; }
-.picksWithImages { --pick-cols: 48px minmax(0, 1fr) 84px 60px 64px; }
+.picksTable { margin-top: 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; overflow: hidden; }
 .picksHead, .pickRow { display: grid; grid-template-columns: var(--pick-cols); column-gap: 10px; align-items: center; }
 .picksHead { padding: 6px 10px; font-size: 11px; color: var(--dsw-alias-label-tertiary); border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .picksHead span:nth-last-child(-n+3) { text-align: right; }
@@ -173,11 +172,8 @@
 .pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pickNum { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pickSoft { color: var(--dsw-alias-label-tertiary); }
-.card .picksMore { display: block; margin: 0 10px 8px; padding: 2px 0; border: 0; font-size: 12px; color: var(--dsw-alias-link); }
-.card .picksHint { margin: 8px 0 0; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
 @container (max-width: 420px) {
-  .picksTable { --pick-cols: minmax(0, 1fr) 80px 52px; }
-  .picksWithImages { --pick-cols: 40px minmax(0, 1fr) 80px 52px; }
+  .card[data-luopan-picks] { --pick-cols: 40px minmax(0, 1fr) 80px 52px; }
   .pickThumb { width: 40px; height: 40px; }
   .picksHead span:last-child, .pickRow > span:last-child { display: none; }
 }
@@ -185,10 +181,9 @@
 /* Recommendation detail in the right sidebar */
 .picksNav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .picksNav h2 { margin: 0; font-size: 15px; font-weight: 500; }
-.picksStep { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.picksStep { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .panel .picksStep button { padding: 3px 8px; font-size: 12px; }
 .picksDetail { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
-.picksHero { display: block; width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
 .picksDetailVerdict { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .picksDetailVerdict .picksBadge { margin: 0; }
 .picksDetailTitle { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.4; }
@@ -212,22 +207,24 @@
 /* AI picks screening. Gray text and hairlines only; climb names are not badges. */
 .picksHeader { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .picksTitle { font-size: 16px; font-weight: 500; }
-.picksHeadActions, .picksActionRow, .picksSheetFoot, .picksRankLine, .picksPrefRow { display: flex; align-items: baseline; gap: 8px; }
+.picksHeadActions, .picksActionRow, .picksSheetFoot, .picksPrefRow { display: flex; align-items: baseline; gap: 8px; }
 .picksHeadActions, .picksSheetFoot { justify-content: space-between; }
-.picksMoreWrap { position: relative; }
 .picksQuiet { margin: 0; padding: 0; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-weight: 400; }
 .card .picksQuiet, .panel .picksQuiet, .picksBanner .picksQuiet, .picksSheet .picksQuiet { margin: 0; border: 0; padding: 0; }
 .card .picksActionRow button { margin-top: 0; }
+.panel .picksActionRow { align-items: center; }
+.panel .picksPrimary { margin: 0; border: 0; border-radius: 8px; padding: 8px 16px; background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-layer-3); font-weight: 500; }
+.panel .picksSkip { align-self: flex-start; }
 .picksSheet .picksActionRow button { margin: 0; padding: 5px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; background: transparent; font: inherit; cursor: pointer; }
-.picksWindow, .picksClimbRounds, .picksRankTrail, .picksBasis, .picksStatus, .picksClimb { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 400; }
+.picksWindow, .picksStatus, .picksClimb, .picksSampleNote, .picksHoldNote { color: var(--dsw-alias-label-tertiary); font-size: 12px; font-weight: 400; }
+.picksSampleNote { margin: 0; }
 .picksWindow { margin: 4px 0 0; }
 .picksSource { margin: 12px 10px 0; font-size: 13px; font-weight: 500; }
-.picksRankNow { font-weight: 500; font-variant-numeric: tabular-nums; }
-.picksRankLine, .picksBasis { display: flex; }
-.picksClimbRow { align-items: start; }
+.picksRankNow { margin: 0; color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .picksBanner { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 13px; }
-.picksMenu { position: absolute; z-index: 2; top: calc(100% + 4px); right: 0; display: flex; flex-direction: column; min-width: 140px; padding: 6px; }
-.card .picksMenu button { width: 100%; margin: 0; border: 0; text-align: left; }
+.picksHold { margin: 10px 0 0; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
+.card .picksHoldToggle { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; margin: 0; padding: 10px 12px; border: 0; background: transparent; text-align: left; font: inherit; color: var(--dsw-alias-label-secondary); font-weight: 500; }
+.picksHoldBody { border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .picksBatchLink { margin: 8px 0 0; }
 .card .picksLibraryRow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; width: 100%; margin: 0; padding: 8px 0; border: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); background: transparent; text-align: left; }
 .picksPlainList { list-style: none; margin: 4px 10px 8px; padding: 0; display: grid; gap: 6px; }
@@ -242,8 +239,12 @@
 .picksChoice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; text-align: left; font: inherit; }
 .picksChoice[aria-pressed="true"] { background: var(--dsw-alias-interactive-bg-hover); }
 .picksChoiceList { display: grid; gap: 6px; }
+.panel .picksRadio { display: flex; flex-direction: row; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 10px; background: transparent; text-align: left; font: inherit; }
+.picksRadioMark { width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--dsw-alias-label-tertiary); border-radius: 50%; corner-shape: round; flex-shrink: 0; }
+.picksRadio[aria-checked="true"] .picksRadioMark { border-color: var(--dsw-alias-label-primary); box-shadow: inset 0 0 0 3px var(--dsw-alias-label-primary); }
 .picksLabel { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
 .picksHeroBlock { display: flex; align-items: center; gap: 12px; }
-.picksPlaceholder { display: block; width: 72px; height: 72px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); }
+.picksHeroBlock .pickThumb { width: 56px; height: 56px; }
 .picksClimb { display: grid; gap: 2px; }
+.picksClimb p { margin: 0; }
 .picksSection h3 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
