@@ -64,14 +64,26 @@ function providePresentation(ctx: Context): PresentationCapture {
       capture.dictionaries.push({ namespace, dictionaries })
       return () => { capture.localeDisposed = true }
     },
-    // Minimal bound-translate fake: zh dictionary lookup, key passthrough on miss.
-    bind: () => (key: string) => key === 'menu.userOnly' ? '仅用户' : key,
+    // Minimal bound-translate fake. script-cut display copy is the Chinese
+    // title a member types; other keys pass through so unlabeled skills stay
+    // on their catalog text.
+    bind: () => (key: string) => {
+      if (key === 'menu.userOnly') return '仅用户'
+      if (key === 'display.script-cut.name') return '按文案挑动作'
+      if (key === 'display.script-cut.description') return '按文案从长素材里挑动作剪成参考视频，也能做口播去停顿'
+      return key
+    },
   })
   return capture
 }
 
 /** Boot the plugin over fake slash/connection faces; returns the captured source and its ctx. */
-async function bench(list: ListFn, addressed?: SessionId, opening: Pick<SessionFixture, 'initialOpen' | 'snapshot'> = {}) {
+async function bench(
+  list: ListFn,
+  addressed?: SessionId,
+  opening: Pick<SessionFixture, 'initialOpen' | 'snapshot'> = {},
+  memberLocked = false,
+) {
   const ctx = new Context()
   const openResource = vi.fn()
   ctx.provide('sidebarRight', { openResource })
@@ -90,6 +102,11 @@ async function bench(list: ListFn, addressed?: SessionId, opening: Pick<SessionF
       : sid(id))
   }
   const remote = new TestRemote(ctx, { skills: { list } })
+  if (memberLocked) {
+    ctx.provide('configForms', {
+      memberGeneralLocked: { getSnapshot: () => true, subscribe: () => () => {} },
+    })
+  }
   const presentation = providePresentation(ctx)
   const fiber = ctx.plugin({ inject: [...inject], apply })
   onTestFinished(async () => { await fiber.dispose() })
@@ -518,16 +535,21 @@ describe('pick lands plain text', () => {
 })
 
 describe('localized command name', () => {
-  it('repeats the localized title as the gray token so the English id stays off the row', async () => {
+  const scriptCut = {
+    name: 'script-cut',
+    label: '按文案挑动作',
+    alias: '按文案挑动作',
+    description: '按文案从长素材里挑动作剪成参考视频，也能做口播去停顿',
+  }
+
+  it('keeps the row when the gray token repeats the Chinese title, and a Chinese query still matches', async () => {
     const { source } = await bench(listOk([
       { name: 'script-cut', description: 'English catalog text', modelInvocable: true },
-    ]))
-    expect(await source.candidates(proj('s1'), req(''))).toEqual([{
-      name: 'script-cut',
-      label: 'display.script-cut.name',
-      alias: 'display.script-cut.name',
-      description: 'display.script-cut.description',
-    }])
+      { name: 'office', description: 'Office files', modelInvocable: true },
+    ]), undefined, {}, true)
+    expect(await source.candidates(proj('s1'), req(''))).toEqual([scriptCut])
+    expect(await source.candidates(proj('s1'), req('按文案'))).toEqual([scriptCut])
+    expect(await source.candidates(proj('s1'), req('script'))).toEqual([scriptCut])
   })
 })
 

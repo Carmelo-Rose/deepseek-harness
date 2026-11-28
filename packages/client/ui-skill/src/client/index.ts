@@ -174,10 +174,11 @@ export function apply(ctx: ClientContext): void {
       const skills = await fetchCatalog(session.sessionId).promise
       // Superseded keystroke: the shared fetch stays warm, this caller yields.
       if (signal.aborted) return []
-      // The same ranking as the command group of this menu: case-insensitive
-      // ordered subsequence, prefix hits first.
+      // Localized title first, then the command group's ranker: a
+      // case-insensitive ordered subsequence of the id or that title, prefix
+      // hits first.
       const locked = ctx.get('configForms')?.memberGeneralLocked.getSnapshot() === true
-      return rankByName(skills, query).flatMap((skill) => {
+      const rows = skills.flatMap((skill) => {
         if (locked && MEMBER_HIDDEN_SKILLS.has(skill.name)) return []
         const labelKey = skillDisplay(skill.name, 'name')
         const blurbKey = skillDisplay(skill.name, 'description')
@@ -186,13 +187,14 @@ export function apply(ctx: ClientContext): void {
         const description = skill.modelInvocable ? blurb : `${t('menu.userOnly')} · ${blurb}`
         return [{
           name: skill.name,
-          // The gray token is the localized command name. It matches the title
-          // for every skill that has display copy, so the English id stays off
-          // the row.
+          // The gray token repeats the localized title. The menu draws no
+          // second copy, and it does not fall back to the English id. The
+          // row stays in the list either way.
           ...(label === undefined ? {} : { label, alias: label }),
           description,
         }]
       })
+      return rankByName(rows, query)
     },
     warm(session) {
       // Fire-and-forget scope-birth prewarm; the shared fetch reports
