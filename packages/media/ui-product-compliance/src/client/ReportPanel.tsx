@@ -361,7 +361,7 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
           {gaps.length === 0 && !view.legacy && <p className={css.hint}>{t('coverageNoResult')}</p>}
         </details>
         {canRetry && <RetryAction pending={pending || inFlight} retrying={inFlight} error={retryError}
-          label={workbookGap ? 'masterReload' : 'retryProduct'} onResume={onResume} t={t} />}
+          label={workbookGap ? t('masterReload') : t('retryProduct')} onResume={onResume} t={t} />}
       </div>}
       {canRetry && !hasGaps && <div className={css.productActions}>
         <RetryAction pending={pending || inFlight} retrying={inFlight} error={retryError} onResume={onResume} t={t} /></div>}
@@ -386,16 +386,16 @@ function ProductChecklist({ view, selectedFinding, navigation, pending, retryErr
 }
 
 /** Retry failures stay beside the operation and retain the existing results. */
-function RetryAction({ pending, retrying, error, primary, label = 'retryProduct', onResume, t }: Copy & {
+function RetryAction({ pending, retrying, error, primary, label, onResume, t }: Copy & {
   readonly pending: boolean
   readonly error: string | undefined
   readonly primary?: boolean
   readonly retrying?: boolean
-  readonly label?: 'retryProduct' | 'masterReload'
+  readonly label?: string
   readonly onResume: () => void
 }) {
   return <div className={css.retryAction}>
-    <Button size="sm" variant={primary ? 'primary' : 'outline'} disabled={pending} onClick={onResume}>{t(retrying ? 'retrying' : label)}</Button>
+    <Button size="sm" variant={primary ? 'primary' : 'outline'} disabled={pending} onClick={onResume}>{retrying ? t('retrying') : label ?? t('retryProduct')}</Button>
     {error !== undefined && <p role="alert" className={css.notice}>{error}</p>}
   </div>
 }
