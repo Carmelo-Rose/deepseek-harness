@@ -4,6 +4,7 @@
 export const zh = {
   title: '库存往来核对',
   shortcut: '库存核对',
+  'slash.description': '打开说明卡，再下载模板或选择库存工作簿',
   select: '选择库存工作簿',
   exit: '退出库存核对',
   defaultRequest: '请核对这份库存表',
@@ -74,6 +75,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export const en = {
   title: 'Inventory reconciliation',
   shortcut: 'Inventory reconciliation',
+  'slash.description': 'Open the guide, then download the template or choose a workbook.',
   select: 'Choose inventory workbook',
   exit: 'Exit inventory reconciliation',
   defaultRequest: 'Reconcile this inventory workbook',
@@ -135,6 +137,7 @@ export const en = {
 export const ja = {
   title: '在庫照合',
   shortcut: '在庫照合',
+  'slash.description': '説明を開いてから、テンプレートをダウンロードするかワークブックを選びます。',
   select: '在庫ワークブックを選択',
   exit: '在庫照合を終了',
   defaultRequest: 'この在庫表を照合してください',
@@ -196,6 +199,7 @@ export const ja = {
 export const es = {
   title: 'Conciliación de inventario',
   shortcut: 'Conciliación de inventario',
+  'slash.description': 'Abre la guía, descarga la plantilla o elige un libro.',
   select: 'Elegir libro de inventario',
   exit: 'Salir de la conciliación de inventario',
   defaultRequest: 'Concilia este libro de inventario',
@@ -257,6 +261,7 @@ export const es = {
 export const fr = {
   title: 'Rapprochement des stocks',
   shortcut: 'Rapprochement des stocks',
+  'slash.description': 'Ouvrez le guide, puis téléchargez le modèle ou choisissez un classeur.',
   select: 'Choisir le classeur de stock',
   exit: 'Quitter le rapprochement des stocks',
   defaultRequest: 'Rapprochez ce classeur de stock',
@@ -318,6 +323,7 @@ export const fr = {
 export const de = {
   title: 'Bestandsabgleich',
   shortcut: 'Bestandsabgleich',
+  'slash.description': 'Öffnen Sie die Anleitung, laden Sie die Vorlage herunter oder wählen Sie eine Arbeitsmappe.',
   select: 'Bestandsarbeitsmappe auswählen',
   exit: 'Bestandsabgleich beenden',
   defaultRequest: 'Diese Bestandsarbeitsmappe abgleichen',
@@ -379,6 +385,7 @@ export const de = {
 export const ru = {
   title: 'Сверка запасов',
   shortcut: 'Сверка запасов',
+  'slash.description': 'Откройте пояснение, затем скачайте шаблон или выберите книгу.',
   select: 'Выбрать книгу запасов',
   exit: 'Выйти из сверки запасов',
   defaultRequest: 'Сверьте эту книгу запасов',
@@ -440,6 +447,7 @@ export const ru = {
 export const pt = {
   title: 'Conciliação de inventário',
   shortcut: 'Conciliação de inventário',
+  'slash.description': 'Abra o guia, baixe o modelo ou escolha uma pasta de trabalho.',
   select: 'Escolher pasta de trabalho de inventário',
   exit: 'Sair da conciliação de inventário',
   defaultRequest: 'Concilie esta pasta de trabalho de inventário',

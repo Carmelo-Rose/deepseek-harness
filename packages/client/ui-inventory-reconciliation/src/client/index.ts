@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
+import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerSubmitInterceptor, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionIdOf } from '@deepseek-ai/dsh-client-ui-slots'
@@ -23,7 +24,6 @@ import type { InventoryRunResult } from './protocol.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { runInventory } from './run.ts'
 import { inventorySessionTitle } from './session-title.ts'
-import { downloadInventoryTemplate } from './workbook.ts'
 
 const NS = 'inventoryReconciliation'
 
@@ -242,13 +242,31 @@ export function apply(ctx: Context): void {
       },
       chooseFile: () => { pickers.get(sessionId)?.click() },
       downloadTemplate: () => {
-        void downloadInventoryTemplate().catch((error: unknown) => { void error })
+        // Keep the spreadsheet package out of plugin startup. Loading it there
+        // removes the composer entry before the guide can register.
+        void import('./workbook.ts')
+          .then(module => module.downloadInventoryTemplate())
+          .catch((error: unknown) => { void error })
       },
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
       },
     }),
   }, InventoryGuide))
+  ctx.inject(['commandUi'], (scope) => {
+    scope.effect(() => scope.commandUi.decorate({
+      name: INVENTORY_COMMAND,
+      available: () => true,
+      label: () => t('shortcut'),
+      description: () => t('slash.description'),
+      ui: {
+        kind: 'action',
+        run: (session) => {
+          ctx.conversation.toolFocus.set(session.sessionId, INVENTORY_TOOL_ID, { hidesModelSeat: true })
+        },
+      },
+    }), 'ui-inventory-reconciliation: slash guide')
+  })
   const injectActivity = (sessionId: SessionIdOf): InventoryActivityInjected => {
     const { source, download } = activities.forSession(sessionId)
     return { hooks: { inventoryActivity: source }, stage: (file, selection) => { stage(sessionId, file, selection) },

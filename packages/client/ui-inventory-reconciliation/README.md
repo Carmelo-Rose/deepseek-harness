@@ -22,7 +22,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web`. Open **More → Inventory reconciliation**, choose one or more workbooks, and select Send. Select **Download result** on each card, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date. A send that includes a file that is not `.xlsx`, or more workbooks than `maxWorkbooks` (10 unless the deployment changes it), shows a message and does not drop those files silently.
+Start Web with `pnpm dsh web`. Open **More → Inventory reconciliation**, or the slash row **Inventory reconciliation**. The guide appears first, with **Download template** and **Choose inventory workbook**; the file dialog stays closed until that button is used. Choose one or more workbooks, and select Send. Select **Download result** on each card, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date. A send that includes a file that is not `.xlsx`, or more workbooks than `maxWorkbooks` (10 unless the deployment changes it), shows a message and does not drop those files silently.
 
 The receipts, shipments, and optional `期初库存` (opening stock) sheets share a ten-column template. Column B holds the product code. Columns C and D hold product name and specifications in either order, with matching headers. For each product and project, subtract shipments from opening stock plus receipts, then match project deficits against available stock in column order.
 
