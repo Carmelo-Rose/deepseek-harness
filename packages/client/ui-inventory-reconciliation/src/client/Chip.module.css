@@ -81,12 +81,18 @@
 .guide {
   box-sizing: border-box;
   display: flex;
-  flex: 1 1 auto;
+  flex: none;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  width: min(640px, 100%);
-  margin: 0;
+  /* Stack sibling above the input card, so the width matches that card. */
+  width: calc(
+    100% -
+    var(--dsh-composer-side-clearance) -
+    var(--dsh-composer-side-clearance)
+  );
+  max-width: var(--dsh-composer-card-max-width);
+  margin: 0 auto;
   padding: 12px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);

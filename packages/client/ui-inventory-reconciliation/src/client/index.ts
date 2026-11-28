@@ -229,8 +229,10 @@ export function apply(ctx: Context): void {
       submit: submit(sessionId),
     }),
   }, InventoryChip))
-  ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-    name: 'conversation.composer.dock',
+  // Above the composer, including a blank Session. composer.dock renders only
+  // inside the docked composer variant, so a hero home would never mount it.
+  ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+    name: 'conversation.input.dock',
     id: INVENTORY_TOOL_ID,
     order: 2,
     locale: NS,

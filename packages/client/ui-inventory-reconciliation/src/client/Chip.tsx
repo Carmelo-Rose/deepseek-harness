@@ -32,7 +32,7 @@ export interface InventoryGuideLimits {
   readonly maxWorkbooks: number
 }
 
-/** Guide actions for the composer dock. */
+/** Guide actions for the dock above the composer. */
 export interface InventoryGuideInjected {
   /** Workbook budgets shown in the guide. */
   limits: InventoryGuideLimits
@@ -82,7 +82,7 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
  * @returns the guide, or null once a workbook is staged or the mode is closed.
  */
 export function InventoryGuide({ useInput, useToolFocus, t, limits, chooseFile, downloadTemplate }:
-  PropsRuntime<'conversation.composer.dock'> & Copy & InjectFace<InventoryGuideInjected>) {
+  PropsRuntime<'conversation.input.dock'> & Copy & InjectFace<InventoryGuideInjected>) {
   const focused = useToolFocus(value => value === INVENTORY_TOOL_ID)
   const references = useInput(value => value.occurrences)
   const sending = useInput(value => value.phase === 'sending')

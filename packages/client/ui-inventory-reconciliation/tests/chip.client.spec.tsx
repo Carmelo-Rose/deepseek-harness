@@ -7,6 +7,7 @@ import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-run
 import type { ComposerSubmitRequest, ComposerTool, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InputTriggerSource } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
 import { ComposerToolFocusRegistry } from '../../ui-conversation/src/client/composer/tool-focus.ts'
@@ -24,6 +25,25 @@ import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
 import * as worker from '../src/client/run.ts'
 
 const sid = SessionId('inventory-session')
+/** Owner share of conversation.input.dock. The guide does not read these fields. */
+const blankSession: SessionSnapshot = {
+  sessionId: sid,
+  pendingSubmissions: [],
+  running: false,
+  subagent: null,
+  removed: false,
+  openState: 'open',
+  openError: null,
+  hasMore: false,
+  historyWasPartial: false,
+  loadingOlder: false,
+  historyLoadStatus: 'idle',
+  promptError: null,
+  blank: true,
+  lastAgentError: null,
+  promptAttempted: false,
+  awaitingFirstTurn: false,
+}
 const result: InventoryRunResult = {
   bytes: new ArrayBuffer(4), summary: { debtCount: 5, debtQuantity: 98, shortageQuantity: 0 },
 }
@@ -106,7 +126,7 @@ function mount(rename?: (title: string) => Promise<unknown>, copy: Record<string
   } as never)
   const chip = entries.find(entry => entry.name === 'conversation.input.left')?.inject(sid) as InventoryChipInjected
   const card = entries.find(entry => entry.name === 'conversation.chat.commandview')?.inject(sid) as InventoryActivityInjected
-  const guide = entries.find(entry => entry.name === 'conversation.composer.dock')?.inject(sid) as InventoryGuideInjected | undefined
+  const guide = entries.find(entry => entry.name === 'conversation.input.dock')?.inject(sid) as InventoryGuideInjected | undefined
   if (source?.codec === undefined || chip === undefined || card === undefined || guide === undefined) throw new Error('Inventory entries missing')
   const codec = source.codec
   onTestFinished(() => {
@@ -561,6 +581,8 @@ function FocusedGuide({ app, t }: {
   const useInput = <S,>(select: (state: InputState) => S): S => select(app.shell.state.getSnapshot())
   return <InventoryGuide {...{
     ...standard,
+    session: blankSession,
+    input: app.shell.state.getSnapshot(),
     useInput,
     useToolFocus,
     t,
@@ -676,6 +698,8 @@ it('shows the guide instead of the file dialog and prints the configured limits'
         } satisfies ComponentProps<typeof InventoryChip>} />
         <InventoryGuide {...{
           ...standard,
+          session: blankSession,
+          input: app.shell.state.getSnapshot(),
           ...shared,
           ...app.guide,
           useToolFocus: useGuideFocus,
