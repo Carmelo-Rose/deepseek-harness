@@ -22,7 +22,7 @@ import { inventoryDefinition } from './definition.ts'
 import { inventoryFailure } from './failure.ts'
 import type { InventoryRunResult } from './protocol.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
-import { runInventory } from './run.ts'
+import { downloadInventoryTemplate, runInventory } from './run.ts'
 import { inventorySessionTitle } from './session-title.ts'
 
 const NS = 'inventoryReconciliation'
@@ -241,13 +241,7 @@ export function apply(ctx: Context): void {
         maxWorkbooks: config.maxWorkbooks,
       },
       chooseFile: () => { pickers.get(sessionId)?.click() },
-      downloadTemplate: () => {
-        // Keep the spreadsheet package out of plugin startup. Loading it there
-        // removes the composer entry before the guide can register.
-        void import('./workbook.ts')
-          .then(module => module.downloadInventoryTemplate())
-          .catch((error: unknown) => { void error })
-      },
+      downloadTemplate: () => { void downloadInventoryTemplate(config.timeoutMs) },
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
       },

@@ -1,7 +1,10 @@
 /** XLSX input and export for the fixed inventory workbook. */
 import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs'
+import { INVENTORY_TEMPLATE_FILENAME } from './constants.ts'
 import { InventoryWorkbookError, type InventoryRunResult } from './protocol.ts'
 import { InventoryOverflowError, PROJECTS, reconcile, type InventoryRow, type Project, type Reconciliation } from './reconcile.ts'
+
+export { INVENTORY_TEMPLATE_FILENAME }
 
 const SOURCE_SHEETS = ['进货表', '出库表'] as const
 const OPENING_SHEET = '期初库存'
@@ -457,9 +460,6 @@ function styleHeader(row: Row): void {
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } }
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF245673' } }
 }
-
-/** File name of the workbook a user downloads before filling quantities. */
-export const INVENTORY_TEMPLATE_FILENAME = '库存核对模板.xlsx'
 
 const TEMPLATE_EXAMPLE_ROWS = [
   ['A001', '6900000000011', '冰丝防晒帽', '黑色/均码', 10, 0, 5, 0, 0, 15],

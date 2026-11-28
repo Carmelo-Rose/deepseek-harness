@@ -42,4 +42,5 @@ export interface InventoryWorkerRequest {
 
 /** Terminal response from the package's own Worker script. */
 export type InventoryWorkerResponse = { ok: true; result: InventoryRunResult }
+  | { ok: true; template: ArrayBuffer }
   | { ok: false; code: InventoryErrorCode; sheet?: string | undefined; cell?: string | undefined }

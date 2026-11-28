@@ -1,4 +1,5 @@
 /** File admission and ownership of one cancellable workbook Worker. */
+import { INVENTORY_TEMPLATE_FILENAME } from './constants.ts'
 import type { InventoryLimits, InventoryRunResult, InventoryWorkerRequest, InventoryWorkerResponse } from './protocol.ts'
 import { InventoryWorkbookError } from './protocol.ts'
 
@@ -64,7 +65,8 @@ function invokeWorker(url: string, request: InventoryWorkerRequest, signal: Abor
     worker.onmessage = (event: MessageEvent<InventoryWorkerResponse>) => {
       finish()
       const message = event.data
-      if (message.ok) resolve(message.result)
+      if (message.ok && 'result' in message) resolve(message.result)
+      else if (message.ok) reject(new InventoryWorkbookError('unavailable'))
       else reject(new InventoryWorkbookError(message.code, message.sheet, message.cell))
     }
     try {
@@ -73,4 +75,83 @@ function invokeWorker(url: string, request: InventoryWorkerRequest, signal: Abor
       fail()
     }
   })
+}
+
+/**
+ * Download the upload template from the package Worker.
+ *
+ * This module must not import `workbook.ts`. That module shares `protocol.ts`
+ * with the client plugin, and the bundle then requires the spreadsheet chunk
+ * while the plugin factory runs, so the composer entry never registers.
+ *
+ * @param timeoutMs - Worker limit from the plugin configuration.
+ * @returns Resolves after the browser starts the download, or when the Worker cannot start.
+ */
+export async function downloadInventoryTemplate(timeoutMs: number): Promise<void> {
+  if (typeof document === 'undefined') return
+  let workerSource: string
+  try {
+    workerSource = (await import('./worker-script.ts')).default
+  } catch (error: unknown) {
+    void error
+    return
+  }
+  const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
+  try {
+    saveTemplate(await requestTemplate(url, timeoutMs))
+  } catch (error: unknown) {
+    void error
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function requestTemplate(url: string, timeoutMs: number): Promise<ArrayBuffer> {
+  return new Promise((resolve, reject) => {
+    let worker: Worker
+    try {
+      worker = new Worker(url, { name: 'dsh-inventory-reconciliation' })
+    } catch (error: unknown) {
+      void error
+      reject(new InventoryWorkbookError('unavailable'))
+      return
+    }
+    const finish = (): void => {
+      clearTimeout(timer)
+      worker.onmessage = null
+      worker.onerror = null
+      worker.onmessageerror = null
+      worker.terminate()
+    }
+    const fail = (): void => { finish(); reject(new InventoryWorkbookError('unavailable')) }
+    const timer = setTimeout(fail, timeoutMs)
+    worker.onerror = fail
+    worker.onmessageerror = fail
+    worker.onmessage = (event: MessageEvent<InventoryWorkerResponse>) => {
+      finish()
+      const message = event.data
+      if (message.ok && 'template' in message) resolve(message.template)
+      else reject(new InventoryWorkbookError('unavailable'))
+    }
+    try {
+      worker.postMessage({ kind: 'template' })
+    } catch (error: unknown) {
+      void error
+      fail()
+    }
+  })
+}
+
+function saveTemplate(bytes: ArrayBuffer): void {
+  const url = URL.createObjectURL(new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  }))
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = INVENTORY_TEMPLATE_FILENAME
+    link.click()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }

@@ -71,6 +71,16 @@ function mount(rename?: (title: string) => Promise<unknown>, copy: Record<string
   apply({
     locale: { register: () => () => {}, bind: () => makeTranslate(copy) },
     effect: (setup: () => () => void) => { disposers.push(setup()) },
+    // apply() decorates the slash row through ctx.inject. This seat lets that call finish.
+    inject: (_names: readonly string[], register: (scope: {
+      effect: (setup: () => () => void) => void
+      commandUi: { decorate: () => () => void }
+    }) => void) => {
+      register({
+        effect: (setup) => { disposers.push(setup()) },
+        commandUi: { decorate: () => () => {} },
+      })
+    },
     inputTriggers: { registerSource: (value: InputTriggerSource) => { source = value; return () => {} } },
     sessions: { binding: () => ({ ctx: {}, ...(rename === undefined ? {} : { session: { rename } }) }) },
     remote: { commands: { execute } },
