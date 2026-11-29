@@ -35,6 +35,10 @@ import { importPicks } from '../src/picks-import.ts'
 import { registerPicks } from '../src/picks.ts'
 import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 
+// Delivery flush takes the session write lock. Lease tests own flock; this file
+// checks publication, and the host addon is not built by a vitest-only run.
+vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
+
 const TOKEN = 'luopan-test-token'
 const BATCH_ID = 'batch-test-1'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
