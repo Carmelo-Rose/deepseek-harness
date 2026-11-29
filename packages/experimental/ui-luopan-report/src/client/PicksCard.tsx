@@ -91,7 +91,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   const library = view === 'library'
   const report = view === 'report'
   const show = (next: 'list' | 'library' | 'report'): void => { review.setView(key, next) }
-  if (archived && main) return <section className={css.card} data-luopan-picks={pickId}>
+  if (archived && main) return <section className={css.archiveCard} data-luopan-picks={pickId}>
     <div className={css.picksHeader}>
       <strong>{t('picks.originalNamed', { category, id: pickId })}</strong>
       <button type="button" className={css.picksQuiet} onClick={() => { show('report') }}>{t('picks.original')}</button>
@@ -102,9 +102,12 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
     <section className={css.card} data-luopan-picks={pickId}>
       {(main || library || report) && <>
         <header className={css.picksHeader}>
-          <strong className={css.picksTitle}>
-            {library ? t('picks.libraryLink') : report ? t('picks.originalNamed', { category, id: pickId }) : t('picks.dailyTitle', { date })}
-          </strong>
+          <div>
+            {main && <time className={css.pickDate} dateTime={date}>{date}</time>}
+            <h2 className={css.picksTitle}>
+              {library ? t('picks.libraryLink') : report ? t('picks.originalNamed', { category, id: pickId }) : t('picks.dailyTitle')}
+            </h2>
+          </div>
           <div className={css.picksHeadActions}>
             {!main && <button type="button" onClick={() => { show('list') }}>{t('picks.back')}</button>}
             {!library && !archived && reply?.saved !== undefined && <button type="button" onClick={() => { show('library') }}>
@@ -118,7 +121,8 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
         {failed && <p className={css.picksNote} role="alert">{t('picks.failed')} <button type="button" onClick={retry}>{t('retry')}</button></p>}
         {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
         {reply && <>
-          {main && (choices.origins.length > 1 || choices.categories.length > 1) && <div className={css.picksFilters}>
+          {main && <div className={css.picksFilters}>
+            <span className={css.pickCount}>{t('picks.visibleCount', { count: rows.length })}</span>
             {choices.origins.length > 1 && <select aria-label={t('picks.sourceFilter')} value={line.originFilter}
               onChange={(event) => { review.filter(key, { originFilter: choices.origins.find(origin => event.target.value === origin) ?? '' }) }}>
               <option value="">{t('picks.allSources')}</option>
@@ -198,7 +202,7 @@ function PickRow({ row, active, status, action, t, onOpen }: {
   const image = webUrl(item.image)
   const url = webUrl(item.productUrl)
   const [zoom, setZoom] = useState(false)
-  const sources = product && recommendingOrigins(product).map(origin => t(ORIGIN_KEY[origin])).join(' · ')
+  const price = sellingPriceOf(item.priceText)?.text
   return <div className={css.pickRow} data-active={active || undefined}>
     <button type="button" className={css.pickRowOpen} onClick={onOpen} aria-current={active ? 'true' : undefined}
       aria-label={t('picks.openDetail', { title: item.title })} />
@@ -209,7 +213,10 @@ function PickRow({ row, active, status, action, t, onOpen }: {
       <div className={css.pickTitleLine}>{url ? <a className={css.pickTitleText} href={url} target="_blank" rel="noopener noreferrer">{item.title}</a>
         : <span className={css.pickTitleText}>{item.title}</span>}</div>
       {item.reason && <span className={css.pickReason}>{item.reason}</span>}
-      <div className={css.pickMeta}>{[item.shop, sellingPriceOf(item.priceText)?.text, sources, status].filter(Boolean).join(' · ')}</div>
+      <div className={css.pickMeta}>{price && <span className={css.pickPrice}>{price}</span>}
+        {item.shop && <span>{item.shop}</span>}
+        {product && recommendingOrigins(product).map(origin => <span key={origin} className={css.pickOrigin}>{t(ORIGIN_KEY[origin])}</span>)}
+        {status && <span>{status}</span>}</div>
     </div>
     {action}
     {zoom && image && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
@@ -228,7 +235,7 @@ function PrefsView({ shops, categories, t, onBack, onUnblock, onRestore, onReset
 }) {
   return <>
     <header className={css.picksHeader}>
-      <strong className={css.picksTitle}>{t('picks.prefs.title')}</strong>
+      <h2 className={css.picksTitle}>{t('picks.prefs.title')}</h2>
       <button type="button" className={css.picksQuiet} onClick={onBack}>{t('picks.back')}</button>
     </header>
     <section className={css.picksPref}>

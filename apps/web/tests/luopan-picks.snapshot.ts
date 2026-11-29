@@ -88,6 +88,8 @@ it('recovers a saved tenant pick after reload and allows the result to be withdr
   const card = page.locator('[data-luopan-picks="1"]')
   const detail = card.getByRole('button', { name: `查看 ${title} 详情` })
   await detail.waitFor()
+  await card.getByRole('heading', { name: '推荐选品', exact: true }).waitFor()
+  await card.getByText('1 款商品', { exact: true }).waitFor()
   const capture = async (name: string): Promise<void> => {
     const directory = process.env.DSH_LUOPAN_PICKS_SCREENSHOTS
     if (!directory) return
