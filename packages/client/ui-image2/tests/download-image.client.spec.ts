@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Saving one stored image: WebP becomes a PNG, every other format is saved untouched. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { downloadImage, extensionOf, pngFilenameOf } from '../src/client/download-image.ts'
 
 interface SavedAnchor { readonly href: string; readonly download: string }
@@ -14,7 +14,9 @@ function spyOnSaves(): { readonly saved: SavedAnchor[] } {
 }
 
 /** Stub the browser's decode and canvas encode so a conversion can run without a real image. */
-function stubConversion(options: { readonly decodeFails?: boolean; readonly encodeFails?: boolean } = {}): { readonly close: () => number } {
+function stubConversion(
+  options: { readonly decodeFails?: boolean; readonly encodeFails?: boolean } = {},
+): { readonly close: () => number; readonly revokeObjectURL: Mock<typeof URL.revokeObjectURL> } {
   let closed = 0
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ blob: () => Promise.resolve(new Blob(['webp'], { type: 'image/webp' })) })))
   vi.stubGlobal('createImageBitmap', vi.fn(() => options.decodeFails === true
@@ -25,8 +27,8 @@ function stubConversion(options: { readonly decodeFails?: boolean; readonly enco
     callback(options.encodeFails === true ? null : new Blob(['png'], { type: 'image/png' }))
   })
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:converted-png')
-  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
-  return { close: () => closed }
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+  return { close: () => closed, revokeObjectURL }
 }
 
 afterEach(() => {
@@ -79,11 +81,11 @@ describe('downloadImage', () => {
   it('releases the converted PNG once the browser has started the save', async () => {
     vi.useFakeTimers()
     spyOnSaves()
-    stubConversion()
+    const { revokeObjectURL } = stubConversion()
     await downloadImage('blob:original', 'cat.webp', 'image/webp')
-    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
     vi.advanceTimersByTime(60_000)
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:converted-png')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:converted-png')
   })
 
   it.each([
