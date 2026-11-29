@@ -680,19 +680,24 @@ describe('Luopan picks Chat card', () => {
     return screen.getByText((_content, element) => element?.tagName === 'P' && element.textContent === text)
   }
 
-  it('skips with a shop block, then adds a product into the test library', async () => {
+  function renderPicksWithPanel() {
     const sessionId = 'luopan-picks-2026-11-24'
     const review = createPickReview()
     const selection = createPickSelection()
     const address = picksAddress(sessionId, '1')
     const load = async (): Promise<PicksItemsReply> => ({ card: picksCard, items: pickRows })
-    renderPicks(load, picksCard, {
+    const card = renderPicks(load, picksCard, {
       review,
       openPick: (pickId, seq) => { selection.select(picksAddress(sessionId, pickId), seq) },
       useSelectedPick: pickId => selection.useSelected(picksAddress(sessionId, pickId)),
     })
-    render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} loadPicks={load} selection={selection}
+    const panel = render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} loadPicks={load} selection={selection}
       review={review} prefill={() => 'filled'} t={t} />)
+    return { card: within(card.container), panel: within(panel.container) }
+  }
+
+  it('skips with a shop block and lets the reader remove the preference', async () => {
+    renderPicksWithPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /不建议跟/ }))
     fireEvent.click(screen.getByRole('button', { name: '查看 纯色短围脖 详情' }))
@@ -701,7 +706,7 @@ describe('Luopan picks Chat card', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认跳过' }))
     expect(confirmLine('已跳过「纯色短围脖」，并屏蔽店铺「熹萦礼品」。可在管理偏好里改。')).toBeTruthy()
     expect(within(rowOf('纯色短围脖')).getByText('已跳过')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '本批已看完，查看已加入测款 / 已跳过' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '查看本批筛选记录' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '管理偏好' }))
     expect(screen.getByText(/熹萦礼品/)).toBeTruthy()
@@ -709,7 +714,7 @@ describe('Luopan picks Chat card', () => {
     expect(screen.getByText('还没有屏蔽的店铺。')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '返回选品' }))
 
-    fireEvent.click(screen.getByRole('button', { name: '本批已看完，查看已加入测款 / 已跳过' }))
+    fireEvent.click(screen.getByRole('button', { name: '查看本批筛选记录' }))
     expect(screen.getByText('已跳过 · 1 款')).toBeTruthy()
     expect(screen.getByText('已屏蔽店铺「熹萦礼品」')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: '返回选品' })[0]!)
@@ -720,23 +725,80 @@ describe('Luopan picks Chat card', () => {
     fireEvent.click(screen.getByRole('button', { name: /直接跳过/ }))
     fireEvent.click(screen.getByRole('button', { name: '确认跳过' }))
     expect(confirmLine('已跳过「条纹围巾」。可在管理偏好里改。')).toBeTruthy()
+  })
 
-    fireEvent.click(screen.getByRole('button', { name: '查看 刺绣围巾礼盒 详情' }))
-    fireEvent.click(screen.getByRole('button', { name: '加入测款' }))
-    expect(within(rowOf('刺绣围巾礼盒')).getByText('已加入测款')).toBeTruthy()
-    expect(await screen.findByRole('heading', { name: '澳洲羊毛小围巾' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '测款库 · 1' }))
-    expect(screen.getByText('待回填 · 1 款')).toBeTruthy()
-    expect(screen.queryByText(/已回填/)).toBeNull()
-    expect(screen.getAllByText('下一步：回填结果').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: '刺绣围巾礼盒' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: '起量出单' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: '有点击没转化' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: '没流量/测不动' })).toBeTruthy()
-    expect(rowOf('刺绣围巾礼盒').querySelector('img')).toBeTruthy()
-    expect(within(rowOf('刺绣围巾礼盒')).getByRole('link', { name: '刺绣围巾礼盒' }).getAttribute('target')).toBe('_blank')
-    fireEvent.click(screen.getByRole('radio', { name: '起量出单' }))
-    expect(screen.getByText('这款已出单。复盘只留在这里。')).toBeTruthy()
+  it('opens the just-added product and lets the reader change or withdraw its test result', async () => {
+    const { card, panel } = renderPicksWithPanel()
+    const first = '刺绣围巾礼盒'
+    const second = '澳洲羊毛小围巾'
+    const pending = (title: string) => card.getByRole('button', { name: `回填结果 · ${title}` })
+    const filled = (title: string) => card.getByRole('button', { name: `查看结果 · ${title}` })
+    const choose = (name: string) => { fireEvent.click(panel.getByRole('radio', { name })) }
+    const save = () => { fireEvent.click(panel.getByRole('button', { name: '保存结果' })) }
+
+    fireEvent.click(await panel.findByRole('button', { name: '加入测款' }))
+    expect(within(rowOf(first)).getByText('已加入测款')).toBeTruthy()
+    expect(panel.getByRole('heading', { name: second })).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: '加入测款' }))
+    expect(panel.getByRole('heading', { name: '条纹围巾' })).toBeTruthy()
+    expect(panel.getByText(`已将「${second}」加入测款库`)).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: '查看测款库' }))
+    expect(panel.getByRole('heading', { name: second })).toBeTruthy()
+    expect(card.getByText('待回填 · 2 款')).toBeTruthy()
+    expect(card.getAllByText('回填结果')).toHaveLength(2)
+    expect(pending(second).getAttribute('aria-current')).toBe('true')
+    expect(card.getByRole('button', { name: `放大查看 ${first} 主图` }).querySelector('img')).toBeTruthy()
+    expect(card.getByRole('link', { name: first }).getAttribute('target')).toBe('_blank')
+
+    fireEvent.click(pending(first))
+    expect(panel.getByRole('heading', { name: first })).toBeTruthy()
+    expect(panel.getByRole<HTMLButtonElement>('button', { name: '保存结果' }).disabled).toBe(true)
+    choose('起量出单')
+    save()
+    expect(panel.getByText('这款已出单。复盘只留在这里。')).toBeTruthy()
+
+    fireEvent.click(pending(second))
+    const addedOn = panel.getByText(/待回填 · \d+月\d+日加入/).textContent
+    choose('没流量/测不动')
+    expect(panel.getByRole('radio', { name: '没流量/测不动', checked: true })).toBeTruthy()
+    expect(pending(second)).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: '取消' }))
+    expect(panel.queryByRole('radio', { checked: true })).toBeNull()
+    expect(panel.getByRole<HTMLButtonElement>('button', { name: '保存结果' }).disabled).toBe(true)
+    choose('有点击没转化')
+    save()
+    expect(card.getByText('已回填 · 2 款')).toBeTruthy()
+    expect(card.getAllByText('查看结果')).toHaveLength(2)
+    expect(panel.getByText('有点击，还没有转化。')).toBeTruthy()
+
+    fireEvent.click(panel.getByRole('button', { name: '修改结果' }))
+    expect(panel.getByRole('radio', { name: '有点击没转化', checked: true })).toBeTruthy()
+    choose('没流量/测不动')
+    fireEvent.click(panel.getByRole('button', { name: '取消' }))
+    expect(panel.getByText('有点击，还没有转化。')).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: '修改结果' }))
+    choose('没流量/测不动')
+    save()
+    expect(panel.getByText('流量不足，先停这款。')).toBeTruthy()
+
+    fireEvent.click(card.getByRole('button', { name: '返回选品' }))
+    fireEvent.click(card.getByRole('button', { name: '测款库 · 2' }))
+    expect(panel.getByRole('heading', { name: first })).toBeTruthy()
+    fireEvent.click(filled(second))
+    fireEvent.click(panel.getByRole('button', { name: '撤回结果' }))
+    expect(panel.getByRole('heading', { name: second })).toBeTruthy()
+    expect(panel.getByText(/待回填 · \d+月\d+日加入/).textContent).toBe(addedOn)
+    expect(pending(second).getAttribute('aria-current')).toBe('true')
+    expect(card.getByText('待回填 · 1 款')).toBeTruthy()
+    expect(card.getByText('已回填 · 1 款')).toBeTruthy()
+
+    fireEvent.click(filled(first))
+    expect(panel.getByText('这款已出单。复盘只留在这里。')).toBeTruthy()
+    fireEvent.click(pending(second))
+    choose('起量出单')
+    save()
+    expect(filled(second)).toBeTruthy()
+    expect(panel.getByText('这款已出单。复盘只留在这里。')).toBeTruthy()
   })
 
   it('enlarges a list image, opens a product URL from the title, and keeps the row detail control', async () => {

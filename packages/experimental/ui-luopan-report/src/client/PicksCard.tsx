@@ -16,7 +16,7 @@ import './picks-definition.ts'
 import { webUrl } from './api.ts'
 import { RECOMMENDED, buyingOf, multipleOf, sellingPriceOf, type Buying } from './picks-view.ts'
 import {
-  RESULT_KEY, SKIP_REASONS, assembleRows, orderedReview, reviewKey,
+  RESULT_KEY, SKIP_REASONS, assembleRows, groupLibrary, orderedReview, reviewKey,
   type Decision, type LibraryEntry, type PickReviewStore, type ReviewRow, type SkipBanner, type SkipReason,
 } from './picks-review.ts'
 import css from './report.module.css'
@@ -85,7 +85,6 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   const [attempt, setAttempt] = useState(0)
   const selected = useSelectedPick(card.pickId)
   const openedList = useRef(false)
-  const openedLibrary = useRef(false)
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
@@ -107,17 +106,6 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
     openPick(card.pickId, first.item.seq)
   }, [line.view, rows, selected, openPick, card.pickId])
   useEffect(() => {
-    if (line.view !== 'library') {
-      openedLibrary.current = false
-      return
-    }
-    if (openedLibrary.current) return
-    const first = line.library.find(entry => entry.result === null && rows.some(row => row.item.seq === entry.seq))
-    if (first === undefined) return
-    openedLibrary.current = true
-    openPick(card.pickId, first.seq)
-  }, [line.view, line.library, rows, openPick, card.pickId])
-  useEffect(() => {
     if (line.skip === null) return
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') review.cancelSkip(key)
@@ -131,6 +119,11 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   const skipping = line.skip === null ? undefined : rows.find(row => row.item.seq === line.skip?.seq)
   const decided = Object.keys(line.decisions).length > 0
   const open = (seq: number): void => { openPick(card.pickId, seq) }
+  const openLibrary = (): void => {
+    review.setView(key, 'library')
+    const first = line.library.find(entry => entry.result === null) ?? line.library[0]
+    if (first !== undefined) open(first.seq)
+  }
 
   return <>
     {line.view === 'list' && line.banner !== null && <ConfirmBanner banner={line.banner} t={t} onPrefs={() => { review.setView(key, 'prefs') }} />}
@@ -142,7 +135,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
             {card.revision > 1 && <span className={css.picksBadge}>{t('picks.revision')}</span>}
           </strong>
           <div className={css.picksHeadActions}>
-            <button type="button" className={css.picksQuiet} onClick={() => { review.setView(key, 'library') }}>
+            <button type="button" onClick={openLibrary}>
               {libraryCount > 0 ? t('picks.libraryLinkCount', { count: libraryCount }) : t('picks.libraryLink')}
             </button>
           </div>
@@ -167,7 +160,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
       {line.view === 'library' && <LibraryView line={line.library} rows={rows} selected={selected} t={t}
         onBack={() => { review.setView(key, 'list') }} onOpen={open} />}
       {line.view === 'batch' && <BatchView rows={rows} decisions={line.decisions} t={t}
-        onBack={() => { review.setView(key, 'list') }} onLibrary={() => { review.setView(key, 'library') }} />}
+        onBack={() => { review.setView(key, 'list') }} onLibrary={openLibrary} />}
       {line.view === 'prefs' && <PrefsView shops={line.blockedShops} categories={line.downweighted} t={t}
         onBack={() => { review.setView(key, 'list') }}
         onUnblock={(shop) => { review.unblockShop(key, shop) }}
@@ -280,11 +273,12 @@ function HeldGroup({ items, selected, decisions, t, onOpen }: {
   </div>
 }
 
-function PickRow({ row, active, status, meta, t, onOpen }: {
+function PickRow({ row, active, status, meta, action, t, onOpen }: {
   row: ReviewRow
   active: boolean
   status: string | undefined
   meta?: string
+  action?: { label: string; name: string }
   t: T
   onOpen: () => void
 }) {
@@ -297,8 +291,8 @@ function PickRow({ row, active, status, meta, t, onOpen }: {
   const multiple = multipleOf(item)
   const title = item.title
   return <div className={css.pickRow} data-active={active || undefined}>
-    <button type="button" className={css.pickRowOpen} aria-current={active ? 'true' : undefined}
-      aria-label={t('picks.openDetail', { title })} onClick={onOpen} />
+    {action === undefined && <button type="button" className={css.pickRowOpen} aria-current={active ? 'true' : undefined}
+      aria-label={t('picks.openDetail', { title })} onClick={onOpen} />}
     {image === undefined
       ? <span className={css.pickThumb} data-pick-thumb="" />
       : <button type="button" className={css.pickZoom} title={t('image.open')} aria-label={t('image.openNamed', { title })}
@@ -312,7 +306,11 @@ function PickRow({ row, active, status, meta, t, onOpen }: {
           : <a className={css.pickTitleText} href={product} target="_blank" rel="noopener noreferrer">{title}</a>}
         {status !== undefined && <span className={css.picksStatus}>{status}</span>}
       </div>
-      {meta !== undefined && <span className={css.picksWindow}>{meta}</span>}
+      {(meta !== undefined || action !== undefined) && <div className={css.pickMeta}>
+        {action !== undefined && <button type="button" className={css.pickLibraryAction} aria-current={active ? 'true' : undefined}
+          aria-label={action.name} onClick={onOpen}>{action.label}</button>}
+        {meta !== undefined && <span>{meta}</span>}
+      </div>}
     </div>
     <span className={price?.stated === true ? css.pickNum : `${css.pickNum} ${css.pickSoft}`}
       title={price?.stated === false ? item.priceText : undefined} onClick={onOpen}>{price?.text ?? '—'}</span>
@@ -339,8 +337,11 @@ function LibraryRows({ title, items, selected, t, onOpen }: {
       const sub = entry.sampleReview
         ? t('picks.library.seeReview')
         : t('picks.library.addedOn', { month: entry.month, day: entry.day })
-      const status = entry.result === null ? t('picks.library.next') : t(RESULT_KEY[entry.result])
-      return <PickRow key={entry.seq} row={row} active={entry.seq === selected} status={status} meta={sub} t={t}
+      const status = entry.result === null ? undefined : t(RESULT_KEY[entry.result])
+      const action = entry.result === null
+        ? { label: t('picks.library.fillAction'), name: t('picks.library.fillNamed', { title: row.item.title }) }
+        : { label: t('picks.library.viewAction'), name: t('picks.library.viewNamed', { title: row.item.title }) }
+      return <PickRow key={entry.seq} row={row} active={entry.seq === selected} status={status} meta={sub} action={action} t={t}
         onOpen={() => { onOpen(entry.seq) }} />
     })}
   </>
@@ -354,12 +355,7 @@ function LibraryView({ line, rows, selected, t, onBack, onOpen }: {
   onBack: () => void
   onOpen: (seq: number) => void
 }) {
-  const paired = line.flatMap((entry) => {
-    const row = rows.find(candidate => candidate.item.seq === entry.seq)
-    return row === undefined ? [] : [{ entry, row }]
-  })
-  const pending = paired.filter(item => item.entry.result === null)
-  const filled = paired.filter(item => item.entry.result !== null)
+  const { pending, filled } = groupLibrary(line, rows)
   return <>
     <header className={css.picksHeader}>
       <strong className={css.picksTitle}>{t('picks.library.title', { count: line.length })}</strong>

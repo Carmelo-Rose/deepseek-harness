@@ -175,6 +175,10 @@ a.pickTitleText:hover { text-decoration: underline; }
 .pickLinks a:hover { text-decoration: underline; }
 .pickThumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
 .pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pickMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.card .pickLibraryAction { margin: 0; padding: 0; border: 0; color: var(--dsw-alias-link); }
+.pickLibraryAction::before { content: ''; position: absolute; inset: 0; }
+.pickLibraryAction:hover { text-decoration: underline; }
 .pickNum { position: relative; z-index: 1; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .pickSoft { color: var(--dsw-alias-label-tertiary); }
 @container (max-width: 420px) {
@@ -212,14 +216,15 @@ a.pickTitleText:hover { text-decoration: underline; }
 .picksRows dd { margin: 0; overflow-wrap: anywhere; }
 
 /* AI picks screening. Gray text and hairlines only; climb names are not badges. */
-.picksHeader { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.picksHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .picksTitle { font-size: 16px; font-weight: 500; }
 .picksHeadActions, .picksActionRow, .picksSheetFoot, .picksPrefRow { display: flex; align-items: baseline; gap: 8px; }
 .picksHeadActions, .picksSheetFoot { justify-content: space-between; }
+.card .picksHeadActions button { margin: 0; }
 .picksQuiet { margin: 0; padding: 0; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-weight: 400; }
 .card .picksQuiet, .panel .picksQuiet, .picksBanner .picksQuiet, .picksSheet .picksQuiet { margin: 0; border: 0; padding: 0; }
 .card .picksActionRow button { margin-top: 0; }
-.panel .picksActionRow { align-items: center; }
+.panel .picksActionRow { flex-wrap: wrap; align-items: center; }
 .panel .picksPrimary { margin: 0; border: 0; border-radius: 8px; padding: 8px 16px; background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-layer-3); font-weight: 500; }
 .panel .picksSkip { align-self: flex-start; }
 .picksSheet .picksActionRow button { margin: 0; padding: 5px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; background: transparent; font: inherit; cursor: pointer; }
@@ -229,6 +234,7 @@ a.pickTitleText:hover { text-decoration: underline; }
 .picksSource { margin: 12px 10px 0; font-size: 13px; font-weight: 500; }
 .picksRankNow { margin: 0; color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .picksBanner { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.panel .picksBanner { margin: 0; justify-content: space-between; overflow-wrap: anywhere; }
 .picksHold { margin: 10px 0 0; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-layer-2); }
 .card .picksHoldToggle { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; margin: 0; padding: 10px 12px; border: 0; background: transparent; text-align: left; font: inherit; color: var(--dsw-alias-label-secondary); font-weight: 500; }
 .picksHoldBody { border-top: 0.5px solid var(--dsw-alias-border-l1); }
@@ -245,10 +251,12 @@ a.pickTitleText:hover { text-decoration: underline; }
 .picksSheet p { margin: 0; }
 .picksChoice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 8px; background: transparent; text-align: left; font: inherit; }
 .picksChoice[aria-pressed="true"] { background: var(--dsw-alias-interactive-bg-hover); }
-.picksChoiceList { display: grid; gap: 6px; }
-.panel .picksRadio { display: flex; flex-direction: row; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 10px; background: transparent; text-align: left; font: inherit; }
-.picksRadioMark { width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid var(--dsw-alias-label-tertiary); border-radius: 50%; corner-shape: round; flex-shrink: 0; }
-.picksRadio[aria-checked="true"] .picksRadioMark { border-color: var(--dsw-alias-label-primary); box-shadow: inset 0 0 0 3px var(--dsw-alias-label-primary); }
+.picksResult { padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 10px; }
+.picksResult:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: -2px; }
+.picksResult p { margin: 0 0 8px; }
+.picksChoiceList { display: grid; gap: 6px; margin: 6px 0 10px; }
+.picksRadio { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 8px; cursor: pointer; }
+.picksRadio input { margin: 0; flex-shrink: 0; accent-color: var(--dsw-alias-link); }
 .picksLabel { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
 .picksHeroBlock { display: flex; align-items: center; gap: 12px; }
 .picksHeroBlock .pickThumb { width: 56px; height: 56px; }

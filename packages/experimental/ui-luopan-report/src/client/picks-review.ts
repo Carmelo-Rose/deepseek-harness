@@ -77,6 +77,23 @@ export interface LibraryEntry {
   sampleReview: boolean
 }
 
+/**
+ * Group visible library products in the order used by the list and detail navigation.
+ * @param library - entries in the order they were added.
+ * @param rows - current card products.
+ * @returns pending and filled groups, each in library order.
+ */
+export function groupLibrary(library: readonly LibraryEntry[], rows: readonly ReviewRow[]) {
+  const paired = library.flatMap((entry) => {
+    const row = rows.find(candidate => candidate.item.seq === entry.seq)
+    return row === undefined ? [] : [{ entry, row }]
+  })
+  return {
+    pending: paired.filter(({ entry }) => entry.result === null),
+    filled: paired.filter(({ entry }) => entry.result !== null),
+  }
+}
+
 /** Which page of the card is showing. */
 export type CardView = 'list' | 'library' | 'batch' | 'prefs'
 
@@ -223,8 +240,8 @@ export interface PickReviewStore {
   confirmSkip: (key: string, subject: SkipSubject) => void
   /** Mark the product added and keep it in the test library. */
   add: (key: string, seq: number, added: AddedOn) => void
-  /** Record a test result. Replaces the sample review sentence. */
-  setResult: (key: string, seq: number, result: TestResult) => void
+  /** Save or clear one product’s result, keeping the product in the library. */
+  setResult: (key: string, seq: number, result: TestResult | null) => void
   /** Drop one blocked shop. */
   unblockShop: (key: string, shop: string) => void
   /** Drop one downranked title. */
