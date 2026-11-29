@@ -136,6 +136,8 @@ export interface ReportRecommendationQuery {
   runIds: readonly string[]
   /** Authorized `scope_key` prefix of the report's lane. */
   scopePrefix: string
+  /** Optional exact board category, the final component of a collector scope key. */
+  boardCategory?: string
   /** Maximum recent snapshot rounds inspected for multi-round trajectory. */
   historyRounds: number
   /** Single-round rank climb threshold classifying a surging dark horse. */
@@ -305,10 +307,15 @@ function scoreCandidate(
   return Math.round((rankScore + consistencyScore + momentumScore + payScore - ultraLowPenalty) * 10) / 10
 }
 
+interface BoardFilter {
+  sql: string
+  params: string[]
+}
+
 function readFrozenCandidateSeeds(
   db: DatabaseSync,
   batchId: string,
-  scopePattern: string,
+  boardFilter: BoardFilter,
 ): Map<string, CandidateSeed> {
   const seeds = new Map<string, CandidateSeed>()
   if (!tableColumns(db, 'ranking_event').has('product_id')) return seeds
@@ -317,9 +324,9 @@ function readFrozenCandidateSeeds(
     + ' e.rank_current, e.rank_previous, e.rank_delta, e.pay_amount, e.price,'
     + ' e.leaf_category_name, e.category_name, e.industry_name, e.image'
     + ' FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
-    + " WHERE de.batch_id = ? AND e.scope_key LIKE ? ESCAPE '\\'"
+    + ` WHERE de.batch_id = ? AND ${boardFilter.sql}`
     + ' ORDER BY e.run_id ASC, e.id ASC',
-  ).all(batchId, scopePattern) as Array<Record<string, unknown>>
+  ).all(batchId, ...boardFilter.params) as Array<Record<string, unknown>>
   for (const row of rows) {
     const productId = textOf(row.product_id)
     const title = textOf(row.product_title)
@@ -359,13 +366,13 @@ function readFrozenCandidateSeeds(
 }
 
 /** Product ids frozen into a different batch for one round. Discovery leaves them there. */
-function productsFrozenInOtherBatches(db: DatabaseSync, batchId: string, runId: string, scopePattern: string): Set<string> {
+function productsFrozenInOtherBatches(db: DatabaseSync, batchId: string, runId: string, boardFilter: BoardFilter): Set<string> {
   if (!tableColumns(db, 'ranking_event').has('product_id')) return new Set()
   const rows = db.prepare(
     'SELECT DISTINCT e.product_id AS product_id'
     + ' FROM ranking_event e JOIN report_delivery_event de ON de.event_id = e.id'
-    + " WHERE de.batch_id != ? AND e.run_id = ? AND e.scope_key LIKE ? ESCAPE '\\'",
-  ).all(batchId, runId, scopePattern) as Array<Record<string, unknown>>
+    + ` WHERE de.batch_id != ? AND e.run_id = ? AND ${boardFilter.sql}`,
+  ).all(batchId, runId, ...boardFilter.params) as Array<Record<string, unknown>>
   return new Set(rows.map(row => textOf(row.product_id)).filter(id => id !== ''))
 }
 
@@ -409,8 +416,12 @@ export function selectReportRecommendations(
     : batchRunId(db, query.batchId)
   if (latestBatchRun === undefined || latestBatchRun === '') return []
 
-  const scopePattern = `${escapeLike(query.scopePrefix)}%`
-  const seeds = readFrozenCandidateSeeds(db, query.batchId, scopePattern)
+  const boardFilter = { sql: "scope_key LIKE ? ESCAPE '\\'", params: [`${escapeLike(query.scopePrefix)}%`] }
+  if (query.boardCategory !== undefined) {
+    boardFilter.sql += " AND scope_key LIKE ? ESCAPE '\\'"
+    boardFilter.params.push(`%${escapeLike(`_${query.boardCategory}`)}`)
+  }
+  const seeds = readFrozenCandidateSeeds(db, query.batchId, boardFilter)
   const boardRuns = new Map<string, BoardRunTrack>()
   const historyByScopeProduct = new Map<string, ObservationTrack>()
 
@@ -420,10 +431,10 @@ export function selectReportRecommendations(
     const recentPairs = db.prepare(
       'SELECT scope_key, run_id FROM ('
       + ' SELECT scope_key, run_id, ROW_NUMBER() OVER (PARTITION BY scope_key ORDER BY run_id DESC) AS recency'
-      + " FROM (SELECT DISTINCT scope_key, run_id FROM products_snapshot WHERE scope_key LIKE ? ESCAPE '\\'"
+      + ` FROM (SELECT DISTINCT scope_key, run_id FROM products_snapshot WHERE ${boardFilter.sql}`
       + ` AND run_id <= ? AND ${RANKED_ONLY})`
       + ') WHERE recency <= ?',
-    ).all(scopePattern, latestBatchRun, Math.max(1, query.historyRounds)) as Array<Record<string, unknown>>
+    ).all(...boardFilter.params, latestBatchRun, Math.max(1, query.historyRounds)) as Array<Record<string, unknown>>
     const recentBoardRounds = new Set(recentPairs.map(row => `${textOf(row.scope_key)}\0${textOf(row.run_id)}`))
     const recentRunIds = [...new Set(recentPairs.map(row => textOf(row.run_id)))].sort()
 
@@ -431,9 +442,9 @@ export function selectReportRecommendations(
       const placeholders = recentRunIds.map(() => '?').join(', ')
       const snapshotRows = db.prepare(
         `SELECT run_id, ${BOARD_COLUMNS} FROM products_snapshot`
-        + ` WHERE run_id IN (${placeholders}) AND scope_key LIKE ? ESCAPE '\\' AND ${RANKED_ONLY}`
+        + ` WHERE run_id IN (${placeholders}) AND ${boardFilter.sql} AND ${RANKED_ONLY}`
         + ' ORDER BY run_id ASC, scope_key ASC, rank ASC',
-      ).all(...recentRunIds, scopePattern) as Array<Record<string, unknown>>
+      ).all(...recentRunIds, ...boardFilter.params) as Array<Record<string, unknown>>
 
       for (const row of snapshotRows) {
         const productId = textOf(row.product_id)
@@ -480,7 +491,7 @@ export function selectReportRecommendations(
       // Discover multi-round steady climbers on each board's newest round even when
       // each individual step was below the collector's 50-rank event threshold.
       // A product frozen into another batch for this round stays with that batch.
-      const claimedElsewhere = productsFrozenInOtherBatches(db, query.batchId, latestBatchRun, scopePattern)
+      const claimedElsewhere = productsFrozenInOtherBatches(db, query.batchId, latestBatchRun, boardFilter)
       for (const [trackKey, track] of historyByScopeProduct) {
         const productId = trackKey.slice(track.latest.scopeKey.length + 1)
         if (track.latest.runId !== track.board.latest) continue

@@ -5,7 +5,7 @@
  * both the live event log and the durable Session artifact.
  */
 
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,8 +30,13 @@ import {
   CANDIDATES_PUT_PATH,
   CANDIDATES_REMOVE_PATH,
   PICKS_ITEMS_PATH,
+  PICKS_LIBRARY_PUT_PATH,
+  PICKS_LIBRARY_REMOVE_PATH,
+  PICKS_LIBRARY_RESULT_PATH,
+  type PicksItemsReply,
 } from '../src/report-api.ts'
 import { importPicks } from '../src/picks-import.ts'
+import { getPickBatch, insertPickBatch, listPickItems, openPicksDatabaseForWrite } from '../src/picks-db.ts'
 import { registerPicks } from '../src/picks.ts'
 import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 
@@ -45,20 +50,29 @@ const RUN_ID = '2026-09-22T01:00:00+08:00'
 
 let root: string | undefined
 let context: Context | undefined
+const roots: string[] = []
+const contexts: Context[] = []
 
 afterEach(async () => {
-  await context?.fiber.dispose()
+  for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
   context = undefined
-  if (root !== undefined) await rm(root, { recursive: true, force: true })
+  for (const path of roots.splice(0)) await rm(path, { recursive: true, force: true })
   root = undefined
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(options: { lane?: string; workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
+async function boot(options: {
+  lane?: string
+  workspaceRegistry?: object
+  created?: unknown[]
+  storage?: boolean
+  storageRoot?: string
+} = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-luopan-report-'))
+  roots.push(root)
   const tokenFile = join(root, 'token')
   const dbPath = join(root, 'compass.db')
   const configPath = join(root, 'cordis.yml')
@@ -112,7 +126,7 @@ async function boot(options: { lane?: string; workspaceRegistry?: object; create
         "- name: '@deepseek-ai/dsh-storage'",
         "- name: '@deepseek-ai/dsh-storage-json'",
         '  config:',
-        `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
+        `    root: '${(options.storageRoot ?? join(root, 'storages')).replaceAll('\\', '/')}'`,
         "- name: '@deepseek-ai/dsh-storage-domain'",
         '  config:',
         "    backend: 'json'",
@@ -127,6 +141,7 @@ async function boot(options: { lane?: string; workspaceRegistry?: object; create
   ].join('\n'))
 
   const ctx = new Context()
+  contexts.push(ctx)
   context = ctx
   ctx.baseUrl = pathToFileURL(root).href + '/'
   const sessionController = {
@@ -433,10 +448,10 @@ describe('luopan picks lane (real Loader composition)', () => {
   })
 
   /** Import one sheet into the booted plugin's picks.db, imported at 2026-11-24 09:30 Beijing time. */
-  async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾', compassPath?: string): Promise<string> {
+  async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾', compassPath?: string, now = new Date('2026-11-24T01:30:00Z')): Promise<string> {
     const csvPath = join(root!, `sheet-${String(Math.random()).slice(2)}.csv`)
     await writeFile(csvPath, pickCsv(rows))
-    return importPicks({ csvPath, category, dbPath: join(root!, 'picks.db'), now: new Date('2026-11-24T01:30:00Z'), ...compassPath === undefined ? {} : { compassPath } }).batchId
+    return importPicks({ csvPath, category, dbPath: join(root!, 'picks.db'), now, ...compassPath === undefined ? {} : { compassPath } }).batchId
   }
 
   function deliverPicks(base: string, batchId: string): Promise<Response> {
@@ -542,6 +557,128 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(response.status).toBe(200)
     const reply = await response.json() as { items: Array<{ image: string }> }
     expect(reply.items.map(item => item.image)).toEqual(['', '', ''])
+  })
+
+  it('keeps a tenant selection across dates and backend restarts while another recipient follows independently', async () => {
+    const first = await boot({ storage: true })
+    const store = join(root!, 'storages')
+    const post = (base: string, route: string, body: object) => fetch(base + route, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const today = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    const key = 'product:3851330819125805497'
+    const request = { ...today, key }
+    expect((await deliverPicks(first.base, await importSheet())).status).toBe(200)
+    const duplicate = await Promise.all([
+      post(first.base, PICKS_LIBRARY_PUT_PATH, request),
+      post(first.base, PICKS_LIBRARY_PUT_PATH, request),
+    ])
+    expect(duplicate.map(response => response.status)).toEqual([200, 200])
+    const selected: unknown = await duplicate[0].json()
+    expect(await duplicate[1].json()).toEqual(selected)
+    const firstView = await (await items(first.base, today)).json() as PicksItemsReply
+    expect(firstView.saved).toHaveLength(1)
+    expect(firstView.recommendations).toHaveLength(2)
+    expect(firstView.items).toHaveLength(3)
+    expect((await post(first.base, PICKS_LIBRARY_PUT_PATH, { ...today, key: 'product:missing' })).status).toBe(404)
+    expect((await post(first.base, PICKS_LIBRARY_RESULT_PATH, { ...request, result: 'orders' })).status).toBe(200)
+    await context!.fiber.dispose()
+
+    const reopened = await boot({ storage: true, storageRoot: store })
+    const tomorrow = { sessionId: 'luopan-picks-2026-11-25', pickId: '1' }
+    const nextBatch = await importSheet([PICK_ROWS[1]!], '围巾', undefined, new Date('2026-11-25T02:00:00Z'))
+    expect((await deliverPicks(reopened.base, nextBatch)).status).toBe(200)
+    const reopenedView = await (await items(reopened.base, tomorrow)).json() as PicksItemsReply
+    expect(reopenedView.saved).toMatchObject([{ key, result: 'orders', sources: [{ sessionId: today.sessionId }] }])
+    expect(reopenedView.recommendations?.some(product => product.key === key)).toBe(false)
+    expect((await post(reopened.base, PICKS_LIBRARY_RESULT_PATH, { ...tomorrow, key, result: 'clicks' })).status).toBe(200)
+    const another = await boot({ storage: true })
+    expect((await deliverPicks(another.base, await importSheet())).status).toBe(200)
+    expect(((await (await items(another.base, today)).json()) as PicksItemsReply).saved).toEqual([])
+    expect((await post(another.base, PICKS_LIBRARY_PUT_PATH, request)).status).toBe(200)
+    expect((await post(reopened.base, PICKS_LIBRARY_REMOVE_PATH, { ...tomorrow, key })).status).toBe(200)
+    expect(((await (await items(another.base, today)).json()) as PicksItemsReply).saved).toHaveLength(1)
+  })
+
+  it('opens the published original without incorporating a same-day internal buyer handoff', async () => {
+    const app = await boot()
+    const home = join(root!, 'buyer-test-home')
+    const handoffs = join(home, 'buyer-picks')
+    await mkdir(handoffs, { recursive: true })
+    await writeFile(join(handoffs, '押注_1124.csv'), '日期,标题,商品页,稳或冲,把握%,凭什么会爆\n2026-11-24,试跑专用围巾,https://example.test/1,稳,30%,试跑原因')
+    vi.stubEnv('DSH_HOME', home)
+    try {
+      const coords = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+      expect((await items(app.base, coords)).status).toBe(404)
+      expect(picksEvents()).toEqual([])
+      expect((await deliverPicks(app.base, await importSheet([PICK_ROWS[2]!]))).status).toBe(200)
+      const view = await (await items(app.base, coords)).json() as PicksItemsReply
+      expect(view.recommendations).toEqual([])
+      expect(view.card.total).toBe(1)
+      expect(view.items[0]?.verdict).toBe('需要人看')
+      expect(JSON.stringify(view)).not.toContain('试跑专用围巾')
+      expect(JSON.stringify(picksEvents())).not.toContain('试跑')
+      const session = context!.sessions.get(SessionId(coords.sessionId))!
+      session.append('luopan/picks-published', { ...view.card, pickId: '2', batchId: 'historical-pilot', source: 'pilot-2026' })
+      await context!.sessions.flush(session)
+      expect((await items(app.base, { ...coords, pickId: '2' })).status).toBe(404)
+      expect(((await (await items(app.base, coords)).json()) as PicksItemsReply).latestPickId).toBe('1')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('merges authorized sources by listing and keeps superseded rows in their original report', async () => {
+    const app = await boot({ storage: true })
+    const coords = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    const sheet = await importSheet()
+    const db = openPicksDatabaseForWrite(join(root!, 'picks.db'))
+    try {
+      const header = getPickBatch(db, sheet)!
+      const first = listPickItems(db, sheet)[0]!
+      insertPickBatch(db, { ...header, batchId: 'algorithm-first', source: 'algorithm', rowCount: 1 }, [
+        { ...first, reason: '连续三轮在榜' },
+      ])
+    } finally {
+      db.close()
+    }
+    expect((await deliverPicks(app.base, 'algorithm-first')).status).toBe(200)
+    const initial = await (await items(app.base, coords)).json() as PicksItemsReply
+    expect(initial.recommendations).toHaveLength(1)
+    expect((await deliverPicks(app.base, sheet)).status).toBe(200)
+    const combined = await (await items(app.base, coords)).json() as PicksItemsReply
+    expect(combined.latestPickId).toBe('2')
+    expect(combined.recommendations).toHaveLength(2)
+    const firstProduct = combined.recommendations?.find(entry => entry.key === initial.recommendations?.[0]?.key)
+    expect(firstProduct?.firstPublishedAt).toBe(initial.recommendations?.[0]?.firstPublishedAt)
+    expect(firstProduct?.sources.map(source => source.origin)).toEqual(['algorithm', 'import'])
+    const revised = [...PICK_ROWS[0]!]
+    const prior = { ...coords, pickId: '2', key: 'product:3583464131224860917' }
+    const write = (path: string, body: object) => fetch(app.base + path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    })
+    expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(200)
+    revised[12] = '需要人看'
+    expect((await deliverPicks(app.base, await importSheet([revised]))).status).toBe(200)
+    const latest = await (await items(app.base, { ...coords, pickId: '2' })).json() as PicksItemsReply
+    expect(latest.items).toHaveLength(3)
+    expect(latest.recommendations).toHaveLength(1)
+    expect(latest.recommendations?.[0]?.sources.map(source => source.item.verdict)).toEqual(['推荐', '需要人看'])
+    expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(409)
+    expect((await write(PICKS_LIBRARY_RESULT_PATH, { ...prior, result: 'clicks' })).status).toBe(200)
+    expect((await write(PICKS_LIBRARY_REMOVE_PATH, prior)).status).toBe(200)
+    expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(409)
+  })
+
+  it('keeps the latest source revision when the tenant receives an earlier sheet late', async () => {
+    const app = await boot()
+    const earlier = await importSheet([PICK_ROWS[0]!])
+    const replacement = await importSheet([PICK_ROWS[1]!])
+    expect((await deliverPicks(app.base, replacement)).status).toBe(200)
+    expect((await deliverPicks(app.base, earlier)).status).toBe(200)
+    const view = await (await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '2' })).json() as PicksItemsReply
+    expect(view.items[0]?.productId).toBe('3851330819125805497')
+    expect(view.recommendations?.map(product => product.item.productId)).toEqual(['3583464131224860917'])
   })
 
   it('rejects the card-data route behind the connection fence', async () => {

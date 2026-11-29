@@ -183,9 +183,9 @@ export function parsePicksAddress(address: string): PicksItemsRequest | undefine
 /** Which product each card's detail view shows, shared by the card and the sidebar. */
 export interface PickSelection {
   /** Show this row in the card's detail view. */
-  select: (address: string, seq: number) => void
+  select: (address: string, seq: string | number) => void
   /** The selected row of one card, or absence before any choice. */
-  useSelected: (address: string) => number | undefined
+  useSelected: (address: string) => string | number | undefined
 }
 
 /**
@@ -193,7 +193,7 @@ export interface PickSelection {
  * @returns a card-keyed selection store with a React subscription.
  */
 export function createPickSelection(): PickSelection {
-  const values = new Map<string, number>()
+  const values = new Map<string, string | number>()
   const listeners = new Set<() => void>()
   const subscribe = (listener: () => void): (() => void) => {
     listeners.add(listener)

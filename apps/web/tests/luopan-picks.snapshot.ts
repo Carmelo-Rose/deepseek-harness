@@ -1,6 +1,6 @@
 // A delivered picks Session drives the real recommendation card and its test library.
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,7 +26,7 @@ const title = '针织围巾'
 const sessionId = SessionId('luopan-picks-2026-11-24')
 const token = 'luopan-picks-snapshot-token'
 
-it('opens a tested pick and allows its saved result to be withdrawn and reselected', async () => {
+it('recovers a saved tenant pick after reload and allows the result to be withdrawn and reselected', async () => {
   const mode = webSnapshotMode()
   const bootstrap = !existsSync(fixture)
   if (bootstrap && mode !== 'refresh') throw new Error('Record the picks fixture with DSH_SNAPSHOT=refresh before replay')
@@ -86,31 +86,42 @@ it('opens a tested pick and allows its saved result to be withdrawn and reselect
   expect(JSON.parse(responseText)).toMatchObject({ sessionId, url, duplicate: false })
   await page.goto(new URL(url, scaffold.baseUrl).toString(), { waitUntil: 'load' })
   const card = page.locator('[data-luopan-picks="1"]')
-  await card.getByRole('button', { name: `查看 ${title} 详情` }).waitFor()
-  await page.getByRole('button', { name: '加入测款', exact: true }).click()
-  await page.getByText(`已将「${title}」加入测款库`, { exact: true }).waitFor()
-  await page.getByRole('button', { name: '查看测款库', exact: true }).click()
-  const pending = card.getByRole('button', { name: `回填结果 · ${title}` })
-  const filled = card.getByRole('button', { name: `查看结果 · ${title}` })
-  await pending.waitFor()
-  expect(await pending.getAttribute('aria-current')).toBe('true')
+  const detail = card.getByRole('button', { name: `查看 ${title} 详情` })
+  await detail.waitFor()
+  const capture = async (name: string): Promise<void> => {
+    const directory = process.env.DSH_LUOPAN_PICKS_SCREENSHOTS
+    if (!directory) return
+    await mkdir(directory, { recursive: true })
+    await page.screenshot({ path: join(directory, name), animations: 'disabled' })
+  }
+  await capture('recommendations.png')
+  await card.getByRole('button', { name: '加入测款', exact: true }).click()
+  await card.getByRole('button', { name: '已加入测款', exact: true }).waitFor()
+  await page.reload({ waitUntil: 'load' })
+  await card.getByRole('button', { name: '已加入测款', exact: true }).waitFor()
+  const openSaved = async (): Promise<void> => {
+    await card.getByRole('button', { name: '我的待测 · 1', exact: true }).click()
+    await detail.click()
+  }
+  await openSaved()
+  await page.getByRole('radio', { name: '起量出单' }).waitFor()
+  await capture('saved-details.png')
   const orders = page.getByRole('radio', { name: '起量出单' })
   const clicks = page.getByRole('radio', { name: '有点击没转化' })
   const save = page.getByRole('button', { name: '保存结果', exact: true })
   expect(await save.isDisabled()).toBe(true)
   await orders.press('Space')
   expect(await orders.isChecked()).toBe(true)
-  expect(await pending.isVisible()).toBe(true)
   await save.click()
-  await filled.waitFor()
+  await card.getByText(/起量出单/).waitFor()
+  await page.reload({ waitUntil: 'load' })
+  await openSaved()
   await page.getByRole('button', { name: '撤回结果', exact: true }).click()
-  await pending.waitFor()
-  expect(await pending.getAttribute('aria-current')).toBe('true')
+  await orders.waitFor()
   expect(await orders.isChecked()).toBe(false)
   await clicks.check()
   await save.click()
-  await filled.waitFor()
-  await card.getByText('有点击没转化', { exact: true }).waitFor()
+  await card.getByText(/有点击没转化/).waitFor()
 
   const session = scaffold.ctx.sessions.get(sessionId)
   if (session === undefined) throw new Error('The delivered picks Session is missing')

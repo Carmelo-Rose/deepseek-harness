@@ -1,7 +1,7 @@
 /** Same-origin, cancellable reads of tenant-authorized report pages. */
 import { z } from 'zod'
 import type {
-  PicksItemsReply, PicksItemsRequest, ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
+  PickProductView, PicksItemsReply, PicksItemsRequest, ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
 } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 
 const product = z.object({
@@ -26,25 +26,34 @@ const pickCard = z.object({
   batchId: text, pickId: text, category: text, source: text, date: text, importedAt: text, dataWindow: text,
   total: z.number(), counts: z.record(z.string(), z.number()), revision: z.number(),
 })
+const origin = z.enum(['import', 'algorithm', 'buyer'])
+const result = z.enum(['orders', 'clicks', 'none'])
 const pickItem = z.object({
   seq: z.number(), verdict: text, title: text, productId: text, compassUrl: text, image: text,
   productUrl: text, shop: text, priceText: text,
   payBand: text, ordersBand: text, rankChange: text, filmable: text, sourceGrade: text, sourcePrice: text, sourceText: text,
-  sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().optional() })),
+  sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().exactOptional() })),
   multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,
-  origin: z.enum(['import', 'algorithm', 'buyer']).optional(),
+  origin: origin.exactOptional(),
   climb: z.object({
     signal: z.enum(['steady', 'surge', 'new']),
     rounds: z.number(),
     ranks: z.array(z.number()),
-  }).optional(),
+  }).exactOptional(),
 })
 const sourceState = z.enum(['ready', 'empty', 'unconfigured', 'unavailable'])
+const pickProduct = z.object({
+  key: text, firstPublishedAt: text, item: pickItem, addedAt: text.exactOptional(), result: result.exactOptional(),
+  sources: z.array(z.object({ sessionId: text, pickId: text, category: text, origin, item: pickItem })),
+}) satisfies z.ZodType<PickProductView>
 const picks = z.object({
   card: pickCard,
   items: z.array(pickItem),
-  sources: z.object({ algorithm: sourceState, buyer: sourceState }).optional(),
-}) as z.ZodType<PicksItemsReply>
+  latestPickId: text.exactOptional(),
+  recommendations: z.array(pickProduct).exactOptional(),
+  saved: z.array(pickProduct).exactOptional(),
+  sources: z.object({ algorithm: sourceState, buyer: sourceState }).exactOptional(),
+}) satisfies z.ZodType<PicksItemsReply>
 const page = { total: z.number().int().nonnegative(), nextCursor: z.string().nullable() }
 
 /** One event or board row as the report endpoints return it. */
@@ -66,9 +75,17 @@ export const reportApi = {
   board: (body: ReportBoardRequest, signal: AbortSignal) => request('/__luopan/report/board', body, z.object({ ...page, rows: z.array(board), runId: z.string() }), signal),
 }
 
-/** Read one published recommendation card's rows. */
+type PickWrite = PicksItemsRequest & { key: string }
+
+/** Read authorized recommendations and change this tenant's test list. */
 export const picksApi = {
   items: (body: PicksItemsRequest, signal: AbortSignal) => request('/__luopan/picks/items', body, picks, signal),
+  put: (body: PickWrite, signal: AbortSignal) =>
+    request('/__luopan/picks/library/put', body, z.object({ product: pickProduct }), signal),
+  remove: (body: PickWrite, signal: AbortSignal) =>
+    request('/__luopan/picks/library/remove', body, z.object({ removed: z.boolean() }), signal),
+  result: (body: PickWrite & { result: NonNullable<PickProductView['result']> | null }, signal: AbortSignal) =>
+    request('/__luopan/picks/library/result', body, z.object({ product: pickProduct }), signal),
 }
 
 /** Plain query functions injected into components. */

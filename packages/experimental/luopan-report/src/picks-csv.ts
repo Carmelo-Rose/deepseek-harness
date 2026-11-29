@@ -31,6 +31,8 @@ export interface ParsedPick {
   /** Douyin product id from the compass link or an id column; empty when absent. */
   productId: string
   compassUrl: string
+  /** Product detail URL supplied by the report, before collector enrichment. */
+  productUrl: string
   shop: string
   priceText: string
   payBand: string
@@ -66,6 +68,7 @@ const HEADERS = {
   verdict: ['结论'],
   productId: ['商品id', 'product_id', 'productid'],
   compassUrl: ['罗盘链接'],
+  productUrl: ['商品页', '商品链接', '商品页链接', '抖音商品链接', '商品详情页', '抖音链接'],
   shop: ['店铺'],
   priceText: ['抖音售价(元)', '抖音售价', '售价'],
   payBand: ['支付金额'],
@@ -187,17 +190,32 @@ export function splitTitleCell(cell: string): { title: string; url: string } {
 }
 
 /**
- * Read `product_id` from a compass detail link.
- * @param url - compass URL.
+ * Read the listing id from an HTTP(S) Douyin or Compass product detail link.
+ * @param url - product or compass URL.
  * @returns the decimal id, or empty.
  */
 export function productIdOf(url: string): string {
+  return listingLink(url)?.id ?? ''
+}
+
+/**
+ * Identify a supported listing link and the type of detail page it opens.
+ * @param raw - original URL from a review or frozen row.
+ * @returns the page kind and platform id, when the URL identifies a product.
+ */
+export function listingLink(raw: string): { kind: 'compass' | 'product'; id: string } | undefined {
+  let url: URL
   try {
-    const id = new URL(url).searchParams.get('product_id') ?? ''
-    return /^\d{1,32}$/.test(id) ? id : ''
+    url = new URL(raw)
   } catch {
-    return ''
+    return undefined
   }
+  if (!['http:', 'https:'].includes(url.protocol) || !/(?:^|\.)(?:douyin\.com|jinritemai\.com)$/.test(url.hostname)) return undefined
+  const kind = url.hostname.startsWith('compass.') ? 'compass' : 'product'
+  const pathId = /\/(?:product|goods|item)\/(\d{1,32})(?:\/|$)/i.exec(url.pathname)?.[1]
+  const detail = /(?:^|\/)(?:detail|item|goods|product)(?:[/.]|$)/i.test(url.pathname)
+  const id = url.searchParams.get('product_id') || url.searchParams.get('productId') || (detail && url.searchParams.get('id')) || pathId
+  return typeof id === 'string' && /^\d{1,32}$/.test(id) ? { kind, id } : undefined
 }
 
 /**
@@ -302,12 +320,15 @@ export function parsePickSheet(text: string): ParsedPickSheet {
   }
   const items: ParsedPick[] = []
   for (const row of body) {
-    const { title, url } = splitTitleCell(cell(row, 'title'))
+    const titleCell = cell(row, 'title')
+    const { title, url } = splitTitleCell(titleCell)
     if (title === '') continue
-    const compassUrl = cell(row, 'compassUrl') || url
+    const links = [cell(row, 'compassUrl'), cell(row, 'productUrl'), ...(titleCell.match(CELL_URL) ?? [])].filter(Boolean)
+    const productUrl = links.find(link => listingLink(link)?.kind === 'product') || cell(row, 'productUrl')
+    const compassUrl = links.find(link => listingLink(link)?.kind === 'compass') || (productUrl ? '' : cell(row, 'compassUrl') || url)
     const evidence = cell(row, 'evidence')
     const idColumn = cell(row, 'productId')
-    const productId = productIdOf(compassUrl)
+    const productId = productIdOf(compassUrl) || productIdOf(productUrl)
       || (/^\d{1,32}$/.test(idColumn) ? idColumn : '')
       || (/商品ID\s*(\d{6,32})/i.exec(evidence)?.[1] ?? '')
     const sourceText = cell(row, 'sourceText')
@@ -318,6 +339,7 @@ export function parsePickSheet(text: string): ParsedPickSheet {
       title,
       productId,
       compassUrl,
+      productUrl,
       shop: cell(row, 'shop'),
       priceText: cell(row, 'priceText'),
       payBand: cell(row, 'payBand'),

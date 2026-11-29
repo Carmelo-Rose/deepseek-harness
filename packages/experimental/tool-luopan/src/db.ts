@@ -1156,13 +1156,15 @@ export function listReportBoardScopes(
  * A database without the ledger tables, and a copy that holds only unpublished
  * batches, both answer with an empty list.
  * @param db - open read-only connection.
+ * @param beijingDay - optional Beijing business date in YYYY-MM-DD form.
  * @returns published batches in Beijing-time order.
  */
-export function listPublishedReportBatches(db: DatabaseSync): ReportBatch[] {
+export function listPublishedReportBatches(db: DatabaseSync, beijingDay?: string): ReportBatch[] {
   if (!hasReportDeliveryTables(db)) return []
+  const dayClause = beijingDay === undefined ? '' : " AND date(beijing_time, '+8 hours') = ?"
   const rows = db.prepare(
-    "SELECT batch_id FROM report_delivery WHERE dsh_status = 'published' ORDER BY beijing_time ASC, batch_id ASC",
-  ).all() as Array<Record<string, unknown>>
+    `SELECT batch_id FROM report_delivery WHERE dsh_status = 'published'${dayClause} ORDER BY beijing_time ASC, batch_id ASC`,
+  ).all(...beijingDay === undefined ? [] : [beijingDay]) as Array<Record<string, unknown>>
   const batches: ReportBatch[] = []
   for (const row of rows) {
     const batch = getReportBatch(db, textOf(row.batch_id))

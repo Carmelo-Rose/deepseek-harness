@@ -21,11 +21,14 @@
   en: e84d659fd6afc368
   zh: 5d26cb4749b1c324
 /deepseek-ai-dsh-experimental-luopan-report/recommendation-cards:
-  en: 97a23cb465ac340f
-  zh: d98fed83dd619fe0
+  en: 6020aaf0e610fa35
+  zh: cf1fb058212b0550
+/deepseek-ai-dsh-experimental-luopan-report/recommendation-cards/private-buyer-trial-import:
+  en: e6b9dedd9ab47ca2
+  zh: 3672609f8ecb562d
 /deepseek-ai-dsh-experimental-luopan-report/config:
-  en: 4e5b2a808a90a852
-  zh: 4c2cd81d3b5c7dd4
+  en: 88f88f3588d42a53
+  zh: c6f0bdb0253ecd14
 /deepseek-ai-dsh-experimental-luopan-report/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -54,8 +57,8 @@
   en: 19cbe3960281ca2e
   zh: abea83e2096ea9e5
 /deepseek-ai-dsh-experimental-luopan-report/known-limitations-and-deferred-work:
-  en: d3666b3af74affd4
-  zh: 7a3050fc28a2a748
+  en: 759dcb6a8a921992
+  zh: e104b04becbd4d76
 /deepseek-ai-dsh-experimental-luopan-report/known-limitations-and-deferred-work/dev-note:
-  en: 08c69cc6e31d4ddb
-  zh: e7fc8612ee75f681
+  en: 44945eb867cae605
+  zh: 6a9b19b9eceebc9c
