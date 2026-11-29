@@ -68,6 +68,8 @@ Add `--gateway <delivery-endpoint-url>` and, when needed, `--token-file <path>` 
 
 `POST /__luopan/picks/items` accepts the published `sessionId` and `pickId`. Its `items` retain the rows of that original report. `recommendations` groups explicitly recommended listings from the day's cards delivered to the requesting tenant and retains each source's reason. Items from different shops with distinct product IDs remain separate. `saved` contains the tenant's persisted selection. `POST /__luopan/picks/library/put` requires a published card available to this tenant that recommends the product. `/__luopan/picks/library/remove` removes a saved product; `/__luopan/picks/library/result` records or clears its test result. Opening the card reads published data only.
 
+To control recommendations independently of reports, set `requirePicksAccess: true` on `luopan-report` and mount `@deepseek-ai/dsh-experimental-luopan-report/picks-access` for authorized tenants. Without that plugin, picks delivery and all four picks data routes return 403; report delivery and report routes remain available. The default is `false` for compositions without this policy. Revocation does not erase existing Sessions: their published event metadata, including category and counts, remains accessible through Session APIs.
+
 ### Private buyer trial import
 
 Run the [trial importer](scripts/sync_buyer_trials.py) separately against a dedicated internal SQLite file. It accepts an inclusive Beijing date range, UTF-8 handoff CSVs (with or without a BOM), and an optional result file produced by the scorer. The public report service and delivery command do not read this database.
@@ -94,6 +96,7 @@ Each version 1 outcome names the handoff path relative to `--bets-dir` (use `/`)
 | `busyTimeoutMs` | `10000` | Milliseconds one statement waits for the collector's write lock. |
 | `defaultWorkspace` | `''` | Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned to a Workspace. |
 | `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | Absolute path of the recommendation store `picks.db` the `picks` lane reads. |
+| `requirePicksAccess` | `false` | Require the separately mounted picks access plugin for recommendation delivery and data access. |
 
 ```yaml
 - id: luopan-report

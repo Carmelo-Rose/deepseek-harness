@@ -25,6 +25,7 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import * as LuopanReport from '../src/index.ts'
+import * as PicksAccess from '../src/picks-access.ts'
 import {
   CANDIDATES_LIST_PATH,
   CANDIDATES_PUT_PATH,
@@ -67,6 +68,8 @@ async function boot(options: {
   created?: unknown[]
   storage?: boolean
   storageRoot?: string
+  requirePicksAccess?: boolean
+  grantPicksAccess?: boolean
 } = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
@@ -137,6 +140,11 @@ async function boot(options: {
     `    tokenFile: '${tokenFile.replaceAll('\\', '/')}'`,
     `    dbPath: '${dbPath.replaceAll('\\', '/')}'`,
     `    picksDbPath: '${join(root, 'picks.db').replaceAll('\\', '/')}'`,
+    `    requirePicksAccess: ${String(options.requirePicksAccess ?? false)}`,
+    ...options.grantPicksAccess === true ? [
+      '- id: luopan-picks-access',
+      "  name: '@deepseek-ai/dsh-experimental-luopan-report/picks-access'",
+    ] : [],
     '',
   ].join('\n'))
 
@@ -186,6 +194,7 @@ async function boot(options: {
     ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain],
     ['@deepseek-ai/dsh-experimental-luopan-report', LuopanReport],
+    ['@deepseek-ai/dsh-experimental-luopan-report/picks-access', PicksAccess],
   ])
   // The Loader reads this table only through `import`; the other module-loader
   // members belong to Node's private loader.
@@ -474,6 +483,42 @@ describe('luopan picks lane (real Loader composition)', () => {
     const session = context?.sessions.get(SessionId('luopan-picks-2026-11-24'))
     return session?.snapshotEvents().filter(event => event.type === 'luopan/picks-published') ?? []
   }
+
+  it('requires the Loader grant for picks while retaining report delivery', async () => {
+    const app = await boot({ requirePicksAccess: true, grantPicksAccess: true, storage: true })
+    const batchId = await importSheet()
+    expect((await deliverPicks(app.base, batchId)).status).toBe(200)
+    const coordinates = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    expect((await items(app.base, coordinates)).status).toBe(200)
+
+    const grant = [...context!.loader.entries()].find(entry => entry.options.id === 'luopan-picks-access')?.fiber
+    expect(grant).toBeDefined()
+    await grant!.dispose()
+    expect(context!.get('luopanPicksAccess')).toBeUndefined()
+    const denied = await deliverPicks(app.base, batchId)
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toEqual({ error: 'picks access denied' })
+    for (const path of [PICKS_ITEMS_PATH, PICKS_LIBRARY_PUT_PATH, PICKS_LIBRARY_REMOVE_PATH, PICKS_LIBRARY_RESULT_PATH]) {
+      const response = await fetch(`${app.base}${path}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...coordinates, key: 'existing', result: null }),
+      })
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({ error: 'picks access denied' })
+    }
+    const report = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video_order'] }),
+    })
+    expect(report.status).toBe(200)
+    expect(publishedEvents('luopan-main-2026-09-22')).toHaveLength(1)
+  })
+
+  it('denies picks when a required grant was never mounted', async () => {
+    const app = await boot({ requirePicksAccess: true })
+    expect((await deliverPicks(app.base, 'missing')).status).toBe(403)
+    expect((await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })).status).toBe(403)
+  })
 
   it('publishes a pick card into the daily 推荐 Session once per batch and marks updated sheets', async () => {
     const app = await boot()

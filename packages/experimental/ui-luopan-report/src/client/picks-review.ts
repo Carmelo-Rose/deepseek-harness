@@ -61,6 +61,7 @@ const EMPTY: LineSnapshot = {
 }
 
 /**
+ * Decide whether a rank history has a meaningful consecutive run.
  * @param rounds - consecutive board observations.
  * @returns whether the detail should show the run length.
  */
@@ -69,6 +70,7 @@ export function showClimbRounds(rounds: number): boolean {
 }
 
 /**
+ * Format a chronological rank history.
  * @param ranks - observations in chronological order.
  * @returns the rank trail displayed in the detail.
  */
@@ -77,6 +79,7 @@ export function climbTrajectory(ranks: readonly number[]): string {
 }
 
 /**
+ * Format the most recent rank.
  * @param ranks - observations in chronological order.
  * @returns the final rank, or an empty label if none was observed.
  */
@@ -91,6 +94,7 @@ function sheetOrigin(source: string): PickOrigin {
 }
 
 /**
+ * Prepare original sheet rows for selection.
  * @param items - original sheet rows in publication order.
  * @param source - batch source used by historical rows without an origin.
  * @returns published rows with their sheet sequence as the selection key.
@@ -106,6 +110,7 @@ function productRow(product: PickProductView): ReviewRow {
 }
 
 /**
+ * Select rows for the active recommendation view.
  * @param view - the active list, original report or tenant watchlist.
  * @param reply - published rows and saved products available to this tenant.
  * @param filters - source and category applied to daily recommendations.
@@ -124,6 +129,7 @@ export function rowsFor(view: CardView, reply: PicksItemsReply, filters: Pick<Li
 }
 
 /**
+ * Collect the origins that recommended a product.
  * @param product - a product and its published evidence.
  * @returns distinct sources that explicitly recommended it.
  */
@@ -132,6 +138,7 @@ export function recommendingOrigins(product: PickProductView): PickOrigin[] {
 }
 
 /**
+ * Identify the local screening state for one card.
  * @param sessionId - daily recommendation session.
  * @param pickId - published card sequence.
  * @returns the card's local screening-state key.

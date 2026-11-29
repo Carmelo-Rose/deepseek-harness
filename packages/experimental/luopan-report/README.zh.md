@@ -68,6 +68,8 @@ CSV 导入按表头读取「商品」和「结论」，保留原报告每行结�
 
 `POST /__luopan/picks/items` 接收已发布卡片的 `sessionId` 和 `pickId`。`items` 保留该份原报告的行；`recommendations` 汇总当天已发给当前租户的卡片中获明确推荐的商品，并保留各来源理由。不同店铺的商品编号不同时分别展示。`saved` 是当前租户持久保存的待测清单。`POST /__luopan/picks/library/put` 加入待测时，后端校验本租户能打开指定正式卡且该卡确有推荐该商品。`/__luopan/picks/library/remove` 移出商品，`/__luopan/picks/library/result` 登记或清除测款结果。打开卡片只读取已发布的数据。
 
+如需独立于报告控制推荐功能，在 `luopan-report` 中设置 `requirePicksAccess: true`，并为获授权租户挂载 `@deepseek-ai/dsh-experimental-luopan-report/picks-access`。未挂载该插件时，选品投递和四个选品数据接口返回 403；报告投递和报告接口仍可使用。没有此策略的组合默认使用 `false`。撤权不会删除已有会话：会话 API 仍可读取发布事件中的品类、数量等元数据。
+
 <a id="private-buyer-trial-import"></a>
 ### 内部买手试跑导入
 
@@ -95,6 +97,7 @@ python packages/experimental/luopan-report/scripts/sync_buyer_trials.py --bets-d
 | `busyTimeoutMs` | `10000` | 单条语句等待采集端写锁的毫秒数。 |
 | `defaultWorkspace` | `''` | 投递未指名 workspace 时使用的注册表 id 或路径；为空则任务不挂到任何 Workspace。 |
 | `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | `picks` 线路读取的推荐库 `picks.db` 的绝对路径。 |
+| `requirePicksAccess` | `false` | 推荐投递和数据访问需要单独挂载选品授权插件。 |
 
 ```yaml
 - id: luopan-report

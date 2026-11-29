@@ -114,10 +114,13 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
+  /** Require the luopan-picks-access plugin for recommendation operations. */
+  requirePicksAccess?: boolean
 }
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: z<Config> = z.object({
+  requirePicksAccess: z.boolean().default(false).description('Require the luopan-picks-access plugin for recommendation delivery and access.'),
   tokenFile: z.string().default('gateway/.luopan-internal-token').description('Shared internal token file, resolved against the backend working directory.'),
   dbPath: z.string().default('D:\\hyk_sort\\apps\\luopan\\data\\compass.db').description("Absolute path of the luopan collector's compass.db."),
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
@@ -135,6 +138,7 @@ export type ResolvedConfig = Required<Config>
  */
 export function resolveConfig(config: Config): ResolvedConfig {
   return {
+    requirePicksAccess: config.requirePicksAccess ?? false,
     tokenFile: config.tokenFile ?? 'gateway/.luopan-internal-token',
     dbPath: config.dbPath ?? 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db',
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
@@ -277,7 +281,7 @@ export function apply(ctx: Context, config: Config): void {
     picksConnection?.close()
     picksConnection = undefined
   }, 'luopan-report: picks.db connection')
-  const picks = registerPicks(ctx, picksDatabase)
+  const picks = registerPicks(ctx, picksDatabase, resolved.requirePicksAccess)
 
   registerReportDataRoutes(ctx, database)
   // Candidates need durable tenant storage; a composition without it serves

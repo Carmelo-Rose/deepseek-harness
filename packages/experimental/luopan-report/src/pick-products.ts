@@ -3,6 +3,7 @@ import type { PickEvidenceView, PickItemView, PickProductView } from './report-a
 import type { LuopanPicksPublished } from './types.ts'
 import { originOfSource } from './picks-sources.ts'
 
+/** A published batch and its rows in tenant delivery order. */
 export interface PublishedSheet {
   card: LuopanPicksPublished
   publishedAt: string

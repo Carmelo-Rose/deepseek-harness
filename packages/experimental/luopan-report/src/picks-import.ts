@@ -186,6 +186,11 @@ function sheetBatchId(db: DatabaseSync, publication: ReviewPublication): string 
  * @returns the new or previously frozen batch coordinates.
  */
 export function storePublication(options: ReviewPublication, facts?: ReadonlyMap<string, CollectorFacts>): ImportPicksResult
+/**
+ * Freeze an algorithm revision if a selection or withdrawal exists.
+ * @param options - algorithm batch facts and its complete rows.
+ * @returns the frozen batch coordinates, or undefined when nothing has been published.
+ */
 export function storePublication(options: AlgorithmPublication): ImportPicksResult | undefined
 export function storePublication(options: ReviewPublication | AlgorithmPublication, facts?: ReadonlyMap<string, CollectorFacts>):
 ImportPicksResult | undefined {

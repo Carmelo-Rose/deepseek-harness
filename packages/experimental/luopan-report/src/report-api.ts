@@ -30,7 +30,9 @@ export const CANDIDATES_REMOVE_PATH = '/__luopan/candidates/remove'
 export const PICKS_ITEMS_PATH = '/__luopan/picks/items'
 /** Tenant-local selections, authorized by published pick-card coordinates. */
 export const PICKS_LIBRARY_PUT_PATH = '/__luopan/picks/library/put'
+/** Remove one saved tenant selection. */
 export const PICKS_LIBRARY_REMOVE_PATH = '/__luopan/picks/library/remove'
+/** Record or clear a saved selection's test result. */
 export const PICKS_LIBRARY_RESULT_PATH = '/__luopan/picks/library/result'
 
 /** Every report data request carries the report's coordinates. */

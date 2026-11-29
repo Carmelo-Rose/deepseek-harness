@@ -31,6 +31,7 @@ import { pickLibrary } from './picks-library.ts'
 import { PICKS_ITEMS_PATH, PICKS_LIBRARY_PUT_PATH, PICKS_LIBRARY_REMOVE_PATH, PICKS_LIBRARY_RESULT_PATH, PICK_RESULTS, type PicksItemsReply } from './report-api.ts'
 import { serve } from './report-data.ts'
 import type { LuopanPicksPublished, LuopanPicksState } from './types.ts'
+import type {} from './picks-access.ts'
 
 export { PICKS_LANE } from './picks-import.ts'
 /** Daily Session title prefix of the picks lane. */
@@ -67,9 +68,13 @@ export interface PicksLane {
  * Register the `luopanPicks` projection and the card-data route.
  * @param ctx - plugin context carrying the injected services.
  * @param picksDatabase - lazy read-only `picks.db` connection.
+ * @param requireAccess - require the separately mounted tenant grant.
  * @returns the delivery half for the shared deliveries route.
  */
-export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): PicksLane {
+export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, requireAccess = false): PicksLane {
+  const requireGrant = (): void => {
+    if (requireAccess && ctx.get('luopanPicksAccess') === undefined) throw new DeliveryError(403, 'picks access denied')
+  }
   let library: ReturnType<typeof pickLibrary> | undefined
   ctx.inject(['storageDomain'], (scope: Context) => {
     library = pickLibrary(scope)
@@ -104,12 +109,14 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): 
   const picksOf = (session: Session) => handle?.stateOf(session).picks ?? []
   const ready = registration.then(() => undefined, () => undefined)
   const authorized = async (body: Record<string, unknown>) => {
+    requireGrant()
     const { sessionId, pickId } = body
     if (typeof sessionId !== 'string' || typeof pickId !== 'string') throw new DeliveryError(400, 'expected { sessionId, pickId }')
     if (!PICKS_SESSION_ID.test(sessionId) || !/^\d{1,9}$/.test(pickId)) throw new DeliveryError(404, 'not found')
     await ready
     if (!handle) throw new DeliveryError(503, 'picks projection unavailable')
     const session = await existingSession(ctx, brandString<SessionId>(sessionId))
+    requireGrant()
     const cards = picksOf(session).filter(entry => isFormalPickSource(entry.source))
     const card = cards.find(entry => entry.pickId === pickId)
     if (!card) throw new DeliveryError(404, 'not found')
@@ -170,13 +177,16 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync): 
   })
 
   const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string): Promise<DeliveryReply> => {
+    requireGrant()
     await ready
+    requireGrant()
     if (registrationError !== undefined) throw new DeliveryError(503, 'picks projection unavailable')
     const batch = getPickBatch(picksDatabase(), delivery.batchId)
     if (batch === undefined) throw new DeliveryError(404, `batch ${delivery.batchId} not found in picks.db`)
     if (!isFormalPickSource(batch.source)) throw new DeliveryError(403, 'batch is not an approved recommendation source')
     const date = batch.businessDate ?? beijingDate(batch.beijingTime)
     const { session, sessionId } = await openDailySession(ctx, defaultWorkspace, delivery, date)
+    requireGrant()
     const picks = picksOf(session)
     const existing = picks.find(ref => ref.batchId === delivery.batchId)
     if (existing !== undefined) {

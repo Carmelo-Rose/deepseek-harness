@@ -29,11 +29,18 @@ const librarySpec = defineDomain({
   tables: { products: domainTable<string, PickProductView>(pickProductSchema) },
 })
 
+interface PickLibrary {
+  list(): Promise<PickProductView[]>
+  put(product: PickProductView): Promise<PickProductView>
+  remove(key: string): Promise<boolean>
+  result(key: string, value: PickProductView['result']): Promise<PickProductView>
+}
+
 /** Open on demand, and serialize first-writer selections with later removals and results.
  * @param ctx - tenant storage scope; closed on plugin disposal.
  * @returns operations on the tenant's saved product snapshots.
  */
-export function pickLibrary(ctx: Context) {
+export function pickLibrary(ctx: Context): PickLibrary {
   let opened: Promise<Domain<typeof librarySpec>> | undefined
   const open = () => (opened ??= ctx.storageDomain.open(librarySpec).catch((error: unknown) => {
     opened = undefined

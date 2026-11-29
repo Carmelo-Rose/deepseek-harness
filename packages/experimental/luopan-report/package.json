@@ -28,6 +28,10 @@
     "./report-api": {
       "types": "./lib/types/report-api.d.ts",
       "default": "./lib/types/report-api.js"
+    },
+    "./picks-access": {
+      "types": "./lib/types/picks-access.d.ts",
+      "default": "./lib/types/picks-access.js"
     }
   },
   "files": [
