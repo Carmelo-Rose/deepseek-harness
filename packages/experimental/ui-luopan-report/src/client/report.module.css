@@ -140,7 +140,7 @@
 }
 
 /* Recommendation cards */
-.card[data-luopan-picks] { container-type: inline-size; --pick-cols: 48px minmax(0, 1fr) 84px 60px 64px; }
+.card[data-luopan-picks] { container-type: inline-size; --pick-cols: 48px minmax(0, 1fr) auto; }
 .cardHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .card .cardHeader small { display: inline; }
 .picksBadge { display: inline-block; margin: 0 6px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 500; line-height: 18px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); }
@@ -149,7 +149,7 @@
 .picksCountMain { color: var(--dsw-alias-state-warn-label); font-weight: 500; }
 .card .picksNote { color: var(--dsw-alias-label-secondary); }
 .card .picksNote button { margin: 0 0 0 6px; }
-.picksTable { margin-top: 10px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 10px; overflow: hidden; }
+.picksTable { margin-top: 10px; }
 .picksHead, .pickRow { display: grid; grid-template-columns: var(--pick-cols); column-gap: 10px; align-items: center; }
 .picksHead { padding: 6px 10px; font-size: 11px; color: var(--dsw-alias-label-tertiary); border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .picksHead span:nth-last-child(-n+3) { text-align: right; }
@@ -157,7 +157,10 @@
 .picksGroupTitle { display: flex; gap: 6px; align-items: baseline; padding: 6px 10px 2px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
 .picksGroupTitle span { font-weight: 400; color: var(--dsw-alias-label-tertiary); }
 .picksGroupMain { color: var(--dsw-alias-state-warn-label); }
-.pickRow { position: relative; padding: 6px 10px; }
+.pickRow { position: relative; padding: 16px 4px; gap: 8px 14px; }
+.pickRow + .pickRow { border-top: 1px solid var(--dsw-alias-border-l1); }
+.pickRow:has([data-pick-thumb]) { grid-template-columns: minmax(0, 1fr) auto; }
+.pickRow [data-pick-thumb] { display: none; }
 .pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .pickRow[data-active] { background: color-mix(in srgb, var(--dsw-alias-link) 10%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-link); }
 .pickRowOpen { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
@@ -166,15 +169,15 @@
 .pickZoom { position: relative; z-index: 1; display: block; margin: 0; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; line-height: 0; }
 .pickZoom:focus-visible { outline: 2px solid var(--dsw-alias-link); outline-offset: 2px; }
 .pickTitleLine { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
-.pickTitleText { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickTitleText { position: relative; z-index: 1; min-width: 0; font-size: 16px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
 span.pickTitleText { pointer-events: none; }
-a.pickTitleText { color: var(--dsw-alias-link); text-decoration: none; }
+a.pickTitleText { color: inherit; text-decoration: none; }
 a.pickTitleText:hover { text-decoration: underline; }
 .pickLinks { display: flex; gap: 10px; font-size: 12px; }
 .pickLinks a { position: relative; z-index: 1; color: var(--dsw-alias-link); text-decoration: none; }
 .pickLinks a:hover { text-decoration: underline; }
 .pickThumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
-.pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pickMain { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .pickMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .card .pickLibraryAction { margin: 0; padding: 0; border: 0; color: var(--dsw-alias-link); }
 .pickLibraryAction::before { content: ''; position: absolute; inset: 0; }
@@ -182,9 +185,9 @@ a.pickTitleText:hover { text-decoration: underline; }
 .pickNum { position: relative; z-index: 1; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .pickSoft { color: var(--dsw-alias-label-tertiary); }
 @container (max-width: 420px) {
-  .card[data-luopan-picks] { --pick-cols: 40px minmax(0, 1fr) 80px 52px; }
+  .card[data-luopan-picks] { --pick-cols: 40px minmax(0, 1fr) auto; }
   .pickThumb { width: 40px; height: 40px; }
-  .picksHead span:last-child, .pickRow > span:last-child { display: none; }
+
 }
 
 /* Recommendation detail in the right sidebar */
@@ -217,7 +220,7 @@ a.pickTitleText:hover { text-decoration: underline; }
 
 /* AI picks screening. Gray text and hairlines only; climb names are not badges. */
 .picksHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
-.picksTitle { font-size: 16px; font-weight: 500; }
+.picksTitle { margin: 0; font-size: 22px; font-weight: 500; line-height: 1.4; }
 .picksHeadActions, .picksActionRow, .picksSheetFoot, .picksPrefRow { display: flex; align-items: baseline; gap: 8px; }
 .picksHeadActions, .picksSheetFoot { justify-content: space-between; }
 .card .picksHeadActions button { margin: 0; }
@@ -263,3 +266,28 @@ a.pickTitleText:hover { text-decoration: underline; }
 .picksClimb { display: grid; gap: 2px; }
 .picksClimb p { margin: 0; }
 .picksSection h3 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.pickReason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--dsw-alias-label-primary); font-size: 13px; }
+.pickMain { pointer-events: none; }
+.pickMain a { pointer-events: auto; }
+.card .pickSave { position: relative; z-index: 1; margin: 0; border: 0; padding: 8px 14px; border-radius: 8px; background: var(--dsw-alias-label-primary); color: var(--dsw-alias-label-primary-inverted); white-space: nowrap; }
+.card .pickSave:disabled { color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-interactive-bg-hover); cursor: default; }
+.archiveCard { margin: 10px 0; padding: 0 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.archiveCard strong { font-weight: 400; }
+.archiveCard button { cursor: pointer; }
+.card[data-luopan-picks] { padding: clamp(16px, 3vw, 24px); }
+.picksHeader { align-items: center; }
+.pickDate { display: block; margin-bottom: 3px; color: var(--dsw-alias-label-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pickCount { margin-right: auto; font-weight: 500; }
+.pickPrice { color: var(--dsw-alias-label-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.pickOrigin { border-radius: 5px; padding: 1px 6px; background: color-mix(in srgb, var(--dsw-alias-link) 8%, transparent); color: var(--dsw-alias-label-primary-bluish); }
+.picksFilters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 16px 0 0; padding: 8px 10px; background: var(--dsw-alias-interactive-bg-hover); border-radius: 8px; }
+.picksFilters select { font: inherit; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; padding: 3px 6px; }
+.pickEvidence { display: grid; gap: 6px; margin-top: 10px; padding: 12px; background: var(--dsw-alias-interactive-bg-hover); border-radius: 8px; }
+.pickEvidence strong { font-size: 12px; font-weight: 500; }
+.picksHeadActions { flex-wrap: wrap; }
+@container (max-width: 330px) {
+  .pickSave { grid-column: 2; justify-self: start; }
+  .pickRow { grid-template-columns: 40px minmax(0, 1fr); }
+  .pickRow:has([data-pick-thumb]) { grid-template-columns: minmax(0, 1fr); }
+  .pickRow:has([data-pick-thumb]) .pickSave { grid-column: 1; }
+}

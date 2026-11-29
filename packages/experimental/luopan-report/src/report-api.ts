@@ -28,6 +28,12 @@ export const CANDIDATES_PUT_PATH = '/__luopan/candidates/put'
 export const CANDIDATES_REMOVE_PATH = '/__luopan/candidates/remove'
 /** Every row of one published recommendation card. */
 export const PICKS_ITEMS_PATH = '/__luopan/picks/items'
+/** Tenant-local selections, authorized by published pick-card coordinates. */
+export const PICKS_LIBRARY_PUT_PATH = '/__luopan/picks/library/put'
+/** Remove one saved tenant selection. */
+export const PICKS_LIBRARY_REMOVE_PATH = '/__luopan/picks/library/remove'
+/** Record or clear a saved selection's test result. */
+export const PICKS_LIBRARY_RESULT_PATH = '/__luopan/picks/library/result'
 
 /** Every report data request carries the report's coordinates. */
 export interface ReportAccessRequest {
@@ -258,10 +264,33 @@ export interface PickItemView {
   climb?: PickClimbView
 }
 
-/** The card's header, its sheet, and the live algorithm and buyer rows for that day. */
+/** One original report row contributing a recommendation or a review. */
+export interface PickEvidenceView extends PicksItemsRequest {
+  category: string
+  origin: PickOrigin
+  item: PickItemView
+}
+
+/** A distinct published product and the evidence available at selection time. */
+export interface PickProductView {
+  key: string
+  item: PickItemView
+  firstPublishedAt: string
+  sources: PickEvidenceView[]
+  addedAt?: string
+  result?: 'orders' | 'clicks' | 'none'
+}
+
+/** Test results recorded in a tenant's watchlist. */
+export const PICK_RESULTS = ['orders', 'clicks', 'none'] as const
+
+/** Original report rows, authorized daily recommendations and this tenant's watchlist. */
 export interface PicksItemsReply {
   card: LuopanPicksPublished
   items: PickItemView[]
   /** Omitted only by older callers. The host always sends it. */
   sources?: PicksSourceStatus
+  recommendations?: PickProductView[]
+  saved?: PickProductView[]
+  latestPickId?: string
 }

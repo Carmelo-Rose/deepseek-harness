@@ -70,7 +70,6 @@ import { registerCandidateRoutes } from './candidates.ts'
 import { beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
 import { openPicksDatabase } from './picks-db.ts'
 import { PICKS_LABEL, PICKS_LANE, registerPicks } from './picks.ts'
-import { createPicksSupplement, type RecommendationTunables } from './picks-sources.ts'
 
 export type { LuopanPicksPublished, LuopanPicksState, LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
 
@@ -115,45 +114,18 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
-  /**
-   * Read-only copy of `compass.db` used to score algorithm picks.
-   * Empty uses `$DSH_HOME/compass.db` when that file exists, and never the collector `dbPath`.
-   */
-  recommendationDbPath?: string
-  /**
-   * Buyer handoff snapshot: one CSV file, or a directory of 押注 CSV files.
-   * Empty uses `$DSH_HOME/buyer-picks` when that directory exists.
-   */
-  buyerSnapshotPath?: string
-  /** How many algorithm rows one card keeps, highest score first. */
-  recommendationLimit?: number
-  /** Recent snapshot rounds inspected for a rank trajectory. */
-  recommendationHistoryRounds?: number
-  /** Single-round rank climb that classifies a sharp jump. */
-  surgeDeltaThreshold?: number
-  /** Price ceiling in CNY at or below which a low-price caution is recorded. */
-  lowPriceCautionMax?: number
-  /** Price floor in CNY at or above which a high-price caution is recorded. */
-  highPriceCautionMin?: number
-  /** Price ceiling in CNY at or below which an ultra-low price loses score. */
-  ultraLowPriceMax?: number
+  /** Require the luopan-picks-access plugin for recommendation operations. */
+  requirePicksAccess?: boolean
 }
 
 /** Schemastery validator/default for {@link Config}. */
 export const Config: z<Config> = z.object({
+  requirePicksAccess: z.boolean().default(false).description('Require the luopan-picks-access plugin for recommendation delivery and access.'),
   tokenFile: z.string().default('gateway/.luopan-internal-token').description('Shared internal token file, resolved against the backend working directory.'),
   dbPath: z.string().default('D:\\hyk_sort\\apps\\luopan\\data\\compass.db').description("Absolute path of the luopan collector's compass.db."),
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
   defaultWorkspace: z.string().default('').description('Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned.'),
   picksDbPath: z.string().default('D:\\hyk_sort\\apps\\luopan-picks\\picks.db').description('Absolute path of the recommendation store picks.db read by the picks lane.'),
-  recommendationDbPath: z.string().default('').description('Read-only compass.db copy for algorithm scores. Empty uses $DSH_HOME/compass.db and never dbPath.'),
-  buyerSnapshotPath: z.string().default('').description('Buyer handoff CSV file or directory. Empty uses $DSH_HOME/buyer-picks.'),
-  recommendationLimit: z.number().default(8).description('Algorithm rows kept on one card, highest score first.'),
-  recommendationHistoryRounds: z.number().default(5).description('Recent snapshot rounds inspected for a rank trajectory.'),
-  surgeDeltaThreshold: z.number().default(50).description('Single-round rank climb that classifies a sharp jump.'),
-  lowPriceCautionMax: z.number().default(15).description('Price ceiling in CNY at or below which a low-price caution is recorded.'),
-  highPriceCautionMin: z.number().default(199).description('Price floor in CNY at or above which a high-price caution is recorded.'),
-  ultraLowPriceMax: z.number().default(9.9).description('Price ceiling in CNY at or below which an ultra-low price loses score.'),
 })
 
 /** Config after schemastery applies field defaults. */
@@ -165,60 +137,13 @@ export type ResolvedConfig = Required<Config>
  * @returns the fully resolved configuration.
  */
 export function resolveConfig(config: Config): ResolvedConfig {
-  const tunables = recommendationTunables(config)
   return {
+    requirePicksAccess: config.requirePicksAccess ?? false,
     tokenFile: config.tokenFile ?? 'gateway/.luopan-internal-token',
     dbPath: config.dbPath ?? 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db',
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
     defaultWorkspace: config.defaultWorkspace ?? '',
     picksDbPath: config.picksDbPath ?? 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db',
-    recommendationDbPath: config.recommendationDbPath ?? '',
-    buyerSnapshotPath: config.buyerSnapshotPath ?? '',
-    ...tunables,
-  }
-}
-
-function recommendationTunables(config: Config): RecommendationTunables & {
-  recommendationLimit: number
-  recommendationHistoryRounds: number
-  surgeDeltaThreshold: number
-  lowPriceCautionMax: number
-  highPriceCautionMin: number
-  ultraLowPriceMax: number
-} {
-  const recommendationLimit = config.recommendationLimit ?? 8
-  const recommendationHistoryRounds = config.recommendationHistoryRounds ?? 5
-  const surgeDeltaThreshold = config.surgeDeltaThreshold ?? 50
-  const lowPriceCautionMax = config.lowPriceCautionMax ?? 15
-  const highPriceCautionMin = config.highPriceCautionMin ?? 199
-  const ultraLowPriceMax = config.ultraLowPriceMax ?? 9.9
-  if (!Number.isInteger(recommendationLimit) || recommendationLimit < 1) {
-    throw new Error(`luopan-report: recommendationLimit must be a positive integer, got ${JSON.stringify(recommendationLimit)}`)
-  }
-  if (!Number.isInteger(recommendationHistoryRounds) || recommendationHistoryRounds < 1) {
-    throw new Error(`luopan-report: recommendationHistoryRounds must be a positive integer, got ${JSON.stringify(recommendationHistoryRounds)}`)
-  }
-  if (!Number.isFinite(surgeDeltaThreshold) || surgeDeltaThreshold < 1) {
-    throw new Error(`luopan-report: surgeDeltaThreshold must be >= 1, got ${JSON.stringify(surgeDeltaThreshold)}`)
-  }
-  if (!Number.isFinite(lowPriceCautionMax) || lowPriceCautionMax < 0
-    || !Number.isFinite(highPriceCautionMin) || highPriceCautionMin <= lowPriceCautionMax) {
-    throw new Error('luopan-report: lowPriceCautionMax must be >= 0 and below highPriceCautionMin')
-  }
-  if (!Number.isFinite(ultraLowPriceMax) || ultraLowPriceMax < 0) {
-    throw new Error(`luopan-report: ultraLowPriceMax must be >= 0, got ${JSON.stringify(ultraLowPriceMax)}`)
-  }
-  return {
-    recommendationLimit,
-    recommendationHistoryRounds,
-    surgeDeltaThreshold,
-    lowPriceCautionMax,
-    highPriceCautionMin,
-    ultraLowPriceMax,
-    limit: recommendationLimit,
-    historyRounds: recommendationHistoryRounds,
-    lowPriceCeiling: lowPriceCautionMax,
-    highPriceFloor: highPriceCautionMin,
   }
 }
 
@@ -356,34 +281,7 @@ export function apply(ctx: Context, config: Config): void {
     picksConnection?.close()
     picksConnection = undefined
   }, 'luopan-report: picks.db connection')
-  let recommendationConnection: DatabaseSync | undefined
-  let recommendationPath: string | undefined
-  const openRecommendation = (path: string): DatabaseSync => {
-    if (recommendationConnection !== undefined && recommendationPath === path) return recommendationConnection
-    recommendationConnection?.close()
-    recommendationConnection = openCompassDatabase(path, resolved.busyTimeoutMs)
-    recommendationPath = path
-    return recommendationConnection
-  }
-  ctx.effect(() => () => {
-    recommendationConnection?.close()
-    recommendationConnection = undefined
-    recommendationPath = undefined
-  }, 'luopan-report: recommendation copy')
-  const picks = registerPicks(ctx, picksDatabase, createPicksSupplement({
-    recommendationDbPath: resolved.recommendationDbPath,
-    buyerSnapshotPath: resolved.buyerSnapshotPath,
-    tunables: {
-      limit: resolved.recommendationLimit,
-      historyRounds: resolved.recommendationHistoryRounds,
-      surgeDeltaThreshold: resolved.surgeDeltaThreshold,
-      lowPriceCeiling: resolved.lowPriceCautionMax,
-      highPriceFloor: resolved.highPriceCautionMin,
-      ultraLowPriceMax: resolved.ultraLowPriceMax,
-    },
-    openDatabase: openRecommendation,
-    warn: (message) => { ctx.logger.warn(message) },
-  }))
+  const picks = registerPicks(ctx, picksDatabase, resolved.requirePicksAccess)
 
   registerReportDataRoutes(ctx, database)
   // Candidates need durable tenant storage; a composition without it serves

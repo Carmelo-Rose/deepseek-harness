@@ -1494,6 +1494,8 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
+  /** Require the luopan-picks-access plugin for recommendation operations. */
+  requirePicksAccess?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-luopan-report -->

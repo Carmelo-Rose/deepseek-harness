@@ -16,7 +16,7 @@ import { ReportCard } from './ReportCard.tsx'
 import { PicksCard } from './PicksCard.tsx'
 import { PicksPanel } from './PicksPanel.tsx'
 import { createPickSelection, parsePicksAddress, picksAddress } from './picks-view.ts'
-import { createPickReview } from './picks-review.ts'
+import { createPickReview, reviewKey, type RowKey } from './picks-review.ts'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { ReportLink, ReportAutoOpen } from './ReportLink.tsx'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
@@ -89,7 +89,7 @@ export function apply(ctx: Context): void {
       sessionId,
       review,
       loadPicks: (pickId: string, signal: AbortSignal) => picksApi.items({ sessionId, pickId }, signal),
-      openPick: (pickId: string, seq: number) => {
+      openPick: (pickId: string, seq: RowKey) => {
         const address = picksAddress(sessionId, pickId)
         recordUiAction('luopan-picks', 'open', uiActionTarget(`${pickId}/${String(seq)}`))
         selection.select(address, seq)
@@ -126,6 +126,13 @@ export function apply(ctx: Context): void {
       if (signal.aborted) return
       try {
         ctx.uiWorkspace.openSession(sessionId)
+        if (picksTarget !== undefined && params.get('view') === 'report') {
+          review.setView(reviewKey(sessionId, picksTarget.pickId), 'report')
+          const address = picksAddress(sessionId, picksTarget.pickId)
+          const sequence = params.get('seq')
+          if (sequence !== null && /^\d{1,9}$/.test(sequence)) selection.select(address, Number(sequence))
+          ctx.sidebarRight.openResourceIn(sessionId, address)
+        }
         return
       } catch (error) {
         if (attempt >= NAVIGATE_ATTEMPTS) throw error

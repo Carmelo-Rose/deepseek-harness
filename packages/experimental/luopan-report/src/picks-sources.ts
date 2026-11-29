@@ -1,31 +1,17 @@
 /**
- * Live rows for one recommendation card: algorithm scores from a read-only
- * compass.db copy, and buyer selections from a local snapshot.
- *
- * Neither reader uses the collector path (`dbPath`). A missing copy or a
- * copy with no published batch is an empty algorithm group, not sample rows.
+ * Freeze the best algorithm recommendations from the published batches of one Beijing day and category.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks-sources
  */
 
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import {
-  getReportBatchRunIds,
-  listPublishedReportBatches,
-  selectReportRecommendations,
+  countReportBatchEventsByScope, getReportBatchRunIds, listPublishedReportBatches, listReportBoardScopes, selectReportRecommendations,
   type LuopanRecommendationCandidate,
-  type ReportRecommendationQuery,
 } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
-import { readBuyerSnapshot } from './buyer-snapshot.ts'
-import { beijingDate } from './daily-session.ts'
-import { DeliveryError } from './http-util.ts'
-import type { PickClimbSignal, PickItemView, PickOrigin, PicksSourceStatus, PickSourceState } from './report-api.ts'
+import type { PickRow } from './picks-db.ts'
+import type { PickClimbSignal, PickOrigin } from './report-api.ts'
 
-/** First sequence number used for algorithm rows, above any sheet seq. */
-const ALGORITHM_SEQ = 10_001
-
-/** Settled scoring thresholds from the recommendation scorer. */
+/** Score and display settings of the algorithm publisher. */
 export interface RecommendationTunables {
   limit: number
   historyRounds: number
@@ -35,54 +21,18 @@ export interface RecommendationTunables {
   ultraLowPriceMax: number
 }
 
-/** What the card-data route asks the two live sources for. */
-export interface PicksSupplement {
-  /**
-   * Algorithm rows for the card's day, and buyer rows for its category.
-   * @param date - card date `YYYY-MM-DD`.
-   * @param category - card category.
-   * @param cardSource - the sheet's source tag, so a buyer sheet is not listed twice.
-   */
-  read(date: string, category: string, cardSource: string): { sources: PicksSourceStatus; items: PickItemView[] }
-}
-
-/** Where a configured path or the `$DSH_HOME` fallback points, and whether the operator set it. */
-export interface LocatedPath {
-  path: string
-  explicit: boolean
-}
-
-/**
- * Resolve the compass copy used for algorithm scores.
- * An empty configuration uses `$DSH_HOME/compass.db` when `DSH_HOME` is set.
- * It never falls back to the collector database.
- * @param configured - `recommendationDbPath`, empty when unset.
- * @param home - `DSH_HOME`, when the process has one.
- * @returns the path to open, or an empty path when nothing was provided.
+/** Check which frozen sources are released for operators in this version.
+ * @param source - source tag of a new or historical batch.
+ * @returns whether the batch may be published and read on the recommendation page.
  */
-export function recommendationCopyPath(configured: string, home: string | undefined): LocatedPath {
-  if (configured !== '') return { path: configured, explicit: true }
-  if (home === undefined || home === '') return { path: '', explicit: false }
-  return { path: join(home, 'compass.db'), explicit: false }
+export function isFormalPickSource(source: string): boolean {
+  return source === 'grok' || source === 'algorithm'
 }
 
 /**
- * Resolve the buyer snapshot file or directory.
- * An empty configuration uses `$DSH_HOME/buyer-picks` when `DSH_HOME` is set.
- * @param configured - `buyerSnapshotPath`, empty when unset.
- * @param home - `DSH_HOME`, when the process has one.
- * @returns the path to read, or an empty path when nothing was provided.
- */
-export function buyerSnapshotPath(configured: string, home: string | undefined): LocatedPath {
-  if (configured !== '') return { path: configured, explicit: true }
-  if (home === undefined || home === '') return { path: '', explicit: false }
-  return { path: join(home, 'buyer-picks'), explicit: false }
-}
-
-/**
- * Map a sheet source tag onto the card's source groups.
+ * Map a frozen batch's source tag to its displayed source.
  * @param source - `pick_batch.source`.
- * @returns the group the sheet's own rows belong to.
+ * @returns the origin for rows of this batch.
  */
 export function originOfSource(source: string): PickOrigin {
   if (source === 'buyer') return 'buyer'
@@ -90,154 +40,77 @@ export function originOfSource(source: string): PickOrigin {
   return 'import'
 }
 
-/**
- * Build the live-source reader used by the picks card route.
- * @param options - paths, tunables, and the read-only opener.
- * @returns the reader.
- */
-export function createPicksSupplement(options: {
-  recommendationDbPath: string
-  buyerSnapshotPath: string
-  tunables: RecommendationTunables
-  openDatabase: (path: string) => DatabaseSync
-  warn: (message: string) => void
-}): PicksSupplement {
-  return {
-    read(date, category, cardSource) {
-      const algorithm = readAlgorithm(options, date)
-      const buyer = cardSource === 'buyer'
-        ? { status: 'ready' as const, items: [] as PickItemView[] }
-        : readBuyer(options, date, category)
-      return {
-        sources: { algorithm: algorithm.status, buyer: buyer.status },
-        items: [...algorithm.items, ...buyer.items],
-      }
-    },
-  }
-}
-
-function readAlgorithm(
-  options: {
-    recommendationDbPath: string
-    tunables: RecommendationTunables
-    openDatabase: (path: string) => DatabaseSync
-    warn: (message: string) => void
-  },
-  date: string,
-): { status: PickSourceState; items: PickItemView[] } {
-  const located = recommendationCopyPath(options.recommendationDbPath, process.env.DSH_HOME)
-  if (located.path === '' || !existsSync(located.path)) {
-    return { status: located.explicit ? 'unavailable' : 'unconfigured', items: [] }
-  }
-  try {
-    const items = algorithmItems(options.openDatabase(located.path), date, options.tunables)
-    return { status: items.length === 0 ? 'empty' : 'ready', items }
-  } catch (error) {
-    options.warn(`luopan-report: recommendation copy unreadable: ${error instanceof Error ? error.message : String(error)}`)
-    return { status: 'unavailable', items: [] }
-  }
-}
-
-function readBuyer(
-  options: { buyerSnapshotPath: string; warn: (message: string) => void },
-  date: string,
-  category: string,
-): { status: PickSourceState; items: PickItemView[] } {
-  const located = buyerSnapshotPath(options.buyerSnapshotPath, process.env.DSH_HOME)
-  if (located.path === '' || !existsSync(located.path)) {
-    return { status: located.explicit ? 'unavailable' : 'unconfigured', items: [] }
-  }
-  try {
-    const items = readBuyerSnapshot(located.path, date, category)
-    return { status: items.length === 0 ? 'empty' : 'ready', items }
-  } catch (error) {
-    options.warn(`luopan-report: buyer snapshot unreadable: ${error instanceof Error ? error.message : String(error)}`)
-    return { status: 'unavailable', items: [] }
-  }
+interface Observation {
+  candidate: LuopanRecommendationCandidate
+  batchId: string
 }
 
 /**
- * Score published batches whose Beijing date is `date`.
+ * Score one category using only report batches published for the requested day.
  * @param db - open read-only compass copy.
- * @param date - `YYYY-MM-DD`.
+ * @param date - Beijing business date, YYYY-MM-DD.
+ * @param category - category of the board, e.g. 围巾 in video_acc_围巾.
  * @param tunables - scoring thresholds and the row cap.
- * @returns the highest-scoring rows, each carrying its rank trajectory.
+ * @returns selected rows, identities of their source batches, and whether the frozen rounds contain this board.
  */
-export function algorithmItems(db: DatabaseSync, date: string, tunables: RecommendationTunables): PickItemView[] {
-  const scored = new Map<string, LuopanRecommendationCandidate>()
-  for (const batch of listPublishedReportBatches(db)) {
-    if (batchDate(batch.beijingTime) !== date) continue
+export function algorithmSelection(db: DatabaseSync, date: string, category: string, tunables: RecommendationTunables): {
+  rows: PickRow[]
+  sourceVersions: string[]
+  observed: boolean
+} {
+  const scored = new Map<string, Observation>()
+  const sourceVersions: string[] = []
+  let observed = false
+  const hasTable = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?")
+  const hasSnapshots = hasTable.get('products_snapshot') !== undefined
+  const hasEvents = hasTable.get('ranking_event') !== undefined
+  const matchesCategory = (scope: string) => scope.endsWith(`_${category}`)
+  for (const batch of listPublishedReportBatches(db, date)) {
+    const scopePrefix = batch.summary.scopePrefix
+    if (!scopePrefix) continue
     const runIds = getReportBatchRunIds(db, batch.batchId)
-    const query: ReportRecommendationQuery = {
-      batchId: batch.batchId,
-      runIds,
-      scopePrefix: batch.summary.scopePrefix,
-      historyRounds: tunables.historyRounds,
-      surgeDeltaThreshold: tunables.surgeDeltaThreshold,
-      lowPriceCeiling: tunables.lowPriceCeiling,
-      highPriceFloor: tunables.highPriceFloor,
-      ultraLowPriceMax: tunables.ultraLowPriceMax,
+    if (runIds.length === 0 && batch.runId) runIds.push(batch.runId)
+    const hasBoard = hasSnapshots && listReportBoardScopes(db, runIds, [scopePrefix]).some(matchesCategory)
+    if (!hasBoard) {
+      if (!hasEvents) continue
+      const scopes = Object.keys(countReportBatchEventsByScope(db, { batchId: batch.batchId, scopePrefix }))
+      if (!scopes.some(matchesCategory)) continue
+    }
+    observed ||= hasBoard
+    sourceVersions.push(JSON.stringify([batch.batchId, batch.beijingTime, runIds]))
+    const query = {
+      ...tunables, batchId: batch.batchId, scopePrefix, boardCategory: category, runIds,
     }
     for (const candidate of selectReportRecommendations(db, query)) {
       const existing = scored.get(candidate.productId)
-      if (existing === undefined || candidate.baseScore > existing.baseScore) scored.set(candidate.productId, candidate)
+      if (existing === undefined || candidate.baseScore > existing.candidate.baseScore) {
+        scored.set(candidate.productId, { candidate, batchId: batch.batchId })
+      }
     }
   }
-  return [...scored.values()]
-    .sort((left, right) => right.baseScore - left.baseScore
-      || left.rankCurrent - right.rankCurrent
-      || left.productId.localeCompare(right.productId))
+  const rows = [...scored.values()]
+    .sort((left, right) => right.candidate.baseScore - left.candidate.baseScore
+      || left.candidate.rankCurrent - right.candidate.rankCurrent
+      || left.candidate.productId.localeCompare(right.candidate.productId))
     .slice(0, tunables.limit)
-    .map((candidate, index) => toAlgorithmItem(candidate, ALGORITHM_SEQ + index))
-}
-
-function batchDate(iso: string): string | undefined {
-  try {
-    return beijingDate(iso)
-  } catch (error) {
-    if (error instanceof DeliveryError) return undefined
-    throw error
-  }
+    .map((observation, index) => toAlgorithmItem(observation, date, index + 1))
+  return { rows, sourceVersions, observed }
 }
 
 const CLIMB_SIGNAL: Record<LuopanRecommendationCandidate['signal'], PickClimbSignal> = {
-  steady_climber: 'steady',
-  surging_dark_horse: 'surge',
-  high_new_entry: 'new',
+  steady_climber: 'steady', surging_dark_horse: 'surge', high_new_entry: 'new',
 }
 
-function toAlgorithmItem(candidate: LuopanRecommendationCandidate, seq: number): PickItemView {
+function toAlgorithmItem({ candidate, batchId }: Observation, date: string, seq: number): PickRow {
   const compass = candidate.url.includes('compass')
+  const ranks = candidate.recentRanks.map(point => point.rank)
   return {
-    seq,
-    verdict: '推荐',
-    title: candidate.title,
-    productId: candidate.productId,
-    compassUrl: compass ? candidate.url : '',
-    image: candidate.image,
-    productUrl: compass ? '' : candidate.url,
-    shop: candidate.shop,
-    priceText: candidate.price,
-    payBand: candidate.payAmount,
-    ordersBand: candidate.cardOrderCount,
-    rankChange: '',
-    filmable: '',
-    sourceGrade: '',
-    sourcePrice: '',
-    sourceText: '',
-    sourceLinks: [],
-    multiple: '',
-    peers: '',
-    review: '',
-    season: '',
-    reason: '',
-    dataDate: '',
-    evidence: '',
-    origin: 'algorithm',
-    climb: {
-      signal: CLIMB_SIGNAL[candidate.signal],
-      rounds: candidate.consecutiveRounds,
-      ranks: candidate.recentRanks.map(point => point.rank),
-    },
+    seq, verdict: '推荐', title: candidate.title, productId: candidate.productId,
+    compassUrl: compass ? candidate.url : '', image: candidate.image, productUrl: compass ? '' : candidate.url,
+    shop: candidate.shop, priceText: candidate.price, payBand: candidate.payAmount, ordersBand: candidate.cardOrderCount,
+    rankChange: ranks.join(' → '), filmable: '', sourceGrade: '', sourcePrice: '', sourceText: '', sourceLinks: [],
+    multiple: '', peers: '', review: '', season: '', reason: `近轮榜单名次：${ranks.join(' → ')}`,
+    dataDate: date, evidence: `${batchId} · ${candidate.scopeKey} · ${candidate.runId}`,
+    climb: { signal: CLIMB_SIGNAL[candidate.signal], rounds: candidate.consecutiveRounds, ranks },
   }
 }

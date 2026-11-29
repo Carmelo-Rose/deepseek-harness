@@ -118,5 +118,5 @@ export interface LuopanPicksPublished {
  * `pickId`; the card-data route authorizes `sessionId + pickId` against it.
  */
 export interface LuopanPicksState {
-  picks: LuopanPicksPublished[]
+  picks: Array<LuopanPicksPublished & { publishedAt: string }>
 }
