@@ -2,14 +2,14 @@
  * The recommendation store `picks.db`: frozen pick batches imported from a
  * recommendation sheet, read by the delivery and card-data routes.
  *
- * The store is separate from the collector's `compass.db` and only the import
- * script writes it. A batch's sheet content is immutable once written: its id
+ * The store is separate from the collector's `compass.db`. An imported batch's
+ * sheet content is immutable once written: its id
  * is a digest of source, category, and file bytes, so importing the same file
  * twice finds the existing batch instead of writing a second one. Each row also
  * keeps the collector's main image and product link as they were at import, so
  * reading a card never scans `compass.db`; importing the same file again fills
- * the ones still missing. `source` names where the picks came from (`grok`
- * today); later sources share the same tables.
+ * the ones still missing. `source` names where the picks came from (`grok`,
+ * `buyer`, or `algorithm`); those sources share the same tables.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks-db
  */
 
@@ -88,12 +88,20 @@ const SCHEMA = `
 /**
  * Open `picks.db` for writing and create its tables when missing.
  * @param path - database file path.
+ * @param busyTimeoutMs - how long one statement waits for a concurrent writer.
  * @returns the writable connection; the caller owns closing it.
  */
-export function openPicksDatabaseForWrite(path: string): DatabaseSync {
-  const db = new DatabaseSync(path)
-  db.exec(SCHEMA)
-  return db
+export function openPicksDatabaseForWrite(path: string, busyTimeoutMs?: number): DatabaseSync {
+  const db = busyTimeoutMs === undefined
+    ? new DatabaseSync(path)
+    : new DatabaseSync(path, { timeout: busyTimeoutMs })
+  try {
+    db.exec(SCHEMA)
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
 }
 
 /**
@@ -191,24 +199,34 @@ export function listPickItems(db: DatabaseSync, batchId: string): PickRow[] {
 export function insertPickBatch(db: DatabaseSync, batch: PickBatch, items: readonly PickRow[]): void {
   db.exec('BEGIN IMMEDIATE')
   try {
-    db.prepare('INSERT INTO pick_batch VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-      batch.batchId, batch.beijingTime, batch.category, batch.source, batch.fileSha256,
-      batch.rowCount, batch.dataWindow, batch.importedAt,
-    )
-    const insert = db.prepare(`INSERT INTO pick_item VALUES (${new Array(25).fill('?').join(', ')})`)
-    for (const item of items) {
-      insert.run(
-        batch.batchId, item.seq, item.verdict, item.title, item.productId, item.compassUrl, item.shop,
-        item.priceText, item.payBand, item.ordersBand, item.rankChange, item.filmable, item.sourceGrade,
-        item.sourcePrice, item.sourceText, JSON.stringify(item.sourceLinks), item.multiple, item.peers,
-        item.review, item.season, item.reason, item.dataDate, item.evidence,
-        item.image, item.productUrl,
-      )
-    }
+    insertPickBatchInTransaction(db, batch, items)
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
     throw error
+  }
+}
+
+/**
+ * Write a batch and its rows as part of the caller's SQLite transaction.
+ * @param db - writable connection with an active transaction.
+ * @param batch - batch header.
+ * @param items - parsed rows in sheet order.
+ */
+export function insertPickBatchInTransaction(db: DatabaseSync, batch: PickBatch, items: readonly PickRow[]): void {
+  db.prepare('INSERT INTO pick_batch VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+    batch.batchId, batch.beijingTime, batch.category, batch.source, batch.fileSha256,
+    batch.rowCount, batch.dataWindow, batch.importedAt,
+  )
+  const insert = db.prepare(`INSERT INTO pick_item VALUES (${new Array(25).fill('?').join(', ')})`)
+  for (const item of items) {
+    insert.run(
+      batch.batchId, item.seq, item.verdict, item.title, item.productId, item.compassUrl, item.shop,
+      item.priceText, item.payBand, item.ordersBand, item.rankChange, item.filmable, item.sourceGrade,
+      item.sourcePrice, item.sourceText, JSON.stringify(item.sourceLinks), item.multiple, item.peers,
+      item.review, item.season, item.reason, item.dataDate, item.evidence,
+      item.image, item.productUrl,
+    )
   }
 }
 

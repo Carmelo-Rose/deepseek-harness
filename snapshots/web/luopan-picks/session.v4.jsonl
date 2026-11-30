@@ -1,0 +1,6 @@
+{"type":"session","version":4,"id":"{{session:1}}","createdAt":1795938402682,"cwd":"{{cwd}}","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","data":{"preset":"danger-full-access"}}
+{"type":"sandbox/mode","data":{"mode":"danger-full-access"}}
+{"type":"approval/policy","data":{"policy":"never"}}
+{"type":"session/title","data":{"title":"推荐 · 2026-11-24","messageSeqs":[],"source":{"kind":"user"}}}
+{"type":"luopan/picks-published","data":{"batchId":"picks-49ab1e19eabc5481c113d231bf1f2650","pickId":"1","category":"围巾","source":"grok","date":"2026-11-24","importedAt":"2026-11-24T09:30:00.000+08:00","dataWindow":"","total":1,"counts":{"推荐":1},"revision":1}}

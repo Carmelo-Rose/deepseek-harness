@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -30,13 +30,22 @@ import {
   CANDIDATES_PUT_PATH,
   CANDIDATES_REMOVE_PATH,
   PICKS_ITEMS_PATH,
+  type PicksItemsReply,
 } from '../src/report-api.ts'
 import { importPicks } from '../src/picks-import.ts'
 import { registerPicks } from '../src/picks.ts'
 import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 
+// Delivery flush takes the session write lock. Lease tests own flock; this file
+// checks publication, and the host addon is not built by a vitest-only run.
+vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
+
 const TOKEN = 'luopan-test-token'
+const BUYER_SUBMISSION_TOKEN = 'luopan-buyer-test-token'
 const BATCH_ID = 'batch-test-1'
+const NOTION_BUYER = '11111111-1111-4111-8111-111111111111'
+const NOTION_1688 = '22222222-2222-4222-8222-222222222222'
+const NOTION_PAGE = '33333333-3333-4333-8333-333333333333'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
 
 let root: string | undefined
@@ -50,16 +59,28 @@ afterEach(async () => {
 })
 
 /** Start the real WebServer and report plugin with one frozen SQLite batch. */
-async function boot(options: { lane?: string; workspaceRegistry?: object; created?: unknown[]; storage?: boolean } = {}): Promise<{
+async function boot(options: {
+  lane?: string
+  workspaceRegistry?: object
+  created?: unknown[]
+  storage?: boolean
+  notion?: boolean
+  buyerSubmission?: boolean
+  buyerSnapshotCsv?: string
+} = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-luopan-report-'))
   const tokenFile = join(root, 'token')
+  const buyerSubmissionTokenFile = join(root, 'buyer-submission-token')
+  const buyerSnapshotPath = join(root, '押注_1124.csv')
   const dbPath = join(root, 'compass.db')
   const configPath = join(root, 'cordis.yml')
   const persistenceRoot = join(root, 'sessions')
   await writeFile(tokenFile, `${TOKEN}\n`)
+  if (options.buyerSubmission === true) await writeFile(buyerSubmissionTokenFile, `${BUYER_SUBMISSION_TOKEN}\n`)
+  if (options.buyerSnapshotCsv !== undefined) await writeFile(buyerSnapshotPath, options.buyerSnapshotCsv)
   const db = new DatabaseSync(dbPath)
   db.exec(`
     CREATE TABLE report_delivery (
@@ -119,6 +140,20 @@ async function boot(options: { lane?: string; workspaceRegistry?: object; create
     `    tokenFile: '${tokenFile.replaceAll('\\', '/')}'`,
     `    dbPath: '${dbPath.replaceAll('\\', '/')}'`,
     `    picksDbPath: '${join(root, 'picks.db').replaceAll('\\', '/')}'`,
+    ...options.buyerSubmission === true
+      ? [`    buyerSubmissionTokenFile: '${buyerSubmissionTokenFile.replaceAll('\\', '/')}'`]
+      : [],
+    ...options.buyerSnapshotCsv === undefined
+      ? []
+      : [`    buyerSnapshotPath: '${buyerSnapshotPath.replaceAll('\\', '/')}'`],
+    ...options.notion === true
+      ? [
+        '    notionHandoffs:',
+        "      tokenFile: '" + tokenFile.replaceAll('\\', '/') + "'",
+        "      buyerDataSource: '" + NOTION_BUYER + "'",
+        "      sourcingDataSource: '" + NOTION_1688 + "'",
+      ]
+      : [],
     '',
   ].join('\n'))
 
@@ -456,7 +491,105 @@ describe('luopan picks lane (real Loader composition)', () => {
     return session?.snapshotEvents().filter(event => event.type === 'luopan/picks-published') ?? []
   }
 
-  it('publishes a pick card into the daily AI选品 Session once per batch and marks updated sheets', async () => {
+  const buyerCsvHeader = '日期,标题,商品页,稳或冲,把握%,凭什么会爆,最可能死在哪,认错条件,我亲眼看到的,看了和跳过了什么\n'
+
+  function buyerCsv(title: string): string {
+    return `${buyerCsvHeader}2026-11-24,${title},https://example.com/product/123,稳,55%,容易拍,复购低,三天未增长,看了首图,没看直播\n`
+  }
+
+  function submitBuyer(base: string, batchId: string, csv: string, token = BUYER_SUBMISSION_TOKEN): Promise<Response> {
+    return fetch(`${base}/__luopan/internal/buyer-submissions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-dsh-buyer-token': token },
+      body: JSON.stringify({ version: 1, date: '2026-11-24', category: '围巾', batchId, fileName: '押注_1124.csv', csv }),
+    })
+  }
+
+  it('requires the buyer credential and accepts only final buyer sheets', async () => {
+    const app = await boot({ buyerSubmission: true })
+    const receipt = 'buy-20261124'
+    expect((await submitBuyer(app.base, receipt, buyerCsv('待交件的围巾'), TOKEN)).status).toBe(401)
+    const sourcingSheet = '状态,标题,商品链接\n入选,货源围巾,https://example.com/1688/1\n'
+    expect((await submitBuyer(app.base, receipt, sourcingSheet)).status).toBe(400)
+    expect(picksEvents()).toEqual([])
+  })
+
+  it('reuses the dated picks card, retains the newest buyer batch on replay, and accepts a no-picks sheet', async () => {
+    const app = await boot({ buyerSubmission: true, buyerSnapshotCsv: buyerCsv('历史交件的围巾') })
+    const delivery = await deliverPicks(app.base, await importSheet())
+    expect(delivery.status).toBe(200)
+    const cardAddress = {
+      sessionId: 'luopan-picks-2026-11-24', reportId: '1', url: '/?session=luopan-picks-2026-11-24&picks=1',
+    }
+
+    const readBuyer = async () => {
+      const reply = await items(app.base, { sessionId: cardAddress.sessionId, pickId: cardAddress.reportId })
+      expect(reply.status).toBe(200)
+      const body = await reply.json() as PicksItemsReply
+      return { status: body.sources?.buyer, titles: body.items.filter(item => item.origin === 'buyer').map(item => item.title) }
+    }
+    expect(await readBuyer()).toEqual({ status: 'ready', titles: ['历史交件的围巾'] })
+
+    const firstBatchId = 'buy-20261124-1'
+    const firstCsv = buyerCsv('当天提交的围巾')
+    const first = await submitBuyer(app.base, firstBatchId, firstCsv)
+    expect(first.status).toBe(200)
+    await expect(first.json()).resolves.toMatchObject({ ...cardAddress, batchId: firstBatchId, rowCount: 1, duplicate: false })
+    expect(await readBuyer()).toEqual({ status: 'ready', titles: ['当天提交的围巾'] })
+
+    const correctedCsv = buyerCsv('更正后的围巾')
+    const conflict = await submitBuyer(app.base, firstBatchId, correctedCsv)
+    expect(conflict.status).toBe(409)
+    const revision = await submitBuyer(app.base, 'buy-20261124-2', correctedCsv)
+    expect(revision.status).toBe(200)
+    await expect(revision.json()).resolves.toMatchObject({ ...cardAddress, rowCount: 1, duplicate: false })
+    const replay = await submitBuyer(app.base, firstBatchId, firstCsv)
+    expect(replay.status).toBe(200)
+    await expect(replay.json()).resolves.toMatchObject({ ...cardAddress, batchId: firstBatchId, duplicate: true })
+    expect(await readBuyer()).toEqual({ status: 'ready', titles: ['更正后的围巾'] })
+
+    const empty = await submitBuyer(app.base, 'buy-20261124-3', buyerCsvHeader)
+    expect(empty.status).toBe(200)
+    await expect(empty.json()).resolves.toMatchObject({ ...cardAddress, rowCount: 0, duplicate: false })
+    expect(await readBuyer()).toEqual({ status: 'empty', titles: [] })
+    expect(picksEvents()).toHaveLength(1)
+  })
+
+  it('publishes a dated buyer handoff from the configured Notion table', async () => {
+    const nativeFetch = globalThis.fetch
+    const result = (results: object[]) => Response.json({ results, has_more: false, next_cursor: null })
+    const mock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.hostname !== 'api.notion.com') return nativeFetch(input, init)
+      if (url.pathname === '/v1/data_sources/' + NOTION_1688 + '/query') return result([])
+      if (url.pathname === '/v1/data_sources/' + NOTION_BUYER + '/query') {
+        return result([{
+          id: NOTION_PAGE, last_edited_time: '2026-11-29T10:00:00.000Z', properties: {
+            文件名: { title: [{ plain_text: '押注_1124.csv' }] },
+            类型: { select: { name: '押注' } }, 类目: { select: { name: '围巾' } },
+            日期: { date: { start: '2026-11-24' } },
+          },
+        }])
+      }
+      if (url.pathname === '/v1/blocks/' + NOTION_PAGE + '/children') {
+        const csv = '日期,标题,商品页,凭什么会爆\n2026-11-24,当天买手围巾,https://example.com/p?id=123,容易拍\n'
+        return result([{ type: 'code', code: { rich_text: [{ plain_text: csv }] } }])
+      }
+      return new Response(null, { status: 404 })
+    })
+    onTestFinished(() => { mock.mockRestore() })
+    const app = await boot({ notion: true })
+    await expect.poll(picksEvents).toHaveLength(1)
+    const reply = await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })
+    expect(reply.status).toBe(200)
+    await expect(reply.json()).resolves.toMatchObject({
+      card: { source: 'notion', date: '2026-11-24', category: '围巾' },
+      sources: { buyer: 'ready' },
+      items: [{ title: '当天买手围巾', origin: 'buyer', productUrl: 'https://example.com/p?id=123' }],
+    })
+  })
+
+  it('publishes a pick card into the daily 推荐 Session once per batch and marks updated sheets', async () => {
     const app = await boot()
     const batchId = await importSheet()
 
@@ -472,7 +605,7 @@ describe('luopan picks lane (real Loader composition)', () => {
       },
     }])
     const session = context?.sessions.get(SessionId('luopan-picks-2026-11-24'))
-    expect(session?.snapshotEvents().some(event => event.type === 'session/title' && event.data.title === 'AI选品 · 2026-11-24')).toBe(true)
+    expect(session?.snapshotEvents().some(event => event.type === 'session/title' && event.data.title === '推荐 · 2026-11-24')).toBe(true)
     expect(publishedEvents('luopan-picks-2026-11-24')).toEqual([])
 
     const repeated = await deliverPicks(app.base, batchId)

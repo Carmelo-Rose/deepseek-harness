@@ -96,6 +96,7 @@
     "apps/web/tests/preset-migration.snapshot.ts",
     "apps/web/tests/product-compliance-folder.snapshot.ts",
     "apps/web/tests/subagent-fork-schedule.snapshot.ts",
+    "apps/web/tests/luopan-picks.snapshot.ts",
     "apps/web/tests/live-interactions.e2e.ts",
     "apps/web/tests/question-composer.e2e.ts",
     "apps/web/tests/question-composer-recommended.e2e.ts",
