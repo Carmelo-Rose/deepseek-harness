@@ -28,6 +28,8 @@ export const CANDIDATES_PUT_PATH = '/__luopan/candidates/put'
 export const CANDIDATES_REMOVE_PATH = '/__luopan/candidates/remove'
 /** Every row of one published recommendation card. */
 export const PICKS_ITEMS_PATH = '/__luopan/picks/items'
+/** Read or update a published card's test library. */
+export const PICKS_LIBRARY_PATH = '/__luopan/picks/library'
 
 /** Every report data request carries the report's coordinates. */
 export interface ReportAccessRequest {
@@ -182,6 +184,32 @@ export interface PicksItemsRequest {
   pickId: string
 }
 
+/** The reader's saved outcome. A null result leaves an active product pending. */
+export type PicksTestResult = 'orders' | 'clicks' | 'none'
+
+/** One active or removed product in a recommendation card's test library. */
+export interface PicksTestEntry {
+  productKey: string
+  month: number
+  day: number
+  active: boolean
+  result: PicksTestResult | null
+}
+
+/** One mutation of a card's test library. */
+export type PicksLibraryChange =
+  | { kind: 'add'; productKey: string; month: number; day: number }
+  | { kind: 'remove'; productKey: string }
+  | { kind: 'result'; productKey: string; result: PicksTestResult | null }
+
+/** The authorized card and the requested action. */
+export type PicksLibraryRequest = PicksItemsRequest & { action: { kind: 'read' } | PicksLibraryChange }
+
+/** The library in its stored order after the requested action. */
+export interface PicksLibraryReply {
+  entries: PicksTestEntry[]
+}
+
 /** One 1688 supplier lead of a pick. */
 export interface PickSourceLinkView {
   url: string
@@ -222,6 +250,18 @@ export interface PicksSourceStatus {
   buyer: PickSourceState
 }
 
+/** A business leg displayed to the operator, independent of the submitting bot. */
+export interface PickLegView {
+  id: string
+  label: string
+}
+
+/** A leg with at least one current direct delivery for this card. */
+export interface PickDeliveryLeg extends PickLegView {
+  /** True when all current deliveries of the leg contain zero rows. */
+  empty: boolean
+}
+
 /** One pick row as the card renders it. */
 export interface PickItemView {
   seq: number
@@ -256,6 +296,8 @@ export interface PickItemView {
   origin?: PickOrigin
   /** Present only for algorithm rows scored from a published batch. */
   climb?: PickClimbView
+  /** Configured business leg for a direct delivery. Older rows use their origin. */
+  leg?: PickLegView
 }
 
 /** The card's header, its sheet, and the live algorithm and buyer rows for that day. */
@@ -264,4 +306,6 @@ export interface PicksItemsReply {
   items: PickItemView[]
   /** Omitted only by older callers. The host always sends it. */
   sources?: PicksSourceStatus
+  /** Present when a direct delivery exists, including a zero-row delivery. */
+  deliveryLegs?: PickDeliveryLeg[]
 }

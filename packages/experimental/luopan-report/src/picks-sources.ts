@@ -1,6 +1,6 @@
 /**
  * Live rows for one recommendation card: algorithm scores from a read-only
- * compass.db copy, and buyer selections from a local snapshot.
+ * compass.db copy, and buyer selections from synced handoffs or a CSV snapshot.
  *
  * Neither reader uses the collector path (`dbPath`). A missing copy or a
  * copy with no published batch is an empty algorithm group, not sample rows.
@@ -20,6 +20,7 @@ import {
 import { readBuyerSnapshot } from './buyer-snapshot.ts'
 import { beijingDate } from './daily-session.ts'
 import { DeliveryError } from './http-util.ts'
+import { productIdOf } from './picks-csv.ts'
 import type { PickClimbSignal, PickItemView, PickOrigin, PicksSourceStatus, PickSourceState } from './report-api.ts'
 
 /** First sequence number used for algorithm rows, above any sheet seq. */
@@ -44,6 +45,12 @@ export interface PicksSupplement {
    * @param cardSource - the sheet's source tag, so a buyer sheet is not listed twice.
    */
   read(date: string, category: string, cardSource: string): { sources: PicksSourceStatus; items: PickItemView[] }
+  /**
+   * Fill missing main images from the recommendation copy for buyer and direct delivery rows.
+   * @param items - rows already authorized for the card.
+   * @returns rows in their original order, with any matched images.
+   */
+  withProductImages(items: PickItemView[]): PickItemView[]
 }
 
 /** Where a configured path or the `$DSH_HOME` fallback points, and whether the operator set it. */
@@ -98,6 +105,7 @@ export function originOfSource(source: string): PickOrigin {
 export function createPicksSupplement(options: {
   recommendationDbPath: string
   buyerSnapshotPath: string
+  readStoredBuyer?: (date: string, category: string) => PickItemView[] | undefined
   tunables: RecommendationTunables
   openDatabase: (path: string) => DatabaseSync
   warn: (message: string) => void
@@ -113,7 +121,50 @@ export function createPicksSupplement(options: {
         items: [...algorithm.items, ...buyer.items],
       }
     },
+    withProductImages(items) {
+      const ids = items.map(imageProductId)
+      const products = [...new Set(ids.filter(id => id !== ''))]
+      if (products.length === 0) return items
+      const { path } = recommendationCopyPath(options.recommendationDbPath, process.env.DSH_HOME)
+      if (path === '' || !existsSync(path)) return items
+      try {
+        const images = snapshotImages(options.openDatabase(path), products)
+        return items.map((item, index) => {
+          const image = images.get(ids[index] ?? '')
+          return image === undefined ? item : { ...item, image }
+        })
+      } catch (error) {
+        options.warn(`luopan-report: product images unreadable: ${error instanceof Error ? error.message : String(error)}`)
+        return items
+      }
+    },
   }
+}
+
+function imageProductId(item: PickItemView): string {
+  if (item.image !== '' || (item.origin !== 'buyer' && item.leg === undefined)) return ''
+  const id = item.productId || productIdOf(item.compassUrl)
+  if (id !== '') return id
+  const link = URL.parse(item.productUrl || item.compassUrl)
+  if (link?.hostname !== 'haohuo.jinritemai.com' || link.pathname !== '/ecommerce/trade/detail/index.html') return ''
+  const douyinId = link.searchParams.get('id') ?? ''
+  return /^\d{1,32}$/.test(douyinId) ? douyinId : ''
+}
+
+function snapshotImages(db: DatabaseSync, products: string[]): Map<string, string> {
+  // Enumerate the index prefixes, then look up image payloads only for the requested products.
+  const rows = db.prepare(`
+    WITH scopes AS (SELECT DISTINCT run_id, scope_key FROM products_snapshot)
+    SELECT p.product_id, p.image FROM scopes
+    CROSS JOIN products_snapshot p USING (run_id, scope_key)
+    WHERE p.product_id IN (SELECT value FROM json_each(?)) AND p.image <> ''
+    ORDER BY p.run_id DESC, p.scope_key
+  `).all(JSON.stringify(products))
+  const images = new Map<string, string>()
+  for (const { product_id: id, image } of rows) {
+    if (typeof id === 'string' && typeof image === 'string' && !images.has(id)) images.set(id, image)
+  }
+  return images
 }
 
 function readAlgorithm(
@@ -139,19 +190,25 @@ function readAlgorithm(
 }
 
 function readBuyer(
-  options: { buyerSnapshotPath: string; warn: (message: string) => void },
+  options: {
+    buyerSnapshotPath: string
+    readStoredBuyer?: (date: string, category: string) => PickItemView[] | undefined
+    warn: (message: string) => void
+  },
   date: string,
   category: string,
 ): { status: PickSourceState; items: PickItemView[] } {
-  const located = buyerSnapshotPath(options.buyerSnapshotPath, process.env.DSH_HOME)
-  if (located.path === '' || !existsSync(located.path)) {
-    return { status: located.explicit ? 'unavailable' : 'unconfigured', items: [] }
-  }
   try {
+    const stored = options.readStoredBuyer?.(date, category)
+    if (stored !== undefined) return { status: stored.length === 0 ? 'empty' : 'ready', items: stored }
+    const located = buyerSnapshotPath(options.buyerSnapshotPath, process.env.DSH_HOME)
+    if (located.path === '' || !existsSync(located.path)) {
+      return { status: located.explicit ? 'unavailable' : options.readStoredBuyer === undefined ? 'unconfigured' : 'empty', items: [] }
+    }
     const items = readBuyerSnapshot(located.path, date, category)
     return { status: items.length === 0 ? 'empty' : 'ready', items }
   } catch (error) {
-    options.warn(`luopan-report: buyer snapshot unreadable: ${error instanceof Error ? error.message : String(error)}`)
+    options.warn(`luopan-report: buyer handoff unreadable: ${error instanceof Error ? error.message : String(error)}`)
     return { status: 'unavailable', items: [] }
   }
 }

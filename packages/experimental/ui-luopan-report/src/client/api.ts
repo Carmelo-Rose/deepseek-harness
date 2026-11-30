@@ -1,7 +1,7 @@
 /** Same-origin, cancellable reads of tenant-authorized report pages. */
 import { z } from 'zod'
 import type {
-  PicksItemsReply, PicksItemsRequest, ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
+  PicksItemsReply, PicksItemsRequest, PicksLibraryReply, PicksLibraryRequest, ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
 } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 
 const product = z.object({
@@ -22,6 +22,7 @@ const meta = z.object({
   scopeCounts: z.record(z.string(), z.number()),
 })
 const text = z.string()
+const pickLeg = z.object({ id: text, label: text })
 const pickCard = z.object({
   batchId: text, pickId: text, category: text, source: text, date: text, importedAt: text, dataWindow: text,
   total: z.number(), counts: z.record(z.string(), z.number()), revision: z.number(),
@@ -33,6 +34,7 @@ const pickItem = z.object({
   sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().optional() })),
   multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,
   origin: z.enum(['import', 'algorithm', 'buyer']).optional(),
+  leg: pickLeg.optional(),
   climb: z.object({
     signal: z.enum(['steady', 'surge', 'new']),
     rounds: z.number(),
@@ -44,7 +46,14 @@ const picks = z.object({
   card: pickCard,
   items: z.array(pickItem),
   sources: z.object({ algorithm: sourceState, buyer: sourceState }).optional(),
+  deliveryLegs: z.array(pickLeg.extend({ empty: z.boolean() })).optional(),
 }) as z.ZodType<PicksItemsReply>
+const picksLibrary: z.ZodType<PicksLibraryReply> = z.object({
+  entries: z.array(z.object({
+    productKey: text, month: z.number().int(), day: z.number().int(), active: z.boolean(),
+    result: z.enum(['orders', 'clicks', 'none']).nullable(),
+  })),
+})
 const page = { total: z.number().int().nonnegative(), nextCursor: z.string().nullable() }
 
 /** One event or board row as the report endpoints return it. */
@@ -66,9 +75,10 @@ export const reportApi = {
   board: (body: ReportBoardRequest, signal: AbortSignal) => request('/__luopan/report/board', body, z.object({ ...page, rows: z.array(board), runId: z.string() }), signal),
 }
 
-/** Read one published recommendation card's rows. */
+/** Read one recommendation card and read or update its test library. */
 export const picksApi = {
   items: (body: PicksItemsRequest, signal: AbortSignal) => request('/__luopan/picks/items', body, picks, signal),
+  library: (body: PicksLibraryRequest, signal: AbortSignal) => request('/__luopan/picks/library', body, picksLibrary, signal),
 }
 
 /** Plain query functions injected into components. */

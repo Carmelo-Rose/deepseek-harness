@@ -5,13 +5,13 @@
  * Long sheet text keeps its wording, but URLs show as short link names.
  * The title opens an http(s) product URL in a new tab. The hero image opens a preview.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { IconArchiveOutlineRegular, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PicksItemsReply, PicksItemsRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { webUrl } from './api.ts'
-import { buyingText } from './PicksCard.tsx'
+import { buyingText, reviewLegTitle } from './PicksCard.tsx'
 import {
   buyingOf, cheapestLead, multipleOf, parsePicksAddress, sellingPriceOf, textSegments, type PickSelection,
 } from './picks-view.ts'
@@ -20,8 +20,6 @@ import {
   type ClimbInfo, type LibraryEntry, type PickReviewStore, type ReviewRow, type TestResult,
 } from './picks-review.ts'
 import css from './report.module.css'
-
-const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm', buyer: 'picks.origin.buyer' } as const
 
 /** Row loading, the shared selection, and screening actions. */
 export interface PicksPanelActions {
@@ -58,13 +56,15 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [note, setNote] = useState<string>()
-  const [addedSeq, setAddedSeq] = useState<number>()
+  const [addedKey, setAddedKey] = useState<string>()
+  const [removedTitle, setRemovedTitle] = useState<string>()
   const panel = useRef<HTMLElement>(null)
   const addedAction = useRef<HTMLButtonElement>(null)
   const chosen = selection.useSelected(address)
   const { sessionId, pickId } = target
   const key = reviewKey(sessionId, pickId)
   const line = review.useLine(key)
+  const inLibrary = line.view === 'library'
   useEffect(() => {
     const controller = new AbortController()
     setFailed(false)
@@ -75,12 +75,11 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   }, [loadPicks, sessionId, pickId, attempt])
   const rows = useMemo(() => reply === undefined ? [] : assembleRows(reply.items, reply.card.source), [reply])
   useEffect(() => {
-    if (reply === undefined) return
-    review.seed(key, rows)
-  }, [reply, review, key, rows])
+    if (addedKey !== undefined) addedAction.current?.focus({ preventScroll: true })
+  }, [addedKey])
   useEffect(() => {
-    if (addedSeq !== undefined) addedAction.current?.focus({ preventScroll: true })
-  }, [addedSeq])
+    if (!inLibrary && removedTitle !== undefined) setRemovedTitle(undefined)
+  }, [inLibrary, removedTitle])
   if (reply === undefined) return <div className={css.message} role="status">{t(failed ? 'picks.failed' : 'picks.loading')}
     {failed && <button type="button" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</button>}</div>
   if (line.view === 'prefs' || line.view === 'batch') return <section className={css.panel}>
@@ -88,19 +87,18 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
     <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
   </section>
 
-  const inLibrary = line.view === 'library'
   const { pending, filled } = groupLibrary(line.library, rows)
   const pool = inLibrary ? [...pending, ...filled].map(item => item.row) : orderedReview(rows)
-  const recentlyAdded = !inLibrary && line.library.some(entry => entry.seq === addedSeq)
-    ? rows.find(item => item.item.seq === addedSeq)
+  const recentlyAdded = !inLibrary && line.library.some(entry => entry.productKey === addedKey)
+    ? rows.find(item => item.productKey === addedKey)
     : undefined
   const found = pool.findIndex(row => row.item.seq === chosen)
   const index = found < 0 ? 0 : found
   const row = pool[index]
-  const entry = line.library.find(item => item.seq === row?.item.seq)
+  const entry = line.library.find(item => item.productKey === row?.productKey)
   const openLibrary = (seq: number): void => {
     panel.current?.focus({ preventScroll: true })
-    setAddedSeq(undefined)
+    setAddedKey(undefined)
     selection.select(address, seq)
     review.setView(key, 'library')
   }
@@ -109,24 +107,44 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
     if (next !== undefined) selection.select(address, next.item.seq)
   }
   return <section className={css.panel} ref={panel} tabIndex={-1}>
+    {line.libraryState === 'loadFailed' && <p className={css.picksNote} role="alert">
+      {t('picks.library.loadFailed')} <button type="button" onClick={() => { void review.loadLibrary(key) }}>{t('retry')}</button>
+    </p>}
+    {line.libraryBusy && <p className={css.picksNote} role="status">{t('picks.library.saving')}</p>}
+    {line.librarySaveFailed && line.skip === null && <p className={css.picksNote} role="alert">{t('picks.library.saveFailed')}</p>}
+    {inLibrary && <div className={removedTitle === undefined ? css.hidden : css.picksBanner} role="status">
+      {removedTitle !== undefined && t('picks.library.removed', { title: removedTitle })}
+    </div>}
     <div className={recentlyAdded === undefined ? css.hidden : `${css.picksBanner} ${css.picksActionRow}`}>
       <span role="status">{recentlyAdded !== undefined && t('picks.library.added', { title: recentlyAdded.item.title })}</span>
       {recentlyAdded !== undefined && <button type="button" ref={addedAction}
         onClick={() => { openLibrary(recentlyAdded.item.seq) }}>{t('picks.library.open')}</button>}
     </div>
-    {row === undefined ? <p className={css.message}>{t('picks.empty')}</p> : <PickDetail key={row.item.seq} row={row}
-      entry={entry} mode={inLibrary ? 'library' : 'read'}
+    {row === undefined ? <p className={css.message}>{t(inLibrary ? 'picks.library.empty' : 'picks.empty')}</p> : <PickDetail key={row.item.seq} row={row}
+      entry={entry} mode={inLibrary ? 'library' : 'read'} libraryDisabled={line.libraryState !== 'ready' || line.libraryBusy}
       index={index} total={pool.length} t={t} note={note}
       onClose={onClose}
       onStep={step}
       onAdd={entry === undefined ? () => {
-        review.add(key, row.item.seq, today())
-        setAddedSeq(row.item.seq)
-        step(1)
+        void review.add(key, row.productKey, today()).then((saved) => {
+          if (!saved) return
+          setAddedKey(row.productKey)
+          if (selection.selected(address) === chosen) step(1)
+        })
       } : undefined}
       onOpenLibrary={entry !== undefined && recentlyAdded?.item.seq !== row.item.seq ? () => { openLibrary(row.item.seq) } : undefined}
       onSkip={() => { review.openSkip(key, row.item.seq) }}
-      onResult={(result) => { review.setResult(key, row.item.seq, result) }}
+      onResult={result => review.setResult(key, row.productKey, result)}
+      onRemove={() => {
+        void review.remove(key, row.productKey).then((saved) => {
+          if (!saved) return
+          setRemovedTitle(row.item.title)
+          if (selection.selected(address) !== chosen) return
+          panel.current?.focus({ preventScroll: true })
+          const next = pool[index + 1] ?? pool[index - 1]
+          selection.select(address, next?.item.seq ?? row.item.seq)
+        })
+      }}
       onAsk={() => { ask(prefill, sessionId, row, t, setNote) }} />}
   </section>
 }
@@ -190,10 +208,13 @@ function ClimbBlock({ climb, t }: { climb: ClimbInfo; t: T }) {
 }
 
 /** Everything the sheet says about one product, with the screening actions above the long sections. */
-function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, onAdd, onOpenLibrary, onSkip, onResult, onAsk }: {
+function PickDetail({
+  row, entry, mode, libraryDisabled, index, total, t, note, onClose, onStep, onAdd, onOpenLibrary, onSkip, onResult, onRemove, onAsk,
+}: {
   row: ReviewRow
   entry: LibraryEntry | undefined
   mode: 'read' | 'library'
+  libraryDisabled: boolean
   index: number
   total: number
   t: T
@@ -203,13 +224,15 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
   onAdd: (() => void) | undefined
   onOpenLibrary: (() => void) | undefined
   onSkip: () => void
-  onResult: (result: TestResult | null) => void
+  onResult: (result: TestResult | null) => Promise<boolean>
+  onRemove: () => void
   onAsk: () => void
 }) {
   const item = row.item
   const image = webUrl(item.image)
   const product = webUrl(item.productUrl)
   const [zoom, setZoom] = useState(false)
+  const removeNoteId = useId()
   const compass = webUrl(item.compassUrl)
   const lead = cheapestLead(item)
   const leadUrl = lead === undefined ? undefined : webUrl(lead.url)
@@ -222,7 +245,7 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
     ? result === null
       ? t('picks.library.pendingDated', { status: t('picks.library.pending'), date: t('picks.library.addedOn', { month: entry.month, day: entry.day }) })
       : t('picks.library.filled', { result: t(RESULT_KEY[result]) })
-    : t('picks.sourceLine', { origin: t(ORIGIN_KEY[row.origin]) })
+    : t('picks.sourceLine', { origin: reviewLegTitle(row.leg, t) })
   const prices: Array<[string, string, boolean]> = [
     [t('picks.col.price'), price?.text ?? '—', price?.stated !== true],
     [t('picks.col.buy'), buyingText(buying, t), buying.kind !== 'confirmed'],
@@ -240,7 +263,17 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
       </div>
       <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
     </header>
-    {mode === 'library' && entry !== undefined && <LibraryResult entry={entry} t={t} onResult={onResult} />}
+    {mode === 'library' && entry !== undefined && <>
+      <LibraryResult entry={entry} disabled={libraryDisabled} t={t} onResult={onResult} />
+      <div className={css.picksLibraryRemoval}>
+        <button type="button" className={css.picksRemove} disabled={libraryDisabled}
+          aria-describedby={result === null ? undefined : removeNoteId} onClick={onRemove}>
+          <IconArchiveOutlineRegular size={14} aria-hidden="true" />
+          {t('picks.library.remove')}
+        </button>
+        {result !== null && <p id={removeNoteId}>{t('picks.library.removeNote')}</p>}
+      </div>
+    </>}
     <div className={css.picksHeroBlock}>
       {image !== undefined
         ? <button type="button" className={css.pickZoom} title={t('image.open')} aria-label={t('image.openNamed', { title: item.title })}
@@ -263,11 +296,11 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
     {climb !== undefined && <ClimbBlock climb={climb} t={t} />}
     {mode === 'read' && <>
       <div className={css.picksActionRow}>
-        {onAdd !== undefined && <button type="button" className={css.picksPrimary} onClick={onAdd}>{t('picks.add')}</button>}
+        {onAdd !== undefined && <button type="button" className={css.picksPrimary} disabled={libraryDisabled} onClick={onAdd}>{t('picks.add')}</button>}
         {onOpenLibrary !== undefined && <button type="button" onClick={onOpenLibrary}>{t('picks.library.openProduct')}</button>}
         <button type="button" className={css.picksQuiet} onClick={onAsk}>{t('picks.askProduct')}</button>
       </div>
-      <button type="button" className={`${css.picksQuiet} ${css.picksSkip}`} onClick={onSkip}>{t('picks.skip')}</button>
+      <button type="button" className={`${css.picksQuiet} ${css.picksSkip}`} disabled={libraryDisabled} onClick={onSkip}>{t('picks.skip')}</button>
       {note !== undefined && <p className={css.picksNote} role="status">{note}</p>}
     </>}
     <div className={css.picksStep}>
@@ -316,10 +349,11 @@ function PickDetail({ row, entry, mode, index, total, t, note, onClose, onStep, 
   </div>
 }
 
-function LibraryResult({ entry, t, onResult }: {
+function LibraryResult({ entry, disabled, t, onResult }: {
   entry: LibraryEntry
+  disabled: boolean
   t: T
-  onResult: (result: TestResult | null) => void
+  onResult: (result: TestResult | null) => Promise<boolean>
 }) {
   const [draft, setDraft] = useState<TestResult>()
   const section = useRef<HTMLElement>(null)
@@ -329,34 +363,33 @@ function LibraryResult({ entry, t, onResult }: {
       <h3 className={css.picksLabel}>{t('picks.library.result')}</h3>
       <p>{t(RESULT_KEY[result])}</p>
       <h3 className={css.picksLabel}>{t('picks.library.review')}</h3>
-      <p>{t(entry.sampleReview ? 'picks.review.sample' : REVIEW_KEY[result])}</p>
+      <p>{t(REVIEW_KEY[result])}</p>
       <div className={css.picksActionRow}>
-        <button type="button" onClick={() => {
+        <button type="button" disabled={disabled} onClick={() => {
           section.current?.focus()
           setDraft(result)
         }}>{t('picks.library.edit')}</button>
-        <button type="button" className={css.picksQuiet} onClick={() => {
+        <button type="button" className={css.picksQuiet} disabled={disabled} onClick={() => {
           section.current?.focus()
-          onResult(null)
+          void onResult(null)
         }}>{t('picks.library.withdraw')}</button>
       </div>
     </> : <form onSubmit={(event) => {
       event.preventDefault()
-      if (draft === undefined) return
+      if (draft === undefined || disabled) return
       section.current?.focus()
-      onResult(draft)
-      setDraft(undefined)
+      void onResult(draft).then((saved) => { if (saved) setDraft(undefined) })
     }}>
       <h3 className={css.picksLabel}>{t(result === null ? 'picks.library.fill' : 'picks.library.edit')}</h3>
       <div className={css.picksChoiceList} role="radiogroup" aria-label={t('picks.library.result')}>
         {(['orders', 'clicks', 'none'] as const).map(choice => <label key={choice} className={css.picksRadio}>
-          <input type="radio" name="result" checked={draft === choice} onChange={() => { setDraft(choice) }} />
+          <input type="radio" name="result" disabled={disabled} checked={draft === choice} onChange={() => { setDraft(choice) }} />
           {t(RESULT_KEY[choice])}
         </label>)}
       </div>
       <div className={css.picksActionRow}>
-        <button type="submit" className={css.picksPrimary} disabled={draft === undefined}>{t('picks.library.save')}</button>
-        <button type="button" className={css.picksQuiet} disabled={draft === undefined} onClick={() => {
+        <button type="submit" className={css.picksPrimary} disabled={disabled || draft === undefined}>{t('picks.library.save')}</button>
+        <button type="button" className={css.picksQuiet} disabled={disabled || draft === undefined} onClick={() => {
           section.current?.focus()
           setDraft(undefined)
         }}>{t('picks.library.cancel')}</button>

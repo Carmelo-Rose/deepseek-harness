@@ -1,5 +1,5 @@
 /**
- * AI picks card: imported checks, algorithm picks, then buyer selections, each showing 推荐.
+ * AI picks card. Each recommendation group shows the leg label.
  * Other verdicts stay in one collapsed 不建议跟 group. After the rows load,
  * the first 推荐 opens in the right sidebar. Add, skip, and ask stay on that
  * detail. The test library lists unfilled rows first.
@@ -8,20 +8,23 @@
  * A title with an http(s) product URL opens that page in a new tab. The main
  * image opens a preview. The rest of the row opens the sidebar detail.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  Button, IconCloseOutlineRegular, IconLayersOutlineRegular, IconSettingsOutlineRegular, IconSlidersTwoOutlineRegular,
+  ImageLightbox, Modal, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import './picks-definition.ts'
 import { webUrl } from './api.ts'
 import { RECOMMENDED, buyingOf, multipleOf, sellingPriceOf, type Buying } from './picks-view.ts'
 import {
-  RESULT_KEY, SKIP_REASONS, assembleRows, groupLibrary, orderedReview, reviewKey,
-  type Decision, type LibraryEntry, type PickReviewStore, type ReviewRow, type SkipBanner, type SkipReason,
+  RESULT_KEY, assembleRows, compareReviewLegs, groupLibrary, orderedReview, reviewKey, reviewLegOf,
+  type Decision, type LibraryEntry, type PickReviewStore, type ReviewLeg, type ReviewRow, type SkipBanner, type SkipReason,
 } from './picks-review.ts'
 import css from './report.module.css'
 
-const ORIGIN_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm', buyer: 'picks.origin.buyer' } as const
+const LEG_KEY = { import: 'picks.origin.import', algorithm: 'picks.origin.algorithm' } as const
 const SOURCE_NOTE = {
   algorithm: { empty: 'picks.algorithm.empty', unconfigured: 'picks.algorithm.unconfigured', unavailable: 'picks.algorithm.unavailable' },
   buyer: { empty: 'picks.buyer.empty', unconfigured: 'picks.buyer.unconfigured', unavailable: 'picks.buyer.unavailable' },
@@ -48,18 +51,21 @@ export interface PicksCardActions {
 type Props = PropsRuntime<'conversation.chat.node', 'luopan-picks'> & PropsLocale<'luopanReport'> & PicksCardActions
 type T = Props['t']
 
+/**
+ * Display the leg's configured name or its built-in translation.
+ * @param leg - the row or delivery group.
+ * @param t - the report locale translator.
+ * @returns the same title used on the card and in product detail.
+ */
+export function reviewLegTitle(leg: ReviewLeg, t: T): string {
+  return leg.kind === 'configured' ? leg.label : t(LEG_KEY[leg.id])
+}
+
 /** Buying-price cell text, e.g. `¥52`, `≈¥18`, `未找到`. */
 export function buyingText(buying: Buying, t: T): string {
   if (buying.kind === 'confirmed') return buying.price
   if (buying.kind === 'lead') return t('picks.buyLead', { price: buying.price })
   return t(buying.kind === 'missing' ? 'picks.buyMissing' : 'picks.buyUnconfirmed')
-}
-
-function skipEffect(reason: SkipReason, item: PickItemView, t: T): string {
-  if (reason === 'brand') return item.shop === '' ? t('picks.skip.only') : t('picks.skip.brandEffect', { shop: item.shop })
-  if (reason === 'style') return t('picks.skip.styleEffect', { title: item.title })
-  if (reason === 'direct') return t('picks.skip.directEffect')
-  return t('picks.skip.only')
 }
 
 function decisionNote(decision: Decision, t: T): string {
@@ -95,34 +101,23 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   }, [card.pickId, loadPicks, attempt])
   const rows = useMemo(() => reply === null ? [] : assembleRows(reply.items, card.source), [reply, card.source])
   useEffect(() => {
-    if (reply === null) return
-    review.seed(key, rows)
-  }, [reply, review, key, rows])
-  useEffect(() => {
     if (line.view !== 'list' || rows.length === 0 || openedList.current || selected !== undefined) return
     const first = orderedReview(rows).find(row => row.item.verdict === RECOMMENDED)
     if (first === undefined) return
     openedList.current = true
     openPick(card.pickId, first.item.seq)
   }, [line.view, rows, selected, openPick, card.pickId])
-  useEffect(() => {
-    if (line.skip === null) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') review.cancelSkip(key)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('keydown', onKey) }
-  }, [line.skip, review, key])
-
   const total = reply === null ? card.total : rows.length
-  const libraryCount = line.library.length
-  const skipping = line.skip === null ? undefined : rows.find(row => row.item.seq === line.skip?.seq)
+  const { pending, filled } = groupLibrary(line.library, rows)
+  const libraryCount = pending.length + filled.length
+  const skip = line.skip
+  const skipping = skip === null ? undefined : rows.find(row => row.item.seq === skip.seq)
   const decided = Object.keys(line.decisions).length > 0
   const open = (seq: number): void => { openPick(card.pickId, seq) }
   const openLibrary = (): void => {
     review.setView(key, 'library')
-    const first = line.library.find(entry => entry.result === null) ?? line.library[0]
-    if (first !== undefined) open(first.seq)
+    const first = pending[0] ?? filled[0]
+    if (first !== undefined) open(first.row.item.seq)
   }
 
   return <>
@@ -135,19 +130,24 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
             {card.revision > 1 && <span className={css.picksBadge}>{t('picks.revision')}</span>}
           </strong>
           <div className={css.picksHeadActions}>
-            <button type="button" onClick={openLibrary}>
+            <button type="button" className={css.picksLibraryEntry} disabled={line.libraryState !== 'ready' || line.libraryBusy}
+              onClick={openLibrary}>
               {libraryCount > 0 ? t('picks.libraryLinkCount', { count: libraryCount }) : t('picks.libraryLink')}
             </button>
           </div>
         </header>
+        {line.libraryState === 'loadFailed' && <p className={css.picksNote} role="alert">
+          {t('picks.library.loadFailed')} <button type="button" onClick={() => { void review.loadLibrary(key) }}>{t('retry')}</button>
+        </p>}
         {card.dataWindow !== '' && <p className={css.picksWindow}>{t('picks.window', { window: card.dataWindow })}</p>}
         {reply === null && !failed && <p className={css.picksNote}>{t('picks.loading')}</p>}
         {failed && <p className={css.picksNote}>
           {t('picks.failed')} <button type="button" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</button>
         </p>}
-        {(rows.length > 0 || reply?.sources !== undefined) && <PickList
+        {(rows.length > 0 || reply?.sources !== undefined || (reply?.deliveryLegs?.length ?? 0) > 0) && <PickList
           rows={rows}
           sources={reply?.sources}
+          deliveryLegs={reply?.deliveryLegs}
           selected={selected}
           decisions={line.decisions}
           t={t}
@@ -167,16 +167,21 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
         onRestore={(category) => { review.restoreCategory(key, category) }}
         onReset={() => { review.resetPreferences(key) }} />}
     </section>
-    {skipping !== undefined && line.skip !== null && <SkipSheet item={skipping.item} reason={line.skip.reason} t={t}
+    {skipping !== undefined && skip !== null && <SkipSheet item={skipping.item} reason={skip.reason} t={t}
+      inLibrary={line.library.some(entry => entry.productKey === skipping.productKey)}
+      busy={line.libraryBusy} failed={line.librarySaveFailed}
       onReason={(reason) => { review.chooseSkipReason(key, reason) }}
       onCancel={() => { review.cancelSkip(key) }}
       onPrefs={() => { review.setView(key, 'prefs') }}
       onConfirm={() => {
         const seq = skipping.item.seq
-        review.confirmSkip(key, { seq, title: skipping.item.title, shop: skipping.item.shop, reason: line.skip?.reason ?? 'brand' })
-        const ordered = orderedReview(rows)
-        const next = ordered[ordered.findIndex(row => row.item.seq === seq) + 1]
-        if (next !== undefined) open(next.item.seq)
+        const subject = { productKey: skipping.productKey, title: skipping.item.title, shop: skipping.item.shop, reason: skip.reason }
+        void review.confirmSkip(key, subject).then((saved) => {
+          if (!saved) return
+          const ordered = orderedReview(rows)
+          const next = ordered[ordered.findIndex(row => row.item.seq === seq) + 1]
+          if (next !== undefined) open(next.item.seq)
+        })
       }} />}
   </>
 }
@@ -197,21 +202,17 @@ function statusOf(decision: Decision | undefined, t: T): string | undefined {
   return t(decision.status === 'added' ? 'picks.status.added' : 'picks.status.skipped')
 }
 
-function emptySourceNote(
-  origin: 'import' | 'algorithm' | 'buyer',
-  sources: PicksItemsReply['sources'],
-  count: number,
-  t: T,
-): string | undefined {
-  if (count > 0 || origin === 'import' || sources === undefined) return undefined
-  const status = sources[origin]
-  if (status === 'ready') return undefined
-  return t(SOURCE_NOTE[origin][status])
+interface PickListGroup {
+  leg: ReviewLeg
+  recommended: ReviewRow[]
+  hasProducts: boolean
+  emptyDelivery: boolean
 }
 
-function PickList({ rows, sources, selected, decisions, t, onOpen }: {
+function PickList({ rows, sources, deliveryLegs, selected, decisions, t, onOpen }: {
   rows: readonly ReviewRow[]
   sources: PicksItemsReply['sources']
+  deliveryLegs: PicksItemsReply['deliveryLegs']
   selected: number | undefined
   decisions: Readonly<Record<string, Decision>>
   t: T
@@ -219,11 +220,28 @@ function PickList({ rows, sources, selected, decisions, t, onOpen }: {
 }) {
   const ordered = orderedReview(rows)
   const held = ordered.filter(row => row.item.verdict !== RECOMMENDED)
-  const origins = (['import', 'algorithm', 'buyer'] as const).filter((origin) => {
-    const has = ordered.some(row => row.origin === origin && row.item.verdict === RECOMMENDED)
-    if (has) return true
-    if (origin === 'import' || sources === undefined) return false
-    return sources[origin] !== 'ready'
+  const groups = new Map<string, PickListGroup>()
+  const groupOf = (leg: ReviewLeg): PickListGroup => {
+    const previous = groups.get(leg.id)
+    if (previous !== undefined) return previous
+    const group = { leg, recommended: [], hasProducts: false, emptyDelivery: false }
+    groups.set(leg.id, group)
+    return group
+  }
+  for (const delivery of deliveryLegs ?? []) {
+    groupOf(reviewLegOf('buyer', delivery)).emptyDelivery ||= delivery.empty
+  }
+  const algorithm = groupOf(reviewLegOf('algorithm'))
+  for (const row of ordered) {
+    const group = groupOf(row.leg)
+    group.hasProducts = true
+    if (row.item.verdict === RECOMMENDED) group.recommended.push(row)
+  }
+  const notes = sources === undefined ? [] : (['algorithm', 'buyer'] as const).flatMap((origin) => {
+    const status = sources[origin]
+    if (status === 'ready' || ordered.some(row => row.leg.id === 'algorithm' && row.origin === origin)) return []
+    if (origin === 'buyer' && status === 'empty' && algorithm.emptyDelivery) return []
+    return [SOURCE_NOTE[origin][status]]
   })
   return <>
     <div className={css.picksTable}>
@@ -232,21 +250,23 @@ function PickList({ rows, sources, selected, decisions, t, onOpen }: {
         <span>{t('picks.col.product')}</span><span>{t('picks.col.price')}</span>
         <span>{t('picks.col.buy')}</span><span>{t('picks.col.multiple')}</span>
       </div>
-      {origins.map((origin) => {
-        const items = ordered.filter(row => row.origin === origin && row.item.verdict === RECOMMENDED)
-        const note = emptySourceNote(origin, sources, items.length, t)
-        const label = note ?? `${t(ORIGIN_KEY[origin])} ${RECOMMENDED} ${String(items.length)}`
-        return <section key={origin} role="group" aria-label={label}>
-          <h3 className={css.picksSource}>{t(ORIGIN_KEY[origin])}</h3>
-          {note !== undefined
-            ? <p className={css.picksNote}>{note}</p>
-            : <>
-              <div className={css.picksGroupTitle}>{RECOMMENDED}</div>
-              {items.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
-                status={statusOf(decisions[String(row.item.seq)], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
-            </>}
-        </section>
-      })}
+      {[...groups.values()]
+        .sort((left, right) => compareReviewLegs(left.leg, right.leg))
+        .map(({ leg, recommended, hasProducts, emptyDelivery }) => {
+          const messages = leg.id === 'algorithm' ? notes : []
+          const showEmpty = emptyDelivery && !hasProducts
+          if (recommended.length === 0 && messages.length === 0 && !showEmpty) return null
+          const title = reviewLegTitle(leg, t)
+          const label = recommended.length === 0 ? title : `${title} ${RECOMMENDED} ${String(recommended.length)}`
+          return <section key={leg.id} role="group" aria-label={label}>
+            <h3 className={css.picksSource}>{title}</h3>
+            {messages.map(message => <p key={message} className={css.picksNote}>{t(message)}</p>)}
+            {showEmpty && <p className={css.picksNote}>{t('picks.delivery.empty')}</p>}
+            {recommended.length > 0 && <div className={css.picksGroupTitle}>{RECOMMENDED}</div>}
+            {recommended.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
+              status={statusOf(decisions[row.productKey], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
+          </section>
+        })}
     </div>
     {held.length > 0 && <HeldGroup items={held} selected={selected} decisions={decisions} t={t} onOpen={onOpen} />}
   </>
@@ -268,7 +288,8 @@ function HeldGroup({ items, selected, decisions, t, onOpen }: {
     </button>
     {expanded && <div className={css.picksHoldBody}>
       {items.map(row => <PickRow key={row.item.seq} row={row} active={row.item.seq === selected}
-        status={statusOf(decisions[String(row.item.seq)], t)} t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
+        {...row.leg.kind === 'configured' ? { meta: row.leg.label } : {}} status={statusOf(decisions[row.productKey], t)}
+        t={t} onOpen={() => { onOpen(row.item.seq) }} />)}
     </div>}
   </div>
 }
@@ -334,15 +355,13 @@ function LibraryRows({ title, items, selected, t, onOpen }: {
   return <>
     <h3 className={css.picksSource}>{title}</h3>
     {items.map(({ entry, row }) => {
-      const sub = entry.sampleReview
-        ? t('picks.library.seeReview')
-        : t('picks.library.addedOn', { month: entry.month, day: entry.day })
+      const sub = t('picks.library.addedOn', { month: entry.month, day: entry.day })
       const status = entry.result === null ? undefined : t(RESULT_KEY[entry.result])
       const action = entry.result === null
         ? { label: t('picks.library.fillAction'), name: t('picks.library.fillNamed', { title: row.item.title }) }
         : { label: t('picks.library.viewAction'), name: t('picks.library.viewNamed', { title: row.item.title }) }
-      return <PickRow key={entry.seq} row={row} active={entry.seq === selected} status={status} meta={sub} action={action} t={t}
-        onOpen={() => { onOpen(entry.seq) }} />
+      return <PickRow key={entry.productKey} row={row} active={row.item.seq === selected} status={status} meta={sub} action={action} t={t}
+        onOpen={() => { onOpen(row.item.seq) }} />
     })}
   </>
 }
@@ -356,12 +375,13 @@ function LibraryView({ line, rows, selected, t, onBack, onOpen }: {
   onOpen: (seq: number) => void
 }) {
   const { pending, filled } = groupLibrary(line, rows)
+  const count = pending.length + filled.length
   return <>
     <header className={css.picksHeader}>
-      <strong className={css.picksTitle}>{t('picks.library.title', { count: line.length })}</strong>
+      <strong className={css.picksTitle}>{t('picks.library.title', { count })}</strong>
       <button type="button" className={css.picksQuiet} onClick={onBack}>{t('picks.back')}</button>
     </header>
-    {line.length === 0 && <p className={css.picksNote}>{t('picks.library.empty')}</p>}
+    {count === 0 && <p className={css.picksNote}>{t('picks.library.empty')}</p>}
     {(pending.length > 0 || filled.length > 0) && <div className={css.picksTable}>
       <LibraryRows title={t('picks.library.pendingGroup', { count: pending.length })} items={pending} selected={selected} t={t} onOpen={onOpen} />
       <LibraryRows title={t('picks.library.filledGroup', { count: filled.length })} items={filled} selected={selected} t={t} onOpen={onOpen} />
@@ -377,8 +397,8 @@ function BatchView({ rows, decisions, t, onBack, onLibrary }: {
   onLibrary: () => void
 }) {
   const ordered = orderedReview(rows)
-  const added = ordered.filter(row => decisions[String(row.item.seq)]?.status === 'added')
-  const skipped = ordered.filter(row => decisions[String(row.item.seq)]?.status === 'skipped')
+  const added = ordered.filter(row => decisions[row.productKey]?.status === 'added')
+  const skipped = ordered.filter(row => decisions[row.productKey]?.status === 'skipped')
   return <>
     <header className={css.picksHeader}>
       <strong className={css.picksTitle}>{t('picks.batch.title')}</strong>
@@ -387,13 +407,13 @@ function BatchView({ rows, decisions, t, onBack, onLibrary }: {
     {added.length > 0 && <div>
       <h3 className={css.picksSource}>{t('picks.batch.added', { count: added.length })}</h3>
       <ul className={css.picksPlainList}>{added.map(row => <li key={row.item.seq}>
-        {row.item.title}<span>{t(ORIGIN_KEY[row.origin])}</span>
+        {row.item.title}<span>{reviewLegTitle(row.leg, t)}</span>
       </li>)}</ul>
     </div>}
     {skipped.length > 0 && <div>
       <h3 className={css.picksSource}>{t('picks.batch.skipped', { count: skipped.length })}</h3>
       <ul className={css.picksPlainList}>{skipped.map((row) => {
-        const decision = decisions[String(row.item.seq)]
+        const decision = decisions[row.productKey]
         return <li key={row.item.seq}>{row.item.title}<span>{decision === undefined ? '' : decisionNote(decision, t)}</span></li>
       })}</ul>
     </div>}
@@ -418,6 +438,7 @@ function PrefsView({ shops, categories, t, onBack, onUnblock, onRestore, onReset
       <strong className={css.picksTitle}>{t('picks.prefs.title')}</strong>
       <button type="button" className={css.picksQuiet} onClick={onBack}>{t('picks.back')}</button>
     </header>
+    <p className={css.picksSkipScope}>{t('picks.skip.scope')}</p>
     <section className={css.picksPref}>
       <h3>{t('picks.prefs.shops')}</h3>
       {shops.length === 0 && <p className={css.picksNote}>{t('picks.prefs.shopsEmpty')}</p>}
@@ -436,31 +457,77 @@ function PrefsView({ shops, categories, t, onBack, onUnblock, onRestore, onReset
   </>
 }
 
-function SkipSheet({ item, reason, t, onReason, onCancel, onPrefs, onConfirm }: {
+type SkipChoice = { reason: SkipReason; detail?: string }
+
+function SkipSheet({ item, reason, inLibrary, busy, failed, t, onReason, onCancel, onPrefs, onConfirm }: {
   item: PickItemView
   reason: SkipReason
+  inLibrary: boolean
+  busy: boolean
+  failed: boolean
   t: T
   onReason: (reason: SkipReason) => void
   onCancel: () => void
   onPrefs: () => void
   onConfirm: () => void
 }) {
-  return <div className={css.picksOverlay} role="dialog" aria-modal="true" aria-labelledby="picks-skip-title">
-    <div className={css.picksSheet}>
-      <h2 id="picks-skip-title">{t('picks.skip.title')}</h2>
-      <p>{t('picks.skip.lead', { title: item.title })}</p>
-      {SKIP_REASONS.map(choice => <button key={choice} type="button" className={css.picksChoice} aria-pressed={choice === reason}
-        onClick={() => { onReason(choice) }}>
-        <span>{t(SKIP_LABEL[choice])}</span>
-        <span className={css.pickSoft}>{skipEffect(choice, item, t)}</span>
-      </button>)}
-      <div className={css.picksSheetFoot}>
-        <button type="button" className={css.picksQuiet} onClick={onPrefs}>{t('picks.prefs')}</button>
-        <span className={css.picksActionRow}>
-          <button type="button" onClick={onCancel}>{t('picks.skip.cancel')}</button>
-          <button type="button" onClick={onConfirm}>{t('picks.skip.confirm')}</button>
-        </span>
+  const id = useId()
+  const local: SkipChoice[] = [{ reason: 'direct' }, { reason: 'supply' }, { reason: 'selling' }]
+  const future: SkipChoice[] = []
+  if (item.shop === '') local.push({ reason: 'brand' })
+  else future.push({ reason: 'brand', detail: t('picks.skip.brandEffect', { shop: item.shop }) })
+  future.push({ reason: 'style', detail: t('picks.skip.styleEffect') })
+  const title = t('picks.skip.title')
+  const close = (): void => { if (!busy) onCancel() }
+  const renderChoice = (choice: SkipChoice) => {
+    const labelId = `${id}-${choice.reason}`
+    const detailId = `${labelId}-detail`
+    return <label key={choice.reason} className={css.picksSkipChoice}>
+      <input type="radio" name={id} value={choice.reason} checked={choice.reason === reason} disabled={busy}
+        aria-labelledby={labelId} aria-describedby={choice.detail === undefined ? undefined : detailId}
+        data-modal-autofocus={choice.reason === 'direct' || undefined} onChange={() => { onReason(choice.reason) }} />
+      <span>
+        <span id={labelId}>{t(SKIP_LABEL[choice.reason])}</span>
+        {choice.detail !== undefined && <small id={detailId}>{choice.detail}</small>}
+      </span>
+    </label>
+  }
+  return <Modal open headless title={title} onClose={close} className={css.picksSkipDialog}>
+    <form className={css.picksSkipForm} onSubmit={(event) => {
+      event.preventDefault()
+      if (!busy) onConfirm()
+    }}>
+      <header className={css.picksSkipHeader}>
+        <h2>{title}</h2>
+        <Tooltip label={t('picks.close')} side="top" portal disabled={busy}>
+          <Button className={css.picksSkipClose} aria-label={t('picks.close')} disabled={busy} onClick={close}>
+            <IconCloseOutlineRegular size={18} aria-hidden="true" />
+          </Button>
+        </Tooltip>
+      </header>
+      <div className={css.picksSkipBody}>
+        <p className={css.picksSkipProduct}>{item.title}</p>
+        <section className={css.picksSkipGroup} role="group" aria-labelledby={id + '-local'}>
+          <h3 id={id + '-local'}><IconLayersOutlineRegular size={18} aria-hidden="true" />{t('picks.skip.local')}</h3>
+          <div className={css.picksSkipChoices}>{local.map(renderChoice)}</div>
+        </section>
+        <section className={css.picksSkipGroup} role="group" aria-labelledby={id + '-future'}>
+          <h3 id={id + '-future'}><IconSlidersTwoOutlineRegular size={18} aria-hidden="true" />{t('picks.skip.future')}</h3>
+          <div className={css.picksSkipChoices}>{future.map(renderChoice)}</div>
+          <p className={css.picksSkipScope}>{t('picks.skip.scope')}</p>
+        </section>
+        {inLibrary && <p className={css.picksSkipScope}>{t('picks.skip.libraryEffect')}</p>}
+        {busy && <p role="status" className={css.picksSkipScope}>{t('picks.library.saving')}</p>}
+        {failed && <p role="alert" className={css.picksSkipFailure}>{t('picks.library.saveFailed')}</p>}
       </div>
-    </div>
-  </div>
+      <footer className={css.picksSkipFooter}>
+        <Button className={css.picksSkipPreferences} icon={<IconSettingsOutlineRegular aria-hidden="true" />}
+          onClick={onPrefs} disabled={busy}>{t('picks.prefs')}</Button>
+        <div>
+          <Button variant="outline" disabled={busy} onClick={close}>{t('picks.skip.cancel')}</Button>
+          <Button type="submit" variant="primary" className={css.picksSkipConfirm} disabled={busy}>{t('picks.skip.confirm')}</Button>
+        </div>
+      </footer>
+    </form>
+  </Modal>
 }

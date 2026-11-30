@@ -67,9 +67,15 @@ import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } 
 import { luopanReportsOf, setLuopanReportProjection } from './report-projection.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
 import { registerCandidateRoutes } from './candidates.ts'
+import { readBuyerSubmission, registerBuyerSubmissions, storeBuyerSubmission } from './buyer-submissions.ts'
 import { beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
+import { registerPickDeliveries } from './pick-delivery-route.ts'
+import { storePickDelivery, type PickDeliverySource } from './pick-deliveries.ts'
 import { openPicksDatabase } from './picks-db.ts'
 import { PICKS_LABEL, PICKS_LANE, registerPicks } from './picks.ts'
+import {
+  readNotionBuyer, resolveNotionHandoffs, syncNotionHandoffs, type NotionHandoffsConfig, type NotionHandoffsSettings,
+} from './notion-handoffs.ts'
 import { createPicksSupplement, type RecommendationTunables } from './picks-sources.ts'
 
 export type { LuopanPicksPublished, LuopanPicksState, LuopanReportPublished, LuopanReportRef, LuopanReportState } from './types.ts'
@@ -84,7 +90,7 @@ export const name = 'luopan-report'
  */
 export const inject = ['webServer', 'connection', 'sessionController', 'sessions', 'workspaceRegistry', 'sessionProjections', 'sessionPersistence']
 
-/** The one route this plugin serves. */
+/** Internal route that publishes a previously stored report or picks batch. */
 export const DELIVERIES_PATH = '/__luopan/internal/deliveries'
 /** Header carrying the shared internal token, matching the gateway hop. */
 export const TOKEN_HEADER = 'x-dsh-luopan-token'
@@ -98,6 +104,16 @@ const BATCH_ID = /^[A-Za-z0-9._:-]{1,200}$/
 
 /** Lane names with a fixed human label; anything else renders as its own name. */
 const LANE_LABELS: Record<string, string> = { main: '大盘', acc: '服配', [PICKS_LANE]: PICKS_LABEL }
+
+/** One delivery source admitted by the tenant's private route. */
+export interface PickDeliverySourceConfig extends Omit<PickDeliverySource, 'scoreBuyerBets'> {
+  /** Omit to read this source's history without accepting new deliveries. */
+  tokenFile?: string
+  /** Omit to keep this source out of buyer bet settlement. */
+  scoreBuyerBets?: boolean
+}
+
+type ResolvedPickDeliverySource = PickDeliverySource & { tokenFile: string }
 
 /** Plugin config for the luopan report host plugin. */
 export interface Config {
@@ -115,6 +131,10 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
+  /** Dedicated token file for direct buyer submissions. Empty disables writes. */
+  buyerSubmissionTokenFile?: string
+  /** Sources this tenant can read. Each may register its own write credential. */
+  pickDeliverySources?: PickDeliverySourceConfig[]
   /**
    * Read-only copy of `compass.db` used to score algorithm picks.
    * Empty uses `$DSH_HOME/compass.db` when that file exists, and never the collector `dbPath`.
@@ -125,6 +145,8 @@ export interface Config {
    * Empty uses `$DSH_HOME/buyer-picks` when that directory exists.
    */
   buyerSnapshotPath?: string
+  /** Read-only Notion handoffs for buyer history and 1688 selections. */
+  notionHandoffs?: NotionHandoffsConfig | undefined
   /** How many algorithm rows one card keeps, highest score first. */
   recommendationLimit?: number
   /** Recent snapshot rounds inspected for a rank trajectory. */
@@ -146,8 +168,25 @@ export const Config: z<Config> = z.object({
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
   defaultWorkspace: z.string().default('').description('Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned.'),
   picksDbPath: z.string().default('D:\\hyk_sort\\apps\\luopan-picks\\picks.db').description('Absolute path of the recommendation store picks.db read by the picks lane.'),
+  buyerSubmissionTokenFile: z.string().default('').description('Dedicated token file for direct buyer submissions. Empty disables writes.'),
+  pickDeliverySources: z.array(z.object({
+    sourceId: z.string().required().description('Stable identifier of the selection source.'),
+    legId: z.string().required().description('Identifier of the business leg shown in DSH.'),
+    legLabel: z.string().required().description('Display label for the business leg.'),
+    producerId: z.string().required().description('Identifier of the bot using this credential.'),
+    tokenFile: z.string().default('').description('Dedicated credential file for this source. Empty makes this source read-only.'),
+    scoreBuyerBets: z.boolean().default(false).description('Include this source in buyer settlement when the current revision is an eligible bet.'),
+  })).default([]).description('Direct pick delivery sources visible in this tenant. Empty disables direct deliveries.'),
   recommendationDbPath: z.string().default('').description('Read-only compass.db copy for algorithm scores. Empty uses $DSH_HOME/compass.db and never dbPath.'),
   buyerSnapshotPath: z.string().default('').description('Buyer handoff CSV file or directory. Empty uses $DSH_HOME/buyer-picks.'),
+  notionHandoffs: z.union([z.object({
+    tokenFile: z.string().required().description('File containing the read-only Notion integration token.'),
+    buyerDataSource: z.string().required().description('Notion data source UUID for buyer handoffs.'),
+    sourcingDataSource: z.string().required().description('Notion data source UUID for 1688 handoffs.'),
+    since: z.string().default('2026-11-24').description('First Beijing business date to sync.'),
+    buyerThrough: z.union([z.string(), z.const(undefined)]).description('Last Beijing business date imported from Notion for buyer history. Required with direct submissions.'),
+    pollMs: z.number().default(300_000).description('Milliseconds between completed Notion sync attempts.'),
+  }), z.const(undefined)]).description('Read-only sync for buyer and 1688 handoffs. Omit to disable.'),
   recommendationLimit: z.number().default(8).description('Algorithm rows kept on one card, highest score first.'),
   recommendationHistoryRounds: z.number().default(5).description('Recent snapshot rounds inspected for a rank trajectory.'),
   surgeDeltaThreshold: z.number().default(50).description('Single-round rank climb that classifies a sharp jump.'),
@@ -157,7 +196,10 @@ export const Config: z<Config> = z.object({
 })
 
 /** Config after schemastery applies field defaults. */
-export type ResolvedConfig = Required<Config>
+export type ResolvedConfig = Required<Omit<Config, 'notionHandoffs' | 'pickDeliverySources'>> & {
+  notionHandoffs?: NotionHandoffsSettings
+  pickDeliverySources: ResolvedPickDeliverySource[]
+}
 
 /**
  * Resolve the post-default config.
@@ -166,16 +208,48 @@ export type ResolvedConfig = Required<Config>
  */
 export function resolveConfig(config: Config): ResolvedConfig {
   const tunables = recommendationTunables(config)
+  const buyerSubmissionTokenFile = config.buyerSubmissionTokenFile?.trim() ?? ''
+  const notionHandoffs = config.notionHandoffs === undefined ? undefined : resolveNotionHandoffs(config.notionHandoffs)
+  if (buyerSubmissionTokenFile !== '' && notionHandoffs !== undefined && notionHandoffs.buyerThrough === undefined) {
+    throw new Error('luopan-report: set notionHandoffs.buyerThrough to the last Notion buyer handoff date when enabling direct submissions')
+  }
   return {
     tokenFile: config.tokenFile ?? 'gateway/.luopan-internal-token',
     dbPath: config.dbPath ?? 'D:\\hyk_sort\\apps\\luopan\\data\\compass.db',
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
     defaultWorkspace: config.defaultWorkspace ?? '',
     picksDbPath: config.picksDbPath ?? 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db',
+    buyerSubmissionTokenFile,
+    pickDeliverySources: resolvePickDeliverySources(config.pickDeliverySources ?? []),
     recommendationDbPath: config.recommendationDbPath ?? '',
     buyerSnapshotPath: config.buyerSnapshotPath ?? '',
+    ...notionHandoffs === undefined ? {} : { notionHandoffs },
     ...tunables,
   }
+}
+
+function resolvePickDeliverySources(sources: readonly PickDeliverySourceConfig[]): ResolvedPickDeliverySource[] {
+  const sourceIds = new Set<string>()
+  const labelsByLeg = new Map<string, string>()
+  const identifier = /^[a-z0-9][a-z0-9-]{0,63}$/
+  return sources.map(({ sourceId, legId, legLabel, producerId, tokenFile, scoreBuyerBets }) => {
+    const label = legLabel.trim()
+    const credentialPath = tokenFile?.trim() ?? ''
+    if (!identifier.test(sourceId) || sourceId === 'legacy-buyer' || sourceIds.has(sourceId)) {
+      throw new Error(`luopan-report: invalid or duplicate pick delivery sourceId ${sourceId}`)
+    }
+    if (!identifier.test(legId) || legId === 'import' || !identifier.test(producerId)
+      || label === '' || label.length > 48 || /\p{C}/u.test(label)) {
+      throw new Error(`luopan-report: pick delivery source ${sourceId} needs a valid leg, label and producer`)
+    }
+    const previousLabel = labelsByLeg.get(legId)
+    if (previousLabel !== undefined && previousLabel !== label) {
+      throw new Error(`luopan-report: configure the same label for all pick delivery sources in leg ${legId}`)
+    }
+    sourceIds.add(sourceId)
+    labelsByLeg.set(legId, label)
+    return { sourceId, legId, legLabel: label, producerId, tokenFile: credentialPath, scoreBuyerBets: scoreBuyerBets ?? false }
+  })
 }
 
 function recommendationTunables(config: Config): RecommendationTunables & {
@@ -242,6 +316,18 @@ function tokenMatches(expected: string, presented: string): boolean {
   const left = createHash('sha256').update(expected).digest()
   const right = createHash('sha256').update(presented).digest()
   return timingSafeEqual(left, right)
+}
+
+function pickDeliveryCredentials(sources: readonly ResolvedPickDeliverySource[], reserved: readonly (string | undefined)[]) {
+  const seen = new Set(reserved)
+  return sources.map(({ tokenFile, ...source }) => {
+    const token = readToken(resolve(tokenFile))
+    if (token === undefined || !/^[!-~]{1,4096}$/.test(token) || seen.has(token)) {
+      throw new Error(`luopan-report: pick delivery source ${source.sourceId} needs a distinct credential file with a printable token`)
+    }
+    seen.add(token)
+    return { source, token }
+  })
 }
 
 /** Validate one delivery body at the wire. */
@@ -342,6 +428,15 @@ async function deliver(
 export function apply(ctx: Context, config: Config): void {
   const resolved = resolveConfig(config)
   const tokenFile = resolve(resolved.tokenFile)
+  const buyerTokenFile = resolved.buyerSubmissionTokenFile === '' ? undefined : resolve(resolved.buyerSubmissionTokenFile)
+  if (buyerTokenFile === tokenFile) throw new Error('luopan-report: buyerSubmissionTokenFile must be separate from tokenFile')
+  const notionSettings = resolved.notionHandoffs
+  const notionToken = notionSettings === undefined ? undefined : readFileSync(resolve(notionSettings.tokenFile), 'utf8').trim()
+  if (notionToken === '') throw new Error('luopan-report: notionHandoffs token file is empty')
+  const writablePickSources = resolved.pickDeliverySources.filter(source => source.tokenFile !== '')
+  const pickCredentials = writablePickSources.length === 0 ? [] : pickDeliveryCredentials(writablePickSources, [
+    readToken(tokenFile), buyerTokenFile === undefined ? undefined : readToken(buyerTokenFile), notionToken,
+  ])
   let connection: DatabaseSync | undefined
   // The database is a machine-local file outside the sandbox root; opening it
   // on first use keeps plugin load independent of the deployment machine.
@@ -373,6 +468,13 @@ export function apply(ctx: Context, config: Config): void {
   const picks = registerPicks(ctx, picksDatabase, createPicksSupplement({
     recommendationDbPath: resolved.recommendationDbPath,
     buyerSnapshotPath: resolved.buyerSnapshotPath,
+    readStoredBuyer(date, category) {
+      const db = picksDatabase()
+      const direct = readBuyerSubmission(db, date, category)
+      if (direct !== undefined || notionSettings === undefined || date < notionSettings.since) return direct
+      if (notionSettings.buyerThrough !== undefined && date > notionSettings.buyerThrough) return []
+      return readNotionBuyer(db, notionSettings.buyerDataSource, date, category)
+    },
     tunables: {
       limit: resolved.recommendationLimit,
       historyRounds: resolved.recommendationHistoryRounds,
@@ -383,7 +485,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     openDatabase: openRecommendation,
     warn: (message) => { ctx.logger.warn(message) },
-  }))
+  }), resolved.pickDeliverySources.map(source => source.sourceId))
 
   registerReportDataRoutes(ctx, database)
   // Candidates need durable tenant storage; a composition without it serves
@@ -436,6 +538,73 @@ export function apply(ctx: Context, config: Config): void {
     const result = queue.then(job)
     queue = result.then(() => undefined, () => undefined)
     return result
+  }
+
+  if (buyerTokenFile !== undefined) {
+    registerBuyerSubmissions(ctx, {
+      authorize(presented) {
+        const token = readToken(buyerTokenFile)
+        if (token === undefined) return 404
+        return presented !== undefined && tokenMatches(token, presented) ? undefined : 401
+      },
+      submit: submission => enqueue(async () => {
+        const { anchorBatchId, batchId, rowCount, duplicate } = storeBuyerSubmission(
+          resolved.picksDbPath, resolved.busyTimeoutMs, submission,
+        )
+        const card = await picks.deliver({ lane: PICKS_LANE, batchId: anchorBatchId, user: '', workspace: '', scopePrefixes: [] },
+          resolved.defaultWorkspace, true)
+        return { ...card, batchId, rowCount, duplicate }
+      }),
+    })
+  }
+
+  if (pickCredentials.length !== 0) {
+    registerPickDeliveries(ctx, presented => pickCredentials.find(({ token }) => tokenMatches(token, presented))?.source,
+      (source, input) => enqueue(async () => {
+        const { anchorBatchId, batchId, revision, rowCount, duplicate } = storePickDelivery(
+          resolved.picksDbPath, resolved.busyTimeoutMs, source, input,
+        )
+        const card = await picks.deliver({ lane: PICKS_LANE, batchId: anchorBatchId, user: '', workspace: '', scopePrefixes: [] },
+          resolved.defaultWorkspace, true)
+        return { ...card, batchId, revision, rowCount, duplicate }
+      }))
+  }
+
+  if (notionSettings !== undefined && notionToken !== undefined) {
+    ctx.effect(() => {
+      const controller = new AbortController()
+      const { signal } = controller
+      const published = new Set<string>()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let running: Promise<void>
+      const run = async (): Promise<void> => {
+        try {
+          await syncNotionHandoffs({
+            settings: notionSettings, dbPath: resolved.picksDbPath, token: notionToken,
+            warn: (message) => { ctx.logger.warn(message) },
+            publish: async ({ batchId }) => {
+              if (published.has(batchId)) return
+              await enqueue(async () => {
+                signal.throwIfAborted()
+                await picks.deliver({ lane: PICKS_LANE, batchId, user: '', workspace: '', scopePrefixes: [] },
+                  resolved.defaultWorkspace, true)
+              })
+              published.add(batchId)
+            },
+          }, signal)
+        } catch (error) {
+          if (!signal.aborted) ctx.logger.warn('luopan-report: Notion sync failed: ' + String(error))
+        } finally {
+          if (!signal.aborted) timer = setTimeout(() => { running = run() }, notionSettings.pollMs)
+        }
+      }
+      running = run()
+      return async () => {
+        controller.abort()
+        clearTimeout(timer)
+        await running
+      }
+    }, 'luopan-report: Notion picks sync')
   }
 
   ctx.effect(() => ctx.webServer.register({

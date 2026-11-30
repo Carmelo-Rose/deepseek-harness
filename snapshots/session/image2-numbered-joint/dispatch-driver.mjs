@@ -25,11 +25,17 @@ export const name = 'image2-dispatch-driver'
  */
 export function apply(ctx) {
   const seen = new WeakSet()
-  ctx.on('agent/request', async function drive(session, next) {
+  ctx.on('agent/request', async function drive({ agent }, next) {
+    const { session } = agent
     if (seen.has(session)) return next()
     seen.add(session)
     const mode = process.env.DSH_IMAGE2_DISPATCH_CASE
     if (mode === 'joint') {
+      session.append('session/title', {
+        title: 'Image2 numbered joint fixture',
+        messageSeqs: [],
+        source: { kind: 'user' },
+      })
       await ctx.image2.generate({
         sessionId: session.id,
         prompt: SCARF_PROMPT,

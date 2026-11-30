@@ -63,7 +63,9 @@ export function apply(ctx: Context): void {
   // One sidebar tab per card; choosing another product of that card only switches what the tab shows.
   const picksPanelId = `${id}/picks`
   const selection = createPickSelection()
-  const review = createPickReview()
+  const libraryRequests = new AbortController()
+  ctx.effect(() => () => { libraryRequests.abort() }, 'luopan-report: test library requests')
+  const review = createPickReview(request => picksApi.library(request, libraryRequests.signal))
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(brandString<SessionId>(sessionId))
     if (scope === undefined) throw new Error(`luopan-report: Session ${sessionId} has no input scope`)

@@ -102,6 +102,17 @@ function fileMatchesDate(name: string, date: string): boolean {
   return named === date.slice(5, 7) + date.slice(8, 10)
 }
 
+/**
+ * Parse an exported buyer handoff for the Notion row's business date.
+ * @param text - buyer CSV text.
+ * @param date - Beijing business date.
+ * @param name - handoff filename.
+ * @returns buyer rows with a sequence in the card's buyer range.
+ */
+export function parseBuyerHandoff(text: string, date: string, name: string): PickItemView[] {
+  return rowsOf(text, date, name).map((item, index) => ({ ...item, seq: BUYER_SEQ + index }))
+}
+
 function rowsOf(text: string, date: string, name: string): PickItemView[] {
   try {
     const sheet = parsePickSheet(text)

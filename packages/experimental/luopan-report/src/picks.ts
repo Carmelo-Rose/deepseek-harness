@@ -13,8 +13,8 @@
  * exist in this tenant's own Session log before `picks.db` is read. Main
  * images and product links were copied into `picks.db` at import, so the
  * sheet itself never scans the collector's `compass.db`. Algorithm rows are
- * scored from a separate read-only copy, and buyer rows are read from a local
- * snapshot; neither path is the collector database.
+ * scored from a separate read-only copy. Buyer rows come from the synced
+ * handoffs or the configured CSV snapshot.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks
  */
 
@@ -26,7 +26,9 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { z as zod } from 'zod'
 import { existingSession, beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
 import { DeliveryError } from './http-util.ts'
+import { readPickDeliveries } from './pick-deliveries.ts'
 import { getPickBatch, listPickItems } from './picks-db.ts'
+import { registerPicksLibrary } from './picks-library.ts'
 import { originOfSource, type PicksSupplement } from './picks-sources.ts'
 import { PICKS_ITEMS_PATH, type PicksItemsReply } from './report-api.ts'
 import { serve } from './report-data.ts'
@@ -58,8 +60,8 @@ const picksStateSchema = zod.object({
 export interface PicksLane {
   /** Resolves once the projection is readable; deliveries wait on it. */
   ready: Promise<void>
-  /** Fold one validated `picks` delivery. */
-  deliver: (delivery: DeliveryRequest, defaultWorkspace: string) => Promise<DeliveryReply>
+  /** Publish a batch, optionally reusing the daily card for its category. */
+  deliver: (delivery: DeliveryRequest, defaultWorkspace: string, reuseCategory?: boolean) => Promise<DeliveryReply>
 }
 
 /**
@@ -67,9 +69,15 @@ export interface PicksLane {
  * @param ctx - plugin context carrying the injected services.
  * @param picksDatabase - lazy read-only `picks.db` connection.
  * @param supplement - algorithm copy and buyer snapshot. Omission reports both as unconfigured.
+ * @param deliverySourceIds - direct sources visible to this tenant. Empty omits direct deliveries.
  * @returns the delivery half for the shared deliveries route.
  */
-export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, supplement?: PicksSupplement): PicksLane {
+export function registerPicks(
+  ctx: Context,
+  picksDatabase: () => DatabaseSync,
+  supplement?: PicksSupplement,
+  deliverySourceIds: readonly string[] = [],
+): PicksLane {
   const sources = supplement ?? {
     read: () => ({ sources: { algorithm: 'unconfigured', buyer: 'unconfigured' }, items: [] }),
   }
@@ -100,28 +108,41 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, s
     }
   }, 'luopan-report: picks projection reader')
   const picksOf = (session: Session): readonly LuopanPicksPublished[] => handle?.stateOf(session).picks ?? []
+  const authorizeCard = async (body: Record<string, unknown>) => {
+    const { sessionId, pickId } = body
+    if (typeof sessionId !== 'string' || typeof pickId !== 'string') {
+      throw new DeliveryError(400, 'expected { sessionId, pickId }')
+    }
+    if (!PICKS_SESSION_ID.test(sessionId) || !/^\d{1,9}$/.test(pickId)) throw new DeliveryError(404, 'not found')
+    const session = await existingSession(ctx, brandString<SessionId>(sessionId))
+    const card = picksOf(session).find(entry => entry.pickId === pickId)
+    if (card === undefined) throw new DeliveryError(404, 'not found')
+    return { sessionId, card }
+  }
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: PICKS_ITEMS_PATH,
     handler: (req, res) => serve(ctx, req, res, async (body): Promise<PicksItemsReply> => {
-      const { sessionId, pickId } = body
-      if (typeof sessionId !== 'string' || typeof pickId !== 'string') {
-        throw new DeliveryError(400, 'expected { sessionId, pickId }')
-      }
-      if (!PICKS_SESSION_ID.test(sessionId) || !/^\d{1,9}$/.test(pickId)) throw new DeliveryError(404, 'not found')
-      const session = await existingSession(ctx, brandString<SessionId>(sessionId))
-      const card = picksOf(session).find(entry => entry.pickId === pickId)
-      if (card === undefined) throw new DeliveryError(404, 'not found')
+      const { card } = await authorizeCard(body)
+      const db = picksDatabase()
       const origin = originOfSource(card.source)
-      const stored = listPickItems(picksDatabase(), card.batchId).map(item => ({ ...item, origin }))
+      const stored = listPickItems(db, card.batchId).map(item => ({ ...item, origin }))
       const live = sources.read(card.date, card.category, card.source)
-      return { card, items: [...stored, ...live.items], sources: live.sources }
+      const direct = readPickDeliveries(db, card.date, card.category, deliverySourceIds)
+      const items = [...stored, ...live.items, ...direct.items]
+      return {
+        card,
+        items: supplement?.withProductImages(items) ?? items,
+        sources: live.sources,
+        ...direct.legs.length === 0 ? {} : { deliveryLegs: direct.legs },
+      }
     }),
   }), `luopan-report: POST ${PICKS_ITEMS_PATH}`)
+  ctx.inject(['storageDomain'], (scope: Context) => { registerPicksLibrary(scope, authorizeCard) })
 
   const ready = registration.then(() => undefined, () => undefined)
-  const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string): Promise<DeliveryReply> => {
+  const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string, reuseCategory = false): Promise<DeliveryReply> => {
     await ready
     if (registrationError !== undefined) throw new DeliveryError(503, 'picks projection unavailable')
     const batch = getPickBatch(picksDatabase(), delivery.batchId)
@@ -129,7 +150,7 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, s
     const date = beijingDate(batch.beijingTime)
     const { session, sessionId } = await openDailySession(ctx, defaultWorkspace, delivery, date)
     const picks = picksOf(session)
-    const existing = picks.find(ref => ref.batchId === delivery.batchId)
+    const existing = picks.find(ref => ref.batchId === delivery.batchId || (reuseCategory && ref.category === batch.category && ref.source !== 'buyer'))
     if (existing !== undefined) {
       await ctx.sessions.flush(session)
       return { reportId: existing.pickId, sessionId, url: picksDeepLink(sessionId, existing.pickId), duplicate: true }

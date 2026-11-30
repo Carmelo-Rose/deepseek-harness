@@ -57,7 +57,27 @@ The `picks` lane publishes recommendation sheets instead of collector batches. `
 
 A `picks` delivery reads that batch from `picks.db` instead of `compass.db` and skips the scope check (a sheet is not a board slice). It folds into `luopan-picks-<date>` (titled `推荐 · <date>`, date = Beijing import day) as one `luopan/picks-published` event carrying counts only — category, source, ranking window, rows per verdict, and `revision` (how many sheets of that category the day already holds, so an edited sheet shows as an update). The host-only `luopanPicks` projection makes redelivery idempotent exactly like `luopanReports`, and the reply's `url` is `/?session=<id>&picks=<n>`.
 
-`POST /__luopan/picks/items { sessionId, pickId }` answers `{ card, items }` for the browser card. It passes the same connection fence, accepts only `luopan-picks-<date>` Sessions that already exist, and needs the pick in this tenant's `luopanPicks` index before `picks.db` is read. Each stored row's `image` and `productUrl` are the values stored at import; those rows do not scan the collector `compass.db`. The same reply adds algorithm rows scored from `recommendationDbPath` (a read-only copy; empty when that copy has no published batch for the card's Beijing date) and buyer selections read from `buyerSnapshotPath`. The reply includes `sources` for both groups. Neither group is filled with sample products. The buying price stays empty unless the sheet's cell is itself a price: prices next to unconfirmed 1688 leads are kept only as lead prices.
+`POST /__luopan/picks/items { sessionId, pickId }` answers `{ card, items }` for the browser card. It passes the same connection fence, accepts only `luopan-picks-<date>` Sessions that already exist, and needs the pick in this tenant's `luopanPicks` index before `picks.db` is read. Imported recommendations keep their stored `image` and `productUrl`. The same reply adds algorithm rows scored from `recommendationDbPath` (a read-only copy; empty when that copy has no published batch for the card's Beijing date) and buyer selections from the synced handoff or `buyerSnapshotPath`. For buyer selections and direct deliveries without a main image, the card uses the latest collected image that matches the product ID in the recommendation copy, when available. The reply includes `sources` for both groups. Neither group is filled with sample products. The buying price stays empty unless the sheet's cell is itself a price: prices next to unconfirmed 1688 leads are kept only as lead prices.
+
+`POST /__luopan/picks/library` uses the same card authorization and supports reading, adding, removing, and saving or clearing a result. The `luopan_picks_library` storage domain keeps a maximum of 1,000 active and removed entries per card in the tenant’s backend. Removing a product keeps its added date and result for re-adding to the same card. A composition needs `storageDomain` for these operations.
+
+An authenticated buyer can send a final CSV to `POST /__luopan/internal/buyer-submissions` with `x-dsh-buyer-token`. Send `{ version: 1, date, category, batchId, fileName, csv }`, using the original Beijing business date. Accepted filenames are `押注_MMDD.csv` for 围巾, `押注_<类目>_MMDD.csv`, and `推荐_<类目>_MMDD.csv`. Include 日期, 标题 and 商品页 in the header. A header-only sheet completes the handoff with zero picks. The service saves the CSV in `picks.db`, then returns `{ batchId, rowCount, duplicate, sessionId, reportId, url }` after the daily card is durable. A retry returns the original card, even after a correction. A new batch id submits a correction to the same card. Reusing a batch id with different content returns `409`.
+
+For local file handoff, run `python scripts/submit-buyer.py --watch-inbox <dir>` on the picks host. Have Grok Bot transfer a UTF-8 `buyer-handoff-YYYY-MM-DD-<类目>.json` containing `{ date, category, fileName, csv }` to that directory. The watcher waits for the file to finish writing, keeps the original, and writes a sibling `<stem>.receipt.json` after the service confirms the batch. It retries temporary failures with the same batch id. Use a distinct filename ending in `~r2.json` for a correction.
+
+For one-off delivery, run `python scripts/submit-buyer.py --date 2026-11-29 --category 围巾 --file 押注_1129.csv`. The client reads the endpoint `url` and scoped `tokenFile` from `buyer-submit.local.json` beside the script or the file passed with `--config`. To read UTF-8 CSV from standard input, replace `--file` with `--file-name 押注_1129.csv`. Keep the token on the client host. A remote endpoint uses HTTPS and routes to the intended picks backend.
+
+Direct buyer rows take precedence for the same date and category. With `notionHandoffs.buyerThrough` set, Notion supplies buyer history through that Beijing date and continues to supply 1688 handoffs from `since`. Sync reads Notion-hosted attachments or code blocks and keeps the last accepted copy on failure. The 1688 sheets retain their original selection states for operations review.
+
+### Direct pick deliveries by source
+
+Set `pickDeliverySources` on the intended tenant to accept independent batches in `picks.db`. Each source has a stable `sourceId`, the current `producerId`, and a display leg (`legId` and `legLabel`). Give writable sources distinct credential files. Omit a credential file for read-only access to that source. `algorithm` uses the translated algorithm heading. The tenant reads only its configured direct sources. Source and producer IDs stay in the delivery records.
+
+`POST /__luopan/internal/pick-deliveries` takes `x-dsh-pick-token` and `{ version: 2, idempotencyKey, date, category, fileName, csv }`. The UTF-8 CSV requires `日期`, `标题` and `商品页`. `date` is the original Beijing business date. A header alone acknowledges an empty selection. When `scoreBuyerBets` is enabled, every row in an `押注_` file requires `稳` or `冲` in `稳或冲` or `类型` to enter buyer bet settlement.
+
+The receipt confirms `batchId`, `revision`, `rowCount` and the daily card link. Retry the same key and payload to get that revision's receipt. Submit a new key with `corrects: { batchId, revision }` to extend the current revision. Stale corrections and changed payloads for an existing key return 409. Every version keeps the original CSV and normalized rows. Cards and new reconciliation runs read the latest revision of each batch. Retain the batch and revision with each published reconciliation.
+
+For a version 2 endpoint in the script config, use `python scripts/submit-buyer.py --config source.local.json --date 2026-11-29 --category 围巾 --file 交件.csv --idempotency-key scarf-1129-01`. For a correction, use a new key and add `--corrects <batchId> <revision>`. The local inbox watcher uses the buyer endpoint above.
 
 <a id="config"></a>
 ## Config
@@ -71,6 +91,9 @@ A `picks` delivery reads that batch from `picks.db` instead of `compass.db` and 
 | `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | Absolute path of the recommendation store `picks.db` the `picks` lane reads. |
 | `recommendationDbPath` | `''` | Read-only `compass.db` copy for algorithm scores. Empty uses `$DSH_HOME/compass.db` when `DSH_HOME` is set, and never `dbPath`. |
 | `buyerSnapshotPath` | `''` | Buyer handoff CSV file or directory. Empty uses `$DSH_HOME/buyer-picks` when `DSH_HOME` is set. |
+| `buyerSubmissionTokenFile` | `''` | Dedicated write credential file for the buyer route. Empty disables writes. Relative paths use the backend working directory. |
+| `pickDeliverySources` | `[]` | Direct sources this tenant can read. Set `sourceId`, `legId`, `legLabel` and `producerId`. A distinct `tokenFile` enables writes for that source. `scoreBuyerBets` defaults to false. |
+| `notionHandoffs` | Omitted | Read-only Notion sync. Set `tokenFile`, `buyerDataSource` and `sourcingDataSource` on the intended tenant. `since` defaults to `2026-11-24` and `pollMs` to `300000`. With direct submissions enabled, set `buyerThrough` to the final buyer date to import from Notion. |
 | `recommendationLimit` | `8` | Algorithm rows kept on one card, highest score first. |
 
 ```yaml
@@ -118,10 +141,10 @@ Tool reads append normal Session request/result history and do not invalidate ex
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Deliberate sandbox bypass** — `dbPath`, `picksDbPath`, and `recommendationDbPath` are opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and these stores are outside it; the bypass is limited to those configured files, opened read-only. The buyer snapshot is read as local CSV, not from the collector database.
+- **Deliberate sandbox bypass** — `dbPath`, `picksDbPath`, and `recommendationDbPath` are opened through `node:sqlite` because `ctx.fs` is confined to the tenant sandbox root and these stores are outside it; the collector and scoring copy are read-only. When enabled, Notion sync writes handoffs and daily card anchors to `picksDbPath`.
 - **No tenant-name check** — the envelope's `user` is validated for shape but not compared against the running tenant; the boundary is the per-user backend process plus Workspace resolution, and the gateway is the only component allowed to aim a delivery at a tenant.
 - **Lane labels cover the known lanes** — `main` renders 大盘, `acc` renders 服配, and `picks` renders 推荐; any future lane renders as its own name until the table grows.
-- **Recommendation screening stays in the browser** — add, skip, blocked shops, downranked titles, and test results are not written to the Session log or to `picks.db`. Stored sheet rows have no climb. Algorithm rows on the same reply carry the rank trajectory scored from the copy. Scoring thresholds (`recommendationHistoryRounds` 5, `surgeDeltaThreshold` 50, `lowPriceCautionMax` 15, `highPriceCautionMin` 199, `ultraLowPriceMax` 9.9) are config fields.
+- **Recommendation scoring**. Stored sheet rows have no climb. Algorithm rows on the same reply carry the rank trajectory scored from the copy. Scoring thresholds (`recommendationHistoryRounds` 5, `surgeDeltaThreshold` 50, `lowPriceCautionMax` 15, `highPriceCautionMin` 199, `ultraLowPriceMax` 9.9) are config fields.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -131,6 +154,6 @@ Tool reads append normal Session request/result history and do not invalidate ex
 
 The batch ledger tables (`report_delivery` etc.) live in the collector's database and are queried through `@deepseek-ai/dsh-experimental-tool-luopan`'s `db.ts`, the single home of `compass.db` access; a database whose ledger tables do not exist yet reads as "no batches" rather than failing. The idempotency state is a host-only Session projection (never sent to clients), following the repository's rule that resumed state comes from projections rather than synchronous event-log reads. Session-list recency advances when `luopan/report-published` is appended, through the event handler in `packages/api/session-controller/src/list.ts`; it uses the same activity rule as `image2/job-start`.
 
-No runtime invariant companion is published; the package registers one projection, one delivery route, authorized read routes, and the candidate routes over one storage domain; it owns no independently mutable replica of the collector data, and the candidate records have no second copy to diverge from.
+The collector owns the ranking data. Tenant candidate and test-library records each have one storage domain.
 
 </details>

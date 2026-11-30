@@ -144,6 +144,27 @@ describe('recommendation and buyer paths', () => {
     expect(read).toEqual({ sources: { algorithm: 'empty', buyer: 'empty' }, items: [] })
   })
 
+  it('fills a buyer thumbnail by Douyin product link when the card date has no algorithm batch', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-picks-sources-'))
+    const dbPath = join(root, 'compass.db')
+    writeClimbCopy(dbPath)
+    const db = new DatabaseSync(dbPath)
+    db.exec(`
+      UPDATE products_snapshot SET product_id = '3852098767859875919',
+        image = 'https://image.example/scarf.jpg' WHERE rank = 9;
+    `)
+    db.close()
+    const buyerPath = join(root, '押注_1129.csv')
+    const productUrl = 'https://haohuo.jinritemai.com/ecommerce/trade/detail/index.html?id=3852098767859875919'
+    await writeFile(buyerPath, '日期,标题,商品页\n2026-11-29,买手围巾,' + productUrl + '\n')
+    const source = supplement(dbPath, buyerPath)
+    const { sources, items } = source.read('2026-11-29', '围巾', 'notion')
+    expect(sources.algorithm).toBe('empty')
+    expect(source.withProductImages(items)).toEqual([{
+      ...items[0], image: 'https://image.example/scarf.jpg',
+    }])
+  })
+
   it('reports an unreadable copy as unavailable', async () => {
     vi.stubEnv('DSH_HOME', '')
     root = await mkdtemp(join(tmpdir(), 'dsh-picks-sources-'))
