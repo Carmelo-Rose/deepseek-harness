@@ -815,6 +815,55 @@ describe('ProductPipelineChip', () => {
     expect(panel()).toBeTruthy()
   })
 
+  it('loads template gallery thumbnails separately from the selected full image', async () => {
+    const sample = 'api/product-pipeline/template-preview?workflow=hat&file=one.jpg&version=abc'
+    const template = TEMPLATES.find(item => item.workflowId === 'hat-rainbow-v1')!
+    renderChip({ listTemplates: async () => [{ ...template, previews: [sample, sample.replace('one.jpg', 'two.jpg')] }] })
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
+    fireEvent.click(screen.getByRole('button', { name: '放大预览：彩虹型麦' }))
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    expect(within(dialog).getByRole('img', { name: '彩虹型麦' }).getAttribute('src')).toBe(sample)
+    expect(within(within(dialog).getByRole('button', { name: '第 1 张' })).getByRole('presentation').getAttribute('src')).toBe(`${sample}&thumb=1`)
+  })
+
+  it('offers a catalog refresh when a template preview fails and removes unavailable templates', async () => {
+    const template = TEMPLATES.find(item => item.workflowId === 'hat-rainbow-v1')!
+    const listTemplates = vi.fn().mockResolvedValueOnce([template]).mockResolvedValueOnce([])
+    renderChip({ listTemplates })
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
+    fireEvent.click(screen.getByRole('button', { name: '放大预览：彩虹型麦' }))
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    fireEvent.error(within(dialog).getByRole('img', { name: '彩虹型麦' }))
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('模板图片加载失败')
+    fireEvent.click(within(alert).getByRole('button', { name: '刷新模板' }))
+    await screen.findByText('暂无可用模板')
+    expect(screen.queryByText('模板图片加载失败，请刷新模板后重试')).toBeNull()
+    expect(screen.queryByRole('button', { name: '放大预览：彩虹型麦' })).toBeNull()
+    expect(listTemplates).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads a failed card even when its refreshed image URL is unchanged', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    const card = await screen.findByRole('button', { name: '放大预览：年轻人群25-40' })
+    const image = within(card).getByRole('img')
+    fireEvent.error(image)
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '刷新模板' }))
+    const refreshed = await screen.findByRole('button', { name: '放大预览：年轻人群25-40' })
+    expect(within(refreshed).getByRole('img')).not.toBe(image)
+    expect(screen.queryByText('模板图片加载失败，请刷新模板后重试')).toBeNull()
+  })
+
   it('enlarges the card image when a template has no sample list', async () => {
     const [single] = TEMPLATES
     renderChip({ listTemplates: async () => [{ ...single!, previews: [] }] })

@@ -99,11 +99,11 @@ export interface ProductTemplateChoice {
   readonly shelfName?: { readonly zh: string }
   /** Deliverable branches this template serves; other ranges are refused. */
   readonly supportedRanges: readonly ProductPipelineRange[]
-  /** Card thumbnail, as a JPEG or PNG data URL. */
+  /** Card image URL; the Host catalog serves a compact thumbnail. */
   readonly preview: string
   /**
-   * Page-ordered sample images for the enlarged preview, as data URLs.
-   * A bundle that does not declare extra samples repeats `preview` once.
+   * Page-ordered sample image URLs for the enlarged preview.
+   * A bundle without extra samples includes the card image as its only page.
    */
   readonly previews: readonly string[]
   readonly paidCount: number

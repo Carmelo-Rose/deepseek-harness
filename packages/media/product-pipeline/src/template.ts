@@ -709,9 +709,11 @@ function previewDataUrl(file: string, bytes: Buffer): string {
  * Read verified, discoverable templates and their packaged preview images.
  * @param root - configured template directory.
  * @param reviewWorkflowId - the single unsigned candidate allowed by an isolated Host review configuration.
+ * @param imageUrl - optional URL builder for verified preview assets.
  * @returns choices in brand, category, then authored shelf order, falling back to bundle id; legacy bundles stay callable but hidden.
  */
-export async function listProductTemplates(root: string, reviewWorkflowId?: string): Promise<ProductTemplateChoice[]> {
+export async function listProductTemplates(root: string, reviewWorkflowId?: string,
+  imageUrl?: (workflowId: string, file: string, digest: string, thumbnail: boolean) => string): Promise<ProductTemplateChoice[]> {
   const entries = await readdir(root, { withFileTypes: true })
   const activePath = path.join(root, '.managed-active.json')
   let activeManaged: ReadonlySet<string> = new Set()
@@ -733,7 +735,8 @@ export async function listProductTemplates(root: string, reviewWorkflowId?: stri
     if (!entry.isDirectory() || entry.name.startsWith('.')
       || (entry.name.startsWith('managed-') && !activeManaged.has(entry.name))) continue
     const folder = path.join(root, entry.name)
-    try { await validateTemplateBundle(folder, entry.name, { allowCandidate: entry.name === reviewWorkflowId }) }
+    let manifest: TemplateManifest
+    try { manifest = await validateTemplateBundle(folder, entry.name, { allowCandidate: entry.name === reviewWorkflowId }) }
     catch (error: unknown) {
       if (entry.name.startsWith('managed-') && error instanceof TemplateAcceptanceMismatchError) continue
       throw error
@@ -742,6 +745,11 @@ export async function listProductTemplates(root: string, reviewWorkflowId?: stri
     const template = await loadProductTemplate(folder)
     const design = template.detail
     if (design === undefined || (design.listed === false && entry.name !== reviewWorkflowId)) continue
+    const urlFor = (file: string, thumbnail: boolean): string => {
+      const asset = manifest.files[file]
+      if (asset === undefined || imageUrl === undefined) throw new Error(`product-pipeline: unverified template asset ${file}`)
+      return imageUrl(entry.name, file, asset.sha256, thumbnail)
+    }
     admitShelfAxis(shelves, { axis: 'brand', taxon: design.taxonomy.brand, workflowId: entry.name })
     admitShelfAxis(shelves, { axis: 'category', taxon: design.taxonomy.category, workflowId: entry.name })
     rows.push({
@@ -754,9 +762,11 @@ export async function listProductTemplates(root: string, reviewWorkflowId?: stri
         brand: design.taxonomy.brand,
         category: design.taxonomy.category,
         supportedRanges: template.supportedRanges,
-        preview: previewDataUrl(design.preview, await readFile(path.join(folder, design.preview))),
-        previews: await Promise.all((design.previews ?? [design.preview]).map(async file =>
-          previewDataUrl(file, await readFile(path.join(folder, file))))),
+        preview: imageUrl === undefined ? previewDataUrl(design.preview, await readFile(path.join(folder, design.preview)))
+          : urlFor(design.preview, true),
+        previews: await Promise.all((design.previews ?? [design.preview]).map(async file => imageUrl === undefined
+          ? previewDataUrl(file, await readFile(path.join(folder, file)))
+          : urlFor(file, false))),
         ...(() => {
           const page = design.slots.find(slot => slot[3] === 'parameters')
           return page === undefined ? {} : { parameterPage: { width: page[1], height: page[2],
