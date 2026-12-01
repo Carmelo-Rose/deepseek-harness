@@ -9,12 +9,22 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import { reportApi, parseReportAddress } from './api.ts'
+import { picksApi, reportApi, parseReportAddress } from './api.ts'
 import { reportDefinition } from './report-definition.ts'
+import { picksDefinition } from './picks-definition.ts'
 import { ReportCard } from './ReportCard.tsx'
+import { PicksCard } from './PicksCard.tsx'
+import { PicksPanel } from './PicksPanel.tsx'
+import { createPickSelection, parsePicksAddress, picksAddress } from './picks-view.ts'
+import { createPickReview } from './picks-review.ts'
 import { ReportPanel, type ReportPanelActions } from './ReportPanel.tsx'
 import { ReportLink, ReportAutoOpen } from './ReportLink.tsx'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
+
+/** How many Session-list pulls a deep link tries before reporting the Session unavailable. */
+const NAVIGATE_ATTEMPTS = 10
+/** Pause between those pulls, in milliseconds. */
+const NAVIGATE_RETRY_MS = 500
 
 /** Services used by the report UI. */
 export const inject = ['slots', 'locale', 'uiConversation', 'conversation', 'sessions', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs']
@@ -49,6 +59,13 @@ export function apply(ctx: Context): void {
       },
     }),
   }, ReportCard))
+  ctx.effect(() => ctx.uiConversation.events.register(picksDefinition), 'luopan-report: picks Chat definition')
+  // One sidebar tab per card; choosing another product of that card only switches what the tab shows.
+  const picksPanelId = `${id}/picks`
+  const selection = createPickSelection()
+  const libraryRequests = new AbortController()
+  ctx.effect(() => () => { libraryRequests.abort() }, 'luopan-report: test library requests')
+  const review = createPickReview(request => picksApi.library(request, libraryRequests.signal))
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(brandString<SessionId>(sessionId))
     if (scope === undefined) throw new Error(`luopan-report: Session ${sessionId} has no input scope`)
@@ -63,6 +80,29 @@ export function apply(ctx: Context): void {
     input.focus()
     return 'filled'
   }
+  ctx.effect(() => ctx.sidebarRightTabs.register({
+    id: picksPanelId, kind: 'luopan-picks', patterns: ['dsh-resource://luopan-picks/**'], priority: 'builtin',
+    canOpen: address => parsePicksAddress(address) !== undefined,
+    title: () => t('picks.panelTitle'),
+  }), 'luopan-report: picks sidebar type')
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'luopan-picks', locale,
+    inject: (sessionId: SessionId) => ({
+      sessionId,
+      review,
+      loadPicks: (pickId: string, signal: AbortSignal) => picksApi.items({ sessionId, pickId }, signal),
+      openPick: (pickId: string, seq: number) => {
+        const address = picksAddress(sessionId, pickId)
+        recordUiAction('luopan-picks', 'open', uiActionTarget(`${pickId}/${String(seq)}`))
+        selection.select(address, seq)
+        ctx.sidebarRight.openResourceIn(sessionId, address)
+      },
+      useSelectedPick: (pickId: string) => selection.useSelected(picksAddress(sessionId, pickId)),
+    }),
+  }, PicksCard))
+  ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+    name: 'sidebar.right.pane.tab', key: picksPanelId, locale, inject: () => ({ loadPicks: picksApi.items, selection, review, prefill }),
+  }, PicksPanel))
   ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab', key: id, locale, inject: () => ({ api: reportApi, prefill, recordUiAction }),
   }, ReportPanel))
@@ -71,16 +111,37 @@ export function apply(ctx: Context): void {
   const session = params.get('session')
   const report = params.get('report')
   const target = session === null || report === null ? undefined : parseReportAddress(`dsh-resource://luopan-report/${session}/${report}`)
+  // A recommendation card links as `?session=luopan-picks-<date>&picks=<n>`; it opens the Session only.
+  const pick = params.get('picks')
+  const picksTarget = session !== null && pick !== null && /^luopan-picks-\d{4}-\d{2}-\d{2}$/.test(session) && /^[1-9]\d{0,8}$/.test(pick)
+    ? { sessionId: session, pickId: pick }
+    : undefined
   const navigate = async (signal: AbortSignal): Promise<void> => {
-    if (target === undefined) return
-    await reportApi.meta(target, signal)
-    await ctx.sessions.refresh()
-    if (signal.aborted) return
-    ctx.uiWorkspace.openSession(brandString<SessionId>(target.sessionId))
+    if (target !== undefined) await reportApi.meta(target, signal)
+    else if (picksTarget !== undefined) await picksApi.items(picksTarget, signal)
+    else return
+    const sessionId = brandString<SessionId>(target?.sessionId ?? picksTarget?.sessionId ?? '')
+    // Right after page load the Session list pull can settle before the connection
+    // is ready, so the authorized Session is not listed yet; pull again briefly.
+    for (let attempt = 1; ; attempt++) {
+      await ctx.sessions.refresh()
+      if (signal.aborted) return
+      try {
+        ctx.uiWorkspace.openSession(sessionId)
+        return
+      } catch (error) {
+        if (attempt >= NAVIGATE_ATTEMPTS) throw error
+      }
+      // The next pass re-checks the signal right after its pull.
+      await new Promise(resolve => setTimeout(resolve, NAVIGATE_RETRY_MS))
+    }
   }
+  const destination = target !== undefined
+    ? `${target.sessionId}/${target.reportId}`
+    : picksTarget === undefined ? null : `${picksTarget.sessionId}/picks/${picksTarget.pickId}`
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id, locale,
-    inject: () => ({ destination: target === undefined ? null : `${target.sessionId}/${target.reportId}`, navigate }),
+    inject: () => ({ destination, navigate }),
   }, ReportLink))
   ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
     name: 'conversation.session.header.actions', id, locale,

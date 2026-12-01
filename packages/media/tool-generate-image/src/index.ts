@@ -466,7 +466,7 @@ export function apply(ctx: Context, config: Config): void {
         prompt: args.prompt,
         imageCount: referenceImages.length,
       })
-      if (decision.kind === 'clarify') throw new Error(imageReferenceClarifyText('model'))
+      if (decision.kind === 'clarify') throw new Error(imageReferenceClarifyText('model', decision.reason))
       const policy = ctx.get('entitlementPolicy')
       const billedCount = decision.kind === 'each' ? referenceImages.length : variants
       const denial = policy?.check(GENERATE_IMAGE_CHARGES, billedCount)

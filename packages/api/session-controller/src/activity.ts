@@ -16,6 +16,7 @@ export function isSessionListActivity(event: SessionEvent): boolean {
     || event.type.startsWith('video/generation')
     || event.type.startsWith('inventory/reconciliation')
     || event.type.startsWith('luopan/report-published')
+    || event.type.startsWith('luopan/picks-published')
     || event.type.startsWith('productPipeline/logo-removal')
     || event.type.startsWith('job/registered')
     || event.type.startsWith('job/settled')

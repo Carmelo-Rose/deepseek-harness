@@ -1477,7 +1477,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:97`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:119`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
@@ -1494,6 +1494,74 @@ export interface Config {
   busyTimeoutMs?: number
   /** Workspace registry id or path used when a delivery names no workspace. */
   defaultWorkspace?: string
+  /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
+  picksDbPath?: string
+  /** Dedicated token file for direct buyer submissions. Empty disables writes. */
+  buyerSubmissionTokenFile?: string
+  /** Sources this tenant can read. Each may register its own write credential. */
+  pickDeliverySources?: PickDeliverySourceConfig[]
+  /**
+   * Read-only copy of `compass.db` used to score algorithm picks.
+   * Empty uses `$DSH_HOME/compass.db` when that file exists, and never the collector `dbPath`.
+   */
+  recommendationDbPath?: string
+  /**
+   * Buyer handoff snapshot: one CSV file, or a directory of 押注 CSV files.
+   * Empty uses `$DSH_HOME/buyer-picks` when that directory exists.
+   */
+  buyerSnapshotPath?: string
+  /** Read-only Notion handoffs for buyer history and 1688 selections. */
+  notionHandoffs?: NotionHandoffsConfig | undefined
+  /** How many algorithm rows one card keeps, highest score first. */
+  recommendationLimit?: number
+  /** Recent snapshot rounds inspected for a rank trajectory. */
+  recommendationHistoryRounds?: number
+  /** Single-round rank climb that classifies a sharp jump. */
+  surgeDeltaThreshold?: number
+  /** Price ceiling in CNY at or below which a low-price caution is recorded. */
+  lowPriceCautionMax?: number
+  /** Price floor in CNY at or above which a high-price caution is recorded. */
+  highPriceCautionMin?: number
+  /** Price ceiling in CNY at or below which an ultra-low price loses score. */
+  ultraLowPriceMax?: number
+}
+
+/** One delivery source admitted by the tenant's private route. */
+export interface PickDeliverySourceConfig extends Omit<PickDeliverySource, 'scoreBuyerBets'> {
+  /** Omit to read this source's history without accepting new deliveries. */
+  tokenFile?: string
+  /** Omit to keep this source out of buyer bet settlement. */
+  scoreBuyerBets?: boolean
+}
+
+/** Deployment settings for an opt-in, read-only Notion integration. */
+export interface NotionHandoffsConfig {
+  /** Path to the read-only Notion integration token file. */
+  tokenFile: string
+  /** UUID of the data source for buyer handoffs. */
+  buyerDataSource: string
+  /** UUID of the data source for 1688 handoffs. */
+  sourcingDataSource: string
+  /** Earliest Beijing business date, inclusive. */
+  since?: string
+  /** Last Beijing business date imported from Notion for buyer history, inclusive. */
+  buyerThrough?: string | undefined
+  /** Milliseconds between completed sync attempts. */
+  pollMs?: number
+}
+
+/** Attribution and scoring policy resolved from an authenticated source. */
+export interface PickDeliverySource {
+  /** Stable identity of one independent selection workflow. */
+  sourceId: string
+  /** Business leg grouping the products on the recommendation card. */
+  legId: string
+  /** Operator-facing display label for the business leg. */
+  legLabel: string
+  /** Credential holder recorded on each accepted version. */
+  producerId: string
+  /** Whether this source's eligible bet files enter buyer settlement. */
+  scoreBuyerBets: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-luopan-report -->

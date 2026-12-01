@@ -12,6 +12,7 @@
  */
 
 import type { LuopanBoardRow, LuopanEvent } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
+import type { LuopanPicksPublished } from './types.ts'
 
 /** Header-ish metadata of one published report card. */
 export const REPORT_META_PATH = '/__luopan/report/meta'
@@ -25,6 +26,10 @@ export const CANDIDATES_LIST_PATH = '/__luopan/candidates/list'
 export const CANDIDATES_PUT_PATH = '/__luopan/candidates/put'
 /** Remove one product from the candidates of the report's lane. */
 export const CANDIDATES_REMOVE_PATH = '/__luopan/candidates/remove'
+/** Every row of one published recommendation card. */
+export const PICKS_ITEMS_PATH = '/__luopan/picks/items'
+/** Read or update a published card's test library. */
+export const PICKS_LIBRARY_PATH = '/__luopan/picks/library'
 
 /** Every report data request carries the report's coordinates. */
 export interface ReportAccessRequest {
@@ -169,4 +174,138 @@ export interface CandidatesRemoveRequest extends ReportAccessRequest {
 /** Whether a record existed. */
 export interface CandidatesRemoveReply {
   removed: boolean
+}
+
+/** `POST PICKS_ITEMS_PATH` body: one published recommendation card. */
+export interface PicksItemsRequest {
+  /** Daily recommendation Session, e.g. `luopan-picks-2026-11-24`. */
+  sessionId: string
+  /** Card sequence inside that Session, counting from "1". */
+  pickId: string
+}
+
+/** The reader's saved outcome. A null result leaves an active product pending. */
+export type PicksTestResult = 'orders' | 'clicks' | 'none'
+
+/** One active or removed product in a recommendation card's test library. */
+export interface PicksTestEntry {
+  productKey: string
+  month: number
+  day: number
+  active: boolean
+  result: PicksTestResult | null
+}
+
+/** One mutation of a card's test library. */
+export type PicksLibraryChange =
+  | { kind: 'add'; productKey: string; month: number; day: number }
+  | { kind: 'remove'; productKey: string }
+  | { kind: 'result'; productKey: string; result: PicksTestResult | null }
+
+/** The authorized card and the requested action. */
+export type PicksLibraryRequest = PicksItemsRequest & { action: { kind: 'read' } | PicksLibraryChange }
+
+/** The library in its stored order after the requested action. */
+export interface PicksLibraryReply {
+  entries: PicksTestEntry[]
+}
+
+/** One 1688 supplier lead of a pick. */
+export interface PickSourceLinkView {
+  url: string
+  label: string
+  price?: number
+}
+
+/** Where one row on the recommendation card came from. */
+export const PICK_ORIGINS = ['import', 'algorithm', 'buyer'] as const
+
+/** One source on the recommendation card. */
+export type PickOrigin = typeof PICK_ORIGINS[number]
+
+/** Whether a live source produced rows, had nothing to score, or could not be read. */
+export const PICK_SOURCE_STATES = ['ready', 'empty', 'unconfigured', 'unavailable'] as const
+
+/** Readiness of one live source. */
+export type PickSourceState = typeof PICK_SOURCE_STATES[number]
+
+/** Climb signal shown in gray on an algorithm row. */
+export const PICK_CLIMB_SIGNALS = ['steady', 'surge', 'new'] as const
+
+/** One climb signal. */
+export type PickClimbSignal = typeof PICK_CLIMB_SIGNALS[number]
+
+/** Rank trajectory of one algorithm pick. `rounds` below 2 omits 「连上 N 轮」. */
+export interface PickClimbView {
+  signal: PickClimbSignal
+  /** Consecutive board rounds ending at the current rank. */
+  rounds: number
+  /** Oldest rank first, current rank last. */
+  ranks: number[]
+}
+
+/** Readiness of the two live sources beside the imported sheet. */
+export interface PicksSourceStatus {
+  algorithm: PickSourceState
+  buyer: PickSourceState
+}
+
+/** A business leg displayed to the operator, independent of the submitting bot. */
+export interface PickLegView {
+  id: string
+  label: string
+}
+
+/** A leg with at least one current direct delivery for this card. */
+export interface PickDeliveryLeg extends PickLegView {
+  /** True when all current deliveries of the leg contain zero rows. */
+  empty: boolean
+}
+
+/** One pick row as the card renders it. */
+export interface PickItemView {
+  seq: number
+  verdict: string
+  title: string
+  productId: string
+  compassUrl: string
+  /** Main image the collector held at import; empty when none. */
+  image: string
+  /** Douyin product page the collector held at import; empty when none. */
+  productUrl: string
+  shop: string
+  priceText: string
+  payBand: string
+  ordersBand: string
+  rankChange: string
+  filmable: string
+  /** 同款 / 疑似同款 / 未找到. */
+  sourceGrade: string
+  /** Confirmed buying price, e.g. `¥52`; empty when unconfirmed. */
+  sourcePrice: string
+  sourceText: string
+  sourceLinks: PickSourceLinkView[]
+  multiple: string
+  peers: string
+  review: string
+  season: string
+  reason: string
+  dataDate: string
+  evidence: string
+  /** Set when this row is not the card's own sheet. */
+  origin?: PickOrigin
+  /** Present only for algorithm rows scored from a published batch. */
+  climb?: PickClimbView
+  /** Configured business leg for a direct delivery. Older rows use their origin. */
+  leg?: PickLegView
+}
+
+/** The card's header, its sheet, and the live algorithm and buyer rows for that day. */
+export interface PicksItemsReply {
+  card: LuopanPicksPublished
+  items: PickItemView[]
+  /** Omitted only by older callers. The host always sends it. */
+  sources?: PicksSourceStatus
+  /** Present when a direct delivery exists, including a zero-row delivery. */
+  deliveryLegs?: PickDeliveryLeg[]
 }
