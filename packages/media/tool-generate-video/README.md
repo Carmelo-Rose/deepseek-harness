@@ -40,6 +40,8 @@ Wan reference-video requests carry one MP4 encoded by the Host as a data URI in 
 
 With Session, Session Projection and Agent services mounted, the package also provides a generated video Remote for the [Web composer](../../client/ui-generate-video/README.md). Direct requests use the same provider configuration without an LLM Turn. Their running and terminal checkpoints retain the prompt, output settings, reference images, and durable MP4 for Session replay. Provider failures become failed checkpoints; local cancellation becomes a stopped checkpoint. Restoring a Session after a Host restart stops abandoned jobs without submitting another vendor request.
 
+An accepted job keeps its GrsAI task ID when a result query hits a network failure or GrsAI returns its missing-result response. The generator polls that ID within `timeoutMs`. An MP4 download that fails to connect has up to three attempts spaced by `pollIntervalMs`. Submission takes one request. Transport failures report their cause when they end generation.
+
 | Key | Default | Meaning |
 |---|---|---|
 | `toolFeature` | omitted | Host-only registration activated for the Agent turn whose prompt carries the matching feature; omission registers normally. |
@@ -117,6 +119,7 @@ Append-only; the result follows the reusable request prefix.
 - **Foreground wait**: the tool remains active while the vendor job runs; it does not expose percentage progress to the model.
 - **One returned video**: only the first valid result URL is persisted.
 - **MP4 validation is intentionally narrow**: the downloader checks the ISO BMFF `ftyp` marker and byte limit, not every codec or track.
+- **An uncertain submit is not repeated**: when delivery of the generation request is not known, the checkpoint says the provider may already have accepted the job. That job can still finish and be billed.
 
 <a id="dev-note"></a>
 ### Dev Note

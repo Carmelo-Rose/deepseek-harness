@@ -163,14 +163,145 @@ describe('generate_video', () => {
   })
 
   it.each([
-    [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }), 'fetch failed'],
-    [new Error('socket hang up'), 'submission outcome is unknown'],
-  ])('separates unreachable providers from unknown submit outcomes', async (cause, text) => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed', { cause }) }))
+    [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }), 'VIDEO_VENDOR_UNAVAILABLE', ['unreachable before acceptance', 'ECONNREFUSED']],
+    [new Error('socket hang up'), 'VIDEO_SUBMISSION_OUTCOME_UNKNOWN', ['submission outcome is unknown', 'socket hang up']],
+  ] as const)('separates unreachable providers from unknown submit outcomes', async (cause, code, parts) => {
+    const fetchMock = vi.fn(async () => { throw new TypeError('fetch failed', { cause }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ prompt: '纸飞机' })
+    expect(result).toMatchObject({ isError: true, error: { info: { name: 'HarnessError', code } } })
+    for (const text of parts) {
+      expect(result.content.some(block => block.type === 'text' && block.text.includes(text))).toBe(true)
+    }
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(attachments.saved).toBeUndefined()
+  })
+
+  it('retries interrupted result requests and response bodies', async () => {
+    let polls = 0
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input)
+      if (url === GENERATE_URL) return json({ id: 'job-1', status: 'running' })
+      if (url === `${RESULT_URL}?id=job-1`) {
+        polls += 1
+        if (polls === 1) {
+          throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' }) })
+        }
+        if (polls === 2) {
+          return new Response(new ReadableStream({
+            start(controller) {
+              const cause = Object.assign(new Error('socket closed while reading'), { code: 'UND_ERR_SOCKET' })
+              controller.error(new TypeError('terminated', { cause }))
+            },
+          }))
+        }
+        return json({ status: 'succeeded', results: [{ url: 'https://cdn.example/final.mp4' }] })
+      }
+      return new Response(VIDEO)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ prompt: '海边日落' })
+    expect(result.isError).toBe(false)
+    expect(polls).toBe(3)
+    expect(attachments.saved).toEqual(VIDEO)
+  })
+
+  it.each([
+    ['VIDEO_RESULT_UNAVAILABLE', 'ETIMEDOUT', () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' }) })
+    }],
+    ['VIDEO_RESULT_TIMEOUT', 'timed out waiting', () => json({ status: 'running' })],
+  ] as const)('reports %s when the polling budget expires', async (code, detail, poll) => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolGenerateVideo, {
+      apiKey: 'test-key', baseUrl: GENERATE_URL, resultUrl: RESULT_URL, pollIntervalMs: 1, timeoutMs: 30,
+    })
+    const time = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    try {
+      const fetchMock = vi.fn(async (input: string | URL) => {
+        if (String(input) === GENERATE_URL) return json({ id: 'job-1', status: 'running' })
+        time.mockReturnValue(1030)
+        return poll()
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      const result = await call({ prompt: '海边日落' })
+      expect(result).toMatchObject({ isError: true, error: { info: { name: 'HarnessError', code } } })
+      const message = result.content.map(block => block.type === 'text' ? block.text : '').join('\n')
+      expect(message).toContain('job-1')
+      expect(message).toContain(detail)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(attachments.saved).toBeUndefined()
+    } finally {
+      time.mockRestore()
+    }
+  })
+
+  it('does not retry a result read that is not a dropped connection', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      if (String(input) === GENERATE_URL) return json({ id: 'job-1', status: 'running' })
+      throw new TypeError('poll exploded')
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ prompt: '海边日落' })
+    expect(result.isError).toBe(true)
+    expect(result.content.some(block => block.type === 'text' && block.text.includes('poll exploded'))).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    [200, { status: 'failed', error: 'generation rejected' }, 'vendor failed'],
+    [404, { error: 'unknown route' }, 'vendor HTTP 404'],
+    [401, { error: 'invalid API key' }, 'vendor HTTP 401'],
+  ] as const)('ends polling on a terminal response with HTTP %s', async (status, body, detail) => {
+    const fetchMock = vi.fn(async (input: string | URL) => String(input) === GENERATE_URL
+      ? json({ id: 'job-1', status: 'running' })
+      : Response.json(body, { status }))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ prompt: '海边日落' })
+    expect(result.isError).toBe(true)
+    expect(result.content.some(block => block.type === 'text' && block.text.includes(detail))).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries one dropped MP4 download and then stores the video', async () => {
+    let downloads = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input) === GENERATE_URL) return json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] })
+      downloads += 1
+      if (downloads === 1) throw new TypeError('fetch failed', { cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) })
+      return new Response(VIDEO)
+    }))
+    const result = await call({ prompt: '纸飞机' })
+    expect(result.isError).toBe(false)
+    expect(downloads).toBe(2)
+    expect(attachments.saved).toEqual(VIDEO)
+  })
+
+  it('stops after three dropped MP4 downloads and keeps the transport cause', async () => {
+    let downloads = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input) === GENERATE_URL) return json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] })
+      downloads += 1
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNRESET'), { code: 'ECONNRESET' }) })
+    }))
+    const result = await call({ prompt: '纸飞机' })
+    expect(result).toMatchObject({ isError: true, error: { info: { name: 'HarnessError', code: 'VIDEO_DOWNLOAD_FAILED' } } })
+    expect(downloads).toBe(3)
+    expect(result.content.some(block => block.type === 'text' && block.text.includes('ECONNRESET'))).toBe(true)
+    expect(attachments.saved).toBeUndefined()
+  })
+
+  it('does not retry a download failure that is not a dropped connection', async () => {
+    let downloads = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input) === GENERATE_URL) return json({ status: 'succeeded', results: [{ url: 'https://cdn.example/video.mp4' }] })
+      downloads += 1
+      throw new Error('cdn exploded')
+    }))
     const result = await call({ prompt: '纸飞机' })
     expect(result.isError).toBe(true)
-    expect(result.content.some(block => block.type === 'text' && block.text.includes(text))).toBe(true)
-    expect(attachments.saved).toBeUndefined()
+    expect(downloads).toBe(1)
+    expect(result.content.some(block => block.type === 'text' && block.text.includes('cdn exploded'))).toBe(true)
   })
 
   it.each([3, 15])('submits Wan at %s seconds with its own ratio and resolution', async (duration) => {
