@@ -165,12 +165,35 @@ describe('generate_video', () => {
   it.each([
     [Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }), 'VIDEO_VENDOR_UNAVAILABLE', ['unreachable before acceptance', 'ECONNREFUSED']],
     [new Error('socket hang up'), 'VIDEO_SUBMISSION_OUTCOME_UNKNOWN', ['submission outcome is unknown', 'socket hang up']],
+    [new AggregateError([
+      Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+      Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }),
+    ], 'all addresses failed'), 'VIDEO_VENDOR_UNAVAILABLE', ['unreachable before acceptance', 'ECONNREFUSED']],
   ] as const)('separates unreachable providers from unknown submit outcomes', async (cause, code, parts) => {
     const fetchMock = vi.fn(async () => { throw new TypeError('fetch failed', { cause }) })
     vi.stubGlobal('fetch', fetchMock)
     const result = await call({ prompt: '纸飞机' })
     expect(result).toMatchObject({ isError: true, error: { info: { name: 'HarnessError', code } } })
     for (const text of parts) {
+      expect(result.content.some(block => block.type === 'text' && block.text.includes(text))).toBe(true)
+    }
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(attachments.saved).toBeUndefined()
+  })
+
+  it('treats an interrupted submit response body as an unknown outcome', async () => {
+    const fetchMock = vi.fn(async () => new Response(new ReadableStream({
+      start(controller) {
+        const cause = Object.assign(new Error('connection reset'), { code: 'ECONNRESET' })
+        controller.error(new TypeError('terminated', { cause }))
+      },
+    })))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await call({ prompt: '纸飞机' })
+    expect(result).toMatchObject({
+      isError: true, error: { info: { name: 'HarnessError', code: 'VIDEO_SUBMISSION_OUTCOME_UNKNOWN' } },
+    })
+    for (const text of ['submission outcome is unknown', 'connection reset']) {
       expect(result.content.some(block => block.type === 'text' && block.text.includes(text))).toBe(true)
     }
     expect(fetchMock).toHaveBeenCalledOnce()
@@ -230,6 +253,38 @@ describe('generate_video', () => {
       expect(message).toContain('job-1')
       expect(message).toContain(detail)
       expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(attachments.saved).toBeUndefined()
+    } finally {
+      time.mockRestore()
+    }
+  })
+
+  it('stops when the poll wait exhausts the remaining budget', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolGenerateVideo, {
+      apiKey: 'test-key', baseUrl: GENERATE_URL, resultUrl: RESULT_URL, pollIntervalMs: 1, timeoutMs: 30,
+    })
+    let submitted = false
+    let clockCalls = 0
+    const time = vi.spyOn(Date, 'now').mockImplementation(() => {
+      if (!submitted) return 1000
+      clockCalls += 1
+      return clockCalls <= 2 ? 1000 : 1030
+    })
+    try {
+      const fetchMock = vi.fn(async (input: string | URL) => {
+        if (String(input) !== GENERATE_URL) throw new Error('result polling must not run after the budget expires')
+        submitted = true
+        return json({ id: 'job-1', status: 'running' })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+      const result = await call({ prompt: '海边日落' })
+      expect(result).toMatchObject({
+        isError: true, error: { info: { name: 'HarnessError', code: 'VIDEO_RESULT_TIMEOUT' } },
+      })
+      const message = result.content.map(block => block.type === 'text' ? block.text : '').join('\n')
+      expect(message).toContain('job-1')
+      expect(fetchMock).toHaveBeenCalledOnce()
       expect(attachments.saved).toBeUndefined()
     } finally {
       time.mockRestore()
