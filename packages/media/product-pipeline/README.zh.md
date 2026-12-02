@@ -31,9 +31,9 @@ kind: "package-reference"
 | `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录以 `invalid-request` 失败；`sourceRoot`、所选目录或输出根读不到时以 `root-unavailable` 失败，`reason` 区分 `missing`／`denied`／`unavailable`，消息只说明失败种类，不带 Host 绝对路径。 |
-| `listTemplates(request)` | 返回已校验的模板名称、简介、内联 JPEG 预览、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的 JPEG 或 PNG 样图 data URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
+| `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供缩略图和原图；URL 标识已校验的文件版本。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
-| `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由及已配置的上传控件和上限。 |
+| `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由、配置源根目录时可用的原图预览路由，以及已配置的上传控件和上限。 |
 | `commitUpload(request)` | 把一批已上传文件整体替换为 `<uploadFolder>/<货号>/原图/`，返回可直接选中的商品路径。批次为空、超限、有重名 stem，或该货号正在本 Host 生成时拒绝，且不动现有原图。 |
 | `discardUpload(request)` | 删除未完成的批次；`原图/` 保持原样。 |
 
@@ -52,7 +52,9 @@ kind: "package-reference"
 
 输入框入口把文件夹发送到按日期命名的独立会话，不触发模型回合。Host 接受前显示上传进度，接受后显示处理进度。`logoRemovalConcurrency` 限制单个 Host 内所有批次的并发处理数，Web overlay 使用四路并发。配置 `logoOutputDir` 后，成品直接保存到 `<logoOutputDir>/<上传相对路径>`，不同上传文件夹中的同名文件互不覆盖；后一批次会覆盖前一批次的同名相对路径。导出失败会将该图片标为失败，同时保留本地成品；重试已有成品只重试导出。overlay 默认使用 `P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo`，不再随 `detailRoot` 变化，可用 `PRODUCT_LOGO_OUTPUT_DIR` 覆盖。`GET /api/product-pipeline/logo-removal?batch=` 仅查看已有批次进度；会话结果卡片提供 `GET ?op=zip&batch=&ids=` 下载已完成图片的 ZIP。该页面不提供手工框选。
 
-Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及可选上传路由。`GET|HEAD /api/product-pipeline/preview?relativePath=` 返回当前成品目录和位图条目；添加 `&file=` 可读取列表中的一张 JPG/JPEG/PNG/WebP 图片。预览排除私有文件和越界链接，禁用缓存与内容嗅探，不启动生成。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
+Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及可选上传路由。`GET|HEAD /api/product-pipeline/preview?relativePath=` 返回当前成品目录和位图条目；添加 `&file=` 可读取列表中的一张 JPG/JPEG/PNG/WebP 图片。预览排除私有文件和越界链接。Windows 上同一卷的盘符、UNC 和 `\\?\` 前缀仍返回该图片。`realpath` 无法解析该卷时，仅当列出的路径是普通文件且路径中没有 junction 才返回。预览禁用缓存与内容嗅探，不启动生成。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
+
+原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名。目录内没有支持的图片时返回空清单。添加 `file=` 可读取一张完整图片，再添加 `thumb=1` 可获取保持原比例的 WebP 缩略图。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
 
 主图、SKU 与详情成品右下角带低对比度、柔化边缘的「AI 生成」水印（12% 白色填充，搭配低透明度描边和阴影），`原图/` 保持无水印。水印在发布时只加一层；加不上水印的成品不会发布。
 
@@ -68,9 +70,9 @@ Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及
 
 SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 `fonts/` 的思源黑体 CN（Source Han Sans CN）绘制：Light 300、Regular 400、Medium 500、Bold 700。每个进程把只包含该目录的 fontconfig 文件写进私有临时目录，再在子进程初始化 fontconfig 之前用这份文件启动子进程；子进程不加载宿主机字体文件，父进程环境保持不变，空闲子进程不会拖住本进程，停止信号会删掉该目录。西文使用同一套字形。粗体用 Bold，正文用 Regular，细字用 Light，字重 500 用 Medium。缺少字体文件或临时目录不可写时，在第一次付费生图请求之前失败，并且不会重试；构图过程中的字体失败会停掉这次运行的其余页面，不再发起下一次付费请求。
 
-没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v2/`、`hat-closeup-ulzzang-v2/`、`hat-it-street-style-v1/`、`hat-heart-u-v2/`、`hat-rainbow-v2/`、`hat-s-mark-v2/`、`hat-k-street-v2/`），名创纯提示词模板包（`miniso-winter-hat-v1/`、`miniso-three-piece-set-v1/`、`miniso-touchscreen-gloves-v1/`、`miniso-antler-gloves-v1/`、`miniso-rabbit-gloves-v1/`、`miniso-earmuffs-v1/`）也在同一目录；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
+没有 `modelPairId`，也没有 UI `folderId`。缺少 `comfyUrl` 和 `gatewayUrl` 不会导致插件 load 失败。ComfyUI 客户端（`src/comfyui.ts`）和 Toolbox `product_cutout` 客户端（`src/cutout.ts`）在首次使用时，若未配置 `comfyUrl`、`gatewayUrl` 或 `gatewayTokenEnv` 所指环境变量，会响亮失败。每个网关请求都发送 `x-toolbox-token` 和 Workbench 租户头 `x-workbench-workspace-id` / `x-workbench-user-id`（`gatewayWorkspaceId` / `gatewayUserId`；网关拒绝缺少它们的请求）。包内工作流 JSON 在 `workflows/`；帽子模板包在 `templates/`（`hat-62604171-v2/`、`hat-closeup-ulzzang-v2/`、`hat-it-street-style-v1/`），名创纯提示词模板包（`miniso-winter-hat-v1/`、`miniso-three-piece-set-v1/`、`miniso-touchscreen-gloves-v1/`、`miniso-antler-gloves-v1/`、`miniso-rabbit-gloves-v1/`、`miniso-earmuffs-v1/`）也在同一目录；标定主图预设在 `shadows/hat-ps-shadow-v2.5/`（`manifest.json` 加 `regression/` PNG）。Config `workflowsDir`、`templatesDir` 和 `shadowsDir` 默认指向这些包内目录，绝不读取 `process.cwd()`。没有 `mainImageVersion` 请求字段，也没有 V1 产品开关。付费槽把照片尺寸映射到 `imageGeneration` 的封闭宽高比集合；未声明照片区域的页面再 cover-fit 成该槽 JPEG。付费详情页明确请求 `gpt-image-2`；该选择仅属于商品套图内核，不改变共享 image-generation 的默认型号。
 
-选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v2`（「年轻人群25-40」）和 `hat-it-street-style-v1`（「男女街头穿搭」）。其中原有 `hat-closeup-ulzzang-v2` 支持详情图和整套；整套使用所选主图来源与本地 SKU，详情图使用此模板。它的四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。其余实验性帽子和围巾模板收在折叠的 Beta 实验区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v2` 仍可调用，保持十一页。
+选择器在「型麦-IT棒球帽」货架直接展示正式模板 `hat-closeup-ulzzang-v2`（「年轻人群25-40」）和 `hat-it-street-style-v1`（「男女街头穿搭」）。其中原有 `hat-closeup-ulzzang-v2` 支持详情图和整套；整套使用所选主图来源与本地 SKU，详情图使用此模板。它的四张付费人像页逐字使用提供的四段提示词作为各页取景描述；生图请求另加商品参考图保真约束与输出尺寸。折叠的 Beta 实验区不再收录已删除的型麦帽子和围巾实验模板。名创纯提示词模板仍在该区。已移除的商品近景和极简品牌画册模板既不展示也不能调用。详情模板保留各自的页序和固定信息页；旧模板 `hat-62604171-v2` 仍可调用，保持十一页。
 
 `hat-it-street-style-v1` 支持详情图和整套，依工作簿详情顺序生成三张女性、三张男性独立人像。第 01–03、06 页为 1086×1448，第 04–05 页为 1254×1254。第 09 页以既有 790×688 洗护素材加当前商品配色平铺 610 像素组成；第 10 页用当前商品细节实拍或现有回退素材拼成 790×1026。六页取景正文与工作簿及 `source-map.json` 逐字一致，包含占位符；提示词组装器在正文之外添加商品参考图约束。六张未改动的源图仅作风格记录，不作为生图参考。帽子颜色、文字、刺绣、版型和材质只由当前商品实拍决定；商品本体的 logo 与织唛不是页面文字或水印，须保留。实际生成保真度仍需视觉验收。
 
@@ -96,11 +98,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 仓库专用的[马克华菲围巾审核覆盖层](../../../examples/web-cordis/product-pipeline-fairwhale-scarf.cordis.yml)通过正常商品套图选择器提供[九页未签署候选](../../../examples/product-template-review/templates/scarf-fairwhale-v1/template.json)。将 `PRODUCT_REVIEW_SOURCE_ROOT` 和 `PRODUCT_REVIEW_DETAIL_ROOT` 设为绝对路径的私有目录，`PRODUCT_REVIEW_TEMPLATES_DIR` 指向当前检出的 `examples/product-template-review/templates`，再运行 `pnpm dsh web --patch examples/web-cordis/product-pipeline-fairwhale-scarf.cordis.yml`。选择“马克华菲·围巾（待验收）”和详情图，五项参数均可留空。隔离活动在此前 27 次直接 ImageGen 调用之外允许新增 16 次提交；[审核记录](../../../examples/product-template-review/scarf-fairwhale-review.json)保留边缘、细节真实性和固定商品声明的未决项。候选不进入正式目录或发布包，仍须真实试样和人工验收。
 
-型麦／围巾货架提供 `scarf-original-v1`（围巾·原模特）和 `scarf-new-model-v1`（围巾·新模特），均仅支持 `images`。每套按顺序发布十三页：六张模特页分配商品配色，摆拍及五张细节页统一使用主配色。原模特页保留人物母版；新模特页根据商品参考选择协调的服装、发型与围法，遵循逐页取景范围，不固定原款穿搭，也不保证跨页人物身份一致。第 07 页按已选业务规则逐字节复制 62607059 参考页，所有货号均保留该页现有货号、材质和尺寸。空白母版仅提供构图，花纹、织纹、标牌与流苏以商品照片为准，看不清的细节需要人工验收。
-
-`hat-k-street-v2` 的 01、03–08 页使用同一位成年东亚女模特，01 页在暖白棚景中确定清晰的双眼和面部，后六页以其已完成 JPEG 为第一张人物参考，商品实拍始终排在其后。七页按棚拍、都市左侧面、咖啡馆右侧四分之三、近景与街头穿搭分别取景；商品颜色、原有刺绣和结构只以本页商品实拍为准。02、09、10 页沿用现有固定信息、洗护平铺和实拍细节素材。人物相似度、帽色与刺绣仍需目视验收。
-
-实验模板 `scarf-sweet-model-v1`（围巾·甜美同模特（实验））采用甜美亲和的成年东亚女性与暖白棚拍。第 01 页确定人物，04/05/08/09/10 页把其已完成 JPEG 作为第一张参考，保持脸部与发型，变化姿势和协调穿搭。`identityFrom` 指向没有母版或其他人物来源的付费人物页；拒绝自引用、链式引用、缺失页面和主配色商品页。后续人物页等待来源完成，来源失败时不发起付费请求。重试复用保留的人物来源；重做已发布的来源页会同时选择其关联人物页。人物参考不提供商品外观。人物相似度仍需人工验收，预览图展示目标风格，不代表保证生成的结果。
+`identityFrom` 指向没有母版或其他人物来源的付费人物页；拒绝自引用、链式引用、缺失页面和主配色商品页。后续人物页等待来源完成，来源失败时不发起付费请求。重试复用保留的人物来源；重做已发布的来源页会同时选择其关联人物页。人物参考不提供商品外观。
 
 <a id="config"></a>
 ## 配置
@@ -109,6 +107,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 |---|---|---|
 | `sourceRoot` | 省略 | 商品源文件夹的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `browseFolders` | `[]` | `sourceRoot` 下按顺序列出的两层「品牌/业务」路径。只扫描并接受这些目录；留空时保持平铺货号列表。 |
+| `candidateScanConcurrency` | `8` | 每次货号列表扫描的并发目录操作数，范围为 1 至 32。 |
 | `detailRoot` | 省略 | 已发布的主图/SKU/images 树的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `outputFolderLayout` | `relative` | `relative` 按源目录相对路径发布；`flat` 要求设置 `browseFolders`，直接在 `detailRoot` 下按货号或「货号-版本」发布。若另一个源目录会得到相同输出名，生成前拒绝。 |
 | `flatOutputSuffix` | `-AI` | `flat` 布局下追加到每个输出目录名末尾的后缀（货号 `XM123` 发布到 `XM123-AI`）；设为空串则保持纯货号。含 `\`、`/`、`:` 会在加载时拒绝。 |

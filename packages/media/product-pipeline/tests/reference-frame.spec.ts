@@ -71,7 +71,7 @@ it('allows vendor rounding within one pixel and rejects invalid pages, masters a
 })
 
 it('keeps omitted and false flags byte-identical and describes the full padded canvas only when enabled', async () => {
-  const template = await loadProductTemplate(fileURLToPath(new URL('../templates/scarf-original-v1/', import.meta.url)))
+  const template = await loadProductTemplate(fileURLToPath(new URL('../templates/scarf-universal-v1/', import.meta.url)))
   const original = template.modelSlots['01']!
   const legacy = buildModelPrompt(template, '01', 0, 790, 1226)
   const disabled: ProductTemplate = { ...template, modelSlots: { ...template.modelSlots,
@@ -90,7 +90,7 @@ it('keeps omitted and false flags byte-identical and describes the full padded c
 it.each([false, true])('pads only the master and restores fixed PNG pixels with product cropping %s', async (cropProductReferences) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-reference-frame-'))
   roots.push(root)
-  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-heart-u-v1/', import.meta.url)))
+  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1/', import.meta.url)))
   const unbranded = { ...base }
   delete unbranded.brandMark
   const detail = { ...base.detail! }

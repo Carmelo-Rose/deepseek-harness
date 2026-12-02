@@ -102,6 +102,27 @@ describe('listProductCandidates', () => {
       .resolves.toEqual([])
   })
 
+  it('returns the same sorted results with concurrent reads and observes later folder changes', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-candidates-concurrent-'))
+    const source = join(root, 'source')
+    const detail = join(root, 'detail')
+    for (let index = 0; index < 24; index++) {
+      const code = `sku-${String(index).padStart(2, '0')}`
+      mkdirSync(join(source, 'brand', code, '原图'), { recursive: true })
+      if (index % 2 === 0) mkdirSync(join(detail, `${code}-AI`), { recursive: true })
+    }
+    // A product is a discovery leaf even if it contains nested eligible folders.
+    mkdirSync(join(source, 'brand', 'sku-00', 'nested', '原图'), { recursive: true })
+    const output = (relative: string) => `${relative.split('/').at(-1)}-AI`
+    const serial = await listProductCandidates(source, detail, output, 1)
+    expect(serial).toHaveLength(24)
+    expect(serial.filter(candidate => candidate.hasPublishedOutput)).toHaveLength(12)
+    expect(await listProductCandidates(source, detail, output, 8)).toEqual(serial)
+    rmSync(join(source, 'brand', 'sku-00'), { recursive: true })
+    const refreshed = await listProductCandidates(source, detail, output, 8)
+    expect(refreshed).toEqual(serial.filter(candidate => candidate.relativePath !== 'brand/sku-00'))
+  })
+
   it('does not descend past the candidate depth ceiling', async () => {
     root = mkdtempSync(join(tmpdir(), 'dsh-product-candidates-deep-'))
     const segments = Array.from({ length: CANDIDATE_MAX_DEPTH + 2 }, (_, index) => `d${String(index)}`)

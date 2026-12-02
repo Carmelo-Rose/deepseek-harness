@@ -160,6 +160,43 @@ describe('direct video jobs', () => {
     expect(await ctx.get('videoGeneration')!.cancel({ sessionId: sid, jobId })).toEqual({ ok: true, value: { stopped: false } })
   })
 
+  it('keeps the transport cause on a failed direct checkpoint', async () => {
+    ctx.sessions.create(sid)
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) })
+    }))
+    expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({
+      ok: true, value: { status: 'failed', error: expect.stringContaining('ECONNREFUSED') as string },
+    })
+  })
+
+  it('keeps the accepted job when its result is temporarily missing or unreachable', async () => {
+    const session = ctx.sessions.create(sid)
+    const requests: string[] = []
+    let polls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(input)
+      requests.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`)
+      if (url.pathname === '/generate') return Response.json({ id: 'accepted-job', status: 'running' })
+      if (url.pathname === '/v1/api/result') {
+        polls += 1
+        if (polls === 1) return Response.json({ error: 'result not exist, valid for 2 hours' }, { status: 404 })
+        if (polls === 2) throw new TypeError('fetch failed', { cause: Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }) })
+        return JSON_RESPONSE()
+      }
+      return new Response(VIDEO)
+    }))
+
+    expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({
+      ok: true, value: { status: 'succeeded', output: { name: 'minimax-h3.mp4' } },
+    })
+    expect(requests).toEqual([
+      'POST /generate', 'GET /v1/api/result?id=accepted-job', 'GET /v1/api/result?id=accepted-job',
+      'GET /v1/api/result?id=accepted-job', 'GET /video.mp4',
+    ])
+    expect(session.snapshotEvents().flatMap(event => event.type === 'video/generation-v2' ? [event.data.status] : [])).toEqual(['running', 'succeeded'])
+  })
+
   it('records provider failures and clears the open-job projection', async () => {
     const session = ctx.sessions.create(sid)
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'failed', error: 'generation rejected' }))))

@@ -5,10 +5,10 @@
   - searchbox "Filter folders or product codes"
   - button "Refresh the product-code list"
   - radiogroup "Product code to generate":
-    - radio "sku-1 Pending" [checked]
-    - text: sku-1 Pending
-    - radio "sku-2 Pending"
-    - text: sku-2 Pending
+    - radio "sku-1" [checked]
+    - text: No originals sku-1 Pending
+    - radio "sku-2"
+    - text: No originals sku-2 Pending
   - tablist "Product-set settings views":
     - tab "Generation settings" [selected]
     - tab "Product parameters"
@@ -32,12 +32,31 @@
         - img "Young Adults 25–40"
       - radio "Young Adults 25–40"
       - strong: Young Adults 25–40
+      - 'button "Enlarge preview: Street Style · Women & Men"':
+        - img "Street Style · Women & Men"
+      - radio "Street Style · Women & Men"
+      - strong: Street Style · Women & Men
       - paragraph: Universal Scarf
       - 'button "Enlarge preview: Scarf · Universal"':
         - img "Scarf · Universal"
       - radio "Scarf · Universal" [checked]
       - strong: Scarf · Universal
-      - group: Beta templates (7)
+      - paragraph: Pierre Cardin Scarf
+      - 'button "Enlarge preview: Pierre Cardin · Scarf"':
+        - img "Pierre Cardin · Scarf"
+      - radio "Pierre Cardin · Scarf"
+      - strong: Pierre Cardin · Scarf
+      - paragraph: Mark Fairwhale Hats
+      - 'button "Enlarge preview: Mark Fairwhale · Hats"':
+        - img "Mark Fairwhale · Hats"
+      - radio "Mark Fairwhale · Hats"
+      - strong: Mark Fairwhale · Hats
+      - paragraph: Mark Fairwhale Scarf
+      - 'button "Enlarge preview: Mark Fairwhale · Scarf"':
+        - img "Mark Fairwhale · Scarf"
+      - radio "Mark Fairwhale · Scarf"
+      - strong: Mark Fairwhale · Scarf
+      - group: Beta templates (5)
     - region "Product parameters":
       - text: Product parameters
       - button "Edit parameters"

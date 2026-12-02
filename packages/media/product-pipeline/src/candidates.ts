@@ -104,6 +104,7 @@ export async function assertProductFolder(absolute: string, subject = 'product f
  * @param sourceRoot - absolute configured source root.
  * @param detailRoot - absolute configured detail root, or undefined when unset.
  * @param publishedPath - output path below `detailRoot` for a candidate.
+ * @param concurrency - maximum simultaneous directory reads and output checks.
  * @returns sorted candidates; empty when the root is missing.
  * @throws {ProductRootFailureError} when a root is denied or unreachable mid-walk.
  */
@@ -111,45 +112,56 @@ export async function listProductCandidates(
   sourceRoot: string,
   detailRoot: string | undefined,
   publishedPath: (relativePath: string) => string = relativePath => relativePath,
+  concurrency = 1,
 ): Promise<readonly ProductCandidate[]> {
   const found: ProductCandidate[] = []
   const queue: { absolute: string; relative: string; depth: number }[] = [
     { absolute: sourceRoot, relative: '', depth: 0 },
   ]
 
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (current === undefined) continue
+  async function inspect(current: { absolute: string; relative: string; depth: number }): Promise<{
+    candidate?: ProductCandidate
+    children: { absolute: string; relative: string; depth: number }[]
+  }> {
     let entries
     try {
       entries = await readdir(current.absolute, { withFileTypes: true })
     } catch (error: unknown) {
       if (isVanished(error)) {
-        if (current.relative === '') return []
         // The folder was removed while the walk was in flight; it is no longer a candidate.
-        continue
+        return { children: [] }
       }
       throw toRootFailure(error, current.relative === '' ? 'source root' : 'product folder', current.absolute)
     }
 
     const hasOriginals = entries.some(entry => entry.isDirectory() && entry.name === '原图')
     if (hasOriginals && current.relative !== '') {
-      found.push({
+      return { candidate: {
         relativePath: current.relative,
         hasPublishedOutput: detailRoot === undefined
-          ? false
-          : await directoryExists(path.join(detailRoot, publishedPath(current.relative))),
-      })
-      // A product folder is a leaf for discovery; do not descend into 原图 or siblings.
-      continue
+          ? false : await directoryExists(path.join(detailRoot, publishedPath(current.relative))),
+      }, children: [] }
     }
 
-    if (current.depth >= CANDIDATE_MAX_DEPTH) continue
+    const children: { absolute: string; relative: string; depth: number }[] = []
+    if (current.depth >= CANDIDATE_MAX_DEPTH) return { children }
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === '原图') continue
       const absolute = path.join(current.absolute, entry.name)
       const relative = current.relative === '' ? entry.name : `${current.relative}/${entry.name}`
-      queue.push({ absolute, relative, depth: current.depth + 1 })
+      children.push({ absolute, relative, depth: current.depth + 1 })
+    }
+    return { children }
+  }
+
+  for (let offset = 0; offset < queue.length;) {
+    const batch = queue.slice(offset, offset + concurrency)
+    offset += batch.length
+    const results = await Promise.allSettled(batch.map(inspect))
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+      if (result.value.candidate !== undefined) found.push(result.value.candidate)
+      queue.push(...result.value.children)
     }
   }
 

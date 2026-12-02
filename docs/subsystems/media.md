@@ -643,9 +643,9 @@ Product-set kernel. One instance serves Host callers and owns the in-process cut
 downloadHref(relativePath: string): string
 
 /**
- * Upload and download features for the browser panel.
+ * Upload, download and original preview features for the browser panel.
  * @param _request - empty request.
- * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+ * @returns the ZIP route, upload controls when `uploadFolder` is set, and original preview when `sourceRoot` is set.
  */
 @Remote('capabilities') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities
 

@@ -14,12 +14,16 @@
       - button "Choose a folder"
       - button "Upload" [disabled]
       - status: Uploaded 1 originals
-    - radio "existing Has output Download the finished set of existing as a ZIP"
+    - radio "empty"
+    - text: No originals empty Pending
+    - radio "existing"
+    - 'button "View original images: existing"'
     - text: existing Has output
     - link "Download the finished set of existing as a ZIP":
       - /url: api/product-pipeline/download?relativePath=%E4%B8%8A%E4%BC%A0%2F%E5%95%86%E5%93%81%2Fexisting
       - text: Download
-    - radio "p9 Pending" [checked]
+    - radio "p9" [checked]
+    - 'button "View original images: p9"'
     - text: p9 Pending
   - tablist "Product-set settings views":
     - tab "Generation settings" [selected]

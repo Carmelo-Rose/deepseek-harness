@@ -70,7 +70,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `Tooltip` | Hover and keyboard-focus text anchored to a cloned child; optional `delayMs` controls hover delay and `focusDelayMs` controls keyboard-focus delay, both defaulting to 0 ms. Optional `portal` rendering escapes clipping containers and ancestor stacking contexts that cap the bubble's z-index. |
 | `HoverCard`, `HoverCardGroup` | Hover preview the pointer can rest on and select text from, with an optional copy button; a physical list can opt cards into shared first-display dwell and exclusive display. |
 | `DraggableImage` | Original-image gestures with explicit transfer and feedback callbacks. |
-| `ImageLightbox` | Shared image modal with focus restoration and Escape dismissal. More than one thumbnail adds a position line and a selectable strip. |
+| `ImageLightbox` | Shared image modal with an optional visible title, focus restoration, and Escape dismissal. A supplied failure label replaces an unreadable main image while keeping the gallery controls available. More than one thumbnail adds a position line and a selectable strip. |
 | `usePointerGrace` | Cancelable dismissal delay that lets the pointer cross the gap between a trigger and its card; pending timers are cleared on unmount. |
 | `Toast` | Transient top-center banner held for the owner's `holdMs`. |
 | `useCopyFeedback` | Clipboard feedback hook; suppresses repeated writes while pending or showing success, and clears its timer on unmount. The duration defaults to 1000ms. |

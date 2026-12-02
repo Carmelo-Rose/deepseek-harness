@@ -8,7 +8,7 @@ English | [中文](2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.zh.m
 
 The [shelf decision](2026-09-14-product-template-brand-shelf.md) shipped hat bundles only; its own text records that the scarf shelf still needs authored assets. Scarves compound the shape gap: they need detail-only sets, and the pipeline's main branch stays calibrated for caps. Authoring the scarf shelf forces the paid-slot model to grow beyond `framing`.
 
-Two paid-slot gaps already existed for any future style. Colourway distribution covered every paid slot, so a hero or still-life page inherited a colourway instead of staying on the primary one. And a generated page could not reference a fixed identity: the kernel README's "no subject library" limitation meant model consistency across slots was not guaranteed, and original-model scarf sets genuinely require the same person on every model page.
+Two paid-slot gaps already existed for any future style. Colourway distribution covered every paid slot, so a hero or still-life page inherited a colourway instead of staying on the primary one. And a generated page could not reference a fixed identity: the kernel README's "no subject library" limitation meant model consistency across slots was not guaranteed, and the original-model scarf sets required the same person on every model page.
 
 Composition was a single cover-fit crop. Scarf page layouts are plate artwork fixed at exact page size, and the photograph inside must be contained and underlayed, not cropped to fill.
 
@@ -23,7 +23,7 @@ Composition was a single cover-fit crop. Scarf page layouts are plate artwork fi
 
 `buildModelPrompt` shifts product references to start at image 2 when a master is present and prepends a master-reference clause; without a master the prompt is byte-identical to the previous product-first form. `validateTemplateBundle` additionally requires a detail design for any slot declaring `master` or `photo`, rejects off-page photo regions, unreadable masters, missing manifest entries, and wrong-size overlays, and makes `careAsset`/`careHeight` optional except where a `care-tiled` slot demands them (scarf bundles have no tiled display page).
 
-The Shomarne / Scarf shelf ships `scarf-original-v1` (Scarf · Original model) and `scarf-new-model-v1` (Scarf · New model), both restricted to `images`, each publishing thirteen ordered pages at 790px width: six model photos distribute the product colourways, while the still life and five detail pages are `hero`. Original-model pages carry `person` masters; new-model pages carry only a `pose` master for the still life plus framing instructions, promising no cross-page identity. Page 07 is deliberately byte-copied from the 62607059 reference set for every product, keeping its article number, material, and dimensions; both bundles hash the same `fixed-07.jpg`. Blank masters establish geometry only; product photos supply pattern, weave, labels and fringe, with unclear details requiring visual acceptance. Each set costs 12 paid generates.
+The Shomarne scarf bundles `scarf-original-v1` and `scarf-new-model-v1` are no longer packaged. Detail pages can still declare `master` and `photo`.
 
 ## Alternatives considered
 
@@ -40,12 +40,12 @@ The Shomarne / Scarf shelf ships `scarf-original-v1` (Scarf · Original model) a
 ## Consequences
 
 - Scarf pages render through contain-mode photo regions underlayed by plate overlays; legacy hat slots keep the cover-fit frame path unchanged.
-- Colourways distribute only over the six model photos; still life and details stay on the primary colourway. `hero` pages exclude themselves from `allocateModelSlots` input and never consume a ranking slot.
-- Page 07 is identical bytes for every product on both scarf models, pins `fixed-07.jpg` in `manifest.json`, and its copy (article number, material, dimensions) is a fixed business output, not model-visible generation.
+- Colourways distribute only over portrait slots that are not `hero`. A `hero` page excludes itself from `allocateModelSlots` and never consumes a ranking slot.
+- A fixed information page is copied byte-for-byte and pinned in `manifest.json`. Its copy is a fixed business output, not model-visible generation.
 - `validateTemplateBundle` now decodes master and overlay assets, so `listTemplates` pays a sharp decode for bundles that declare them.
-- Original-model sets preserve one person across pages; new-model sets make no identity promise; sweet-model sets reuse a completed paid portrait as their identity source. All keep product fidelity as the hierarchy top — a person reference never supplies product colour, pattern, weave, label or fringe.
-- Detail publication scopes recovery by workflowId, so original-model and new-model runs of the same product keep separate staging trees and never mix pages.
+- A person reference never supplies product colour, pattern, weave, label or fringe. The example scarf bundles that illustrated masters and generated identity are no longer packaged.
+- Detail publication scopes recovery by workflowId, so two workflow ids for the same product keep separate staging trees and never mix pages.
 
 ## Testing
 
-`packages/media/product-pipeline/tests/slot-masters.spec.ts` covers master roles, hero exclusion, photo-region composition, and validation rejections (unverified assets, off-page photo, wrong-size overlay, damaged master). `packages/media/product-pipeline/tests/scarf-templates.spec.ts` pins both scarf bundles' page geometry, prompt files, colourway ranks and page-07 byte equality against `tests/expected/`. `loader-composition.spec.ts` adds both scarf workflow cases, `detail-publication.spec.ts` separates the two recovery trees, `templates.spec.ts` asserts the scarf shelf counts, and `packages/media/ui-product-pipeline/tests/product-pipeline.client.spec.tsx` covers new-model selection. The `product-template-range` session snapshot replays with `workflowId=scarf-original-v1`.
+`packages/media/product-pipeline/tests/slot-masters.spec.ts` covers master roles, hero exclusion, photo-region composition, and validation rejections (unverified assets, off-page photo, wrong-size overlay, damaged master). `detail-publication.spec.ts` separates recovery trees for two workflow ids. `templates.spec.ts` asserts the remaining shelf counts. The `product-template-range` session snapshot replays generation 4 with `hat-closeup-ulzzang-v2`; generation 3 uses `scarf-universal-v1`.
