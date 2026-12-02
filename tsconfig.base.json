@@ -401,6 +401,7 @@
       "@deepseek-ai/dsh-experimental-feedback-ledger": ["./packages/experimental/feedback-ledger/src"],
       "@deepseek-ai/dsh-experimental-luopan-report/types": ["./packages/experimental/luopan-report/src/types.ts"],
       "@deepseek-ai/dsh-experimental-luopan-report/report-api": ["./packages/experimental/luopan-report/src/report-api.ts"],
+      "@deepseek-ai/dsh-experimental-luopan-report/picks-access": ["./packages/experimental/luopan-report/src/picks-access.ts"],
       "@deepseek-ai/dsh-experimental-tool-luopan/db": ["./packages/experimental/tool-luopan/src/db.ts"],
       "@deepseek-ai/dsh-experimental-tool-luopan/report-access": ["./packages/experimental/tool-luopan/src/report-access.ts"],
       "@deepseek-ai/dsh-experimental-luopan-report": ["./packages/experimental/luopan-report/src"],
