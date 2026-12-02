@@ -131,7 +131,7 @@ export async function handleProductOriginalPreviewHttp(
             .webp({ quality: 75 }).toBuffer()
           request.signal.throwIfAborted()
           return respond(image, 200, 'image/webp')
-        } catch (error: unknown) {
+        } catch (_error: unknown) {
           request.signal.throwIfAborted()
           return respond(INVALID_IMAGE, 422)
         }

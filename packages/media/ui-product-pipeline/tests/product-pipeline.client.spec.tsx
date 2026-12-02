@@ -1763,7 +1763,7 @@ describe('product-pipeline original images', () => {
     class ControlledObserver {
       constructor(private readonly notify: Observe) { controller.deliver = notify }
       observe(target: Element): void {
-        observed.set(target, near => { this.notify([{ target, isIntersecting: near }]) })
+        observed.set(target, (near) => { this.notify([{ target, isIntersecting: near }]) })
       }
       unobserve(target: Element): void { observed.delete(target) }
       disconnect(): void { observed.clear() }

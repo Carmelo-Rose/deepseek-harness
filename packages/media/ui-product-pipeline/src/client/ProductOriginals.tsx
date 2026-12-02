@@ -61,11 +61,14 @@ async function readOriginals(route: string, relativePath: string, signal: AbortS
   const response = await fetch(`${route}?${new URLSearchParams({ relativePath })}`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`product-pipeline: original preview HTTP ${response.status}`)
   const value: unknown = await response.json()
-  if (typeof value !== 'object' || value === null || !('files' in value) || !Array.isArray(value.files)
-    || !value.files.every((file: unknown) => typeof file === 'string' && file !== '')) {
+  if (typeof value !== 'object' || value === null || !('files' in value)) {
     throw new Error('product-pipeline: invalid original preview response')
   }
-  return value.files
+  const files: unknown = value.files
+  if (!Array.isArray(files) || !files.every((file): file is string => typeof file === 'string' && file !== '')) {
+    throw new Error('product-pipeline: invalid original preview response')
+  }
+  return files
 }
 
 /**
