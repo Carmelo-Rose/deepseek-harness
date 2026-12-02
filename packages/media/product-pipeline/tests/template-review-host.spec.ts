@@ -50,7 +50,7 @@ async function fixture() {
   await writeFile(join(folder, 'mask-01.png'), mask)
   await writeFile(join(folder, 'overlay-01.png'), await sharp(source).composite([{ input: mask, blend: 'dest-out' }]).png().toBuffer())
   await writeFile(join(folder, 'preview.jpg'), await sharp(source).jpeg().toBuffer())
-  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-heart-u-v1', import.meta.url)))
+  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1', import.meta.url)))
   if (base.detail === undefined) throw new Error('fixture template needs a detail design')
   const { approvedModel: _model, approvedPromptHashes: _prompts, brandMark: _brand, ...unsigned } = base
   const { careAsset: _care, careHeight: _height, ...detail } = base.detail

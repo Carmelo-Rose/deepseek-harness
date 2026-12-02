@@ -48,7 +48,7 @@ it('adds the business skin-texture wording only to packaged person photographs',
           : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
             : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
               : entry.name.startsWith('miniso-') ? MINISO_PERSON[entry.name]!
-                : ['01', '04', '05', '08', '09', '10']
+                : (() => { throw new Error(`no person-page list for ${entry.name}`) })()
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
@@ -70,15 +70,8 @@ it('leaves unmarked and explicitly non-person photographs without skin-texture w
 it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy callable', async () => {
   /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */
   const shelf: Record<string, readonly [number, number]> = {
-    'hat-heart-u-v2': [7, 3],
-    'hat-rainbow-v2': [7, 3],
-    'hat-s-mark-v2': [7, 3],
     'hat-closeup-ulzzang-v2': [4, 3],
     'hat-it-street-style-v1': [6, 2],
-    'hat-k-street-v2': [7, 3],
-    'scarf-original-v1': [12, 1],
-    'scarf-new-model-v1': [12, 1],
-    'scarf-sweet-model-v1': [12, 1],
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
     'miniso-winter-hat-v1': [10, 0],
@@ -168,7 +161,7 @@ async function shelve(
   supportedRanges: readonly ProductPipelineRange[] = ['main-sku', 'images', 'all'],
 ): Promise<void> {
   const folder = join(root, id)
-  await cp(join(templates, 'hat-heart-u-v1'), folder, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), folder, { recursive: true })
   const data = JSON.parse(await readFile(join(folder, 'template.json'), 'utf8')) as Record<string, unknown>
   data.version = id
   data.supportedRanges = supportedRanges
@@ -232,11 +225,11 @@ it('refuses a catalog that labels one shelf id two different ways', async () => 
 })
 
 it('admits only the ranges a bundle declares', async () => {
-  const cap = await loadProductTemplate(join(templates, 'hat-heart-u-v1'))
+  const cap = await loadProductTemplate(join(templates, 'hat-62604171-v1'))
   const scarf: ProductTemplate = { ...cap, supportedRanges: ['images'] }
 
-  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', undefined) }).not.toThrow()
-  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', 'main-sku') }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-62604171-v1', undefined) }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-62604171-v1', 'main-sku') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'images') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'main-sku') })
     .toThrow('does not serve range main-sku')
@@ -246,14 +239,14 @@ it('admits only the ranges a bundle declares', async () => {
 
 it('refuses corrupted bundles before generation', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   await writeFile(join(root, 'preview.jpg'), 'broken')
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('corrupted')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('corrupted')
 })
 
 it('requires exactly one parameter slot when a bundle declares its page inclusion policy', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-parameters-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   const template = await loadProductTemplate(root)
   for (const slots of [[], [['02', 790, 730, 'parameters'], ['09', 790, 730, 'parameters']]]) {
     await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
@@ -266,11 +259,11 @@ it('requires exactly one parameter slot when a bundle declares its page inclusio
 
 it('requires hashes for every referenced preview and fixed image', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as { files: Record<string, unknown> }
   delete manifest.files['preview.jpg']
   await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest))
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('unverified template asset')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('unverified template asset')
 })
 
 for (const name of ['scarf-universal-v1', 'scarf-pierre-cardin-v1']) {
@@ -330,7 +323,7 @@ it('keeps successful information pages when a sibling page fails and retries wit
 
 it('rejects duplicate, unreadable, and wrong-format preview samples', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-previews-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   const template = await loadProductTemplate(root)
   const detail = template.detail
   if (detail === undefined) throw new Error('expected a detail design')
@@ -343,22 +336,22 @@ it('rejects duplicate, unreadable, and wrong-format preview samples', async () =
     await writeFile(join(base, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(base))}\n`)
   }
   await publish(['preview.jpg', 'preview-02.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).resolves.toHaveProperty('version', 'hat-heart-u-v1')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).resolves.toHaveProperty('version', 'hat-closeup-ulzzang-v1')
   await publish(['preview.jpg', 'preview.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('duplicate preview sample preview.jpg')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('duplicate preview sample preview.jpg')
   await writeFile(join(root, 'notes.txt'), 'not an image')
   await publish(['notes.txt'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample notes.txt must be JPEG or PNG')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('preview sample notes.txt must be JPEG or PNG')
   await writeFile(join(root, 'preview-02.jpg'), 'not really jpeg')
   await publish(['preview-02.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
   await writeFile(join(root, 'preview-02.jpg'), png)
   await publish(['preview-02.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
 })
 
 it('preserves every paid portrait prompt and frame when adding operator parameter pages', async () => {
-  for (const id of ['hat-62604171', 'hat-heart-u', 'hat-rainbow', 'hat-s-mark', 'hat-closeup-ulzzang', 'hat-k-street']) {
+  for (const id of ['hat-62604171', 'hat-closeup-ulzzang']) {
     const previous = await loadProductTemplate(join(templates, `${id}-v1`))
     const next = await loadProductTemplate(join(templates, `${id}-v2`))
     expect(next.detail?.frame.margin).toBe(previous.detail?.frame.margin ?? 0)

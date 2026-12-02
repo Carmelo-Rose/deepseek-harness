@@ -56,11 +56,11 @@ describe('readTemplateNames', () => {
     const root = await tempRoot()
     const file = await writeNames(root, {
       version: 1,
-      templates: { 'hat-heart-u-v2': { zh: '  新爱心U ' } },
+      templates: { 'hat-closeup-ulzzang-v2': { zh: '  新近景 ' } },
       shelves: { 'shomarne/cap': { zh: '型麦-IT棒球帽' } },
     })
     const names = await readTemplateNames(file)
-    expect([...names.templates]).toEqual([['hat-heart-u-v2', '新爱心U']])
+    expect([...names.templates]).toEqual([['hat-closeup-ulzzang-v2', '新近景']])
     expect([...names.shelves]).toEqual([['shomarne/cap', '型麦-IT棒球帽']])
   })
 
@@ -131,13 +131,13 @@ describe('applyTemplateNames', () => {
 })
 
 describe('listTemplates with templateNamesFile', () => {
-  const heart = 'hat-heart-u-v2'
+  const closeup = 'hat-closeup-ulzzang-v2'
 
   async function workspace(): Promise<string> {
     const root = await tempRoot()
     await mkdir(join(root, 'templates'), { recursive: true })
     // The v2 bundle replaces v1, so v1 must stay installed for the catalog to validate.
-    for (const id of [heart, 'hat-heart-u-v1']) {
+    for (const id of [closeup, 'hat-closeup-ulzzang-v1']) {
       await cp(fileURLToPath(new URL(`../templates/${id}`, import.meta.url)), join(root, 'templates', id), { recursive: true })
     }
     return root
@@ -160,7 +160,7 @@ describe('listTemplates with templateNamesFile', () => {
 
   it('lists bundle names and no shelf name when the option is not configured', async () => {
     const [row] = await listed(await boot(await workspace()))
-    expect(row?.name.zh).toBe('爱心U')
+    expect(row?.name.zh).toBe('年轻人群25-40')
     expect(row).not.toHaveProperty('shelfName')
   })
 
@@ -168,25 +168,25 @@ describe('listTemplates with templateNamesFile', () => {
     const root = await workspace()
     const file = join(root, 'template-names.json')
     const ctx = await boot(root, { templateNamesFile: file })
-    const bundle = join(root, 'templates', heart, 'template.json')
+    const bundle = join(root, 'templates', closeup, 'template.json')
     const before = await readFile(bundle)
 
     // No file yet: the original names are listed.
-    expect((await listed(ctx))[0]?.name.zh).toBe('爱心U')
+    expect((await listed(ctx))[0]?.name.zh).toBe('年轻人群25-40')
 
     await writeNames(root, {
-      version: 1, templates: { [heart]: { zh: '新爱心U' } }, shelves: { 'shomarne/cap': { zh: '型麦-IT棒球帽' } },
+      version: 1, templates: { [closeup]: { zh: '新近景' } }, shelves: { 'shomarne/it-cap': { zh: '型麦-IT棒球帽' } },
     })
     const [renamed] = await listed(ctx)
     expect(renamed).toMatchObject({
-      name: { zh: '新爱心U', en: 'Heart U' },
+      name: { zh: '新近景', en: 'Young Adults 25–40' },
       shelfName: { zh: '型麦-IT棒球帽' },
       brand: { id: 'shomarne', zh: '型麦' },
-      category: { id: 'cap', zh: '棒球帽' },
+      category: { id: 'it-cap', zh: 'IT棒球帽' },
     })
 
     // An edit is visible on the next call without a restart.
-    await writeNames(root, { version: 1, templates: { [heart]: { zh: '再改名' } }, shelves: {} })
+    await writeNames(root, { version: 1, templates: { [closeup]: { zh: '再改名' } }, shelves: {} })
     const [again] = await listed(ctx)
     expect(again?.name.zh).toBe('再改名')
     expect(again).not.toHaveProperty('shelfName')

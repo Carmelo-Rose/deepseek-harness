@@ -11,7 +11,7 @@ import { computeTemplateManifest } from '../src/template.ts'
 
 const contexts: Context[] = []
 const roots: string[] = []
-const workflowId = 'hat-heart-u-v2'
+const workflowId = 'hat-closeup-ulzzang-v2'
 
 afterEach(async () => {
   for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
@@ -24,8 +24,8 @@ async function workspace(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-template-usage-'))
   roots.push(root)
   for (const product of ['sku-1', 'sku-2']) await mkdir(join(root, 'source', product, '原图'), { recursive: true })
-  await cp(fileURLToPath(new URL('../templates/hat-heart-u-v2', import.meta.url)), join(root, 'templates', workflowId), { recursive: true })
-  await cp(fileURLToPath(new URL('../templates/hat-heart-u-v1', import.meta.url)), join(root, 'templates', 'hat-heart-u-v1'), { recursive: true })
+  await cp(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v2', import.meta.url)), join(root, 'templates', workflowId), { recursive: true })
+  await cp(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1', import.meta.url)), join(root, 'templates', 'hat-closeup-ulzzang-v1'), { recursive: true })
   return root
 }
 
