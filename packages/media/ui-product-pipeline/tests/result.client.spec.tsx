@@ -155,7 +155,7 @@ describe('published image preview', () => {
     expect(document.activeElement).toBe(opener)
   })
 
-  it('copies the absolute output path and reports image read failures without losing it', async () => {
+  it('copies the absolute output path and keeps a failed image inside the preview', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     render(<ProductResultCard {...previewActions} node={cardNode()} prefillRetry={() => 'filled'} t={t} />)
@@ -164,10 +164,17 @@ describe('published image preview', () => {
     await waitFor(() => { expect(writeText).toHaveBeenCalledWith(directory) })
     expect(await screen.findByRole('button', { name: '已复制' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '预览效果' }))
-    fireEvent.error(screen.getByRole('img', { name: '主图/rear.png' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('成品暂时无法读取')).toBeTruthy()
+    const dialog = screen.getByRole('dialog', { name: '预览效果' })
+    fireEvent.error(within(dialog).getByRole('img', { name: '主图/rear.png' }))
+    const thumb = within(dialog).getByRole('button', { name: '第 1 张' }).querySelector('img')
+    if (thumb === null) throw new Error('expected a thumbnail image')
+    fireEvent.error(thumb)
+    expect(screen.getByRole('dialog', { name: '预览效果' })).toBeTruthy()
+    expect(screen.queryByText('成品暂时无法读取')).toBeNull()
     expect(screen.getByText(directory)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: '第 2 张' }))
+    expect(within(dialog).getByRole('img', { name: 'SKU/SKU1.png' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '预览效果' }).hasAttribute('disabled')).toBe(false)
   })
 
   it('keeps unrelated published files out of a single-image preview', async () => {
