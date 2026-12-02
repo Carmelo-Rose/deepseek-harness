@@ -3084,9 +3084,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'capabilities\') capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities',
-        description: 'Upload and download features for the browser panel.',
+        description: 'Upload, download and original preview features for the browser panel.',
         parameters: [{ name: '_request', description: 'empty request.' }],
-        returns: 'upload controls when `uploadFolder` is set, and the ZIP route.',
+        returns: 'the ZIP route, upload controls when `uploadFolder` is set, and original preview when `sourceRoot` is set.',
       },
       {
         signature: '@Remote(\'commitUpload\') async commitUpload(request: ProductPipelineUploadBatchRequest): Promise<ProductPipelineCommitUploadResult>',
@@ -9674,7 +9674,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineCapabilities',
-    declaration: 'export interface ProductPipelineCapabilities {\n    readonly mainBackend: ProductMainBackend;\n    readonly cloudMainModel: string;\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n}',
+    declaration: 'export interface ProductPipelineCapabilities {\n    readonly mainBackend: ProductMainBackend;\n    readonly cloudMainModel: string;\n    readonly upload: ProductPipelineUploadCapability | null;\n    readonly downloadRoute: string;\n    readonly originalPreviewRoute?: string;\n}',
   },
   {
     name: 'ProductPipelineCapabilitiesRequest',

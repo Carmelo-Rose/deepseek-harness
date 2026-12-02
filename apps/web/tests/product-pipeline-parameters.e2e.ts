@@ -53,7 +53,7 @@ it('summarizes product facts, preserves editor values and copies only the curren
       await openButton.click()
       return
     }
-    await target.getByRole('button', { name: language === 'en' ? 'More' : '更多', exact: true }).click()
+    await target.locator('[data-tools-more]').getByRole('button', { name: language === 'en' ? 'More' : '更多', exact: true }).click()
     await target.getByRole('menuitem', { name: language === 'en' ? 'Product set' : '商品套图', exact: true }).click()
   }
 
@@ -63,7 +63,8 @@ it('summarizes product facts, preserves editor values and copies only the curren
     while (await up.isVisible()) await up.click()
     await page.getByRole('button', { name: brand, exact: true }).click()
     await page.getByRole('button', { name: 'Stock', exact: true }).click()
-    await page.getByRole('radio', { name: new RegExp(`^${code} `) }).check()
+    await expect.poll(() => page.getByText('No originals', { exact: true }).count()).toBe(brand === 'Brand A' ? 2 : 1)
+    await page.getByRole('radio', { name: code, exact: true }).check()
     await page.getByRole('radio', { name: 'Detail pages Detail pages only', exact: true }).check()
     await page.getByRole('radio', { name: 'Young Adults 25–40', exact: true }).check()
     await page.getByRole('button', { name: 'Edit parameters', exact: true }).click()
@@ -133,6 +134,7 @@ it('summarizes product facts, preserves editor values and copies only the curren
   await expect.poll(() => page.getByRole('button', { name: 'Fill the composer', exact: true }).isEnabled()).toBe(false)
   expect(await page.getByRole('alert').textContent()).toContain('Material')
   await page.getByLabel('Material', { exact: true }).fill('')
+  await expect.poll(() => page.getByRole('button', { name: 'Fill the composer', exact: true }).isEnabled()).toBe(true)
   await compareOrRefreshGolden(join(expected, 'scarf-parameters.expected.md'),
     await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd), webSnapshotMode())
   await page.screenshot({ path: join(evidence, 'scarf-parameters.png'), animations: 'disabled' })
@@ -146,7 +148,8 @@ it('summarizes product facts, preserves editor values and copies only the curren
   await openProductSettings(zhPage, 'zh')
   await zhPage.getByRole('button', { name: 'Brand A', exact: true }).click()
   await zhPage.getByRole('button', { name: 'Stock', exact: true }).click()
-  await zhPage.getByRole('radio', { name: 'sku-1 待生成', exact: true }).check()
+  await expect.poll(() => zhPage.getByText('无原图', { exact: true }).count()).toBe(2)
+  await zhPage.getByRole('radio', { name: 'sku-1', exact: true }).check()
   await zhPage.getByRole('radio', { name: '详情图 仅详情图', exact: true }).check()
   await zhPage.getByRole('radio', { name: '年轻人群25-40', exact: true }).check()
   await zhPage.getByRole('button', { name: '编辑参数', exact: true }).click()

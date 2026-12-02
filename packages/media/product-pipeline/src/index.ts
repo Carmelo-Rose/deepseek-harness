@@ -27,6 +27,7 @@ import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
 import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH } from './download.ts'
+import { handleProductOriginalPreviewHttp, PRODUCT_ORIGINAL_PREVIEW_PATH } from './original-preview.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult } from './logo-removal.ts'
 import {
@@ -879,9 +880,9 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * Upload and download features for the browser panel.
+   * Upload, download and original preview features for the browser panel.
    * @param _request - empty request.
-   * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+   * @returns the ZIP route, upload controls when `uploadFolder` is set, and original preview when `sourceRoot` is set.
    */
   @Remote('capabilities')
   capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities {
@@ -895,6 +896,7 @@ export class ProductPipeline extends Service {
         maxFiles: this.resolved.upload.maxFiles,
       }),
       downloadRoute: PRODUCT_DOWNLOAD_PATH.slice(1),
+      ...(this.resolved.sourceRoot ? { originalPreviewRoute: PRODUCT_ORIGINAL_PREVIEW_PATH.slice(1) } : {}),
     })
   }
 
@@ -958,6 +960,15 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: request => handleProductPreviewHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
       }), 'productPipeline.previewRoute')
+      const { sourceRoot, browseFolders } = this.resolved
+      if (sourceRoot) {
+        scope.effect(() => connection.fetch.register({
+          path: PRODUCT_ORIGINAL_PREVIEW_PATH,
+          methods: ['GET', 'HEAD'],
+          requestBody: 'buffered',
+          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders),
+        }), 'productPipeline.originalPreviewRoute')
+      }
       if (this.resolved.uploadFolder === undefined) return
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_UPLOAD_PATH,

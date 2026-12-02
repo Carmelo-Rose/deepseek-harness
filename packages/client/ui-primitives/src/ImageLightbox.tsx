@@ -1,5 +1,5 @@
 import type { HTMLAttributes } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
@@ -8,8 +8,12 @@ import css from './ImageLightbox.module.css'
 export interface ImageLightboxLabels {
   /** Accessible name of the preview dialog. */
   dialog: string
+  /** Optional visible title identifying the media in this preview. */
+  title?: string
   /** Accessible label of the close control. */
   close: string
+  /** Optional message to show when the main frame fails to load. */
+  failed?: string
   /** Accessible label of the previous-image control when navigation is enabled. */
   prev?: string
   /** Accessible label of the next-image control when navigation is enabled. */
@@ -26,6 +30,20 @@ export interface ImageLightboxThumbnail {
   label: string
 }
 
+type ImageLightboxGestures = Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
+
+function LightboxImage({ src, alt, failedLabel, contextMenuProps }: {
+  src: string
+  alt: string
+  failedLabel: string
+  contextMenuProps: ImageLightboxGestures | undefined
+}) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <p className={css.failure} role="alert">{failedLabel}</p>
+  return <img className={css.image} src={src} alt={alt} {...contextMenuProps}
+    onError={() => { setFailed(true) }} />
+}
+
 /**
  * Document-level original-image preview opened by clicking a thumbnail.
  * Closes on Escape, backdrop press, or the close control, and restores focus
@@ -38,7 +56,7 @@ export interface ImageLightboxThumbnail {
  *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
- * @param props.labels - dialog, close-control, and optional gallery strings.
+ * @param props.labels - dialog and close-control strings, with optional title, failure and gallery strings.
  * @param props.contextMenuProps - optional original-image gesture bindings.
  * @param props.onClose - dismiss callback owned by the opener.
  * @param props.onPrev - go to the previous image in the owning gallery.
@@ -60,7 +78,7 @@ export function ImageLightbox({
   thumbnails?: readonly ImageLightboxThumbnail[]
   thumbnailIndex?: number
   onSelectThumbnail?: (index: number) => void
-  contextMenuProps?: Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'> | undefined
+  contextMenuProps?: ImageLightboxGestures | undefined
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
@@ -73,6 +91,9 @@ export function ImageLightbox({
     && onSelectThumbnail !== undefined && labels.position !== undefined
     ? { frames: thumbnails, select: onSelectThumbnail, position: labels.position }
     : undefined
+  const image = labels.failed === undefined
+    ? <img className={css.image} src={src} alt={alt} {...contextMenuProps} />
+    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} />
 
   useEffect(() => {
     const current = dialogRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
@@ -126,16 +147,17 @@ export function ImageLightbox({
       aria-modal="true"
       aria-label={labels.dialog}
     >
-      <div className={css.stage}>
+      <div className={css.stage} data-title={labels.title !== undefined || undefined}>
         <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
+        {labels.title !== undefined && <p className={css.title} aria-hidden="true">{labels.title}</p>}
         {onPrev !== undefined && labels.prev !== undefined && (
           <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
             <IconChevronLeftOutlineRegular size={16} />
           </button>
         )}
-        {gallery === undefined ? <img className={css.image} src={src} alt={alt} {...contextMenuProps} /> : (
+        {gallery === undefined ? image : (
           <div className={css.gallery}>
-            <img className={css.image} src={src} alt={alt} {...contextMenuProps} />
+            {image}
             <p className={css.position} aria-live="polite">{gallery.position}</p>
             <div className={css.thumbs}>
               {gallery.frames.map((frame, index) => (
