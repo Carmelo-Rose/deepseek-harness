@@ -109,6 +109,10 @@
   min-height: 0;
 }
 
+.body[data-originals] {
+  grid-template-columns: 272px minmax(0, 1fr);
+}
+
 .section {
   display: flex;
   flex-direction: column;
@@ -296,6 +300,17 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 8px;
+}
+
+.codeRow[data-originals] {
+  align-items: center;
+}
+
+.codeRow[data-originals] .radio {
+  margin-top: 0;
+}
+
+.codeRow label {
   cursor: pointer;
 }
 
@@ -333,14 +348,28 @@
   overflow-wrap: break-word;
 }
 
+.codeRow[data-originals] .codePath {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  row-gap: 2px;
   flex: none;
+  max-width: 100%;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;
+}
+
+.statusLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 /* A dot, not a badge: the status is ambient information, so it whispers. */
@@ -360,11 +389,87 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: 6px;
   padding: 0 4px;
   border-radius: 4px;
   color: var(--dsw-alias-label-secondary);
   text-decoration: none;
+}
+
+.originalTile {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.originalButton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.originalButton[data-preview] { cursor: zoom-in; }
+.originalButton[aria-disabled],
+.originalButton:disabled { cursor: default; }
+
+.originalButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 1px;
+}
+
+.originalImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: inherit;
+  object-fit: contain;
+  opacity: 0;
+}
+
+.originalImage[data-ready] { opacity: 1; }
+
+.originalCaption {
+  padding: 0 1px;
+  font-size: 11px;
+  line-height: 13px;
+  text-align: center;
+}
+
+.originalLoading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.originalCount {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  min-width: 14px;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  line-height: 15px;
+  text-align: center;
 }
 
 .download:focus-visible {
@@ -673,8 +778,10 @@
 
 @media (max-width: 720px) {
   /* Narrow viewports stack the panes back into one column. */
-  .body {
+  .body,
+  .body[data-originals] {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content max-content;
     overflow-y: auto;
   }
 
@@ -686,6 +793,7 @@
   .codeList {
     flex: none;
     max-height: 160px;
+    overscroll-behavior-y: auto;
   }
 
   .configPane,

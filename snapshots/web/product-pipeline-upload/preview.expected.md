@@ -1,0 +1,8 @@
+- 'dialog "Original images: existing"':
+  - button "Previous image"
+  - 'img "Original images: existing"'
+  - paragraph: Image 2 of 2
+  - button "Image 1"
+  - button "Image 2"
+  - button "Next image"
+  - button "Close the preview"

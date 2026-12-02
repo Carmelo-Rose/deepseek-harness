@@ -291,6 +291,8 @@ export interface ProductPipelineCapabilities {
   readonly upload: ProductPipelineUploadCapability | null
   /** Document-relative route answering `?relativePath=` with the published set as a ZIP. */
   readonly downloadRoute: string
+  /** Document-relative route for the product's source-image list, thumbnails and originals when configured. */
+  readonly originalPreviewRoute?: string
 }
 
 /** One finished or abandoned upload batch. */

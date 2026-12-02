@@ -1604,6 +1604,229 @@ describe('product-pipeline upload Hosts', () => {
   })
 })
 
+describe('product-pipeline original images', () => {
+  const originalPreviewRoute = 'api/product-pipeline/original-preview'
+  const legacyHost = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
+    upload: null,
+    downloadRoute: 'api/product-pipeline/download',
+  }
+  const originalHost = { ...legacyHost, originalPreviewRoute }
+  const singleCodeCatalog: ProductPipelineListCandidatesValue = {
+    browseFolders: [], candidates: [{ relativePath: '123', hasPublishedOutput: false }],
+  }
+
+  function interceptManifest(readManifest: (signal: AbortSignal) => Response | Promise<Response>): void {
+    const realFetch = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, document.baseURI)
+      if (url.pathname !== `/${originalPreviewRoute}` || url.searchParams.get('relativePath') !== '123'
+        || url.searchParams.has('file')) return realFetch(input, init)
+      if (init?.signal == null) throw new Error('expected an abortable original preview request')
+      return readManifest(init.signal)
+    })
+  }
+
+  it('leaves the text picker and downloads available when the Host has no original-preview route', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    const { setDraft } = renderChip({ capabilities: async () => legacyHost })
+    openPanel()
+    await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })
+    expect(screen.queryByRole('button', { name: /查看原图/ })).toBeNull()
+    expect(screen.queryByText('无原图')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+    const pending = screen.getByRole('radio', { name: '123', description: '待生成' })
+    const published = screen.getByRole('radio', { name: 'brand/456', description: '已有输出' })
+    fireEvent.click(screen.getByText('待生成'))
+    fireEvent.click(screen.getByText('已有输出'))
+    expect(pending).toHaveProperty('checked', false)
+    expect(published).toHaveProperty('checked', false)
+    fireEvent.click(screen.getByText('123'))
+    expect(pending).toHaveProperty('checked', true)
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+  })
+
+  it('labels an empty original folder and keeps the product selectable', async () => {
+    interceptManifest(() => Response.json({ files: [] }))
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    expect(await screen.findByText('无原图')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /查看原图|重试加载原图/ })).toBeNull()
+    fireEvent.click(radio('123'))
+    expect(radio('123')).toHaveProperty('checked', true)
+  })
+
+  it('retries a failed original list and thumbnail without showing an empty folder', async () => {
+    const readManifest = vi.fn(() => Response.json({ files: ['front.jpg'] }))
+      .mockReturnValueOnce(new Response(null, { status: 503 }))
+      .mockReturnValueOnce(Response.json({ files: [''] }))
+    interceptManifest(readManifest)
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const retry = await screen.findByRole('button', { name: '重试加载原图：123' })
+    expect(screen.queryByText('无原图')).toBeNull()
+    fireEvent.click(retry)
+    fireEvent.click(await screen.findByRole('button', { name: '重试加载原图：123' }))
+    const loading = (): HTMLElement => screen.getByRole('button', { name: '正在加载原图：123' })
+    const thumbnail = await within(loading()).findByRole('presentation')
+    expect(thumbnail.getAttribute('src')).toContain('thumb=1')
+    expect(readManifest).toHaveBeenCalledTimes(3)
+
+    fireEvent.error(thumbnail)
+    expect(screen.queryByText('无原图')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重试加载原图：123' }))
+    const reloaded = await within(loading()).findByRole('presentation')
+    expect(reloaded).not.toBe(thumbnail)
+    fireEvent.load(reloaded)
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：123' }))
+    const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
+    fireEvent.error(preview.getByRole('img'))
+    expect(preview.getByRole('alert').textContent).toBe('原图加载失败')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：123' }))
+    expect(within(screen.getByRole('dialog', { name: '商品原图：123' })).getByRole('img')).toBeTruthy()
+    expect(readManifest).toHaveBeenCalledTimes(4)
+    expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('browses all originals of an unselected product without selecting it', async () => {
+    interceptManifest(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+    fireEvent.load(await within(loading).findByRole('presentation'))
+    const opener = screen.getByRole('button', { name: '查看原图：123' })
+    fireEvent.click(opener)
+    const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
+    const frame = (): string | null => preview.getByRole('img').getAttribute('src')
+    expect(preview.getByText('原图 · 123')).toBeTruthy()
+    expect(frame()).toContain('file=front.jpg')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(frame()).toContain('file=back.jpg')
+    fireEvent.click(preview.getByRole('button', { name: '下一张' }))
+    expect(frame()).toContain('file=front.jpg')
+    fireEvent.click(preview.getByRole('button', { name: '第 2 张' }))
+    expect(frame()).toContain('file=side.png')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(panel()).toBeTruthy()
+    expect(document.activeElement).toBe(opener)
+    expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('uses the next source image for the thumbnail when the first image fails', async () => {
+    const readManifest = vi.fn(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    interceptManifest(readManifest)
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+    const first = await within(loading).findByRole('presentation')
+    expect(first.getAttribute('src')).toContain('file=front.jpg')
+    fireEvent.error(first)
+    const next = within(loading).getByRole('presentation')
+    expect(next.getAttribute('src')).toContain('file=side.png')
+    expect(readManifest).toHaveBeenCalledOnce()
+    fireEvent.load(next)
+
+    const opener = screen.getByRole('button', { name: '查看原图：123' })
+    expect(opener.getAttribute('aria-description')).toBe('共 3 张原图')
+    fireEvent.click(opener)
+    const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
+    expect(preview.getByText('第 2 / 共 3 张')).toBeTruthy()
+    expect(preview.getByRole('img').getAttribute('src')).toContain('file=side.png')
+    fireEvent.click(preview.getByRole('button', { name: '上一张' }))
+    expect(preview.getByRole('img').getAttribute('src')).toContain('file=front.jpg')
+    expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('loads originals near the list viewport and ignores a request aborted on exit', async () => {
+    const observed = new Map<Element, (near: boolean) => void>()
+    type Observe = (entries: Pick<IntersectionObserverEntry, 'target' | 'isIntersecting'>[]) => void
+    const controller: { deliver?: Observe } = {}
+    class ControlledObserver {
+      constructor(private readonly notify: Observe) { controller.deliver = notify }
+      observe(target: Element): void {
+        observed.set(target, (near) => { this.notify([{ target, isIntersecting: near }]) })
+      }
+      unobserve(target: Element): void { observed.delete(target) }
+      disconnect(): void { observed.clear() }
+    }
+    const stale = Promise.withResolvers<Response>()
+    const abandoned = Promise.withResolvers<Response>()
+    const emptyResponse = new Response()
+    vi.spyOn(emptyResponse, 'json').mockResolvedValue({ files: [] })
+    const readManifest = vi.fn<(signal: AbortSignal) => Promise<Response>>()
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(abandoned.promise)
+      .mockImplementation(async () => Response.json({ files: ['visible.jpg'] }))
+    interceptManifest(readManifest)
+    vi.stubGlobal('IntersectionObserver', ControlledObserver)
+    try {
+      const { view } = renderChip({
+        capabilities: async () => originalHost,
+        listCandidates: async () => singleCodeCatalog,
+        getCachedCandidates: () => singleCodeCatalog,
+      })
+      openPanel()
+      const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+      const observation = [...observed].find(([element]) => element.contains(loading))
+      const { deliver } = controller
+      if (observation === undefined || deliver === undefined) throw new Error('expected the original thumbnail to be observed')
+      const [target, notify] = observation
+      expect(readManifest).not.toHaveBeenCalled()
+      fireEvent.click(loading)
+      expect(screen.queryByRole('dialog', { name: '商品原图：123' })).toBeNull()
+
+      act(() => { notify(true) })
+      expect(readManifest).toHaveBeenCalledOnce()
+      act(() => { notify(false) })
+      expect(readManifest.mock.calls[0]?.[0].aborted).toBe(true)
+      await act(async () => { stale.resolve(emptyResponse) })
+      expect(screen.queryByText('无原图')).toBeNull()
+
+      act(() => { notify(true) })
+      expect(readManifest).toHaveBeenCalledTimes(2)
+      act(() => { notify(false) })
+      expect(readManifest.mock.calls[1]?.[0].aborted).toBe(true)
+      await act(async () => { abandoned.reject(new Error('late request rejection')) })
+      expect(screen.queryByRole('button', { name: '重试加载原图：123' })).toBeNull()
+
+      act(() => { notify(true) })
+      const image = await within(loading).findByRole('presentation')
+      expect(image.getAttribute('src')).toContain('file=visible.jpg')
+      fireEvent.load(image)
+      act(() => { notify(false) })
+      act(() => { notify(true) })
+      expect(screen.getByRole('button', { name: '查看原图：123' })).toBeTruthy()
+      expect(readManifest).toHaveBeenCalledTimes(3)
+      view.unmount()
+      expect(observed.size).toBe(0)
+      deliver([{ target, isIntersecting: true }])
+      expect(readManifest).toHaveBeenCalledTimes(3)
+    } finally {
+      cleanup()
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('product-set generation settings', () => {
   const cloudCapabilities = {
     mainBackend: 'cloud' as const,

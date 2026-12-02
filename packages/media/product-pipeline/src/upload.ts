@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
+import { originalImageType } from './original-image.ts'
 import { atomicPublish } from './publish.ts'
 
 /** Host route receiving one original per POST. */
@@ -20,7 +21,6 @@ export const DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 /** Default originals accepted for one product code. */
 export const DEFAULT_MAX_UPLOAD_FILES = 60
 
-const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 const UPLOAD_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const UNSAFE_SEGMENT = /[\\/:*?"<>|]/u
 const MAX_CODE_LENGTH = 100
@@ -80,7 +80,7 @@ export function assertUploadId(uploadId: string): string {
  */
 export function assertUploadName(name: string): string {
   if (name === '' || name.length > MAX_NAME_LENGTH || name.startsWith('.') || isUnsafeSegment(name)
-    || path.basename(name) !== name || !IMAGE_EXTENSIONS.has(path.extname(name).toLowerCase())) {
+    || path.basename(name) !== name || originalImageType(name) === undefined) {
     throw new ProductUploadError('product-pipeline: upload must be one JPG/JPEG/PNG file name')
   }
   return name
@@ -162,7 +162,7 @@ export async function commitUploadedOriginals(
     throw error
   }
   const originals = entries.filter(entry => entry.isFile() && !entry.name.startsWith('.')
-    && IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
+    && originalImageType(entry.name) !== undefined)
   if (originals.length === 0) throw new ProductUploadError('product-pipeline: upload batch has no files')
   if (originals.length > maxFiles) {
     throw new ProductUploadError(`product-pipeline: upload batch exceeds ${String(maxFiles)} files`)

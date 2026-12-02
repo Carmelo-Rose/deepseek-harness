@@ -15,12 +15,39 @@
   padding: 40px;
 }
 
+.stage[data-title] { padding-top: 72px; }
+
 /* Shared dimming mask below the preview and its controls. */
 .mask {
   position: absolute;
   inset: 0;
   background: var(--dsw-alias-bg-mask-1);
   backdrop-filter: var(--dsw-mask-blur);
+}
+
+.title,
+.failure {
+  position: relative;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  box-sizing: border-box;
+  max-width: calc(100% - 88px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .image {
