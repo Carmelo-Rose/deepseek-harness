@@ -103,6 +103,17 @@ describe('productPipeline HMR and run validation', () => {
     await expect(mount({ candidateScanConcurrency: 0 })).rejects.toThrow('candidateScanConcurrency')
   })
 
+  it('rejects a browse root that is relative, repeats a label, or reuses a brand name', async () => {
+    await expect(mount({ browseRoots: ['品牌/业务'] })).rejects.toThrow('browseRoot must be an absolute path')
+    await expect(mount({
+      browseRoots: ['P:\\团队空间\\包罗\\【商品套图-原图-运营】', 'D:\\其他\\【商品套图-原图-运营】'],
+    })).rejects.toThrow('duplicate browseRoot label')
+    await expect(mount({
+      browseFolders: ['IT-GZO-品牌/【IT-帽子】'],
+      browseRoots: ['P:\\团队空间\\IT-GZO-品牌'],
+    })).rejects.toThrow('browseRoot label matches a browseFolder brand')
+  })
+
   it('fails loud when sourceRoot is unconfigured', async () => {
     const mounted = await mount()
     fiber = mounted.fiber

@@ -699,15 +699,16 @@ downloadHref(relativePath: string): string
 
 /**
  * List product folders containing an immediate `原图/` directory, grouped
- * by configured brand/business folders when present. Absolute paths stay on
- * the Host; callers receive paths relative to `sourceRoot`.
+ * by configured brand/business folders when present. Absolute browse-root
+ * paths stay on the Host; callers receive only their last path segment.
+ * `browseRoots` are not scanned.
  * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
- * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
+ * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
  */
 @Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
 
 /**
- * List verified templates with localized labels, a card image, and page-ordered sample images.
+ * List verified templates with localized labels, a thumbnail URL, and page-ordered sample image URLs.
  * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
  * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
  * @param _request - empty catalog request.

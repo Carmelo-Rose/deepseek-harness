@@ -75,6 +75,8 @@ export interface ProductPipelinePanelProps {
   candidates: readonly ProductPipelineCandidate[] | null
   /** Configured brand/business folders shown before their product codes. */
   browseFolders: readonly string[]
+  /** Last segments of absolute browse roots, shown after the brand rows. */
+  browseRootLabels: readonly string[]
   candidatesLoading: boolean
   candidatesError: string | null
   onRefreshCandidates: () => void
@@ -134,7 +136,7 @@ export interface ProductPipelinePanelProps {
  * @returns the centered dialog surface.
  */
 export function ProductPipelinePanel({
-  selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
+  selection, candidates, browseFolders, browseRootLabels, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
   onListAllCandidates, templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
@@ -438,12 +440,15 @@ export function ProductPipelinePanel({
     }
     if (browseFolders.length > 0 && activeFolder === null) {
       const folders = browsePath === null
-        ? brands.map(name => ({ name, path: name }))
+        ? [
+            ...brands.map(name => ({ name, path: name, opens: true })),
+            ...browseRootLabels.map(name => ({ name, path: name, opens: false })),
+          ]
         : browseFolders.filter(folder => folder.startsWith(`${browsePath}/`))
-          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder }))
+          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder, opens: true }))
       const needle = query.trim().toLowerCase()
       const visible = needle === '' ? folders : folders.filter(folder => folder.name.toLowerCase().includes(needle))
-      const folderRows = visible.map(folder => (
+      const folderRows = visible.map(folder => folder.opens ? (
         <button key={folder.path} type="button" className={css.folderRow} onClick={() => {
           if (path !== null && !path.startsWith(`${folder.path.split('/')[0]}/`)) setPath(null)
           setBrowsePath(folder.path)
@@ -453,6 +458,11 @@ export function ProductPipelinePanel({
           <span className={css.folderName}>{folder.name}</span>
           <IconChevronRightOutlineRegular size={14} />
         </button>
+      ) : (
+        <div key={`root:${folder.path}`} className={`${css.folderRow} ${css.browseRoot}`} data-browse-root="">
+          <IconFolderOpenOutlineRegular size={16} />
+          <span className={css.folderName}>{folder.name}</span>
+        </div>
       ))
       if (!searchingAll) {
         if (visible.length === 0) return <p className={css.note}>{t('picker.noFolderMatch', { query: query.trim() })}</p>

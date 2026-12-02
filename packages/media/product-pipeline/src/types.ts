@@ -257,6 +257,11 @@ export interface ProductPipelineCandidate {
 export interface ProductPipelineListCandidatesValue {
   /** Configured brand/business folders, in picker order, relative to `sourceRoot`. */
   readonly browseFolders: readonly string[]
+  /**
+   * Last path segment of each configured `browseRoots` entry, in config order.
+   * Omitted when none are configured. Absolute paths stay on the Host.
+   */
+  readonly browseRootLabels?: readonly string[]
   /** Sorted relative product folders. */
   readonly candidates: readonly ProductPipelineCandidate[]
 }

@@ -107,6 +107,7 @@ The repository-only [Fairwhale scarf review overlay](../../../examples/web-cordi
 |---|---|---|
 | `sourceRoot` | omitted | Absolute root of product source folders. First `run` fails loud when unset. |
 | `browseFolders` | `[]` | Ordered two-segment brand/business paths below `sourceRoot`. Only these folders are scanned and accepted for runs; empty keeps the flat picker. |
+| `browseRoots` | `[]` | Absolute folders listed after the brand rows. The row name is the path's last segment. Scanning and runs still use only `browseFolders`. |
 | `candidateScanConcurrency` | `8` | Maximum concurrent directory operations per product listing, from 1 to 32. |
 | `detailRoot` | omitted | Absolute root of published 主图/SKU/images trees. First `run` fails loud when unset. |
 | `outputFolderLayout` | `relative` | `relative` publishes below the source-relative path. `flat` requires `browseFolders` and publishes each product directly below `detailRoot` as its code or code plus variant; a second source with the same output name is rejected before generation. |
@@ -198,6 +199,7 @@ SKU classification adds one multi-image vision request per new job decision, bou
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Overlay-mounted, not in the default web-app roster** — `dsh-base` and `web-app` do not insert this kernel: each selected branch requires its deployment-specific roots and vendor configuration. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) composes this kernel with the `ui-product-pipeline`, `tool-product-pipeline`, and `tool-video-to-prompt` packages.
+- **Absolute browse roots stay on the brand list** — `browseRoots` adds one row per absolute folder after the configured brands, named by the last path segment. The two-segment picker has no further level for that row, so `listCandidates` leaves the directory unread and a run cannot select it. Published output continues to use `detailRoot`.
 - **User-mounted output drives** — a Host process can write to a mounted drive only from a Windows logon session that can access it. If the client unmounts the drive, listing or publishing fails; its cache directory is not a replacement output root.
 - **One shared upload folder** — every operator of an upload Host writes into the same `uploadFolder`, so uploading an existing code replaces its originals for everyone, as on the shared drive. Uploaded originals and published sets are never pruned.
 - **GPU exclusivity is per Host** — the WhiteField lock that drains cutouts first lives in this process. Two Hosts sharing one ComfyUI and cutout gateway (for example a LAN Host and a tunnelled cloud Host) do not see each other's work and can overlap on that GPU. Logo removal uses the same ComfyUI and only its own `logoRemovalConcurrency` (default 1); it does not take the WhiteField lock.

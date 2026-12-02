@@ -190,6 +190,12 @@ export interface Config {
   sourceRoot?: string
   /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
   browseFolders?: string[]
+  /**
+   * Absolute folders listed after the brand rows. Each row name is the path's
+   * last segment. These folders are not scanned and are not run sources.
+   * Omitted leaves the brand list unchanged.
+   */
+  browseRoots?: string[]
   /** Concurrent directory operations during product discovery; defaults to 8. */
   candidateScanConcurrency?: number
   /**
@@ -349,6 +355,7 @@ export const Config: Schema<Config> = z.object({
 
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
+  browseRoots: z.array(z.string()).default([]).description('Absolute folders listed after the brand rows. Each row name is the path last segment. These folders are not scanned and are not run sources.'),
   candidateScanConcurrency: z.number().step(1).min(1).max(32).default(DEFAULT_CANDIDATE_SCAN_CONCURRENCY).description('Concurrent filesystem operations when listing product candidates; default 8, maximum 32.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
@@ -407,6 +414,10 @@ export interface ResolvedConfig {
   readonly skuVisionMaxImages: number
   readonly sourceRoot: string | undefined
   readonly browseFolders: readonly string[]
+  /** Absolute browse-root paths, in config order. The picker receives only their labels. */
+  readonly browseRoots: readonly string[]
+  /** Last path segment of each {@link browseRoots} entry, in the same order. */
+  readonly browseRootLabels: readonly string[]
   readonly candidateScanConcurrency: number
   readonly detailRoot: string | undefined
   readonly outputFolderLayout: 'relative' | 'flat'
@@ -468,6 +479,57 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/** Last segment of an absolute browse root, using the path style that accepted it. */
+function browseRootLabel(root: string): string {
+  return path.win32.isAbsolute(root) ? path.win32.basename(root) : path.posix.basename(root)
+}
+
+/**
+ * Build one candidate listing. Absolute browse-root paths stay on the Host;
+ * only their labels travel, and only when at least one root is configured.
+ * @param browseFolders - configured brand/business paths.
+ * @param browseRootLabels - last segments of configured absolute browse roots.
+ * @param candidates - product folders for this response.
+ * @returns the Remote listing value.
+ */
+function candidateCatalog(
+  browseFolders: readonly string[],
+  browseRootLabels: readonly string[],
+  candidates: readonly ProductPipelineCandidate[],
+): ProductPipelineListCandidatesValue {
+  return Object.freeze({
+    browseFolders,
+    ...(browseRootLabels.length === 0 ? {} : { browseRootLabels }),
+    candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
+  })
+}
+
+/**
+ * Accept absolute folders the brand list can name without reading them.
+ * A relative path, an empty folder name, a repeated label, or a label equal
+ * to a `browseFolders` brand stops plugin load.
+ * @param roots - configured absolute folders.
+ * @param browseFolders - already validated two-segment picker paths.
+ * @returns the same paths, frozen.
+ */
+function resolveBrowseRoots(roots: readonly string[], browseFolders: readonly string[]): readonly string[] {
+  const brands = new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))
+  const seen = new Set<string>()
+  for (const root of roots) {
+    if (!path.win32.isAbsolute(root) && !path.posix.isAbsolute(root)) {
+      throw new Error(`product-pipeline: browseRoot must be an absolute path: ${root}`)
+    }
+    const label = browseRootLabel(root)
+    if (label === '' || label === '.' || label === '..') {
+      throw new Error(`product-pipeline: browseRoot must name a folder: ${root}`)
+    }
+    if (seen.has(label)) throw new Error(`product-pipeline: duplicate browseRoot label: ${label}`)
+    if (brands.has(label)) throw new Error(`product-pipeline: browseRoot label matches a browseFolder brand: ${label}`)
+    seen.add(label)
+  }
+  return Object.freeze([...roots])
+}
+
 /** Reject ambiguous or escaping configured browse paths before the plugin loads. */
 function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
   const seen = new Set<string>()
@@ -486,6 +548,7 @@ function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
 /** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
 function resolveConfig(config: Config): ResolvedConfig {
   const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
+  const browseRoots = resolveBrowseRoots(config.browseRoots ?? [], browseFolders)
   const candidateScanConcurrency = config.candidateScanConcurrency ?? DEFAULT_CANDIDATE_SCAN_CONCURRENCY
   if (!Number.isInteger(candidateScanConcurrency) || candidateScanConcurrency < 1 || candidateScanConcurrency > 32) {
     throw new Error('product-pipeline: candidateScanConcurrency must be an integer from 1 to 32')
@@ -553,6 +616,8 @@ function resolveConfig(config: Config): ResolvedConfig {
     skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
     sourceRoot: config.sourceRoot,
     browseFolders,
+    browseRoots,
+    browseRootLabels: Object.freeze(browseRoots.map(browseRootLabel)),
     candidateScanConcurrency,
     detailRoot: config.detailRoot,
     outputFolderLayout,
@@ -1234,10 +1299,11 @@ export class ProductPipeline extends Service {
 
   /**
    * List product folders containing an immediate `原图/` directory, grouped
-   * by configured brand/business folders when present. Absolute paths stay on
-   * the Host; callers receive paths relative to `sourceRoot`.
+   * by configured brand/business folders when present. Absolute browse-root
+   * paths stay on the Host; callers receive only their last path segment.
+   * `browseRoots` are not scanned.
    * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
-   * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
+   * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
    */
   @Remote('listCandidates')
   async listCandidates(
@@ -1255,7 +1321,7 @@ export class ProductPipeline extends Service {
         throw new Error('product-pipeline: browseFolder is not configured')
       }
       if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined) {
-        return success({ browseFolders: this.resolved.browseFolders, candidates: [] })
+        return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, []))
       }
       const candidates: ProductPipelineCandidate[] = []
       const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
@@ -1280,10 +1346,7 @@ export class ProductPipeline extends Service {
         }
         candidates.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
       }
-      return success<ProductPipelineListCandidatesValue>(Object.freeze({
-        browseFolders: this.resolved.browseFolders,
-        candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
-      }))
+      return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, candidates))
     } catch (error: unknown) {
       if (error instanceof ProductRootFailureError) {
         // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.

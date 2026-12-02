@@ -365,6 +365,27 @@ describe('productPipeline Remote', () => {
     expect(unavailable.error.message).not.toContain(sourceRoot)
   })
 
+  it('returns a browse-root label without reading that absolute folder', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】', '马克华菲-品牌/【原片-待制作】'] as const
+    const browseRoot = 'P:\\团队空间\\包罗\\【商品套图-原图-运营】'
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot] })
+    fiber = mounted.fiber
+
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: true,
+      value: {
+        browseFolders,
+        browseRootLabels: ['【商品套图-原图-运营】'],
+        candidates: [],
+      },
+    })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseRoot })).resolves.toMatchObject({
+      ok: false, error: { code: 'invalid-request' },
+    })
+  })
+
   it('rejects listCandidates when sourceRoot is unset', async () => {
     const mounted = await mount({})
     fiber = mounted.fiber

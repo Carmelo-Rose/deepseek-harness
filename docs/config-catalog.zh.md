@@ -3709,6 +3709,12 @@ export interface Config {
   sourceRoot?: string
   /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
   browseFolders?: string[]
+  /**
+   * Absolute folders listed after the brand rows. Each row name is the path's
+   * last segment. These folders are not scanned and are not run sources.
+   * Omitted leaves the brand list unchanged.
+   */
+  browseRoots?: string[]
   /** Concurrent directory operations during product discovery; defaults to 8. */
   candidateScanConcurrency?: number
   /**
