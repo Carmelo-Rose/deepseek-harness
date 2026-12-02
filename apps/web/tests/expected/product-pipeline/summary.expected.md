@@ -56,7 +56,7 @@
         - img "Mark Fairwhale · Scarf"
       - radio "Mark Fairwhale · Scarf"
       - strong: Mark Fairwhale · Scarf
-      - group: Beta templates (12)
+      - group: Beta templates (5)
     - region "Product parameters":
       - text: Product parameters (optional)
       - button "Edit parameters"
