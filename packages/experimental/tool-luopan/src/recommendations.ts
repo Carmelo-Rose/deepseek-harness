@@ -9,17 +9,10 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-
-const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1_000
+import { roundLabel } from './round-label.ts'
 
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&')
-}
-
-function roundLabel(runId: string): string {
-  const parsed = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(runId) ? runId : `${runId}Z`)
-  if (Number.isNaN(parsed)) return runId.slice(0, 16)
-  return new Date(parsed + BEIJING_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ')
 }
 
 function batchRunId(db: DatabaseSync, batchId: string): string | undefined {

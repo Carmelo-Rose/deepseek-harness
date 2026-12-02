@@ -1303,7 +1303,8 @@ export class ProductPipeline extends Service {
    * paths stay on the Host; callers receive only their last path segment.
    * `browseRoots` are not scanned.
    * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
-   * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
+   * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured
+   * folder, `root-unavailable` when a root is unreadable.
    */
   @Remote('listCandidates')
   async listCandidates(

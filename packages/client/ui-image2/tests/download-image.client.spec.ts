@@ -22,7 +22,8 @@ function stubConversion(
   vi.stubGlobal('createImageBitmap', vi.fn(() => options.decodeFails === true
     ? Promise.reject(new Error('decode failed'))
     : Promise.resolve({ width: 8, height: 6, close: () => { closed += 1 } })))
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D)
+  const context: Pick<CanvasRenderingContext2D, 'drawImage'> = { drawImage: vi.fn() }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as CanvasRenderingContext2D)
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
     callback(options.encodeFails === true ? null : new Blob(['png'], { type: 'image/png' }))
   })

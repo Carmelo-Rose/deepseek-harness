@@ -441,9 +441,9 @@ export function ProductPipelinePanel({
     if (browseFolders.length > 0 && activeFolder === null) {
       const folders = browsePath === null
         ? [
-            ...brands.map(name => ({ name, path: name, opens: true })),
-            ...browseRootLabels.map(name => ({ name, path: name, opens: false })),
-          ]
+          ...brands.map(name => ({ name, path: name, opens: true })),
+          ...browseRootLabels.map(name => ({ name, path: name, opens: false })),
+        ]
         : browseFolders.filter(folder => folder.startsWith(`${browsePath}/`))
           .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder, opens: true }))
       const needle = query.trim().toLowerCase()

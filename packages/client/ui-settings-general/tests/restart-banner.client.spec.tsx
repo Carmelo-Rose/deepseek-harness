@@ -26,8 +26,9 @@ function fixture(initial: ConnectionState | undefined = 'connected') {
       () => state,
     ))
   }
-  const props = { useConnectionState, reconnect, t } as unknown as ComponentProps<typeof RestartBanner>
-  const view = render(<RestartBanner {...props} />)
+  const props: Pick<ComponentProps<typeof RestartBanner>, 'useConnectionState' | 'reconnect' | 't'> =
+    { useConnectionState, reconnect, t }
+  const view = render(<RestartBanner {...props as ComponentProps<typeof RestartBanner>} />)
   return {
     view,
     reconnect,

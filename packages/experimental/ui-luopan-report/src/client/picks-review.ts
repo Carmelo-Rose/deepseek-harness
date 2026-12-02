@@ -20,9 +20,13 @@ export type SkipReason = 'direct' | 'supply' | 'selling' | 'brand' | 'style'
 /** A filled test-library result. */
 export type TestResult = PicksTestResult
 
-/** Locale keys for a filled result, the short review, and the detail-only climb name. */
+/** Locale keys for a filled result. */
 export const RESULT_KEY = { orders: 'picks.result.orders', clicks: 'picks.result.clicks', none: 'picks.result.none' } as const
+
+/** Locale keys for the short review text. */
 export const REVIEW_KEY = { orders: 'picks.review.orders', clicks: 'picks.review.clicks', none: 'picks.review.none' } as const
+
+/** Locale keys for a climb signal name. */
 export const SIGNAL_KEY = { steady: 'picks.signal.steady', surge: 'picks.signal.surge', new: 'picks.signal.new' } as const
 
 /** Gray climb for one algorithm row. The detail shows the signal, the current place, and one trail. `rounds` below 2 omits 「连上 N 轮」. */
@@ -69,7 +73,10 @@ export type LibraryEntry = Omit<PicksTestEntry, 'active'>
  * @param rows - current card products.
  * @returns pending and filled groups, each in library order.
  */
-export function groupLibrary(library: readonly LibraryEntry[], rows: readonly ReviewRow[]) {
+export function groupLibrary(
+  library: readonly LibraryEntry[],
+  rows: readonly ReviewRow[],
+): { pending: Array<{ entry: LibraryEntry; row: ReviewRow }>; filled: Array<{ entry: LibraryEntry; row: ReviewRow }> } {
   const paired = library.flatMap((entry) => {
     const row = rows.find(candidate => candidate.productKey === entry.productKey)
     return row === undefined ? [] : [{ entry, row }]

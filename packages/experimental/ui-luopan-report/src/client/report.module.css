@@ -158,7 +158,9 @@
 .picksGroupTitle span { font-weight: 400; color: var(--dsw-alias-label-tertiary); }
 .picksGroupMain { color: var(--dsw-alias-state-warn-label); }
 .pickRow { position: relative; padding: 6px 10px; }
-.pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) {
+  .pickRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
 .pickRow[data-active] { background: color-mix(in srgb, var(--dsw-alias-link) 10%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-link); }
 .pickRowOpen { position: absolute; inset: 0; z-index: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
 .card .pickRowOpen, .card .pickZoom, .panel .pickZoom { margin: 0; padding: 0; border: 0; background: transparent; }
@@ -169,16 +171,22 @@
 .pickTitleText { position: relative; z-index: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 span.pickTitleText { pointer-events: none; }
 a.pickTitleText { color: var(--dsw-alias-link); text-decoration: none; }
-a.pickTitleText:hover { text-decoration: underline; }
+@media (hover: hover) {
+  a.pickTitleText:hover { text-decoration: underline; }
+}
 .pickLinks { display: flex; gap: 10px; font-size: 12px; }
 .pickLinks a { position: relative; z-index: 1; color: var(--dsw-alias-link); text-decoration: none; }
-.pickLinks a:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .pickLinks a:hover { text-decoration: underline; }
+}
 .pickThumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }
 .pickMain { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pickMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .card .pickLibraryAction { margin: 0; padding: 0; border: 0; color: var(--dsw-alias-link); }
 .pickLibraryAction::before { content: ''; position: absolute; inset: 0; }
-.pickLibraryAction:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .pickLibraryAction:hover { text-decoration: underline; }
+}
 .pickNum { position: relative; z-index: 1; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .pickSoft { color: var(--dsw-alias-label-tertiary); }
 @container (max-width: 420px) {
@@ -197,7 +205,9 @@ a.pickTitleText:hover { text-decoration: underline; }
 .picksDetailVerdict .picksBadge { margin: 0; }
 .picksDetailTitle { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.4; }
 .picksDetailTitle a { color: var(--dsw-alias-link); text-decoration: none; }
-.picksDetailTitle a:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .picksDetailTitle a:hover { text-decoration: underline; }
+}
 .picksActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .picksActions a { padding: 4px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 6px; color: var(--dsw-alias-link); text-decoration: none; font-size: 12px; }
 .picksFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
@@ -319,11 +329,11 @@ a.pickTitleText:hover { text-decoration: underline; }
 }
 .picksSkipFooter > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
 .picksSkipFooter .picksSkipPreferences { padding-inline: 7px; margin-inline-start: -7px; color: var(--dsw-alias-link); }
-.picksSkipFooter .picksSkipConfirm { background: var(--dsw-static-blue-600); color: var(--dsw-alias-label-on-color); }
+.picksSkipFooter .picksSkipConfirm { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-on-color); }
 @media (hover: hover) {
   .picksSkipChoice:not(:has(:checked, :disabled)):hover { background: var(--dsw-alias-interactive-bg-hover); }
   .picksSkipFooter .picksSkipConfirm:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--dsw-static-blue-600) 88%, var(--dsw-static-blue-950));
+    background: var(--dsw-alias-button-primary-hover);
   }
 }
 .picksResult { padding: 10px 12px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 10px; }
