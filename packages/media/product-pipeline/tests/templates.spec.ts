@@ -23,6 +23,7 @@ const MINISO_PERSON: Record<string, readonly string[]> = {
   'miniso-touchscreen-gloves-v1': ['01', '02', '04', '05', '06', '07'],
   'miniso-antler-gloves-v1': ['01', '02', '03', '04', '05', '06', '07'],
   'miniso-rabbit-gloves-v1': ['01', '02', '04', '05', '06', '07', '08'],
+  'miniso-earmuffs-v1': ['01', '04', '05', '06', '07', '08', '09'],
 }
 /** Shelf category id per MINISO bundle. */
 const MINISO_CATEGORY: Record<string, string> = {
@@ -31,6 +32,7 @@ const MINISO_CATEGORY: Record<string, string> = {
   'miniso-touchscreen-gloves-v1': 'gloves',
   'miniso-antler-gloves-v1': 'gloves',
   'miniso-rabbit-gloves-v1': 'gloves',
+  'miniso-earmuffs-v1': 'earmuffs',
 }
 
 it('adds the business skin-texture wording only to packaged person photographs', async () => {
@@ -86,6 +88,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'miniso-touchscreen-gloves-v1': [10, 0],
     'miniso-antler-gloves-v1': [9, 0],
     'miniso-rabbit-gloves-v1': [10, 0],
+    'miniso-earmuffs-v1': [10, 0],
     'hat-fairwhale-v1': [7, 2],
     'scarf-fairwhale-v2': [8, 1],
   }
