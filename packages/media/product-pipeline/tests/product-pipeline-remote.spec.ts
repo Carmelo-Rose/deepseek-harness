@@ -159,13 +159,13 @@ describe('productPipeline Remote', () => {
     const current = await session(mounted.ctx)
     for (const selection of [{ range: 'images' }, { range: 'all' }, { range: 'main-sku', onlySlots: ['01'] }] as const) {
       const result = await mounted.ctx.productPipeline.start({
-        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v1', ...selection,
+        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-62604171-v2', ...selection,
       })
       expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
     }
     const catalog = await mounted.ctx.productPipeline.listTemplates({})
     const listed = catalog.ok ? catalog.value.templates.map(template => template.workflowId) : []
-    expect(listed).toContain('hat-heart-u-v2')
+    expect(listed).toContain('hat-closeup-ulzzang-v2')
     expect(listed).not.toContain('hat-62604171-v1')
   })
 
@@ -384,7 +384,7 @@ it('records the admitted parameter snapshot even when the caller changes its obj
     ctx = mounted.ctx
     const current = await session(mounted.ctx)
     const parameters = { code: '123', brand: '', name: '', material: '棉', size: '' }
-    const pending = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v2', parameters })
+    const pending = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-closeup-ulzzang-v2', parameters })
     parameters.material = '羊毛'
     const started = await pending
     expect(started.ok).toBe(true)

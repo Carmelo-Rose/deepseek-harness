@@ -2,9 +2,10 @@
  * REAL-composition: boot attachment-local, image-generation, and product-pipeline
  * through the Loader. Vendor HTTP (ComfyUI, Toolbox, MONO_IMAGE) is mocked.
  */
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type ProductPipeline from '../src/index.ts'
@@ -12,6 +13,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import { bootProductJobs } from './fixtures/storage-composition.ts'
 import { WHITE_FIELD_MAIN_PARAMS } from '../src/main.ts'
 import { WHITE_FIELD_SKU_FIELD_PARAMS } from '../src/sku.ts'
+import { computeTemplateManifest } from '../src/template.ts'
 import sharp from 'sharp'
 
 let root: string | undefined
@@ -39,14 +41,9 @@ afterEach(async () => {
 
 describe('product-pipeline Loader composition', () => {
   it.each([
-    ...([undefined, 'main-sku', 'images', 'all'] as const).map(range => ({ range, workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-heart-u-v1' })),
-    { range: 'images' as const, workflowId: 'hat-heart-u-v2' },
-    { range: 'images' as const, workflowId: 'scarf-original-v1' },
-    { range: 'images' as const, workflowId: 'scarf-new-model-v1' },
-    { range: 'images' as const, workflowId: 'scarf-sweet-model-v1' },
+    ...([undefined, 'main-sku', 'images', 'all'] as const).map(range => ({ range, workflowId: range === undefined ? 'hat-62604171-v1' : 'hat-62604171-v2' })),
     { range: 'images' as const, workflowId: 'scarf-pierre-cardin-v1' },
   ])('publishes $workflowId / $range against mocked vendor HTTP', async ({ range, workflowId }) => {
-    const scarf = workflowId.startsWith('scarf-')
     const pierre = workflowId === 'scarf-pierre-cardin-v1'
     root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-loader-'))
     const sourceRoot = join(root, 'source')
@@ -192,12 +189,10 @@ describe('product-pipeline Loader composition', () => {
       && item.fallbackReason?.startsWith('product-pipeline: V2 native render failed:')))
       .toBe(true)
     expect(result.skus).toEqual(range === 'images' ? [] : [{ rank: 0, fileName: 'SKU1.png' }])
-    expect(paidCalls).toBe(range === 'main-sku' ? 0 : pierre ? 9 : scarf ? 12 : 7)
+    expect(paidCalls).toBe(range === 'main-sku' ? 0 : pierre ? 9 : 7)
     expect(result.slots.map(slot => slot.slot).sort()).toEqual(
       range === 'main-sku' ? [] : pierre ? Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
-        : scarf ? Array.from({ length: 13 }, (_, index) => String(index + 1).padStart(2, '0')) : range === undefined
-          ? ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
-          : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'],
+        : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],
     )
     expect(result.failedBranches).toEqual([])
     if (range !== 'images') {
@@ -208,11 +203,11 @@ describe('product-pipeline Loader composition', () => {
     }
     if (range !== 'main-sku') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_01.jpg')).metadata())
-        .resolves.toMatchObject({ width: 790, height: pierre ? 1116 : scarf ? 1330 : 1243 })
+        .resolves.toMatchObject({ width: 790, height: pierre ? 1116 : 1243 })
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_10.jpg')).metadata())
-        .resolves.toMatchObject({ width: 790, height: pierre ? 730 : scarf ? 1324 : range === undefined ? 610 : 1049 })
+        .resolves.toMatchObject({ width: 790, height: pierre ? 730 : 610 })
     }
-    if (workflowId === 'hat-heart-u-v2') {
+    if (workflowId === 'hat-62604171-v2' && range === 'images') {
       await expect(sharp(join(detailRoot, 'sku-1', 'images', 'sku-1_02.jpg')).metadata())
         .resolves.toMatchObject({ width: 790, height: 681 })
       const cleared = await run({ relativePath: 'sku-1', workflowId, range: 'images',
@@ -232,13 +227,6 @@ describe('product-pipeline Loader composition', () => {
       })).rejects.toThrow('retry template differs')
       expect(paidCalls - callsBeforeRetry).toBe(1)
     }
-    if (workflowId === 'scarf-sweet-model-v1') {
-      const previousCalls = paidCalls
-      const retry = await run({ relativePath: 'sku-1', workflowId, range: 'images', onlySlots: ['01'] })
-      expect(retry.failedBranches).toEqual([])
-      expect(paidCalls - previousCalls).toBe(6)
-      expect(retry.slots).toHaveLength(13)
-    }
     if (pierre) {
       const previousCalls = paidCalls
       await expect(run({ relativePath: 'sku-1', workflowId, range: 'images',
@@ -246,5 +234,89 @@ describe('product-pipeline Loader composition', () => {
       })).rejects.toThrow('retry template differs')
       expect(paidCalls).toBe(previousCalls)
     }
+  }, 60_000)
+
+  it('retries an identity source together with the portrait that follows it', async () => {
+    root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-identity-'))
+    const sourceRoot = join(root, 'source')
+    const detailRoot = join(root, 'detail')
+    const originals = join(sourceRoot, 'sku-1', '原图')
+    await mkdir(originals, { recursive: true })
+    const product = await sharp({
+      create: { width: 40, height: 40, channels: 3, background: '#202020' },
+    }).png().toBuffer()
+    for (const index of [1, 2, 3, 4, 5, 6]) {
+      await sharp({ create: { width: 80, height: 80, channels: 3, background: '#ffffff' } })
+        .composite([{ input: product, left: 20, top: 20 }])
+        .png()
+        .toFile(join(originals, `cap${index}_slot${index}.png`))
+    }
+    const templatesDir = join(root, 'templates')
+    const bundle = join(templatesDir, 'hat-closeup-ulzzang-v2')
+    await cp(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v2', import.meta.url)), bundle, { recursive: true })
+    const authored = JSON.parse(await readFile(join(bundle, 'template.json'), 'utf8')) as {
+      modelSlots: Record<string, { identityFrom?: string }>
+    }
+    const followed = authored.modelSlots['03']
+    if (followed === undefined) throw new Error('close-up slot 03 is missing')
+    followed.identityFrom = '01'
+    await writeFile(join(bundle, 'template.json'), `${JSON.stringify(authored, null, 2)}\n`)
+    await writeFile(join(bundle, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(bundle), null, 2)}\n`)
+
+    const matte = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#000000' } })
+      .composite([{
+        input: await sharp({ create: { width: 40, height: 40, channels: 3, background: '#ffffff' } }).png().toBuffer(),
+        left: 20, top: 20,
+      }]).removeAlpha().png().toBuffer()
+    const paidJpeg = await sharp({
+      create: { width: 32, height: 48, channels: 3, background: '#808080' },
+    }).jpeg().toBuffer()
+    let paidCalls = 0
+    let jobs = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input)
+      if (url.endsWith('/chat/completions')) return Response.json({ choices: [{ message: { content: JSON.stringify({
+        groups: [{ representativeStem: 'cap2_slot2', memberStems: Array.from({ length: 6 }, (_, index) => `cap${index + 1}_slot${index + 1}`),
+          label: 'Dark plain product', evidence: 'Same article and plain material across all six views', confidence: 0.99 }],
+        nonIdentifying: [], excludedDetails: [], unresolved: [],
+      }) } }] })
+      if (url.includes('/files/raw')) return Response.json({ file_id: `file-${jobs}` })
+      if (url.endsWith('/jobs') && init?.method === 'POST') {
+        jobs += 1
+        return Response.json({ id: `job-${jobs}` })
+      }
+      if (/\/jobs\/job-\d+$/u.test(url)) return Response.json({ status: 'succeeded', artifacts: [{ path: 'mask.png' }] })
+      if (url.includes('/artifacts/')) return new Response(matte, { status: 200 })
+      if (url.endsWith('/v1/api/generate') && init?.method === 'POST') {
+        paidCalls += 1
+        return Response.json({ url: 'http://image.example/result.jpg' })
+      }
+      if (url.endsWith('/result.jpg')) return new Response(paidJpeg, { status: 200, headers: { 'content-type': 'image/jpeg' } })
+      return new Response('not found', { status: 404 })
+    }))
+    process.env.TOOLBOX_TOKEN = 't'
+    vi.stubEnv('DSH_TEST_CLOUD_IMAGE_API_KEY', 'test-image-key')
+    vi.stubEnv('DSH_TEST_SKU_VISION_KEY', 'test-vision-key')
+    const ctx = await bootProductJobs(root, {
+      sourceRoot, detailRoot, templatesDir, comfyUrl: 'http://comfy.example',
+      gatewayUrl: 'http://gw.example', paidSlotConcurrency: 4, angleVisionEnabled: true,
+      angleVisionBaseUrl: 'http://vision.example', angleVisionApiKeyEnv: 'DSH_TEST_SKU_VISION_KEY',
+    }, false)
+    context = ctx
+    const owner = (await ctx.agents.create({ sessionId: SessionId('product-identity-owner'),
+      agentOptions: { provider: 'product-test', model: 'idle' },
+    })).agent
+    const run = (request: Parameters<ProductPipeline['run']>[0]) =>
+      ctx.agents.withInitiator(owner, () => ctx.productPipeline.run(request))
+    const parameters = { code: 'SKU-1', brand: '型麦', name: '帽子', material: '棉', size: '55cm-60cm' }
+    const first = await run({ relativePath: 'sku-1', workflowId: 'hat-closeup-ulzzang-v2', range: 'images', parameters })
+    expect(first.failedBranches).toEqual([])
+    expect(paidCalls).toBe(4)
+    const before = paidCalls
+    const retry = await run({
+      relativePath: 'sku-1', workflowId: 'hat-closeup-ulzzang-v2', range: 'images', parameters, onlySlots: ['01'],
+    })
+    expect(retry.failedBranches).toEqual([])
+    expect(paidCalls - before).toBe(2)
   }, 60_000)
 })
