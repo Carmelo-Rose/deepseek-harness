@@ -103,6 +103,7 @@ export function ProductPipelineChip({
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [browseFolders, setBrowseFolders] = useState<readonly string[]>(() => getCachedCandidates()?.browseFolders ?? [])
+  const [browseRootLabels, setBrowseRootLabels] = useState<readonly string[]>(() => getCachedCandidates()?.browseRootLabels ?? [])
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
   const [templatesLoading, setTemplatesLoading] = useState(false)
@@ -169,6 +170,7 @@ export function ProductPipelineChip({
         if (cancelled) return
         setCatalog(next)
         setBrowseFolders(next.browseFolders)
+        setBrowseRootLabels(next.browseRootLabels ?? [])
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
@@ -378,6 +380,7 @@ export function ProductPipelineChip({
           selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
+          browseRootLabels={browseRootLabels}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}

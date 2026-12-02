@@ -263,6 +263,16 @@
   }
 }
 
+.browseRoot {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .browseRoot:hover {
+    background: transparent;
+  }
+}
+
 .folderName {
   flex: 1 1 auto;
   min-width: 0;

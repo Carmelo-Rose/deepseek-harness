@@ -107,6 +107,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 |---|---|---|
 | `sourceRoot` | 省略 | 商品源文件夹的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `browseFolders` | `[]` | `sourceRoot` 下按顺序列出的两层「品牌/业务」路径。只扫描并接受这些目录；留空时保持平铺货号列表。 |
+| `browseRoots` | `[]` | 品牌行之后列出的绝对目录，行名取路径最后一段。货号扫描和运行范围仍只含 `browseFolders`。 |
 | `candidateScanConcurrency` | `8` | 每次货号列表扫描的并发目录操作数，范围为 1 至 32。 |
 | `detailRoot` | 省略 | 已发布的主图/SKU/images 树的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `outputFolderLayout` | `relative` | `relative` 按源目录相对路径发布；`flat` 要求设置 `browseFolders`，直接在 `detailRoot` 下按货号或「货号-版本」发布。若另一个源目录会得到相同输出名，生成前拒绝。 |
@@ -198,6 +199,7 @@ SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
+- **绝对浏览根留在品牌列表** — `browseRoots` 在已配置品牌之后为每个绝对目录加一行，名称是路径最后一段。两层选择器没有这一行的下一层，因此 `listCandidates` 不读取该目录，运行也不能选中它。成品仍写入 `detailRoot`。
 - **用户挂载的输出盘** — Host 进程必须处于能访问该盘的 Windows 登录会话。客户端卸载后，列举或发布会失败；客户端缓存目录不能替代输出根目录。
 - **共用一个上传目录** — 上传 Host 的所有操作者都写入同一个 `uploadFolder`，上传已有货号会替换所有人看到的原图，与共享盘一致。上传的原图和已发布成品不会自动清理。
 - **GPU 独占只在本 Host 内** — 「WhiteField 先等抠图让路」的锁在本进程内。两个 Host 共用一套 ComfyUI 与抠图网关（例如局域网 Host 加经隧道的云端 Host）时互相看不见，可能在同一张 GPU 上重叠。去 logo 使用同一台 ComfyUI，只受自己的 `logoRemovalConcurrency`（默认 1）约束，不占用 WhiteField 锁。

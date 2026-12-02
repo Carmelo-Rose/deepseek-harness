@@ -328,6 +328,38 @@ describe('ProductPipelineChip', () => {
     expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
   })
 
+  it('lists a browse root after the five brands and leaves that row on the brand list', () => {
+    const browseFolders = [
+      'IT-GZO-品牌/【IT-挂件】',
+      '马克华菲-品牌/【原片-待制作】',
+      '名创优品-待审/【原图】',
+      '皮尔卡丹-品牌/【原片-待制作】',
+      '型麦-得物-品牌/【详情页】-待审',
+    ]
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders,
+      browseRootLabels: ['【商品套图-原图-运营】'],
+      candidates: [],
+    }
+    renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    openPanel()
+
+    const nav = screen.getByRole('navigation', { name: '选择目录' })
+    const rows = [...nav.querySelectorAll('button, [data-browse-root]')].map(row => row.textContent?.replaceAll(/\s+/g, ''))
+    expect(rows).toEqual([
+      'IT-GZO-品牌',
+      '马克华菲-品牌',
+      '名创优品-待审',
+      '皮尔卡丹-品牌',
+      '型麦-得物-品牌',
+      '【商品套图-原图-运营】',
+    ])
+    fireEvent.click(screen.getByText('【商品套图-原图-运营】'))
+    expect(screen.getByRole('button', { name: 'IT-GZO-品牌' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
+    expect(nav.querySelector('[data-browse-root]')?.textContent?.replaceAll(/\s+/g, '')).toBe('【商品套图-原图-运营】')
+  })
+
   it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {
     const catalog: ProductPipelineListCandidatesValue = {
       browseFolders: ['IT-GZO-品牌/【IT-帽子】', '型麦-得物-品牌/【原图】-待制作'],
