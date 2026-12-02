@@ -279,7 +279,10 @@ describe('product download', () => {
       const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
       expect(response.status).toBe(200)
       await expect(response.text()).resolves.toBe('detail-2')
-      expect(read).toHaveBeenCalledWith(absolute, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+      const call = read.mock.calls[0]
+      expect(call?.[0]).toBe(absolute)
+      const options = call?.[1]
+      expect(typeof options === 'object' && options !== null && 'signal' in options && options.signal instanceof AbortSignal).toBe(true)
     })
 
     it('serves a listed image when realpath keeps an extended-length UNC prefix', async () => {
@@ -436,7 +439,7 @@ describe('product download', () => {
       realpath.mockResolvedValue('P:\\published')
       const same = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
       expect(same.status).toBe(404)
-      realpath.mockImplementation(async (target) => `${target}` === folder ? 'P:\\published\\child' : 'P:\\published')
+      realpath.mockImplementation(async target => `${target}` === folder ? 'P:\\published\\child' : 'P:\\published')
       const parent = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
       expect(parent.status).toBe(404)
       expect(read).not.toHaveBeenCalled()
