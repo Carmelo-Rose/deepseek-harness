@@ -33,6 +33,7 @@ import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { listProductTemplates } from './template.ts'
+import { PRODUCT_TEMPLATE_PREVIEW_PATH, TemplatePreviewStore } from './template-preview.ts'
 import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
 import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
@@ -135,6 +136,8 @@ const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.
 const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
 /** Suffix appended to every flat output folder name below `detailRoot`. */
 const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
+/** Directory operations in flight while listing product candidates. */
+const DEFAULT_CANDIDATE_SCAN_CONCURRENCY = 8
 /** Logo repairs in flight. 1 shares the production GPU without overlapping it. */
 const DEFAULT_LOGO_REMOVAL_CONCURRENCY = 1
 /** Sampled CPU cost of one small logo repair, used until a batch has its own timings. */
@@ -186,6 +189,8 @@ export interface Config {
   sourceRoot?: string
   /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
   browseFolders?: string[]
+  /** Concurrent directory operations during product discovery; defaults to 8. */
+  candidateScanConcurrency?: number
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
@@ -343,6 +348,7 @@ export const Config: Schema<Config> = z.object({
 
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
+  candidateScanConcurrency: z.number().step(1).min(1).max(32).default(DEFAULT_CANDIDATE_SCAN_CONCURRENCY).description('Concurrent filesystem operations when listing product candidates; default 8, maximum 32.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
   flatOutputSuffix: z.string().default(DEFAULT_FLAT_OUTPUT_SUFFIX).description('Suffix appended to every flat output folder name; empty keeps the bare code. Values containing backslash, slash, or colon are rejected. Applies only when outputFolderLayout is flat.'),
@@ -400,6 +406,7 @@ export interface ResolvedConfig {
   readonly skuVisionMaxImages: number
   readonly sourceRoot: string | undefined
   readonly browseFolders: readonly string[]
+  readonly candidateScanConcurrency: number
   readonly detailRoot: string | undefined
   readonly outputFolderLayout: 'relative' | 'flat'
   readonly flatOutputSuffix: string
@@ -478,6 +485,10 @@ function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
 /** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
 function resolveConfig(config: Config): ResolvedConfig {
   const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
+  const candidateScanConcurrency = config.candidateScanConcurrency ?? DEFAULT_CANDIDATE_SCAN_CONCURRENCY
+  if (!Number.isInteger(candidateScanConcurrency) || candidateScanConcurrency < 1 || candidateScanConcurrency > 32) {
+    throw new Error('product-pipeline: candidateScanConcurrency must be an integer from 1 to 32')
+  }
   const outputFolderLayout = config.outputFolderLayout ?? 'relative'
   const flatOutputSuffix = config.flatOutputSuffix ?? DEFAULT_FLAT_OUTPUT_SUFFIX
   if (/[\\/:]/.test(flatOutputSuffix)) {
@@ -541,6 +552,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
     sourceRoot: config.sourceRoot,
     browseFolders,
+    candidateScanConcurrency,
     detailRoot: config.detailRoot,
     outputFolderLayout,
     flatOutputSuffix,
@@ -767,6 +779,8 @@ export class ProductPipeline extends Service {
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
+  private readonly templatePreviews = new TemplatePreviewStore()
+  private templatePreviewInitialization: Promise<boolean> | undefined
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
   private jobsReady: Promise<ProductJobs> | undefined
@@ -958,6 +972,19 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: request => handleProductPreviewHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
       }), 'productPipeline.previewRoute')
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_TEMPLATE_PREVIEW_PATH,
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: async (request) => {
+          request.signal.throwIfAborted()
+          if (!this.templatePreviews.initialized && !(await this.initializeTemplatePreviews())) {
+            return new Response(request.method === 'HEAD' ? null : 'product-pipeline: template catalog unavailable',
+              { status: 503, headers: { 'cache-control': 'no-store' } })
+          }
+          return this.templatePreviews.respond(request, this.resolved.templatesDir)
+        },
+      }), 'productPipeline.templatePreviewRoute')
       if (this.resolved.uploadFolder === undefined) return
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_UPLOAD_PATH,
@@ -986,6 +1013,15 @@ export class ProductPipeline extends Service {
         },
       }), 'productPipeline.logoRemovalRoute')
     })
+  }
+
+  private async initializeTemplatePreviews(): Promise<boolean> {
+    if (this.templatePreviews.initialized) return true
+    if (this.templatePreviewInitialization === undefined) {
+      this.templatePreviewInitialization = this.listTemplates({}).then(result => result.ok || this.templatePreviews.initialized)
+        .finally(() => { this.templatePreviewInitialization = undefined })
+    }
+    return this.templatePreviewInitialization
   }
 
   /**
@@ -1215,13 +1251,16 @@ export class ProductPipeline extends Service {
         ? await listPublishedNames(this.resolved.detailRoot)
         : null
       if (this.resolved.browseFolders.length === 0) {
-        candidates.push(...await listProductCandidates(sourceRoot, this.resolved.detailRoot))
+        candidates.push(...await listProductCandidates(
+          sourceRoot, this.resolved.detailRoot, undefined, this.resolved.candidateScanConcurrency,
+        ))
       } else {
         for (const folder of this.resolved.browseFolders.filter(folder => folder === request.browseFolder)) {
           const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
           await assertProductFolder(absolute)
           const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
-            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix))
+            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix),
+            this.resolved.candidateScanConcurrency)
           candidates.push(...found.map(candidate => ({
             relativePath: `${folder}/${candidate.relativePath}`,
             hasPublishedOutput: publishedNames?.has(candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix))
@@ -1252,7 +1291,7 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * List verified templates with localized labels, a card image, and page-ordered sample images.
+   * List verified templates with localized labels, a thumbnail URL, and page-ordered sample image URLs.
    * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
    * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
    * @param _request - empty catalog request.
@@ -1261,9 +1300,12 @@ export class ProductPipeline extends Service {
   @Remote('listTemplates')
   async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
     try {
-      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
+      const previews = this.templatePreviews.begin()
+      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId, previews.url)
       const namesFile = this.resolved.templateNamesFile
-      return success({ templates: namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile)) })
+      const named = namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile))
+      if (!previews.publish(named)) throw new Error('product-pipeline: template catalog changed; retry')
+      return success({ templates: named })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
     }
@@ -1504,7 +1546,7 @@ export class ProductPipeline extends Service {
       const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
       const info = await stat(absolute)
       if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
-      const found = await listProductCandidates(absolute, undefined)
+      const found = await listProductCandidates(absolute, undefined, undefined, this.resolved.candidateScanConcurrency)
       for (const candidate of found) {
         const candidatePath = `${folder}/${candidate.relativePath}`
         if (candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix) !== outputName) continue

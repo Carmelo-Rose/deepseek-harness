@@ -3660,7 +3660,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:146`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:149`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3707,6 +3707,8 @@ export interface Config {
   sourceRoot?: string
   /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
   browseFolders?: string[]
+  /** Concurrent directory operations during product discovery; defaults to 8. */
+  candidateScanConcurrency?: number
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
@@ -5365,7 +5367,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-video`
 
 - `inject`: `attachments` · `tools`
-- `source`: [`packages/media/tool-generate-video/src/generation.ts:19`](../packages/media/tool-generate-video/src/generation.ts)
+- `source`: [`packages/media/tool-generate-video/src/generation.ts:23`](../packages/media/tool-generate-video/src/generation.ts)
 
 ```ts config-catalog
 /** Video provider configuration. */

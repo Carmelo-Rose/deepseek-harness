@@ -133,6 +133,7 @@ export const zh = {
   // panel keeps its shape instead of growing a section mid-conversation.
   'template.guide.title': '无需选择模板',
   'template.preview.aria': '放大预览：{name}',
+  'template.preview.failed': '模板图片加载失败，请刷新模板后重试',
   'template.preview.dialog': '模板预览',
   'template.preview.close': '关闭预览',
   'template.preview.prev': '上一张',
@@ -352,6 +353,7 @@ export const en = {
   'template.disabled': 'Does not serve "{label}"',
   'template.guide.title': 'No detail template needed',
   'template.preview.aria': 'Enlarge preview: {name}',
+  'template.preview.failed': 'Could not load a template image. Refresh templates to retry.',
   'template.preview.dialog': 'Template preview',
   'template.preview.close': 'Close the preview',
   'template.preview.prev': 'Previous image',

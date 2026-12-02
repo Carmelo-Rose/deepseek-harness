@@ -161,13 +161,29 @@ export function ProductPipelinePanel({
   // emptied picker instead of leaving the operator guessing.
   const [resetRange, setResetRange] = useState<ProductPipelineRange | null>(null)
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [previewRetrying, setPreviewRetrying] = useState(false)
+  const previewRetryStarted = useRef(false)
   const [previewIndex, setPreviewIndex] = useState(0)
   const previewSamples = enlarged?.previews ?? []
   const previewCursor = previewSamples.length === 0 ? 0 : Math.min(previewIndex, previewSamples.length - 1)
   const previewFrame = previewSamples[previewCursor]
   const previewMultiple = previewSamples.length > 1
+  const refreshTemplates = (): void => {
+    if (previewFailed) setPreviewRetrying(true)
+    onRefreshTemplates()
+  }
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
+  useEffect(() => {
+    if (!previewRetrying) return
+    if (templatesLoading) previewRetryStarted.current = true
+    else if (previewRetryStarted.current) {
+      previewRetryStarted.current = false
+      setPreviewRetrying(false)
+      if (templatesError === null) setPreviewFailed(false)
+    }
+  }, [previewRetrying, templatesLoading, templatesError])
   const chosen = templates?.find(item => item.workflowId === workflowId)
   const parameterPage = needsTemplate ? chosen?.parameterPage : undefined
   const alwaysPresent = parameterPage?.alwaysPresent === true
@@ -460,7 +476,7 @@ export function ProductPipelinePanel({
       return (
         <div className={css.failure} role="alert">
           <p className={css.note}>{t('template.failed', { reason: templatesError })}</p>
-          <Button size="sm" variant="outline" onClick={onRefreshTemplates}>{t('template.retry')}</Button>
+          <Button size="sm" variant="outline" onClick={refreshTemplates}>{t('template.retry')}</Button>
         </div>
       )
     }
@@ -539,6 +555,11 @@ export function ProductPipelinePanel({
       role="dialog"
       aria-label={t('panel.aria')}
       tabIndex={-1}
+      onErrorCapture={(event) => {
+        if (!(event.target instanceof HTMLImageElement)) return
+        setEnlarged(null)
+        setPreviewFailed(true)
+      }}
     >
       <div className={css.head}>
         <strong className={css.title}>{t('panel.title')}</strong>
@@ -653,7 +674,7 @@ export function ProductPipelinePanel({
                       className={css.iconButton}
                       aria-label={t('template.refresh')}
                       disabled={templatesLoading}
-                      onClick={onRefreshTemplates}
+                      onClick={refreshTemplates}
                     >
                       <IconRefreshOutlineRegular />
                     </button>
@@ -666,7 +687,16 @@ export function ProductPipelinePanel({
                         {t('range.reset', { label: t(`range.${resetRange}`) })}
                       </p>
                     )}
-                    <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>{templateRows}</div>
+                    {previewFailed && templatesError === null && (
+                      <div className={css.failure} role="alert">
+                        <p className={css.note}>{t('template.preview.failed')}</p>
+                        <Button size="sm" variant="outline" disabled={previewRetrying || templatesLoading}
+                          onClick={refreshTemplates}>{t('template.refresh')}</Button>
+                      </div>
+                    )}
+                    <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>
+                      {previewRetrying ? <p className={css.note}>{t('template.loading')}</p> : templateRows}
+                    </div>
                   </>
                 ) : (
                 // The section never leaves the layout: a range that reads no
@@ -752,7 +782,7 @@ export function ProductPipelinePanel({
             onPrev: () => { setPreviewIndex(current => (current - 1 + previewSamples.length) % previewSamples.length) },
             onNext: () => { setPreviewIndex(current => (current + 1) % previewSamples.length) },
             thumbnails: previewSamples.map((src, sampleIndex) => ({
-              src,
+              src: src.startsWith('api/product-pipeline/template-preview?') ? `${src}&thumb=1` : src,
               label: t('template.preview.thumb', { n: sampleIndex + 1 }),
             })),
             thumbnailIndex: previewCursor,
