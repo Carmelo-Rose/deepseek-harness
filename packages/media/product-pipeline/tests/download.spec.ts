@@ -230,6 +230,231 @@ describe('product download', () => {
         expect(removed.body).toBeNull()
       }
     })
+
+    it.each(['GET', 'HEAD'] as const)('serves a listed image when realpath cannot resolve the volume for %s', async (method) => {
+      const folder = await publishedFolder()
+      vi.spyOn(fs, 'realpath').mockRejectedValue(Object.assign(new Error('mapped volume'), { code: 'EINVAL' }))
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg', method), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toBe('image/jpeg')
+      if (method === 'HEAD') expect(response.body).toBeNull()
+      else await expect(response.text()).resolves.toBe('detail-2')
+    })
+
+    it('refuses an escaping junction when realpath cannot resolve the volume', async () => {
+      const folder = await publishedFolder()
+      const outside = `${folder}-outside`
+      await mkdir(outside)
+      await writeFile(join(outside, '02.jpg'), 'private bytes')
+      let swapped = false
+      vi.spyOn(fs, 'realpath').mockImplementation(async () => {
+        if (!swapped) {
+          await rename(join(folder, 'images'), join(folder, 'saved-images'))
+          await symlink(outside, join(folder, 'images'), 'junction')
+          swapped = true
+        }
+        throw Object.assign(new Error('mapped volume'), { code: 'EINVAL' })
+      })
+      try {
+        const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+        expect(response.status).toBe(404)
+        expect(await response.text()).not.toContain('private bytes')
+      } finally {
+        if (swapped) await unlink(join(folder, 'images'))
+        await rm(outside, { recursive: true, force: true })
+      }
+    })
+
+    it('serves a listed image when realpath mixes a mapped drive with its UNC target', async () => {
+      const folder = await publishedFolder()
+      const absolute = '\\\\server\\share\\团队空间\\包罗\\【Agent生成导出-待审】\\测试444围巾-AI\\images\\02.jpg'
+      const read = vi.spyOn(fs, 'readFile').mockResolvedValue(Buffer.from('detail-2'))
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\测试444围巾-AI'
+        if (text === join(folder, 'images', '02.jpg')) return absolute
+        if (text === 'P:\\') return '\\\\?\\UNC\\server\\share'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(200)
+      await expect(response.text()).resolves.toBe('detail-2')
+      expect(read).toHaveBeenCalledWith(absolute, expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    })
+
+    it('serves a listed image when realpath keeps an extended-length UNC prefix', async () => {
+      const folder = await publishedFolder()
+      const absolute = '\\\\?\\UNC\\files\\share\\p1\\images\\02.jpg'
+      vi.spyOn(fs, 'readFile').mockResolvedValue(Buffer.from('detail-2'))
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return '\\\\?\\UNC\\Files\\Share\\p1'
+        if (text === join(folder, 'images', '02.jpg')) return absolute
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(200)
+      await expect(response.text()).resolves.toBe('detail-2')
+    })
+
+    it('refuses a realpath result on a different volume', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\测试444围巾-AI'
+        if (text === join(folder, 'images', '02.jpg')) return '\\\\other\\share\\secret.jpg'
+        if (text === 'P:\\') return '\\\\server\\share\\'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(404)
+      expect(await response.text()).toBe('product-pipeline: image not found')
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('serves a listed image when the drive letter is the file and UNC is the folder', async () => {
+      const folder = await publishedFolder()
+      const absolute = 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\测试444围巾-AI\\images\\02.jpg'
+      vi.spyOn(fs, 'readFile').mockResolvedValue(Buffer.from('detail-2'))
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return '\\\\server\\share\\团队空间\\包罗\\【Agent生成导出-待审】\\测试444围巾-AI'
+        if (text === join(folder, 'images', '02.jpg')) return absolute
+        if (text === 'P:\\') return '\\\\?\\UNC\\server\\share\\'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(200)
+      await expect(response.text()).resolves.toBe('detail-2')
+    })
+
+    it('serves a listed image when realpath uses an extended-length drive prefix', async () => {
+      const folder = await publishedFolder()
+      const absolute = '\\\\?\\P:\\p1\\images\\02.jpg'
+      vi.spyOn(fs, 'readFile').mockResolvedValue(Buffer.from('detail-2'))
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return '\\\\?\\P:\\p1'
+        if (text === join(folder, 'images', '02.jpg')) return absolute
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(200)
+      await expect(response.text()).resolves.toBe('detail-2')
+    })
+
+    it('refuses a same-volume path that leaves the published folder', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return 'P:\\published'
+        if (text === join(folder, 'images', '02.jpg')) return '\\\\server\\share\\elsewhere\\02.jpg'
+        if (text === 'P:\\') return '\\\\server\\share'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('refuses a drive-letter file whose volume is not the published UNC folder', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return '\\\\server\\share\\p1'
+        if (text === join(folder, 'images', '02.jpg')) return 'D:\\secret\\02.jpg'
+        if (text === 'D:\\') return 'D:\\'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('refuses different UNC volumes and a drive root that cannot be resolved', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      const realpath = vi.spyOn(fs, 'realpath')
+      realpath.mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return '\\\\server\\share\\p1'
+        if (text === join(folder, 'images', '02.jpg')) return '\\\\other\\share\\secret.jpg'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const different = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(different.status).toBe(404)
+      realpath.mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return 'P:\\published'
+        if (text === join(folder, 'images', '02.jpg')) return '\\\\evil\\share\\secret.jpg'
+        throw Object.assign(new Error('mapped volume'), { code: 'EINVAL' })
+      })
+      const unresolved = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(unresolved.status).toBe(404)
+      realpath.mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return '/published/p1'
+        if (text === join(folder, 'images', '02.jpg')) return '\\\\server\\share\\p1\\images\\02.jpg'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const mixed = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(mixed.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('returns 404 when realpath reports the file is missing', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      vi.spyOn(fs, 'realpath').mockRejectedValue(Object.assign(new Error('gone'), { code: 'ENOENT' }))
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('refuses a listed path replaced by a directory when realpath cannot resolve the volume', async () => {
+      const folder = await publishedFolder()
+      let replaced = false
+      vi.spyOn(fs, 'realpath').mockImplementation(async () => {
+        if (!replaced) {
+          replaced = true
+          await rm(join(folder, 'images', '02.jpg'))
+          await mkdir(join(folder, 'images', '02.jpg'))
+        }
+        throw Object.assign(new Error('mapped volume'), { code: 'EINVAL' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(404)
+    })
+
+    it('refuses a resolved path that is the published folder or its parent', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      const realpath = vi.spyOn(fs, 'realpath')
+      realpath.mockResolvedValue('P:\\published')
+      const same = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(same.status).toBe(404)
+      realpath.mockImplementation(async (target) => `${target}` === folder ? 'P:\\published\\child' : 'P:\\published')
+      const parent = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(parent.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('refuses a same-drive path outside the published folder', async () => {
+      const folder = await publishedFolder()
+      const read = vi.spyOn(fs, 'readFile')
+      vi.spyOn(fs, 'realpath').mockImplementation(async (target) => {
+        const text = `${target}`
+        if (text === folder) return 'P:\\published'
+        if (text === join(folder, 'images', '02.jpg')) return 'p:\\elsewhere\\02.jpg'
+        throw Object.assign(new Error(`unexpected realpath ${text}`), { code: 'ENOENT' })
+      })
+      const response = await handleProductPreviewHttp(previewRequest('images/02.jpg'), () => ({ detailFolder: folder }))
+      expect(response.status).toBe(404)
+      expect(read).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps a non-ASCII product name in the RFC 6266 filename', () => {
