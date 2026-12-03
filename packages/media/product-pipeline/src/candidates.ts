@@ -169,14 +169,20 @@ export async function listProductCandidates(
   return found.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
 }
 
-/** Path module for the style that accepted `absolute`. */
+/**
+ * Path module for the style that accepted `absolute`.
+ * Windows also treats a leading `/` as absolute, so a POSIX root is chosen
+ * when POSIX accepts the path. A drive-letter or `\\` UNC root does not.
+ */
 function pathStyle(absolute: string): path.PlatformPath {
+  if (path.posix.isAbsolute(absolute)) return path.posix
   return path.win32.isAbsolute(absolute) ? path.win32 : path.posix
 }
 
 /**
  * Join one `/`-separated path onto an absolute browse root.
- * The join keeps the path style that accepted `root`.
+ * The join keeps the path style that accepted `root`. A leading slash is
+ * absolute on Windows too, so that root stays POSIX.
  * @param root - configured absolute folder.
  * @param relativePath - empty selects `root`; otherwise `/`-separated child names.
  * @returns the absolute child path.

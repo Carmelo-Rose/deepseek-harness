@@ -8,8 +8,8 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
-  ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice,
+  ProductParameters, ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { SessionId } from '@deepseek-ai/dsh-session/types'

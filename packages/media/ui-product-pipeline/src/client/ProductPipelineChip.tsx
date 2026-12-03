@@ -6,8 +6,8 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
-  ProductParameterHistory,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue,
+  ProductTemplateChoice, ProductParameterHistory,
   ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
