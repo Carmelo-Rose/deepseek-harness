@@ -64,6 +64,21 @@ function childBrowsePath(relativePath: string, name: string): string {
   return relativePath === '' ? name : `${relativePath}/${name}`
 }
 
+/** Listing key for the operations browse root. The configured folder keeps these brackets. */
+const OPERATIONS_BROWSE_FOLDER = '【商品套图-原图-运营】'
+
+/** Row text for the operations browse root. The listing key stays {@link OPERATIONS_BROWSE_FOLDER}. */
+const OPERATIONS_BROWSE_ROW = '商品套图-原图-运营'
+
+/**
+ * Visible name of one browse-root row.
+ * @param label - last segment of the configured absolute folder, also the `listBrowseRoot` key.
+ * @returns the row text. Only the operations root drops its brackets.
+ */
+function browseRootDisplayName(label: string): string {
+  return label === OPERATIONS_BROWSE_FOLDER ? OPERATIONS_BROWSE_ROW : label
+}
+
 /** Whether a branch needs a template at all. */
 export function rangeNeedsTemplate(range: ProductPipelineRange): boolean {
   return TEMPLATE_RANGES.includes(range)
@@ -494,7 +509,7 @@ export function ProductPipelinePanel({
   }
 
   const rootTitle = rootBrowse === null ? undefined
-    : rootBrowse.relativePath === '' ? rootBrowse.label : rootBrowse.relativePath.split('/').at(-1)
+    : rootBrowse.relativePath === '' ? browseRootDisplayName(rootBrowse.label) : rootBrowse.relativePath.split('/').at(-1)
   const codeRows = ((): ReactNode => {
     if (rootBrowse !== null) {
       if (rootError !== null) {
@@ -539,7 +554,7 @@ export function ProductPipelinePanel({
       const folders = browsePath === null
         ? [
           ...brands.map(name => ({ name, path: name, root: false })),
-          ...browseRootLabels.map(name => ({ name, path: name, root: true })),
+          ...browseRootLabels.map(label => ({ name: browseRootDisplayName(label), path: label, root: true })),
         ]
         : browseFolders.filter(folder => folder.startsWith(`${browsePath}/`))
           .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder, root: false }))
@@ -548,7 +563,7 @@ export function ProductPipelinePanel({
       const folderRows = visible.map(folder => (
         <button key={folder.path} type="button" className={css.folderRow} onClick={() => {
           if (folder.root) {
-            openRoot(folder.name, '')
+            openRoot(folder.path, '')
             return
           }
           if (path !== null && !path.startsWith(`${folder.path.split('/')[0]}/`)) setPath(null)

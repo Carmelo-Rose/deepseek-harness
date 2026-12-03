@@ -364,9 +364,9 @@ describe('ProductPipelineChip', () => {
       '名创优品-待审',
       '皮尔卡丹-品牌',
       '型麦-得物-品牌',
-      '【商品套图-原图-运营】',
+      '商品套图-原图-运营',
     ])
-    fireEvent.click(screen.getByRole('button', { name: '【商品套图-原图-运营】' }))
+    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
     expect(await screen.findByRole('button', { name: 'PD62610294' })).toBeTruthy()
     expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', '', false)
     expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
@@ -379,7 +379,7 @@ describe('ProductPipelineChip', () => {
     expect(await screen.findByRole('button', { name: 'PD62610294' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
     expect(screen.getByRole('button', { name: 'IT-GZO-品牌' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '【商品套图-原图-运营】' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '商品套图-原图-运营' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
     expect(screen.getByRole('button', { name: '【IT-挂件】' })).toBeTruthy()
     expect(listBrowseRoot).toHaveBeenCalledTimes(3)
