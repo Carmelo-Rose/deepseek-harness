@@ -31,7 +31,7 @@ kind: "package-reference"
 | `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录以 `invalid-request` 失败；`sourceRoot`、所选目录或输出根读不到时以 `root-unavailable` 失败，`reason` 区分 `missing`／`denied`／`unavailable`，消息只说明失败种类，不带 Host 绝对路径。`browseRoots` 不在这次扫描里。 |
-| `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件或目录不能作为一次商品目录运行。 |
+| `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件不能作为一次商品目录运行。`【商品套图-原图-运营】` 下的目录是货号文件夹；其他浏览根里的目录只是再列一层。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供缩略图和原图；URL 标识已校验的文件版本。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
 | `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由、配置源根目录时可用的原图预览路由，以及已配置的上传控件和上限。 |
@@ -108,7 +108,7 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 |---|---|---|
 | `sourceRoot` | 省略 | 商品源文件夹的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `browseFolders` | `[]` | `sourceRoot` 下按顺序列出的两层「品牌/业务」路径。只扫描并接受这些目录；留空时保持平铺货号列表。 |
-| `browseRoots` | `[]` | 品牌行之后列出的绝对目录，行名取路径最后一段。点开一行时按一层目录列出其直接子项。运行范围仍只含 `browseFolders`。 |
+| `browseRoots` | `[]` | 品牌行之后列出的绝对目录，行名取路径最后一段。点开一行时按一层目录列出其直接子项。`【商品套图-原图-运营】` 的子目录是一次商品运行，图片是该文件夹里的直接文件。其他浏览根不是运行来源。 |
 | `candidateScanConcurrency` | `8` | 每次货号列表扫描的并发目录操作数，范围为 1 至 32。 |
 | `detailRoot` | 省略 | 已发布的主图/SKU/images 树的绝对根目录。未配置时首次 `run` 响亮失败。 |
 | `outputFolderLayout` | `relative` | `relative` 按源目录相对路径发布；`flat` 要求设置 `browseFolders`，直接在 `detailRoot` 下按货号或「货号-版本」发布。若另一个源目录会得到相同输出名，生成前拒绝。 |
@@ -200,7 +200,7 @@ SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
-- **绝对浏览根按一层目录列出** — `browseRoots` 在已配置品牌之后为每个绝对目录加一行，名称是路径最后一段。点开该行时，`listBrowseRoot` 列出该目录的直接子项；再点开子目录时列出那一层的直接子项。`listCandidates` 不扫描这些目录，运行也不能选中它们。成品仍写入 `detailRoot`。
+- **绝对浏览根按一层目录列出** — `browseRoots` 在已配置品牌之后为每个绝对目录加一行，名称是路径最后一段。点开该行时，`listBrowseRoot` 列出该目录的直接子项。在「商品套图-原图-运营」下，每个子目录是一次商品运行：路径是 `【商品套图-原图-运营】/<货号>`，图片是该文件夹的直接文件，这一行不能再点进去。其他浏览根仍可点开子目录列出其内容，运行不能选中它们。`listCandidates` 不扫描这些目录。成品仍写入 `detailRoot`，目录名跟随 `outputFolderLayout`。
 - **用户挂载的输出盘** — Host 进程必须处于能访问该盘的 Windows 登录会话。客户端卸载后，列举或发布会失败；客户端缓存目录不能替代输出根目录。
 - **共用一个上传目录** — 上传 Host 的所有操作者都写入同一个 `uploadFolder`，上传已有货号会替换所有人看到的原图，与共享盘一致。上传的原图和已发布成品不会自动清理。
 - **GPU 独占只在本 Host 内** — 「WhiteField 先等抠图让路」的锁在本进程内。两个 Host 共用一套 ComfyUI 与抠图网关（例如局域网 Host 加经隧道的云端 Host）时互相看不见，可能在同一张 GPU 上重叠。去 logo 使用同一台 ComfyUI，只受自己的 `logoRemovalConcurrency`（默认 1）约束，不占用 WhiteField 锁。

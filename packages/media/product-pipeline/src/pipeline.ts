@@ -70,6 +70,11 @@ export interface ProductSetRun {
   readonly parameters?: ProductParameters
   readonly range?: ProductPipelineRange
   readonly sourceFolder: string
+  /**
+   * Directory whose immediate image files are this run's inputs.
+   * Omitted means `sourceFolder/原图`.
+   */
+  readonly originalsDir?: string
   readonly relativePath: string
   readonly workflowId: string
   readonly onlyMain: readonly string[] | undefined
@@ -154,7 +159,7 @@ export async function runPipelineBranches(
  */
 export async function runProductSet(run: ProductSetRun): Promise<ProductPipelineResult> {
   return await timeStage('run', { folderKey: run.relativePath, detail: run.workflowId }, async () => {
-    const originalDir = path.join(run.sourceFolder, '原图')
+    const originalDir = run.originalsDir ?? path.join(run.sourceFolder, '原图')
     await mkdir(run.stagingRoot, { recursive: true })
     const scheduler = run.scheduler ?? passthroughScheduler
     let local: Promise<ProductPipelineLocalClients> | undefined

@@ -15,14 +15,14 @@
   en: d977cf177b4f572c
   zh: 2ed858de9d3376ab
 /deepseek-ai-dsh-product-pipeline/service:
-  en: 676a712b709aae2d
-  zh: 53c2aeafb75bc33b
+  en: d61ee4d8ea43cf2d
+  zh: 93a5901bd765434e
 /deepseek-ai-dsh-product-pipeline/installed-detail-templates:
   en: 9dc6b8519da12de3
   zh: 3b240d03ab74e293
 /deepseek-ai-dsh-product-pipeline/config:
-  en: a645136fca58d210
-  zh: 3a384fab4320f37d
+  en: 4c12cc641986733c
+  zh: 0ff7a49e926edcc5
 /deepseek-ai-dsh-product-pipeline/model-experience:
   en: 3af5270d81222a30
   zh: 70f579a88c12c783
@@ -30,8 +30,8 @@
   en: 33e4f741b91cfccf
   zh: 926116a6528d0b60
 /deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work:
-  en: 54a4cc6bc77f1241
-  zh: 143f93c77838d2a7
+  en: ba3ffa0708265ba5
+  zh: 680e0949c706cff6
 /deepseek-ai-dsh-product-pipeline/known-limitations-and-deferred-work/dev-note:
   en: feaa6cc02aa0b660
   zh: 37c3818a0e799c0e

@@ -3712,7 +3712,8 @@ export interface Config {
   /**
    * Absolute folders listed after the brand rows. Each row name is the path's
    * last segment. Opening a row lists that folder one level at a time.
-   * These folders are not run sources. Omitted leaves the brand list unchanged.
+   * A child directory of `【商品套图-原图-运营】` is a product run. Other roots
+   * are not run sources. Omitted leaves the brand list unchanged.
    */
   browseRoots?: string[]
   /** Concurrent directory operations during product discovery; defaults to 8. */

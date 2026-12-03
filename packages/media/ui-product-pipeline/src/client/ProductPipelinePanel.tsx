@@ -408,8 +408,12 @@ export function ProductPipelinePanel({
   const missing = ((): string | null => {
     // A code picked from a search result lives in the searched list, not in
     // the open folder's catalog; either one proves the code exists.
+    const operationsCode = path?.startsWith(`${OPERATIONS_BROWSE_FOLDER}/`) === true
+      ? path.slice(OPERATIONS_BROWSE_FOLDER.length + 1) : ''
+    const operationsSelected = operationsCode !== '' && !operationsCode.includes('/')
     const codeMissing = path === null
-      || !(candidates?.some(candidate => candidate.relativePath === path) === true
+      || !(operationsSelected
+        || candidates?.some(candidate => candidate.relativePath === path) === true
         || allCandidates?.some(candidate => candidate.relativePath === path) === true)
     const templateMissing = needsTemplate && (chosen === undefined || !templateServesRange(chosen, range))
     if (codeMissing && templateMissing) return t('panel.missing.both')
@@ -510,6 +514,30 @@ export function ProductPipelinePanel({
 
   const rootTitle = rootBrowse === null ? undefined
     : rootBrowse.relativePath === '' ? browseRootDisplayName(rootBrowse.label) : rootBrowse.relativePath.split('/').at(-1)
+  const selectingOperations = rootBrowse?.label === OPERATIONS_BROWSE_FOLDER && rootBrowse.relativePath === ''
+  /** One operations product folder. Selecting it starts a run; the row does not open. */
+  const operationsCodeRow = (name: string): ReactNode => {
+    const relativePath = `${OPERATIONS_BROWSE_FOLDER}/${name}`
+    const radioId = `${groupName}-code-${encodeURIComponent(relativePath)}`
+    const labelId = `${radioId}-label`
+    return (
+      <div key={relativePath} className={css.codeRow} data-selected={relativePath === path || undefined}>
+        <input
+          id={radioId}
+          aria-labelledby={labelId}
+          className={css.radio}
+          type="radio"
+          name={`${groupName}-code`}
+          disabled={saving}
+          checked={relativePath === path}
+          onChange={() => { setPath(relativePath) }}
+        />
+        <span className={css.codeText}>
+          <label id={labelId} htmlFor={radioId} className={css.codePath}>{name}</label>
+        </span>
+      </div>
+    )
+  }
   const codeRows = ((): ReactNode => {
     if (rootBrowse !== null) {
       if (rootError !== null) {
@@ -528,7 +556,9 @@ export function ProductPipelinePanel({
           ? t('picker.directory.empty')
           : t('picker.directory.noMatch', { query: query.trim() })}</p>
       }
-      return visible.map(entry => entry.kind === 'directory' ? (
+      return visible.map(entry => entry.kind === 'directory' && selectingOperations
+        ? operationsCodeRow(entry.name)
+        : entry.kind === 'directory' ? (
         <button key={`dir:${entry.name}`} type="button" className={css.folderRow} onClick={() => {
           openRoot(rootBrowse.label, childBrowsePath(rootBrowse.relativePath, entry.name))
         }}>
@@ -769,8 +799,10 @@ export function ProductPipelinePanel({
             </span>
           </div>
           <div ref={codeListRef} className={css.codeList} tabIndex={-1}
-            role={rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null) ? 'navigation' : 'radiogroup'}
-            aria-label={t(rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null) ? 'picker.folders.aria' : 'picker.aria')}>
+            role={!selectingOperations && (rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null))
+              ? 'navigation' : 'radiogroup'}
+            aria-label={t(!selectingOperations && (rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null))
+              ? 'picker.folders.aria' : 'picker.aria')}>
             {upload !== null && activeFolder === upload.folder && (
               <ProductUploadForm
                 capability={upload}

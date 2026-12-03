@@ -713,7 +713,9 @@ downloadHref(relativePath: string): string
  * List the immediate children of one configured absolute browse root.
  * The caller names the root by its last path segment and a `/`-separated
  * path below it. Child names come back; the absolute path stays on the Host.
- * A listed file or directory is not a product-folder run.
+ * A listed file is not a product-folder run. A directory under
+ * `【商品套图-原图-运营】` is a product folder for {@link run}; other
+ * browse-root directories are only another level to list.
  * @param request - root label and path below that root. An empty path lists the root.
  * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
  * `root-unavailable` when that directory cannot be read.
@@ -730,7 +732,7 @@ downloadHref(relativePath: string): string
 @Remote('listTemplates') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>
 
 /**
- * Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid
+ * Prepare the product image directory, classify, write calibrated mains into `主图/`, SKU squares, paid
  * slots and layouts, then atomically publish into `detailRoot`.
  * Incomplete detail pages are attempted three times in this run before they
  * are listed as failed; `images/` is replaced only when the set is complete.

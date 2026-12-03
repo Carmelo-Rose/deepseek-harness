@@ -331,7 +331,7 @@ describe('ProductPipelineChip', () => {
     expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
   })
 
-  it('opens the browse root after the five brands and lists that directory, then a child', async () => {
+  it('selects an operations product code without opening that folder', async () => {
     const browseFolders = [
       'IT-GZO-品牌/【IT-挂件】',
       '马克华菲-品牌/【原片-待制作】',
@@ -345,15 +345,14 @@ describe('ProductPipelineChip', () => {
       candidates: [],
     }
     const listBrowseRoot = vi.fn(async (_label: string, relativePath: string): Promise<readonly ProductPipelineBrowseEntry[]> => {
-      if (relativePath === '') return [{ name: 'PD62610294', kind: 'directory' }]
-      if (relativePath === 'PD62610294') return [
-        { name: 'back.jpg', kind: 'file' },
-        { name: 'front.jpg', kind: 'file' },
+      if (relativePath === '') return [
+        { name: 'PD62610294', kind: 'directory' },
+        { name: 'readme.txt', kind: 'file' },
       ]
-      return []
+      return [{ name: 'front.jpg', kind: 'file' }]
     })
     const listCandidates = vi.fn(async () => catalog)
-    renderChip({ getCachedCandidates: () => catalog, listCandidates, listBrowseRoot })
+    const { setDraft, store } = renderChip({ getCachedCandidates: () => catalog, listCandidates, listBrowseRoot })
     openPanel()
 
     const nav = screen.getByRole('navigation', { name: '选择目录' })
@@ -366,23 +365,24 @@ describe('ProductPipelineChip', () => {
       '型麦-得物-品牌',
       '商品套图-原图-运营',
     ])
-    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
-    expect(await screen.findByRole('button', { name: 'PD62610294' })).toBeTruthy()
-    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', '', false)
-    expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'PD62610294' }))
-    expect(await screen.findByText('front.jpg')).toBeTruthy()
-    expect(screen.getByText('back.jpg')).toBeTruthy()
-    expect(screen.queryByRole('radio', { name: /front\.jpg/ })).toBeNull()
-    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', 'PD62610294', false)
-    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
-    expect(await screen.findByRole('button', { name: 'PD62610294' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
-    expect(screen.getByRole('button', { name: 'IT-GZO-品牌' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '商品套图-原图-运营' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
     expect(screen.getByRole('button', { name: '【IT-挂件】' })).toBeTruthy()
-    expect(listBrowseRoot).toHaveBeenCalledTimes(3)
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
+    expect(await screen.findByRole('radio', { name: 'PD62610294' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'PD62610294' })).toBeNull()
+    expect(screen.getByText('readme.txt')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'readme.txt' })).toBeNull()
+    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', '', false)
+    expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
+    fireEvent.click(radio('PD62610294'))
+    expect(listBrowseRoot).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('front.jpg')).toBeNull()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：【商品套图-原图-运营】/PD62610294\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('【商品套图-原图-运营】/PD62610294')
   })
 
   it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {
