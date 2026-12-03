@@ -12,11 +12,12 @@ const BRAND = { id: 'miniso', zh: '名创', en: 'MINISO', order: 3 }
 
 /** Authored shelf and person expectations per MINISO prompt-only bundle. */
 const BUNDLES = [
-  { id: 'miniso-winter-hat-v1', row: 2, count: 10, topCategory: 'hat', person: ['01', '04', '05', '06', '07', '08'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
-  { id: 'miniso-three-piece-set-v1', row: 3, count: 10, topCategory: 'set', person: ['01', '04', '05', '07', '08'], category: { id: 'three-piece-set', zh: '三合一', en: '3-piece set', order: 1 } },
-  { id: 'miniso-touchscreen-gloves-v1', row: 4, count: 10, topCategory: 'gloves', person: ['01', '02', '04', '05', '06', '07'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
-  { id: 'miniso-antler-gloves-v1', row: 5, count: 9, topCategory: 'gloves', person: ['01', '02', '03', '04', '05', '06', '07'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
-  { id: 'miniso-rabbit-gloves-v1', row: 6, count: 10, topCategory: 'gloves', person: ['01', '02', '04', '05', '06', '07', '08'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
+  { id: 'miniso-winter-hat-v1', origin: 'workbook' as const, sheet: '周强', row: 2, count: 10, topCategory: 'hat', person: ['01', '04', '05', '06', '07', '08'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-three-piece-set-v1', origin: 'workbook' as const, sheet: '周强', row: 3, count: 10, topCategory: 'set', person: ['01', '04', '05', '07', '08'], category: { id: 'three-piece-set', zh: '三合一', en: '3-piece set', order: 1 } },
+  { id: 'miniso-touchscreen-gloves-v1', origin: 'workbook' as const, sheet: '周强', row: 4, count: 10, topCategory: 'gloves', person: ['01', '02', '04', '05', '06', '07'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
+  { id: 'miniso-antler-gloves-v1', origin: 'workbook' as const, sheet: '周强', row: 5, count: 9, topCategory: 'gloves', person: ['01', '02', '03', '04', '05', '06', '07'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
+  { id: 'miniso-rabbit-gloves-v1', origin: 'workbook' as const, sheet: '周强', row: 6, count: 10, topCategory: 'gloves', person: ['01', '02', '04', '05', '06', '07', '08'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
+  { id: 'miniso-earmuffs-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', row: 26, count: 10, topCategory: 'earmuffs', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'earmuffs', zh: '耳罩', en: 'Earmuffs', order: 3 } },
 ] as const
 
 /** Workbook detail column letters in page order (image cell; prompt cell is the next column). */
@@ -44,15 +45,17 @@ for (const bundle of BUNDLES) {
       pages: Array<{
         slot: string
         detail: number
-        imageCell: string
-        promptCell: string
+        imageCell?: string
+        promptCell?: string
+        imageField?: string
+        promptField?: string
         retainedImage: string
         width: number
         height: number
         originalPrompt: string
       }>
     }
-    expect(source.sheet).toBe('周强')
+    expect(source.sheet).toBe(bundle.sheet)
     expect(source.row).toBe(bundle.row)
     expect(source.pages).toHaveLength(bundle.count)
     expect(template.supportedRanges).toEqual(['images'])
@@ -67,8 +70,13 @@ for (const bundle of BUNDLES) {
       const slot = String(index + 1).padStart(2, '0')
       expect(page.slot).toBe(slot)
       expect(page.detail).toBe(index + 1)
-      expect(page.imageCell).toBe(`${IMAGE_COLUMNS[index]}${bundle.row}`)
-      expect(page.promptCell).toBe(`${PROMPT_COLUMNS[index]}${bundle.row}`)
+      if (bundle.origin === 'workbook') {
+        expect(page.imageCell).toBe(`${IMAGE_COLUMNS[index]}${bundle.row}`)
+        expect(page.promptCell).toBe(`${PROMPT_COLUMNS[index]}${bundle.row}`)
+      } else {
+        expect(page.imageField).toBe(`详情${index + 1}`)
+        expect(page.promptField).toBe(`详情${index + 1}（提示词）`)
+      }
       expect(page.retainedImage).toBe(`source-image${index + 1}.jpg`)
       expect(page.width).toBe(790)
       expect(await sharp(join(root, page.retainedImage)).metadata()).toMatchObject({ width: page.width, height: page.height })

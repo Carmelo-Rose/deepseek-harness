@@ -36,7 +36,7 @@ export interface ProductPipelineCandidateListing {
   listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
   /** Last successful listing, or `null` before the first fetch completes. */
   getCachedCandidates: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
-  /** Upload and download features this Host offers; cached after the first read. */
+  /** Optional upload, download, and preview features advertised by the Host. */
   capabilities: () => Promise<ProductPipelineCapabilities>
   /** Post and commit one batch of originals; resolves the product path. */
   uploadOriginals: ProductUploadFormProps['onUpload']
@@ -103,6 +103,7 @@ export function ProductPipelineChip({
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [browseFolders, setBrowseFolders] = useState<readonly string[]>(() => getCachedCandidates()?.browseFolders ?? [])
+  const [browseRootLabels, setBrowseRootLabels] = useState<readonly string[]>(() => getCachedCandidates()?.browseRootLabels ?? [])
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
   const [templatesLoading, setTemplatesLoading] = useState(false)
@@ -112,8 +113,7 @@ export function ProductPipelineChip({
   // re-issue one by bumping the counter.
   const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string }>({ seq: 0, force: false })
   const [templateRequest, setTemplateRequest] = useState(0)
-  // Upload and download controls stay hidden until the Host says it offers
-  // them, and a Host that cannot answer simply keeps the drive-only panel.
+  // Older Hosts keep the basic code picker until a capability is advertised.
   const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
   const activate = useCallback(() => {
     setPanelOpen(true)
@@ -170,6 +170,7 @@ export function ProductPipelineChip({
         if (cancelled) return
         setCatalog(next)
         setBrowseFolders(next.browseFolders)
+        setBrowseRootLabels(next.browseRootLabels ?? [])
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
@@ -374,10 +375,12 @@ export function ProductPipelineChip({
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
+          originalPreviewRoute={hostCapabilities?.originalPreviewRoute ?? null}
           recordUiAction={recordUiAction}
           selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
+          browseRootLabels={browseRootLabels}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}

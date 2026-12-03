@@ -27,12 +27,14 @@ import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
 import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH } from './download.ts'
+import { handleProductOriginalPreviewHttp, PRODUCT_ORIGINAL_PREVIEW_PATH } from './original-preview.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult } from './logo-removal.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { listProductTemplates } from './template.ts'
+import { PRODUCT_TEMPLATE_PREVIEW_PATH, TemplatePreviewStore } from './template-preview.ts'
 import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
 import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig, type CloudMainRun } from './cloud-main.ts'
@@ -135,6 +137,8 @@ const DEFAULT_TEMPLATES_DIR = fileURLToPath(new URL('../templates', import.meta.
 const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5', import.meta.url))
 /** Suffix appended to every flat output folder name below `detailRoot`. */
 const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
+/** Directory operations in flight while listing product candidates. */
+const DEFAULT_CANDIDATE_SCAN_CONCURRENCY = 8
 /** Logo repairs in flight. 1 shares the production GPU without overlapping it. */
 const DEFAULT_LOGO_REMOVAL_CONCURRENCY = 1
 /** Sampled CPU cost of one small logo repair, used until a batch has its own timings. */
@@ -186,6 +190,14 @@ export interface Config {
   sourceRoot?: string
   /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
   browseFolders?: string[]
+  /**
+   * Absolute folders listed after the brand rows. Each row name is the path's
+   * last segment. These folders are not scanned and are not run sources.
+   * Omitted leaves the brand list unchanged.
+   */
+  browseRoots?: string[]
+  /** Concurrent directory operations during product discovery; defaults to 8. */
+  candidateScanConcurrency?: number
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
@@ -343,6 +355,8 @@ export const Config: Schema<Config> = z.object({
 
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
+  browseRoots: z.array(z.string()).default([]).description('Absolute folders listed after the brand rows. Each row name is the path last segment. These folders are not scanned and are not run sources.'),
+  candidateScanConcurrency: z.number().step(1).min(1).max(32).default(DEFAULT_CANDIDATE_SCAN_CONCURRENCY).description('Concurrent filesystem operations when listing product candidates; default 8, maximum 32.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
   flatOutputSuffix: z.string().default(DEFAULT_FLAT_OUTPUT_SUFFIX).description('Suffix appended to every flat output folder name; empty keeps the bare code. Values containing backslash, slash, or colon are rejected. Applies only when outputFolderLayout is flat.'),
@@ -400,6 +414,11 @@ export interface ResolvedConfig {
   readonly skuVisionMaxImages: number
   readonly sourceRoot: string | undefined
   readonly browseFolders: readonly string[]
+  /** Absolute browse-root paths, in config order. The picker receives only their labels. */
+  readonly browseRoots: readonly string[]
+  /** Last path segment of each {@link browseRoots} entry, in the same order. */
+  readonly browseRootLabels: readonly string[]
+  readonly candidateScanConcurrency: number
   readonly detailRoot: string | undefined
   readonly outputFolderLayout: 'relative' | 'flat'
   readonly flatOutputSuffix: string
@@ -460,6 +479,57 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/** Last segment of an absolute browse root, using the path style that accepted it. */
+function browseRootLabel(root: string): string {
+  return path.win32.isAbsolute(root) ? path.win32.basename(root) : path.posix.basename(root)
+}
+
+/**
+ * Build one candidate listing. Absolute browse-root paths stay on the Host;
+ * only their labels travel, and only when at least one root is configured.
+ * @param browseFolders - configured brand/business paths.
+ * @param browseRootLabels - last segments of configured absolute browse roots.
+ * @param candidates - product folders for this response.
+ * @returns the Remote listing value.
+ */
+function candidateCatalog(
+  browseFolders: readonly string[],
+  browseRootLabels: readonly string[],
+  candidates: readonly ProductPipelineCandidate[],
+): ProductPipelineListCandidatesValue {
+  return Object.freeze({
+    browseFolders,
+    ...(browseRootLabels.length === 0 ? {} : { browseRootLabels }),
+    candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
+  })
+}
+
+/**
+ * Accept absolute folders the brand list can name without reading them.
+ * A relative path, an empty folder name, a repeated label, or a label equal
+ * to a `browseFolders` brand stops plugin load.
+ * @param roots - configured absolute folders.
+ * @param browseFolders - already validated two-segment picker paths.
+ * @returns the same paths, frozen.
+ */
+function resolveBrowseRoots(roots: readonly string[], browseFolders: readonly string[]): readonly string[] {
+  const brands = new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))
+  const seen = new Set<string>()
+  for (const root of roots) {
+    if (!path.win32.isAbsolute(root) && !path.posix.isAbsolute(root)) {
+      throw new Error(`product-pipeline: browseRoot must be an absolute path: ${root}`)
+    }
+    const label = browseRootLabel(root)
+    if (label === '' || label === '.' || label === '..') {
+      throw new Error(`product-pipeline: browseRoot must name a folder: ${root}`)
+    }
+    if (seen.has(label)) throw new Error(`product-pipeline: duplicate browseRoot label: ${label}`)
+    if (brands.has(label)) throw new Error(`product-pipeline: browseRoot label matches a browseFolder brand: ${label}`)
+    seen.add(label)
+  }
+  return Object.freeze([...roots])
+}
+
 /** Reject ambiguous or escaping configured browse paths before the plugin loads. */
 function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
   const seen = new Set<string>()
@@ -478,6 +548,11 @@ function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
 /** Apply config defaults for hand-mounted instances; the Loader path already defaulted them. */
 function resolveConfig(config: Config): ResolvedConfig {
   const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
+  const browseRoots = resolveBrowseRoots(config.browseRoots ?? [], browseFolders)
+  const candidateScanConcurrency = config.candidateScanConcurrency ?? DEFAULT_CANDIDATE_SCAN_CONCURRENCY
+  if (!Number.isInteger(candidateScanConcurrency) || candidateScanConcurrency < 1 || candidateScanConcurrency > 32) {
+    throw new Error('product-pipeline: candidateScanConcurrency must be an integer from 1 to 32')
+  }
   const outputFolderLayout = config.outputFolderLayout ?? 'relative'
   const flatOutputSuffix = config.flatOutputSuffix ?? DEFAULT_FLAT_OUTPUT_SUFFIX
   if (/[\\/:]/.test(flatOutputSuffix)) {
@@ -541,6 +616,9 @@ function resolveConfig(config: Config): ResolvedConfig {
     skuVisionMaxImages: config.skuVisionMaxImages ?? 60,
     sourceRoot: config.sourceRoot,
     browseFolders,
+    browseRoots,
+    browseRootLabels: Object.freeze(browseRoots.map(browseRootLabel)),
+    candidateScanConcurrency,
     detailRoot: config.detailRoot,
     outputFolderLayout,
     flatOutputSuffix,
@@ -767,6 +845,8 @@ export class ProductPipeline extends Service {
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
+  private readonly templatePreviews = new TemplatePreviewStore()
+  private templatePreviewInitialization: Promise<boolean> | undefined
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
   private jobsReady: Promise<ProductJobs> | undefined
@@ -879,9 +959,9 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * Upload and download features for the browser panel.
+   * Upload, download and original preview features for the browser panel.
    * @param _request - empty request.
-   * @returns upload controls when `uploadFolder` is set, and the ZIP route.
+   * @returns the ZIP route, upload controls when `uploadFolder` is set, and original preview when `sourceRoot` is set.
    */
   @Remote('capabilities')
   capabilities(_request: ProductPipelineCapabilitiesRequest): ProductPipelineCapabilities {
@@ -895,6 +975,7 @@ export class ProductPipeline extends Service {
         maxFiles: this.resolved.upload.maxFiles,
       }),
       downloadRoute: PRODUCT_DOWNLOAD_PATH.slice(1),
+      ...(this.resolved.sourceRoot ? { originalPreviewRoute: PRODUCT_ORIGINAL_PREVIEW_PATH.slice(1) } : {}),
     })
   }
 
@@ -958,6 +1039,28 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: request => handleProductPreviewHttp(request, relativePath => resolveOutputFolder(relativePath, this.resolved)),
       }), 'productPipeline.previewRoute')
+      const { sourceRoot, browseFolders } = this.resolved
+      if (sourceRoot) {
+        scope.effect(() => connection.fetch.register({
+          path: PRODUCT_ORIGINAL_PREVIEW_PATH,
+          methods: ['GET', 'HEAD'],
+          requestBody: 'buffered',
+          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders),
+        }), 'productPipeline.originalPreviewRoute')
+      }
+      scope.effect(() => connection.fetch.register({
+        path: PRODUCT_TEMPLATE_PREVIEW_PATH,
+        methods: ['GET', 'HEAD'],
+        requestBody: 'buffered',
+        fetch: async (request) => {
+          request.signal.throwIfAborted()
+          if (!this.templatePreviews.initialized && !(await this.initializeTemplatePreviews())) {
+            return new Response(request.method === 'HEAD' ? null : 'product-pipeline: template catalog unavailable',
+              { status: 503, headers: { 'cache-control': 'no-store' } })
+          }
+          return this.templatePreviews.respond(request, this.resolved.templatesDir)
+        },
+      }), 'productPipeline.templatePreviewRoute')
       if (this.resolved.uploadFolder === undefined) return
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_UPLOAD_PATH,
@@ -986,6 +1089,15 @@ export class ProductPipeline extends Service {
         },
       }), 'productPipeline.logoRemovalRoute')
     })
+  }
+
+  private async initializeTemplatePreviews(): Promise<boolean> {
+    if (this.templatePreviews.initialized) return true
+    if (this.templatePreviewInitialization === undefined) {
+      this.templatePreviewInitialization = this.listTemplates({}).then(result => result.ok || this.templatePreviews.initialized)
+        .finally(() => { this.templatePreviewInitialization = undefined })
+    }
+    return this.templatePreviewInitialization
   }
 
   /**
@@ -1187,10 +1299,12 @@ export class ProductPipeline extends Service {
 
   /**
    * List product folders containing an immediate `原图/` directory, grouped
-   * by configured brand/business folders when present. Absolute paths stay on
-   * the Host; callers receive paths relative to `sourceRoot`.
+   * by configured brand/business folders when present. Absolute browse-root
+   * paths stay on the Host; callers receive only their last path segment.
+   * `browseRoots` are not scanned.
    * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
-   * @returns candidates and browse folders, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.
+   * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured
+   * folder, `root-unavailable` when a root is unreadable.
    */
   @Remote('listCandidates')
   async listCandidates(
@@ -1208,20 +1322,23 @@ export class ProductPipeline extends Service {
         throw new Error('product-pipeline: browseFolder is not configured')
       }
       if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined) {
-        return success({ browseFolders: this.resolved.browseFolders, candidates: [] })
+        return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, []))
       }
       const candidates: ProductPipelineCandidate[] = []
       const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
         ? await listPublishedNames(this.resolved.detailRoot)
         : null
       if (this.resolved.browseFolders.length === 0) {
-        candidates.push(...await listProductCandidates(sourceRoot, this.resolved.detailRoot))
+        candidates.push(...await listProductCandidates(
+          sourceRoot, this.resolved.detailRoot, undefined, this.resolved.candidateScanConcurrency,
+        ))
       } else {
         for (const folder of this.resolved.browseFolders.filter(folder => folder === request.browseFolder)) {
           const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
           await assertProductFolder(absolute)
           const found = await listProductCandidates(absolute, publishedNames === null ? this.resolved.detailRoot : undefined,
-            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix))
+            relativePath => candidateOutputName(folder, relativePath, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix),
+            this.resolved.candidateScanConcurrency)
           candidates.push(...found.map(candidate => ({
             relativePath: `${folder}/${candidate.relativePath}`,
             hasPublishedOutput: publishedNames?.has(candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix))
@@ -1230,10 +1347,7 @@ export class ProductPipeline extends Service {
         }
         candidates.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
       }
-      return success<ProductPipelineListCandidatesValue>(Object.freeze({
-        browseFolders: this.resolved.browseFolders,
-        candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
-      }))
+      return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, candidates))
     } catch (error: unknown) {
       if (error instanceof ProductRootFailureError) {
         // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
@@ -1252,7 +1366,7 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * List verified templates with localized labels, a card image, and page-ordered sample images.
+   * List verified templates with localized labels, a thumbnail URL, and page-ordered sample image URLs.
    * When `templateNamesFile` is configured, its Chinese template names replace `name.zh` and its
    * shelf names appear as `shelfName`; the file is re-read on every call and bundles are untouched.
    * @param _request - empty catalog request.
@@ -1261,9 +1375,12 @@ export class ProductPipeline extends Service {
   @Remote('listTemplates')
   async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
     try {
-      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
+      const previews = this.templatePreviews.begin()
+      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId, previews.url)
       const namesFile = this.resolved.templateNamesFile
-      return success({ templates: namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile)) })
+      const named = namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile))
+      if (!previews.publish(named)) throw new Error('product-pipeline: template catalog changed; retry')
+      return success({ templates: named })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
     }
@@ -1504,7 +1621,7 @@ export class ProductPipeline extends Service {
       const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
       const info = await stat(absolute)
       if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
-      const found = await listProductCandidates(absolute, undefined)
+      const found = await listProductCandidates(absolute, undefined, undefined, this.resolved.candidateScanConcurrency)
       for (const candidate of found) {
         const candidatePath = `${folder}/${candidate.relativePath}`
         if (candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix) !== outputName) continue

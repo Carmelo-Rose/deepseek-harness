@@ -1,0 +1,57 @@
+{
+  "version": "miniso-earmuffs-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "8a0ca449964df76cff886d5bb2ffe9db09ee34927dd53fc4a01e6a187fc2ba72",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "8a0ca449964df76cff886d5bb2ffe9db09ee34927dd53fc4a01e6a187fc2ba72",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "e6b2c80c61deaa24cb52997e31983fe2151c76a8c33af96747ca570839401c41",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "74e13986ab0149a922b353f548896a898116eb26e3fe83c1ad99a75fdd8ae78e",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "6d2d229661c742963ce7e40b27a24e083927b0874afb59cf87e87429e92cfd59",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "53077f843e47762296b132135ba1653e8e173bca319d3b5252e6a33173c338ff",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "a477e0c4f42d66e58b4542baadc4402043d20be7f09e7911bd9a5eb0833dc470",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "ab6905831473de4812ca52ada1a99dbb34b8ad6e1ed0604a9b903b31a84fef47",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "41e79894221367c785f097e0270894927a3af541b160419448d1c1800f2cb172",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "9e80209c15292e4fa115ceec090ec2b46ab2def6998cf92ddadbbb7477dbe5ba",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "3fac05a366751c9553909ad0cd00d617f880ded9d48a24c486f08d8714ffec52",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "432da9a1df44eb5e3de80dd497b0138fd05fcabd04155714c9edba33259febd8",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "ce2e6840c1ca110ed7b11e06e45742b8d59aefc9ada884bfa1234468ce1287cf",
+      "kind": "template"
+    }
+  }
+}

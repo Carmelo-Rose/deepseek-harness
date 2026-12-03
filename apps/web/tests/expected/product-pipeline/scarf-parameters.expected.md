@@ -5,10 +5,10 @@
   - searchbox "Filter folders or product codes"
   - button "Refresh the product-code list"
   - radiogroup "Product code to generate":
-    - radio "sku-1 Pending" [checked]
-    - text: sku-1 Pending
-    - radio "sku-2 Pending"
-    - text: sku-2 Pending
+    - radio "sku-1" [checked]
+    - text: No originals sku-1 Pending
+    - radio "sku-2"
+    - text: No originals sku-2 Pending
   - tablist "Product-set settings views":
     - tab "Generation settings"
     - tab "Product parameters" [selected]

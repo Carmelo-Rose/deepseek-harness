@@ -1,12 +1,14 @@
 /** Model-aware video admission, media encoding, and durable MP4 storage. */
 import { Buffer } from 'node:buffer'
+import { setTimeout as wait } from 'node:timers/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { errorChain, HarnessError } from '@deepseek-ai/dsh-llm'
+import { generateVideoUrl, isVideoTransportFailure } from './grsai.ts'
 import { configuredVideoModels, videoModel } from './models.ts'
 import type { VideoAspectRatio, VideoInputMode, VideoModelId, VideoResolution } from './models.ts'
-import { generateVideoUrl } from './grsai.ts'
 
 export type { VideoAspectRatio, VideoResolution } from './models.ts'
 /** Canonical ratios accepted by supported video models. */
@@ -14,6 +16,8 @@ export const VIDEO_ASPECT_RATIOS = ['16:9', '9:16', '21:9', '4:3', '1:1', '3:4']
 /** Resolutions accepted by supported video models. */
 export const VIDEO_RESOLUTIONS = ['480p', '720p', '768p', '1080p'] as const
 const REPLY_TYPES = ['json', 'async'] as const
+/** Connection attempts for one idempotent MP4 download, including the first. */
+const DOWNLOAD_TRANSPORT_ATTEMPTS = 3
 
 /** Video provider configuration. */
 export interface Config {
@@ -217,6 +221,20 @@ async function videoDataUrl(ctx: Context, ref: FileAttachmentRef, config: Resolv
   return `data:video/mp4;base64,${data.toString('base64')}`
 }
 
+async function fetchVideo(url: string, signal: AbortSignal, pauseMs: number): Promise<Response> {
+  for (let retries = DOWNLOAD_TRANSPORT_ATTEMPTS - 1; ; retries--) {
+    try {
+      return await fetch(url, { redirect: 'follow', signal })
+    } catch (error) {
+      signal.throwIfAborted()
+      if (retries === 0 || !isVideoTransportFailure(error)) {
+        throw new HarnessError(`generate_video: video download failed: ${errorChain(error)}`, 'VIDEO_DOWNLOAD_FAILED', { cause: error })
+      }
+    }
+    await wait(pauseMs, undefined, { signal })
+  }
+}
+
 async function *videoChunks(response: Response, maxBytes: number): AsyncIterable<Uint8Array> {
   const body = response.body
   if (!response.ok || body === null) throw new Error(`generate_video: video download failed with HTTP ${String(response.status)}`)
@@ -251,7 +269,7 @@ async function *videoChunks(response: Response, maxBytes: number): AsyncIterable
  * @param config - resolved deployment settings.
  * @param args - requested settings and explicit media URLs.
  * @param references - admitted images or the ordered first/last frame pair.
- * @param signal - cancellation for encoding, submission, polling and download.
+ * @param signal - cancellation for encoding, submission, polling and download. Download connection failures allow up to three attempts.
  * @param sourceVideo - Session-authorized reference video.
  * @returns resolved settings and the generated durable attachment.
  */
@@ -280,7 +298,7 @@ export async function generateVideo(ctx: Context, config: ResolvedConfig, args: 
       startSeconds: args.startSeconds ?? 0, requireAudio: args.requireAudio ?? false }]
   } else if (sourceVideo !== undefined) throw new Error('generate_video: reference video requires video-reference mode')
   const temporaryUrl = await generateVideoUrl(config, apiKey, request, signal)
-  const response = await fetch(temporaryUrl, { redirect: 'follow', signal })
+  const response = await fetchVideo(temporaryUrl, signal, config.pollIntervalMs)
   const video = await ctx.attachments.saveFileStream({ data: videoChunks(response, config.maxVideoBytes), name: `${request.model}.mp4`, signal })
   return {
     model: request.model, prompt: request.prompt, aspectRatio: request.aspectRatio,

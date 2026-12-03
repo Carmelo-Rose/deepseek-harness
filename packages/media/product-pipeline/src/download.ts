@@ -6,7 +6,7 @@
  */
 
 import { createReadStream, type Dirent } from 'node:fs'
-import { readFile, readdir, realpath } from 'node:fs/promises'
+import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { Zip, ZipPassThrough } from 'fflate'
 
@@ -196,13 +196,119 @@ function previewMime(entry: string): string | undefined {
   }
 }
 
+function missingPath(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+}
+
+/** Drop a Win32 extended-length prefix so a drive letter and a UNC path can be compared. */
+function stripWindowsPrefix(value: string): string {
+  if (value.startsWith('\\\\?\\UNC\\')) return `\\\\${value.slice(8)}`
+  if (value.startsWith('\\\\?\\')) return value.slice(4)
+  return value
+}
+
+function windowsPath(value: string): boolean {
+  return /^[A-Za-z]:[\\/]/u.test(value) || value.startsWith('\\\\')
+}
+
+/** Volume root with a trailing separator. `\\server\share` and `\\server\share\` are one root. */
+function volumeRoot(value: string): string {
+  const root = path.win32.parse(stripWindowsPrefix(value)).root.replaceAll('/', '\\')
+  return root.endsWith('\\') ? root : `${root}\\`
+}
+
+function previewRelative(root: string, target: string, win32: boolean): string {
+  if (!win32) return path.posix.relative(root, target)
+  return path.win32.relative(stripWindowsPrefix(root).toLowerCase(), stripWindowsPrefix(target).toLowerCase())
+}
+
+function relativeEscapes(relative: string, win32: boolean): boolean {
+  const separator = win32 ? '\\' : '/'
+  const absolute = win32 ? path.win32.isAbsolute(relative) : path.posix.isAbsolute(relative)
+  return relative === '' || relative === '..' || relative.startsWith(`..${separator}`) || absolute
+}
+
+/**
+ * Rewrite a drive-letter path and a UNC path onto one root when `mapped` is that drive's volume.
+ * @param root - realpath of the published folder.
+ * @param target - realpath of the listed file.
+ * @param mapped - realpath of the drive-letter root.
+ * @returns both paths on the UNC or drive root, or undefined when they are different volumes.
+ */
+function sameWindowsVolume(root: string, target: string, mapped: string): { root: string; target: string } | undefined {
+  const directory = stripWindowsPrefix(root)
+  const file = stripWindowsPrefix(target)
+  const dirRoot = volumeRoot(directory)
+  const fileRoot = volumeRoot(file)
+  const mappedRoot = volumeRoot(mapped)
+  if (/^[A-Za-z]:\\$/u.test(dirRoot) && mappedRoot.toLowerCase() === fileRoot.toLowerCase()) {
+    return { root: mappedRoot + directory.slice(path.win32.parse(directory).root.length), target: file }
+  }
+  if (/^[A-Za-z]:\\$/u.test(fileRoot) && mappedRoot.toLowerCase() === dirRoot.toLowerCase()) {
+    return { root: directory, target: mappedRoot + file.slice(path.win32.parse(file).root.length) }
+  }
+  return undefined
+}
+
+/**
+ * Whether the resolved file sits outside the resolved published folder.
+ * Drive-letter, UNC, and `\\?\` forms of one volume do not count as an escape.
+ * @param root - realpath of the published folder.
+ * @param target - realpath of the listed file.
+ * @returns true when the file is not strictly inside that folder.
+ */
+async function resolvedPreviewEscapes(root: string, target: string): Promise<boolean> {
+  const win32 = windowsPath(root) || windowsPath(target)
+  if (!relativeEscapes(previewRelative(root, target, win32), win32)) return false
+  if (!win32) return true
+  const dirRoot = volumeRoot(root)
+  const fileRoot = volumeRoot(target)
+  if (dirRoot.toLowerCase() === fileRoot.toLowerCase()) return true
+  const drive = /^[A-Za-z]:\\$/u.test(dirRoot) ? dirRoot : /^[A-Za-z]:\\$/u.test(fileRoot) ? fileRoot : undefined
+  if (drive === undefined) return true
+  let mapped: string
+  try {
+    mapped = await realpath(drive)
+  } catch (_error: unknown) {
+    // The drive root could not be resolved, so the two forms are not one volume.
+    return true
+  }
+  const aligned = sameWindowsVolume(root, target, mapped)
+  if (aligned === undefined) return true
+  return relativeEscapes(previewRelative(aligned.root, aligned.target, true), true)
+}
+
+/**
+ * Whether `absolute` is a regular file lexically inside `root` with no junction along the path.
+ * @param root - published folder that listing already read.
+ * @param absolute - listed file path joined under that folder.
+ * @returns false when a segment is a junction or the final entry is not a file.
+ */
+async function listedRegularFile(root: string, absolute: string): Promise<boolean> {
+  const relative = path.relative(root, absolute)
+  // path.join of a listed entry stays inside the published folder.
+  /* v8 ignore next -- joined preview entries cannot lexically leave the published folder */
+  if (relativeEscapes(relative, relative.includes('\\'))) return false
+  let current = root
+  const segments = relative.split(path.sep)
+  for (const [index, segment] of segments.entries()) {
+    current = path.join(current, segment)
+    const info = await lstat(current)
+    if (info.isSymbolicLink()) return false
+    if (index === segments.length - 1 && !info.isFile()) return false
+  }
+  return true
+}
+
 /**
  * Answer an authenticated published-image preview request without changing product state.
  * @param request - `GET|HEAD ?relativePath=` lists image entries; `&file=` selects an exact listed entry.
  * @param resolve - validates the product path and returns its absolute published folder.
  * @returns a JSON directory listing or image bytes; 400 for invalid paths, 404 for missing,
- * unlisted or non-raster images, and 500 for unreadable output, without internal error paths.
- * All responses disable caching and sniffing; HEAD never returns a body.
+ * unlisted, non-raster, or escaping images, and 500 for unreadable output, without internal error paths.
+ * A Windows drive letter, UNC path, and `\\?\` prefix for the same volume still return the image.
+ * When `realpath` cannot resolve the volume, a listed regular file is returned only if no path
+ * segment is a junction. All responses disable caching and sniffing; HEAD never returns a body.
  */
 export async function handleProductPreviewHttp(
   request: Request,
@@ -240,19 +346,27 @@ export async function handleProductPreviewHttp(
     }
     const file = files.find(file => file.entry === entry)
     if (file === undefined) return respond('product-pipeline: image not found', 404)
-    const directory = await realpath(target.detailFolder)
-    const absolute = await realpath(file.absolute)
-    const relative = path.relative(directory, absolute)
-    if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-      return respond('product-pipeline: image not found', 404)
+    // realpath refuses a junction swapped in after listing. A mapped volume may reject
+    // realpath, or return a drive letter and a UNC or \\?\ path for one volume; those still
+    // match. When realpath cannot resolve the volume, read the listed path only if no
+    // segment is a junction.
+    let canonical = file.absolute
+    try {
+      const directory = await realpath(target.detailFolder)
+      const absolute = await realpath(file.absolute)
+      if (await resolvedPreviewEscapes(directory, absolute)) return respond('product-pipeline: image not found', 404)
+      canonical = absolute
+    } catch (error: unknown) {
+      if (missingPath(error)) throw error
+      if (!(await listedRegularFile(target.detailFolder, file.absolute))) {
+        return respond('product-pipeline: image not found', 404)
+      }
     }
     // Read before returning headers so an unreadable file is a 500, not a truncated 200.
-    const bytes = await readFile(absolute, { signal: request.signal })
+    const bytes = await readFile(canonical, { signal: request.signal })
     return respond(bytes, 200, previewMime(file.entry))
   } catch (error: unknown) {
-    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
-      return respond('product-pipeline: image not found', 404)
-    }
+    if (missingPath(error)) return respond('product-pipeline: image not found', 404)
     return respond('product-pipeline: published images are unreadable', 500)
   }
 }

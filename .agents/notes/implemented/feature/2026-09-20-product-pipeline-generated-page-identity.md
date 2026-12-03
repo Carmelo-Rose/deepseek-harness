@@ -8,7 +8,7 @@ English | [中文](2026-09-20-product-pipeline-generated-page-identity.zh.md)
 
 The [scarf shelf decision](2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.md) gave a paid slot exactly one way to carry a person: a `master` asset with `role: 'person'`, committed into the bundle, hashed in `manifest.json`, and read at validation time. It considered and rejected reusing a generated page as identity for later pages, because only an external master kept the product references the sole authority for appearance, and the kernel made no cross-page identity promise.
 
-That rejection leaves styles with no supplied person uncovered. `scarf-sweet-model-v1` is one: the customer supplies a scarf, not a model, and the intended look — a sweet, approachable East Asian adult in a warm studio — is itself a generation target. With no person reference, every portrait page reinvents a face, so a six-portrait set reads as six different people, and the set fails the one thing the style exists to deliver. Authoring a person master is not a way out: the style has no photograph to commit, and committing a generated face as a bundle asset would freeze one vendor output into the package.
+That rejection leaves styles with no supplied person uncovered. `scarf-sweet-model-v1`, since removed from the package, was one: the customer supplies a scarf, not a model, and the intended look — a sweet, approachable East Asian adult in a warm studio — is itself a generation target. With no person reference, every portrait page reinvents a face, so a six-portrait set reads as six different people, and the set fails the one thing the style exists to deliver. Authoring a person master is not a way out: the style has no photograph to commit, and committing a generated face as a bundle asset would freeze one vendor output into the package.
 
 ## Decision
 
@@ -20,7 +20,7 @@ That rejection leaves styles with no supplied person uncovered. `scarf-sweet-mod
 
 `openDetailPublication` accepts `identitySources` (dependent page to source page) and deletes a completed dependent's record and JPEG when its source is not complete, so a lost or damaged person reference invalidates its dependents durably. `runProductSet` passes that map and expands `onlySlots` to include every dependent of a selected source, so replacing a published person also replaces the portraits built on it.
 
-The Shomarne / Scarf shelf ships `scarf-sweet-model-v1` (Scarf · Sweet consistent model, experimental) under the same thirteen-page, twelve-paid-generate shape as the other scarf bundles. Page 01 establishes the person; pages 04, 05, 08, 09 and 10 follow it.
+The generated-portrait mechanism remains. The experimental scarf bundle that first declared `identityFrom` is no longer packaged.
 
 ## Alternatives considered
 
@@ -47,4 +47,4 @@ The Shomarne / Scarf shelf ships `scarf-sweet-model-v1` (Scarf · Sweet consiste
 
 ## Testing
 
-`packages/media/product-pipeline/tests/slot-masters.spec.ts` covers the validation matrix — missing source, self reference, chained source, information page, hero page, master conflict. `packages/media/product-pipeline/tests/scarf-templates.spec.ts` pins the follower prompts, reference image 1 bytes, the retry that reuses the retained source, and the failure reason when the source is unavailable. `packages/media/product-pipeline/tests/detail-publication.spec.ts` covers durable invalidation and the resumed run. `packages/media/product-pipeline/tests/loader-composition.spec.ts` publishes the bundle against mocked vendor HTTP and asserts the retry's paid-call delta. `packages/media/product-pipeline/tests/templates.spec.ts` and `packages/media/ui-product-pipeline/tests/product-pipeline.client.spec.tsx` cover the shelf entry. `packages/media/product-pipeline/tests/scarf-identity-live.e2e.ts` is the opt-in live acceptance against the real vendor.
+`packages/media/product-pipeline/tests/slot-masters.spec.ts` covers the validation matrix — missing source, self reference, chained source, information page, hero page, master conflict — and the generated-portrait path: the follower prompt, reference image 1, a retry that regenerates a dependent whose source is absent, and the failure reason when the source is unavailable. `packages/media/product-pipeline/tests/detail-publication.spec.ts` covers durable invalidation and the resumed run. `packages/media/product-pipeline/tests/loader-composition.spec.ts` publishes a patched close-up bundle against mocked vendor HTTP and asserts that retrying the source also pays for its dependent.

@@ -9,6 +9,26 @@ afterEach(cleanup)
 const labels = { dialog: '原图预览', close: '关闭原图预览' }
 
 describe('ImageLightbox', () => {
+  it('shows the supplied title and starts a new image load when returning to a failed frame', () => {
+    const onClose = vi.fn()
+    const imageLabels = { ...labels, title: '原图 · 货号 444', failed: '原图加载失败' }
+    const frame = (src: string) => <ImageLightbox src={src} alt="原图" labels={imageLabels} onClose={onClose} />
+    const view = render(frame('blob:first'))
+    expect(view.getByText('原图 · 货号 444')).toBeTruthy()
+    const original = view.getByRole('img')
+    fireEvent.error(original)
+    expect(view.getByRole('alert').textContent).toBe('原图加载失败')
+    expect(view.queryByRole('img')).toBeNull()
+
+    view.rerender(frame('blob:second'))
+    expect(view.queryByRole('alert')).toBeNull()
+    expect(view.getByRole('img').getAttribute('src')).toBe('blob:second')
+    view.rerender(frame('blob:first'))
+    expect(view.getByRole('img').getAttribute('src')).toBe('blob:first')
+    expect(view.getByRole('img')).not.toBe(original)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('focuses its close control, closes by button and Escape, and restores focus', () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)

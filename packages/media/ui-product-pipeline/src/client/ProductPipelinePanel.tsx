@@ -11,7 +11,7 @@
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductPipelinePanel
  */
 
-import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, SegmentedControl,
@@ -25,6 +25,9 @@ import type {
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { layoutProductParameters, normalizeProductParameters, PRODUCT_PARAMETER_FIELDS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
+import {
+  ProductOriginalLightbox, ProductOriginalThumbnail, useProductOriginalVisibility, type ProductOriginalGallery,
+} from './ProductOriginals.tsx'
 import { ProductParametersForm, type ProductParametersDraft } from './ProductParametersForm.tsx'
 import { ProductUploadForm, type ProductUploadFormProps } from './ProductUploadForm.tsx'
 import css from './ProductPipelinePanel.module.css'
@@ -72,6 +75,8 @@ export interface ProductPipelinePanelProps {
   candidates: readonly ProductPipelineCandidate[] | null
   /** Configured brand/business folders shown before their product codes. */
   browseFolders: readonly string[]
+  /** Last segments of absolute browse roots, shown after the brand rows. */
+  browseRootLabels: readonly string[]
   candidatesLoading: boolean
   candidatesError: string | null
   onRefreshCandidates: () => void
@@ -107,6 +112,8 @@ export interface ProductPipelinePanelProps {
   onUpload: ProductUploadFormProps['onUpload']
   /** Document-relative ZIP route for published sets; null hides the download links. */
   downloadRoute: string | null
+  /** Document-relative source-photo route; null keeps the text-only code picker. */
+  originalPreviewRoute: string | null
   /**
    * Discard the pending edits and leave the panel.
    * @param restoreFocus - true when the keyboard should return to the chip
@@ -129,10 +136,10 @@ export interface ProductPipelinePanelProps {
  * @returns the centered dialog surface.
  */
 export function ProductPipelinePanel({
-  selection, candidates, browseFolders, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
+  selection, candidates, browseFolders, browseRootLabels, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
   onListAllCandidates, templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
-  panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute,
+  panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
   recordUiAction = () => undefined,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
@@ -154,6 +161,10 @@ export function ProductPipelinePanel({
     selection.relativePath?.startsWith(`${folder}/`) === true) ?? null)
   const [browsePath, setBrowsePath] = useState<string | null>(initialBrowsePath)
   const codeListRef = useRef<HTMLDivElement | null>(null)
+  const watchOriginal = useProductOriginalVisibility(codeListRef, originalPreviewRoute !== null)
+  const [originalRevision, setOriginalRevision] = useState(0)
+  const [originalGallery, setOriginalGallery] = useState<ProductOriginalGallery | null>(null)
+  const closeOriginalPreview = useCallback(() => { setOriginalGallery(null) }, [])
   // Seeded with the opening folder so the dialog keeps its own initial focus.
   const previousBrowsePath = useRef<string | null>(initialBrowsePath)
   const [replaceOpen, setReplaceOpen] = useState(false)
@@ -161,13 +172,30 @@ export function ProductPipelinePanel({
   // emptied picker instead of leaving the operator guessing.
   const [resetRange, setResetRange] = useState<ProductPipelineRange | null>(null)
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
+  const [previewFailed, setPreviewFailed] = useState(false)
+  const [previewRetrying, setPreviewRetrying] = useState(false)
+  const previewRetryStarted = useRef(false)
   const [previewIndex, setPreviewIndex] = useState(0)
   const previewSamples = enlarged?.previews ?? []
   const previewCursor = previewSamples.length === 0 ? 0 : Math.min(previewIndex, previewSamples.length - 1)
   const previewFrame = previewSamples[previewCursor]
   const previewMultiple = previewSamples.length > 1
+  const previewOpen = enlarged !== null || originalGallery !== null
+  const refreshTemplates = (): void => {
+    if (previewFailed) setPreviewRetrying(true)
+    onRefreshTemplates()
+  }
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
+  useEffect(() => {
+    if (!previewRetrying) return
+    if (templatesLoading) previewRetryStarted.current = true
+    else if (previewRetryStarted.current) {
+      previewRetryStarted.current = false
+      setPreviewRetrying(false)
+      if (templatesError === null) setPreviewFailed(false)
+    }
+  }, [previewRetrying, templatesLoading, templatesError])
   const chosen = templates?.find(item => item.workflowId === workflowId)
   const parameterPage = needsTemplate ? chosen?.parameterPage : undefined
   const alwaysPresent = parameterPage?.alwaysPresent === true
@@ -268,7 +296,7 @@ export function ProductPipelinePanel({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || enlarged !== null || saving || uploadBusy) return
+      if (event.key !== 'Escape' || previewOpen || saving || uploadBusy) return
       if (replaceOpen) {
         setReplaceOpen(false)
         return
@@ -277,13 +305,13 @@ export function ProductPipelinePanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [enlarged, onDismiss, replaceOpen, saving, uploadBusy])
+  }, [onDismiss, previewOpen, replaceOpen, saving, uploadBusy])
 
   // An outside press dismisses, and a preview opened on top of the panel is
   // not "outside": while the lightbox is up the guard steps aside so clicking
   // the enlarged image does not tear the panel down behind it. The chip counts
   // as inside too — pressing it toggles the panel rather than dismissing it.
-  useDismissOnOutsidePointer(panelRef, enlarged === null && !saving && !uploadBusy,
+  useDismissOnOutsidePointer(panelRef, !previewOpen && !saving && !uploadBusy,
     () => { onDismiss(false) }, anchorRef)
 
   const filtered = useMemo(() => {
@@ -352,40 +380,54 @@ export function ProductPipelinePanel({
   }
 
   /** One selectable product code; `fullPath` keeps its folders, for lists that span several. */
-  const candidateRow = (candidate: ProductPipelineCandidate, fullPath: boolean): ReactNode => (
-    <label key={candidate.relativePath} className={css.codeRow} data-selected={candidate.relativePath === path || undefined}>
-      <input
-        className={css.radio}
-        type="radio"
-        name={`${groupName}-code`}
-        disabled={saving}
-        checked={candidate.relativePath === path}
-        onChange={() => { setPath(candidate.relativePath) }}
-      />
-      <span className={css.codeText}>
-        <span className={css.codePath}>{fullPath ? candidate.relativePath : displayPath(candidate.relativePath)}</span>
-        <span className={css.status}>
-          <span className={css.statusDot} data-state={candidate.hasPublishedOutput ? 'output' : 'pending'} />
-          {candidate.hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
-          {candidate.hasPublishedOutput && downloadRoute !== null && (
-            <a
-              className={css.download}
-              href={`${downloadRoute}?${new URLSearchParams({ relativePath: candidate.relativePath }).toString()}`}
-              download
-              aria-label={t('picker.download.aria', { code: displayPath(candidate.relativePath) })}
-              onClick={(event) => {
-                event.stopPropagation()
-                recordUiAction('product-pipeline', 'download')
-              }}
-            >
-              <IconDownloadOutlineRegular size={14} />
-              {t('picker.download')}
-            </a>
-          )}
+  const candidateRow = ({ relativePath, hasPublishedOutput }: ProductPipelineCandidate, fullPath: boolean): ReactNode => {
+    const code = fullPath ? relativePath : displayPath(relativePath)
+    const radioId = `${groupName}-code-${encodeURIComponent(relativePath)}`
+    const statusId = `${radioId}-status`
+    const labelId = `${radioId}-label`
+    return (
+      <div key={relativePath} className={css.codeRow} data-selected={relativePath === path || undefined}
+        data-originals={originalPreviewRoute !== null || undefined}>
+        <input
+          id={radioId}
+          aria-labelledby={labelId}
+          aria-describedby={statusId}
+          className={css.radio}
+          type="radio"
+          name={`${groupName}-code`}
+          disabled={saving}
+          checked={relativePath === path}
+          onChange={() => { setPath(relativePath) }}
+        />
+        {originalPreviewRoute !== null && <ProductOriginalThumbnail
+          key={`${originalPreviewRoute}:${originalRevision}`}
+          route={originalPreviewRoute} relativePath={relativePath} code={code} watch={watchOriginal}
+          disabled={saving || uploadBusy} onOpen={setOriginalGallery} t={t}
+        />}
+        <span className={css.codeText}>
+          <label id={labelId} htmlFor={radioId} className={css.codePath}>{code}</label>
+          <span className={css.status}>
+            <span id={statusId} className={css.statusLabel}>
+              <span className={css.statusDot} data-state={hasPublishedOutput ? 'output' : 'pending'} />
+              {hasPublishedOutput ? t('picker.status.output') : t('picker.status.pending')}
+            </span>
+            {hasPublishedOutput && downloadRoute !== null && (
+              <a
+                className={css.download}
+                href={`${downloadRoute}?${new URLSearchParams({ relativePath }).toString()}`}
+                download
+                aria-label={t('picker.download.aria', { code: displayPath(relativePath) })}
+                onClick={() => { recordUiAction('product-pipeline', 'download') }}
+              >
+                <IconDownloadOutlineRegular size={14} />
+                {t('picker.download')}
+              </a>
+            )}
+          </span>
         </span>
-      </span>
-    </label>
-  )
+      </div>
+    )
+  }
 
   const codeRows = ((): ReactNode => {
     if (candidatesError !== null && (browseFolders.length === 0 || activeFolder !== null)) {
@@ -398,12 +440,15 @@ export function ProductPipelinePanel({
     }
     if (browseFolders.length > 0 && activeFolder === null) {
       const folders = browsePath === null
-        ? brands.map(name => ({ name, path: name }))
+        ? [
+          ...brands.map(name => ({ name, path: name, opens: true })),
+          ...browseRootLabels.map(name => ({ name, path: name, opens: false })),
+        ]
         : browseFolders.filter(folder => folder.startsWith(`${browsePath}/`))
-          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder }))
+          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder, opens: true }))
       const needle = query.trim().toLowerCase()
       const visible = needle === '' ? folders : folders.filter(folder => folder.name.toLowerCase().includes(needle))
-      const folderRows = visible.map(folder => (
+      const folderRows = visible.map(folder => folder.opens ? (
         <button key={folder.path} type="button" className={css.folderRow} onClick={() => {
           if (path !== null && !path.startsWith(`${folder.path.split('/')[0]}/`)) setPath(null)
           setBrowsePath(folder.path)
@@ -413,6 +458,11 @@ export function ProductPipelinePanel({
           <span className={css.folderName}>{folder.name}</span>
           <IconChevronRightOutlineRegular size={14} />
         </button>
+      ) : (
+        <div key={`root:${folder.path}`} className={`${css.folderRow} ${css.browseRoot}`} data-browse-root="">
+          <IconFolderOpenOutlineRegular size={16} />
+          <span className={css.folderName}>{folder.name}</span>
+        </div>
       ))
       if (!searchingAll) {
         if (visible.length === 0) return <p className={css.note}>{t('picker.noFolderMatch', { query: query.trim() })}</p>
@@ -460,7 +510,7 @@ export function ProductPipelinePanel({
       return (
         <div className={css.failure} role="alert">
           <p className={css.note}>{t('template.failed', { reason: templatesError })}</p>
-          <Button size="sm" variant="outline" onClick={onRefreshTemplates}>{t('template.retry')}</Button>
+          <Button size="sm" variant="outline" onClick={refreshTemplates}>{t('template.retry')}</Button>
         </div>
       )
     }
@@ -539,6 +589,11 @@ export function ProductPipelinePanel({
       role="dialog"
       aria-label={t('panel.aria')}
       tabIndex={-1}
+      onErrorCapture={(event) => {
+        if (!(event.target instanceof HTMLImageElement)) return
+        setEnlarged(null)
+        setPreviewFailed(true)
+      }}
     >
       <div className={css.head}>
         <strong className={css.title}>{t('panel.title')}</strong>
@@ -552,7 +607,7 @@ export function ProductPipelinePanel({
           <IconCloseOutlineRegular size={14} />
         </button>
       </div>
-      <div className={css.body}>
+      <div className={css.body} data-originals={originalPreviewRoute !== null || undefined}>
         <section className={`${css.section} ${css.codePane}`}>
           <div className={css.sectionHead}>
             <span className={css.browseHeading}>
@@ -581,7 +636,11 @@ export function ProductPipelinePanel({
                 className={css.iconButton}
                 aria-label={t('picker.refresh')}
                 disabled={searchingAll ? allLoading : candidatesLoading}
-                onClick={searchingAll ? () => { setAllRefresh(current => current + 1) } : onRefreshCandidates}
+                onClick={() => {
+                  setOriginalRevision(current => current + 1)
+                  if (searchingAll) setAllRefresh(current => current + 1)
+                  else onRefreshCandidates()
+                }}
               >
                 <IconRefreshOutlineRegular />
               </button>
@@ -598,6 +657,7 @@ export function ProductPipelinePanel({
                   // The merged search list predates this product.
                   allLoaded.current = null
                   setAllCandidates(null)
+                  setOriginalRevision(current => current + 1)
                   onRefreshCandidates()
                   setPath(relativePath)
                 }}
@@ -653,7 +713,7 @@ export function ProductPipelinePanel({
                       className={css.iconButton}
                       aria-label={t('template.refresh')}
                       disabled={templatesLoading}
-                      onClick={onRefreshTemplates}
+                      onClick={refreshTemplates}
                     >
                       <IconRefreshOutlineRegular />
                     </button>
@@ -666,7 +726,16 @@ export function ProductPipelinePanel({
                         {t('range.reset', { label: t(`range.${resetRange}`) })}
                       </p>
                     )}
-                    <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>{templateRows}</div>
+                    {previewFailed && templatesError === null && (
+                      <div className={css.failure} role="alert">
+                        <p className={css.note}>{t('template.preview.failed')}</p>
+                        <Button size="sm" variant="outline" disabled={previewRetrying || templatesLoading}
+                          onClick={refreshTemplates}>{t('template.refresh')}</Button>
+                      </div>
+                    )}
+                    <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>
+                      {previewRetrying ? <p className={css.note}>{t('template.loading')}</p> : templateRows}
+                    </div>
                   </>
                 ) : (
                 // The section never leaves the layout: a range that reads no
@@ -752,13 +821,16 @@ export function ProductPipelinePanel({
             onPrev: () => { setPreviewIndex(current => (current - 1 + previewSamples.length) % previewSamples.length) },
             onNext: () => { setPreviewIndex(current => (current + 1) % previewSamples.length) },
             thumbnails: previewSamples.map((src, sampleIndex) => ({
-              src,
+              src: src.startsWith('api/product-pipeline/template-preview?') ? `${src}&thumb=1` : src,
               label: t('template.preview.thumb', { n: sampleIndex + 1 }),
             })),
             thumbnailIndex: previewCursor,
             onSelectThumbnail: setPreviewIndex,
           } : {})}
         />
+      )}
+      {originalGallery !== null && (
+        <ProductOriginalLightbox gallery={originalGallery} t={t} onClose={closeOriginalPreview} />
       )}
     </div>
   )

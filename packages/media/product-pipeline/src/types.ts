@@ -99,11 +99,11 @@ export interface ProductTemplateChoice {
   readonly shelfName?: { readonly zh: string }
   /** Deliverable branches this template serves; other ranges are refused. */
   readonly supportedRanges: readonly ProductPipelineRange[]
-  /** Card thumbnail, as a JPEG or PNG data URL. */
+  /** Card image URL; the Host catalog serves a compact thumbnail. */
   readonly preview: string
   /**
-   * Page-ordered sample images for the enlarged preview, as data URLs.
-   * A bundle that does not declare extra samples repeats `preview` once.
+   * Page-ordered sample image URLs for the enlarged preview.
+   * A bundle without extra samples includes the card image as its only page.
    */
   readonly previews: readonly string[]
   readonly paidCount: number
@@ -257,6 +257,11 @@ export interface ProductPipelineCandidate {
 export interface ProductPipelineListCandidatesValue {
   /** Configured brand/business folders, in picker order, relative to `sourceRoot`. */
   readonly browseFolders: readonly string[]
+  /**
+   * Last path segment of each configured `browseRoots` entry, in config order.
+   * Omitted when none are configured. Absolute paths stay on the Host.
+   */
+  readonly browseRootLabels?: readonly string[]
   /** Sorted relative product folders. */
   readonly candidates: readonly ProductPipelineCandidate[]
 }
@@ -291,6 +296,8 @@ export interface ProductPipelineCapabilities {
   readonly upload: ProductPipelineUploadCapability | null
   /** Document-relative route answering `?relativePath=` with the published set as a ZIP. */
   readonly downloadRoute: string
+  /** Document-relative route for the product's source-image list, thumbnails and originals when configured. */
+  readonly originalPreviewRoute?: string
 }
 
 /** One finished or abandoned upload batch. */

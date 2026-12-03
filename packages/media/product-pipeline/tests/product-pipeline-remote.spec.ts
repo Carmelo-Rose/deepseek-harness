@@ -2,12 +2,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import ProductPipeline, { type Config } from '../src/index.ts'
 import { ProductFolderGate } from '../src/scheduler.ts'
+import { PRODUCT_ORIGINAL_PREVIEW_PATH } from '../src/original-preview.ts'
 import { bootProductJobs } from './fixtures/storage-composition.ts'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import sharp from 'sharp'
@@ -158,13 +159,13 @@ describe('productPipeline Remote', () => {
     const current = await session(mounted.ctx)
     for (const selection of [{ range: 'images' }, { range: 'all' }, { range: 'main-sku', onlySlots: ['01'] }] as const) {
       const result = await mounted.ctx.productPipeline.start({
-        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v1', ...selection,
+        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-62604171-v2', ...selection,
       })
       expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
     }
     const catalog = await mounted.ctx.productPipeline.listTemplates({})
     const listed = catalog.ok ? catalog.value.templates.map(template => template.workflowId) : []
-    expect(listed).toContain('hat-heart-u-v2')
+    expect(listed).toContain('hat-closeup-ulzzang-v2')
     expect(listed).not.toContain('hat-62604171-v1')
   })
 
@@ -364,6 +365,27 @@ describe('productPipeline Remote', () => {
     expect(unavailable.error.message).not.toContain(sourceRoot)
   })
 
+  it('returns a browse-root label without reading that absolute folder', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】', '马克华菲-品牌/【原片-待制作】'] as const
+    const browseRoot = 'P:\\团队空间\\包罗\\【商品套图-原图-运营】'
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot] })
+    fiber = mounted.fiber
+
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: true,
+      value: {
+        browseFolders,
+        browseRootLabels: ['【商品套图-原图-运营】'],
+        candidates: [],
+      },
+    })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseRoot })).resolves.toMatchObject({
+      ok: false, error: { code: 'invalid-request' },
+    })
+  })
+
   it('rejects listCandidates when sourceRoot is unset', async () => {
     const mounted = await mount({})
     fiber = mounted.fiber
@@ -383,7 +405,7 @@ it('records the admitted parameter snapshot even when the caller changes its obj
     ctx = mounted.ctx
     const current = await session(mounted.ctx)
     const parameters = { code: '123', brand: '', name: '', material: '棉', size: '' }
-    const pending = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v2', parameters })
+    const pending = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-closeup-ulzzang-v2', parameters })
     parameters.material = '羊毛'
     const started = await pending
     expect(started.ok).toBe(true)
@@ -479,7 +501,7 @@ describe('productPipeline uploads', () => {
     root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
     const driveOnly = await mount({ sourceRoot: root, detailRoot: root })
     expect(driveOnly.ctx.productPipeline.capabilities({})).toEqual({ upload: null, downloadRoute: 'api/product-pipeline/download',
-      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip' })
+      originalPreviewRoute: 'api/product-pipeline/original-preview', mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip' })
     expect(driveOnly.ctx.productPipeline.delivery).toBe('path')
     await driveOnly.fiber.dispose()
 
@@ -488,10 +510,43 @@ describe('productPipeline uploads', () => {
       mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip',
       upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 52_428_800, maxFiles: 3 },
       downloadRoute: 'api/product-pipeline/download',
+      originalPreviewRoute: 'api/product-pipeline/original-preview',
     })
     expect(mounted.ctx.productPipeline.delivery).toBe('download')
     expect(mounted.ctx.productPipeline.downloadHref(`${UPLOAD_FOLDER}/p1`))
       .toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: `${UPLOAD_FOLDER}/p1` }).toString()}`)
+  })
+
+  it('registers the advertised source preview on the Host connection and withdraws it on disposal', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
+    mkdirSync(join(root, '货号', '原图'), { recursive: true })
+    const mounted = await mount({ sourceRoot: root })
+    fiber = mounted.fiber
+    const routes = new Map<string, (request: Request) => Promise<Response>>()
+    class ConnectionStub extends Service {
+      constructor(ctx: Context) { super(ctx, 'connection') }
+      readonly fetch = {
+        register(route: { path: string; fetch: (request: Request) => Promise<Response> }): () => void {
+          routes.set(route.path, route.fetch)
+          return () => { routes.delete(route.path) }
+        },
+      }
+    }
+    await mounted.ctx.plugin(ConnectionStub)
+    const advertised = mounted.ctx.productPipeline.capabilities({}).originalPreviewRoute
+    expect(advertised).toBe(PRODUCT_ORIGINAL_PREVIEW_PATH.slice(1))
+    const route = routes.get(PRODUCT_ORIGINAL_PREVIEW_PATH)
+    if (route === undefined) throw new Error('expected original preview route')
+    const response = await route(new Request(`http://localhost/${advertised}?${new URLSearchParams({ relativePath: '货号' })}`))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ files: [] })
+    await mounted.fiber.dispose()
+    expect(routes.has(PRODUCT_ORIGINAL_PREVIEW_PATH)).toBe(false)
+
+    const unconfigured = await mount({})
+    expect(unconfigured.ctx.productPipeline.capabilities({})).not.toHaveProperty('originalPreviewRoute')
+    await unconfigured.ctx.plugin(ConnectionStub)
+    expect(routes.has(PRODUCT_ORIGINAL_PREVIEW_PATH)).toBe(false)
   })
 
   it('commits a staged batch into a product the picker lists', async () => {
