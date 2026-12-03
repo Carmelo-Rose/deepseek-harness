@@ -22,6 +22,7 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import * as FrontendStatic from '@deepseek-ai/dsh-host-frontend-static'
 import { bindUrlHost, isLoopbackHost } from '@deepseek-ai/dsh-host-webserver'
 import { launchedThroughSsh, launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
+import type {} from '@deepseek-ai/dsh-llm'
 import { scrubbedParentEnv } from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-shell-env'
@@ -222,12 +223,26 @@ export function apply(ctx: Context, config: Config): void {
       // soon as it opens. Neither may run while sibling rows such as the /api
       // route owner are still mounting. Await Loader settlement first; a
       // hand-built tree without a Loader is already the complete tree.
-      const announceReady = (): void => {
+      const announceReady = async (): Promise<void> => {
         if (ANNOUNCED_ROOTS.has(connectionCtx.root)) return
         const webUrl = appRootUrl()
         const authenticatedUrl = connectionCtx.connection.authenticatedUrl(webUrl)
         ANNOUNCED_ROOTS.add(connectionCtx.root)
         if (config.printUrl) {
+          if (process.env.DSH_CONVERSATION_MODELS !== undefined) {
+            const llm = connectionCtx.get('llm')
+            const candidates = process.env.DSH_CONVERSATION_MODELS.split(',').filter(Boolean)
+            const checks = await Promise.allSettled(candidates.map(async candidate => {
+              if (llm === undefined) throw new Error('LLM runtime is unavailable')
+              const [provider, model] = candidate.split('/', 2)
+              if (!provider || !model) throw new Error('Invalid managed model candidate')
+              await llm.resolveModelInfo(`baoluo-${provider}`, model)
+              return candidate
+            }))
+            if (connectionCtx.get('webServer') === undefined) return
+            const models = checks.flatMap(check => check.status === 'fulfilled' ? [check.value] : [])
+            console.log(`dsh conversation models v1: ${JSON.stringify(models)}`)
+          }
           console.log(`dsh web: ${authenticatedUrl}`)
         }
         if (handoffBrowser) {
@@ -242,7 +257,7 @@ export function apply(ctx: Context, config: Config): void {
       // readiness by waiting for its Loader tree, or announces at once in a
       // hand-built tree without Loader.
       const settled = connectionCtx.get('loader')?.await()
-      if (settled === undefined) announceReady()
+      if (settled === undefined) void announceReady()
       else {
         void settled.then(async () => {
           await auditStartupEntries(connectionCtx.root, 'dsh web', () => {})
@@ -251,7 +266,7 @@ export function apply(ctx: Context, config: Config): void {
           // mislead, and reading torn-down services would turn a clean shutdown
           // into a crash.
           if (connectionCtx.get('webServer') !== undefined
-            && connectionCtx.get('connection') !== undefined) announceReady()
+            && connectionCtx.get('connection') !== undefined) await announceReady()
         }).catch(() => {
           // Boot owns the failure diagnostic; readiness remains unpublished.
         })

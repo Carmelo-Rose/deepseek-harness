@@ -1,11 +1,23 @@
 /** Local gateway policy shared by DSH model consumers. */
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
 
 /** Vendor endpoints a gateway assignment can name; both speak the OpenAI-compatible protocol. */
 export type ManagedModelProvider = 'qianwen' | 'qianwen-plan'
 
 /** A model assignment owned by the local gateway. */
 export interface ManagedModelRoute { provider: ManagedModelProvider; model: string }
+
+/** One conversation route and the credential captured for its requests. */
+export interface ManagedConversationBinding {
+  readonly route: ManagedModelRoute
+  readonly apiKey?: string
+}
+
+const requestBindingSymbol = Symbol.for('@deepseek-ai/dsh-util-values/managed-conversation-requests')
+const realm: typeof globalThis & { [requestBindingSymbol]?: WeakMap<AbortSignal, ManagedConversationBinding> } = globalThis
+const requestBindings = realm[requestBindingSymbol] ??= new WeakMap()
 
 /** Model consumers that can be configured independently. */
 export type ManagedModelSlot = 'conversation' | 'imageToPrompt' | 'videoToPrompt' | 'dewuJudge' | 'complianceVision' | 'productAngle'
@@ -53,26 +65,113 @@ export function readManagedKey(route: ManagedModelRoute): string {
 export function readManagedModelRoute(slot: ManagedModelSlot): ManagedModelRoute | undefined {
   const path = process.env.DSH_MODEL_ROUTING_FILE
   if (!path) return undefined
-  let text: string
-  try { text = readFileSync(path, 'utf8') }
-  catch (error: unknown) {
-    throw new Error('managed model policy cannot be read', { cause: error })
-  }
+  return readRoute(readDeploymentFile(path, 'managed model policy'), slot)
+}
+
+function readDeploymentFile(path: string, label: string): Buffer {
+  try { return readFileSync(path) }
+  catch (error: unknown) { throw new Error(`${label} cannot be read`, { cause: error }) }
+}
+
+function parseObject(bytes: Buffer, label: string): Record<string, unknown> {
   let parsed: unknown
-  try { parsed = JSON.parse(text) }
-  catch (error: unknown) { throw new Error('managed model policy is invalid JSON', { cause: error }) }
-  if (typeof parsed !== 'object' || parsed === null || !('version' in parsed) || parsed.version !== 1
-    || !('routes' in parsed) || typeof parsed.routes !== 'object' || parsed.routes === null) {
+  try { parsed = JSON.parse(bytes.toString('utf8')) }
+  catch (error: unknown) { throw new Error(`${label} is invalid JSON`, { cause: error }) }
+  if (!isRecord(parsed) || parsed.version !== 1) throw new Error(`${label} has invalid version`)
+  return parsed
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function own(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function readRoute(bytes: Buffer, slot: ManagedModelSlot): ManagedModelRoute | undefined {
+  const { routes } = parseObject(bytes, 'managed model policy')
+  if (!isRecord(routes)) {
     throw new Error('managed model policy has invalid version or routes')
   }
-  const routes: Record<string, unknown> = Object.fromEntries(Object.entries(parsed.routes))
-  const value = routes[slot]
+  const value = own(routes, slot)
   if (value === null) return undefined
-  if (typeof value !== 'object' || !('provider' in value) || (value.provider !== 'qianwen' && value.provider !== 'qianwen-plan')
-    || !('model' in value) || typeof value.model !== 'string' || value.model.trim().length === 0) {
+  if (!isRecord(value) || (value.provider !== 'qianwen' && value.provider !== 'qianwen-plan')
+    || typeof value.model !== 'string' || value.model.trim().length === 0) {
     throw new Error(`managed model policy has an invalid ${slot} route`)
   }
   return { provider: value.provider, model: value.model }
+}
+
+function conversationPolicy(path: string): { file: string; sha256: string; keyFile: string; planKeyFile?: string } | undefined {
+  const registry = parseObject(readDeploymentFile(path, 'tenant deployment registry'), 'tenant deployment registry')
+  const tenant = process.env.DSH_GATEWAY_USER
+  const home = process.env.DSH_HOME
+  const { tenantRoot, assignments, policies } = registry
+  if (!tenant || !/^[a-z0-9][a-z0-9._-]{0,31}$/u.test(tenant) || !home || typeof tenantRoot !== 'string' || !isAbsolute(tenantRoot)
+    || !isRecord(assignments) || !isRecord(policies) || !samePath(home, resolve(tenantRoot, tenant))) {
+    throw new Error('tenant deployment registry does not match the running tenant')
+  }
+  const assignment = own(assignments, tenant)
+  if (assignment === undefined) {
+    if (process.env.DSH_MODEL_POLICY_REVISION) throw new Error('running tenant has lost its model policy assignment')
+    return undefined
+  }
+  const policy = isRecord(assignment) && typeof assignment.policyRevision === 'string' ? own(policies, assignment.policyRevision) : undefined
+  if (!isRecord(policy) || typeof policy.file !== 'string' || !isAbsolute(policy.file)
+    || typeof policy.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(policy.sha256)
+    || typeof policy.keyFile !== 'string' || !isAbsolute(policy.keyFile)
+    || (policy.planKeyFile !== undefined && (typeof policy.planKeyFile !== 'string' || !isAbsolute(policy.planKeyFile)))) {
+    throw new Error('tenant deployment registry has an invalid model policy assignment')
+  }
+  const { file, sha256, keyFile, planKeyFile } = policy
+  return { file, sha256, keyFile, ...planKeyFile === undefined ? {} : { planKeyFile } }
+}
+
+function samePath(left: string, right: string): boolean {
+  return process.platform === 'win32' ? resolve(left).toLowerCase() === right.toLowerCase() : resolve(left) === right
+}
+
+/**
+ * Capture the current published conversation route and its matching credential.
+ * @returns a managed binding, or undefined when the tenant inherits its own model.
+ */
+export function readManagedConversation(): ManagedConversationBinding | undefined {
+  const deployments = process.env.DSH_CONVERSATION_DEPLOYMENTS_FILE
+  const policy = deployments === undefined ? undefined : conversationPolicy(deployments)
+  if (policy === undefined) {
+    const route = readManagedModelRoute('conversation')
+    if (route === undefined) return undefined
+    const key = route.provider === 'qianwen-plan' ? process.env.DSH_QIANWEN_PLAN_KEY_FILE : process.env.DSH_QIANWEN_KEY_FILE
+    return key ? { route, apiKey: readManagedKey(route) } : { route }
+  }
+  const bytes = readDeploymentFile(policy.file, 'managed model policy')
+  if (createHash('sha256').update(bytes).digest('hex') !== policy.sha256) throw new Error('managed model policy does not match its published digest')
+  const route = readRoute(bytes, 'conversation')
+  if (route === undefined) return undefined
+  const tokenPlan = route.provider === 'qianwen-plan'
+  return { route, apiKey: readKeyFile(tokenPlan ? policy.planKeyFile : policy.keyFile, tokenPlan ? 'Qianwen Plan' : 'Qianwen') }
+}
+
+/**
+ * Associate a model request attempt with the credential captured at turn start.
+ * @param signal - the same attempt signal delivered to the adapter.
+ * @param binding - active turn binding, if the request uses its model.
+ */
+export function bindManagedConversationRequest(signal: AbortSignal, binding: ManagedConversationBinding | undefined): void {
+  if (binding === undefined) requestBindings.delete(signal)
+  else requestBindings.set(signal, binding)
+}
+
+/**
+ * Resolve the captured key for this exact managed request, when present.
+ * @param signal - the request attempt's cancellation signal.
+ * @param provider - the managed provider used by the adapter.
+ * @returns the captured key, if this request has a matching turn binding.
+ */
+export function managedConversationKey(signal: AbortSignal | undefined, provider: ManagedModelProvider): string | undefined {
+  const binding = signal === undefined ? undefined : requestBindings.get(signal)
+  return binding?.route.provider === provider ? binding.apiKey : undefined
 }
 
 /**
@@ -80,13 +179,7 @@ export function readManagedModelRoute(slot: ManagedModelSlot): ManagedModelRoute
  * @returns the trimmed Qianwen API key.
  */
 export function readManagedQianwenKey(): string {
-  const path = process.env.DSH_QIANWEN_KEY_FILE
-  if (!path) throw new Error('Qianwen API key is not configured')
-  let key: string
-  try { key = readFileSync(path, 'utf8').trim() }
-  catch { throw new Error('Qianwen API key cannot be read') }
-  if (!key) throw new Error('Qianwen API key is not configured')
-  return key
+  return readKeyFile(process.env.DSH_QIANWEN_KEY_FILE, 'Qianwen')
 }
 
 /**
@@ -94,11 +187,14 @@ export function readManagedQianwenKey(): string {
  * @returns the trimmed Qianwen Token Plan API key.
  */
 export function readManagedQianwenPlanKey(): string {
-  const path = process.env.DSH_QIANWEN_PLAN_KEY_FILE
-  if (!path) throw new Error('Qianwen Plan API key is not configured')
+  return readKeyFile(process.env.DSH_QIANWEN_PLAN_KEY_FILE, 'Qianwen Plan')
+}
+
+function readKeyFile(path: string | undefined, provider: string): string {
+  if (!path) throw new Error(`${provider} API key is not configured`)
   let key: string
   try { key = readFileSync(path, 'utf8').trim() }
-  catch { throw new Error('Qianwen Plan API key cannot be read') }
-  if (!key) throw new Error('Qianwen Plan API key is not configured')
+  catch (error: unknown) { throw new Error(`${provider} API key cannot be read`, { cause: error }) }
+  if (!key) throw new Error(`${provider} API key is not configured`)
   return key
 }
