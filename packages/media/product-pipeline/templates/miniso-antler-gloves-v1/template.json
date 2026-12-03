@@ -83,7 +83,7 @@
       "zh": "九页暖调影棚模特与面料微距提示词，纯提示词无母版，只生成商品详情图。",
       "en": "Nine warm-studio model and fabric-macro prompts; prompt-only without masters, detail images only."
     },
-    "release": "beta",
+    "release": "stable",
     "listed": true,
     "taxonomy": {
       "brand": {

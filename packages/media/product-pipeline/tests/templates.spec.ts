@@ -90,7 +90,14 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
     .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
       ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾'],
-      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'], ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
+      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'],
+      ['miniso-winter-hat-v1', '名创·小熊耳朵冬帽', '冬帽'],
+      ['miniso-three-piece-set-v1', '名创·小熊三件套', '三合一'],
+      ['miniso-touchscreen-gloves-v1', '名创·触屏针织手套', '手套'],
+      ['miniso-antler-gloves-v1', '名创·鹿角半指手套', '手套'],
+      ['miniso-rabbit-gloves-v1', '名创·兔子翻盖半指手套', '手套'],
+      ['miniso-earmuffs-v1', '名创·耳罩', '耳罩'],
+      ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
       ['scarf-fairwhale-v2', '马克华菲·围巾', '围巾']])
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {

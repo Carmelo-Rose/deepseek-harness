@@ -90,7 +90,7 @@
       "zh": "十页冬日雪景、圣诞平铺与面料微距提示词，纯提示词无母版，只生成商品详情图。",
       "en": "Ten winter snow-scene, Christmas flat-lay and fabric-macro prompts; prompt-only without masters, detail images only."
     },
-    "release": "beta",
+    "release": "stable",
     "listed": true,
     "taxonomy": {
       "brand": {
