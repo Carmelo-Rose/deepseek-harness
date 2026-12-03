@@ -61,7 +61,7 @@ for (const bundle of BUNDLES) {
     expect(template.supportedRanges).toEqual(['images'])
     expect(template.category).toBe(bundle.topCategory)
     expect(template.replaces).toBeUndefined()
-    expect(template.detail?.release).toBe('beta')
+    expect(template.detail?.release).toBe('stable')
     expect(template.detail?.taxonomy).toEqual({ brand: BRAND, category: bundle.category })
     expect(activeTemplateSlots(template, undefined)).toEqual(
       source.pages.map(page => [page.slot, page.width, page.height, 'model']))
