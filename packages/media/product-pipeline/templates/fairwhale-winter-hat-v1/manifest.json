@@ -1,0 +1,53 @@
+{
+  "version": "fairwhale-winter-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "4c14d2fa72fb1d38e0e849c602471f8ffde5ca13296af2558dccb284b2eb8a53",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "4c14d2fa72fb1d38e0e849c602471f8ffde5ca13296af2558dccb284b2eb8a53",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "93cd35c479d1e031964359985acf57944b9d404578fd0c4e6657d3a25418b374",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "3708c8e583a03ef2a41d69311b03906d7c9e4c2dbee138320964d534a45d9605",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "2354cc163abe4d94c122368e6a4ec47aae632ec45a21c1a29be03b191b2c878e",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "d249718ea47d7caa0ffc5eddb029c23d110278f684398904bc7ddbce26339c48",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "3ad480bcddae8ae1970de3aa4c8d0c2ae84b509a094debeace7511e834e2c281",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "40ce2315716da3334dc53eb5a9b52dbbb8ff6721cb880daa2a5950d2ea3c44c7",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "1f27639477568aa46a2f724eb3cd5c8d52c3286a214c26bb999d21c77cc803ef",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "484583b4dc5cb9e656ac97651088d5fe86c9178937562b6d989b8d31218a9597",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "983eca19c0ae1c21a52f0dd66730caf7ecaffc2609d77e0dedff03dcf57765b3",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "7a5fc91c00acb3ec87a5a2805df1ca0f9e9f5065b4c049f143c22f097910f8cb",
+      "kind": "template"
+    }
+  }
+}
