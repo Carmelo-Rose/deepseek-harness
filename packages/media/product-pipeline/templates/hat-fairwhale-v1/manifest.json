@@ -166,11 +166,11 @@
       "kind": "asset"
     },
     "source-map.json": {
-      "sha256": "a28eb679a6506fc08eccaca166d99e5dc5340be78112b5d1cfaf5939d8f2330f",
+      "sha256": "1bbc2ba5149ae02e42f0cab17e73e1655c60bccff57626f44529a74da3623f9a",
       "kind": "asset"
     },
     "template.json": {
-      "sha256": "822bc642fcfa47662c8971cf0f7d6db3e62ca5fa97bf034927e175052c01e208",
+      "sha256": "02970cdcd6cbce14d9397b3f3518e82cbdb37e11aa127b4f89e0f1866fe3ff8a",
       "kind": "template"
     },
     "tiled-04.png": {

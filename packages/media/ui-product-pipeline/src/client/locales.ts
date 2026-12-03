@@ -129,6 +129,7 @@ export const zh = {
   'template.empty': '暂无可用模板',
   'template.beta': 'Beta 实验模板（{count}）',
   'template.disabled': '不适用于「{label}」',
+  'template.provider': '提供者：{name}',
   // The guide that holds the template section's place for `main-sku`, so the
   // panel keeps its shape instead of growing a section mid-conversation.
   'template.guide.title': '无需选择模板',
@@ -359,6 +360,7 @@ export const en = {
   'template.empty': 'No templates available',
   'template.beta': 'Beta templates ({count})',
   'template.disabled': 'Does not serve "{label}"',
+  'template.provider': 'Provider: {name}',
   'template.guide.title': 'No detail template needed',
   'template.preview.aria': 'Enlarge preview: {name}',
   'template.preview.failed': 'Could not load a template image. Refresh templates to retry.',

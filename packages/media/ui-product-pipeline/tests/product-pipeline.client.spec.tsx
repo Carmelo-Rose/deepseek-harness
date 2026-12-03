@@ -58,7 +58,7 @@ const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
 const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 
 const TEMPLATES: readonly ProductTemplateChoice[] = [
-  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
+  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, provider: '周强', release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
   { workflowId: 'hat-it-street-style-v1', name: { zh: '男女街头穿搭', en: 'Street Style · Women & Men' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qc=='], paidCount: 7, informationCount: 3 },
   { workflowId: 'scarf-universal-v1', name: { zh: '围巾·通用', en: 'Scarf · Universal' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
   { workflowId: 'scarf-pierre-cardin-v1', name: { zh: '皮卡·围巾', en: 'Pierre Cardin · Scarf' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
@@ -619,6 +619,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('详情图'))
 
     expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    expect(screen.getByText('提供者：周强')).toBeTruthy()
     expect(screen.getByText('型麦-IT棒球帽')).toBeTruthy()
     const beta = screen.getByText('Beta 实验模板（4）').closest('details')
     expect(beta).toHaveProperty('open', false)
@@ -647,6 +648,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio(en['range.images']))
 
     expect(await screen.findByText('SHOMARNE IT baseball cap')).toBeTruthy()
+    expect(screen.getByText('Provider: 周强')).toBeTruthy()
     expect(screen.queryByText('型麦-IT街头帽')).toBeNull()
   })
 

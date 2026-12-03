@@ -165,6 +165,7 @@
       "zh": "保留原人物、品牌与版式，替换当前商品；全部配色同页展示，参数未填留空",
       "en": "Original models and layout, actual product colourways, and an editable parameter card"
     },
+    "provider": "周强",
     "release": "stable",
     "listed": true,
     "outputFormat": "png",

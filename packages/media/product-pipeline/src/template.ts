@@ -68,6 +68,8 @@ const detailSchema = z.object({
   /** False keeps a callable template out of the picker. */
   listed: z.boolean().optional(),
   description: titleText,
+  /** Source-sheet creator. The picker shows it under the template name. */
+  provider: z.string().min(1).optional(),
   release: z.enum(['stable', 'beta']).default('beta'),
   taxonomy: z.object({ brand: taxonSchema, category: taxonSchema }),
   /** Position within the shared brand/category shelf; ties on it fall back to bundle id. */
@@ -759,6 +761,7 @@ export async function listProductTemplates(root: string, reviewWorkflowId?: stri
         name: design.name,
         description: design.description,
         release: design.release,
+        ...(design.provider === undefined ? {} : { provider: design.provider }),
         brand: design.taxonomy.brand,
         category: design.taxonomy.category,
         supportedRanges: template.supportedRanges,
