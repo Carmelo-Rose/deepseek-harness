@@ -559,18 +559,18 @@ export function ProductPipelinePanel({
       return visible.map(entry => entry.kind === 'directory' && selectingOperations
         ? operationsCodeRow(entry.name)
         : entry.kind === 'directory' ? (
-        <button key={`dir:${entry.name}`} type="button" className={css.folderRow} onClick={() => {
-          openRoot(rootBrowse.label, childBrowsePath(rootBrowse.relativePath, entry.name))
-        }}>
-          <IconFolderOpenOutlineRegular size={16} />
-          <span className={css.folderName}>{entry.name}</span>
-          <IconChevronRightOutlineRegular size={14} />
-        </button>
-      ) : (
-        <div key={`file:${entry.name}`} className={css.fileRow}>
-          <span className={css.folderName}>{entry.name}</span>
-        </div>
-      ))
+          <button key={`dir:${entry.name}`} type="button" className={css.folderRow} onClick={() => {
+            openRoot(rootBrowse.label, childBrowsePath(rootBrowse.relativePath, entry.name))
+          }}>
+            <IconFolderOpenOutlineRegular size={16} />
+            <span className={css.folderName}>{entry.name}</span>
+            <IconChevronRightOutlineRegular size={14} />
+          </button>
+        ) : (
+          <div key={`file:${entry.name}`} className={css.fileRow}>
+            <span className={css.folderName}>{entry.name}</span>
+          </div>
+        ))
     }
     if (candidatesError !== null && (browseFolders.length === 0 || activeFolder !== null)) {
       return (
