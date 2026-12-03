@@ -20,7 +20,7 @@ import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitive
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
-  ProductPipelineCandidate, ProductPipelineRange,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineRange,
   ProductPipelineUploadCapability, ProductTemplateChoice,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { layoutProductParameters, normalizeProductParameters, PRODUCT_PARAMETER_FIELDS } from '@deepseek-ai/dsh-product-pipeline/parameters'
@@ -52,6 +52,18 @@ export const RANGE_IDS: readonly ProductPipelineRange[] = ['main-sku', 'images',
 /** Branches that consume a detail template; independent main/SKU branches never do. */
 export const TEMPLATE_RANGES: readonly ProductPipelineRange[] = ['images', 'all']
 
+/** Parent path below a browse root. `null` means the brand list; `''` means the root itself. */
+function parentBrowsePath(relativePath: string): string | null {
+  if (relativePath === '') return null
+  const slash = relativePath.lastIndexOf('/')
+  return slash === -1 ? '' : relativePath.slice(0, slash)
+}
+
+/** Child path below a browse root, using one `/` between names. */
+function childBrowsePath(relativePath: string, name: string): string {
+  return relativePath === '' ? name : `${relativePath}/${name}`
+}
+
 /** Whether a branch needs a template at all. */
 export function rangeNeedsTemplate(range: ProductPipelineRange): boolean {
   return TEMPLATE_RANGES.includes(range)
@@ -77,6 +89,12 @@ export interface ProductPipelinePanelProps {
   browseFolders: readonly string[]
   /** Last segments of absolute browse roots, shown after the brand rows. */
   browseRootLabels: readonly string[]
+  /**
+   * List one directory level of a configured absolute browse root.
+   * `label` is the row name. `relativePath` is empty at the root.
+   * `force` re-reads the directory instead of the browser cache.
+   */
+  onListBrowseRoot: (label: string, relativePath: string, force: boolean) => Promise<readonly ProductPipelineBrowseEntry[]>
   candidatesLoading: boolean
   candidatesError: string | null
   onRefreshCandidates: () => void
@@ -136,7 +154,7 @@ export interface ProductPipelinePanelProps {
  * @returns the centered dialog surface.
  */
 export function ProductPipelinePanel({
-  selection, candidates, browseFolders, browseRootLabels, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
+  selection, candidates, browseFolders, browseRootLabels, onListBrowseRoot, candidatesLoading, candidatesError, onRefreshCandidates, onRequestCandidates,
   onListAllCandidates, templates, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
@@ -160,6 +178,11 @@ export function ProductPipelinePanel({
   const [initialBrowsePath] = useState<string | null>(() => browseFolders.find(folder =>
     selection.relativePath?.startsWith(`${folder}/`) === true) ?? null)
   const [browsePath, setBrowsePath] = useState<string | null>(initialBrowsePath)
+  const [rootBrowse, setRootBrowse] = useState<{ label: string; relativePath: string } | null>(null)
+  const [rootEntries, setRootEntries] = useState<readonly ProductPipelineBrowseEntry[] | null>(null)
+  const [rootError, setRootError] = useState<string | null>(null)
+  const [rootLoading, setRootLoading] = useState(false)
+  const [rootTicket, setRootTicket] = useState(0)
   const codeListRef = useRef<HTMLDivElement | null>(null)
   const watchOriginal = useProductOriginalVisibility(codeListRef, originalPreviewRoute !== null)
   const [originalRevision, setOriginalRevision] = useState(0)
@@ -212,7 +235,35 @@ export function ProductPipelinePanel({
   // the names on screen: the codes below a folder are only scanned on demand,
   // so without this a code is findable only from inside its own folder.
   const searchNeedle = query.trim().toLowerCase()
-  const searchingAll = browseFolders.length > 0 && activeFolder === null && searchNeedle !== ''
+  const searchingAll = rootBrowse === null && browseFolders.length > 0 && activeFolder === null && searchNeedle !== ''
+  const rootLocation = rootBrowse === null ? null : `${rootBrowse.label}/${rootBrowse.relativePath}`
+  const previousRoot = useRef<string | null>(null)
+  const openRoot = (label: string, relativePath: string): void => {
+    setPath(null)
+    setRootBrowse({ label, relativePath })
+    setRootTicket(0)
+    setQuery('')
+  }
+  useEffect(() => {
+    if (rootBrowse === null) return
+    let cancelled = false
+    setRootLoading(true)
+    setRootError(null)
+    setRootEntries(null)
+    void onListBrowseRoot(rootBrowse.label, rootBrowse.relativePath, rootTicket > 0).then(
+      (entries) => {
+        if (cancelled) return
+        setRootEntries(entries)
+        setRootLoading(false)
+      },
+      (reason: unknown) => {
+        if (cancelled) return
+        setRootError(reason instanceof Error ? reason.message : String(reason))
+        setRootLoading(false)
+      },
+    )
+    return () => { cancelled = true }
+  }, [onListBrowseRoot, rootBrowse, rootTicket])
   const [allCandidates, setAllCandidates] = useState<readonly ProductPipelineCandidate[] | null>(null)
   const [allError, setAllError] = useState<string | null>(null)
   const [allLoading, setAllLoading] = useState(false)
@@ -287,12 +338,25 @@ export function ProductPipelinePanel({
   useEffect(() => {
     const moved = previousBrowsePath.current !== browsePath
     previousBrowsePath.current = browsePath
-    if (browseFolders.length === 0 || !moved) return
+    if (browseFolders.length === 0 || !moved || rootBrowse !== null) return
     const list = codeListRef.current
     const first = list?.querySelector<HTMLButtonElement | HTMLInputElement>('button, input')
     if (first === null || first === undefined) list?.focus()
     else first.focus()
-  }, [browseFolders.length, browsePath])
+  }, [browseFolders.length, browsePath, rootBrowse])
+  useEffect(() => {
+    if (rootLocation !== null) {
+      if (rootEntries === null || previousRoot.current === rootLocation) return
+      previousRoot.current = rootLocation
+    } else {
+      if (previousRoot.current === null) return
+      previousRoot.current = null
+    }
+    const list = codeListRef.current
+    const first = list?.querySelector<HTMLButtonElement>('button')
+    if (first === null || first === undefined) list?.focus()
+    else first.focus()
+  }, [rootEntries, rootLocation])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -429,7 +493,40 @@ export function ProductPipelinePanel({
     )
   }
 
+  const rootTitle = rootBrowse === null ? undefined
+    : rootBrowse.relativePath === '' ? rootBrowse.label : rootBrowse.relativePath.split('/').at(-1)
   const codeRows = ((): ReactNode => {
+    if (rootBrowse !== null) {
+      if (rootError !== null) {
+        return (
+          <div className={css.failure} role="alert">
+            <p className={css.note}>{t('picker.directory.failed', { reason: rootError })}</p>
+            <Button size="sm" variant="outline" onClick={() => { setRootTicket(current => current + 1) }}>{t('picker.retry')}</Button>
+          </div>
+        )
+      }
+      if (rootEntries === null) return <p className={css.note}>{t('picker.directory.loading')}</p>
+      const needle = query.trim().toLowerCase()
+      const visible = needle === '' ? rootEntries : rootEntries.filter(entry => entry.name.toLowerCase().includes(needle))
+      if (visible.length === 0) {
+        return <p className={css.note}>{needle === ''
+          ? t('picker.directory.empty')
+          : t('picker.directory.noMatch', { query: query.trim() })}</p>
+      }
+      return visible.map(entry => entry.kind === 'directory' ? (
+        <button key={`dir:${entry.name}`} type="button" className={css.folderRow} onClick={() => {
+          openRoot(rootBrowse.label, childBrowsePath(rootBrowse.relativePath, entry.name))
+        }}>
+          <IconFolderOpenOutlineRegular size={16} />
+          <span className={css.folderName}>{entry.name}</span>
+          <IconChevronRightOutlineRegular size={14} />
+        </button>
+      ) : (
+        <div key={`file:${entry.name}`} className={css.fileRow}>
+          <span className={css.folderName}>{entry.name}</span>
+        </div>
+      ))
+    }
     if (candidatesError !== null && (browseFolders.length === 0 || activeFolder !== null)) {
       return (
         <div className={css.failure} role="alert">
@@ -441,15 +538,19 @@ export function ProductPipelinePanel({
     if (browseFolders.length > 0 && activeFolder === null) {
       const folders = browsePath === null
         ? [
-          ...brands.map(name => ({ name, path: name, opens: true })),
-          ...browseRootLabels.map(name => ({ name, path: name, opens: false })),
+          ...brands.map(name => ({ name, path: name, root: false })),
+          ...browseRootLabels.map(name => ({ name, path: name, root: true })),
         ]
         : browseFolders.filter(folder => folder.startsWith(`${browsePath}/`))
-          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder, opens: true }))
+          .map(folder => ({ name: folder.slice(browsePath.length + 1), path: folder, root: false }))
       const needle = query.trim().toLowerCase()
       const visible = needle === '' ? folders : folders.filter(folder => folder.name.toLowerCase().includes(needle))
-      const folderRows = visible.map(folder => folder.opens ? (
+      const folderRows = visible.map(folder => (
         <button key={folder.path} type="button" className={css.folderRow} onClick={() => {
+          if (folder.root) {
+            openRoot(folder.name, '')
+            return
+          }
           if (path !== null && !path.startsWith(`${folder.path.split('/')[0]}/`)) setPath(null)
           setBrowsePath(folder.path)
           setQuery('')
@@ -458,11 +559,6 @@ export function ProductPipelinePanel({
           <span className={css.folderName}>{folder.name}</span>
           <IconChevronRightOutlineRegular size={14} />
         </button>
-      ) : (
-        <div key={`root:${folder.path}`} className={`${css.folderRow} ${css.browseRoot}`} data-browse-root="">
-          <IconFolderOpenOutlineRegular size={16} />
-          <span className={css.folderName}>{folder.name}</span>
-        </div>
       ))
       if (!searchingAll) {
         if (visible.length === 0) return <p className={css.note}>{t('picker.noFolderMatch', { query: query.trim() })}</p>
@@ -611,15 +707,25 @@ export function ProductPipelinePanel({
         <section className={`${css.section} ${css.codePane}`}>
           <div className={css.sectionHead}>
             <span className={css.browseHeading}>
-              {browseFolders.length > 0 && browsePath !== null && (
+              {(rootBrowse !== null || (browseFolders.length > 0 && browsePath !== null)) && (
                 <button type="button" className={css.iconButton} aria-label={t('picker.back')} onClick={() => {
-                  setBrowsePath(browsePath.includes('/') ? browsePath.split('/')[0] ?? null : null)
+                  if (rootBrowse !== null) {
+                    const parent = parentBrowsePath(rootBrowse.relativePath)
+                    setQuery('')
+                    if (parent === null) setRootBrowse(null)
+                    else {
+                      setRootBrowse({ label: rootBrowse.label, relativePath: parent })
+                      setRootTicket(0)
+                    }
+                    return
+                  }
+                  setBrowsePath(browsePath !== null && browsePath.includes('/') ? browsePath.split('/')[0] ?? null : null)
                   setQuery('')
                 }}>
                   <IconChevronLeftOutlineRegular size={14} />
                 </button>
               )}
-              <span className={css.sectionTitle}>{browsePath?.split('/').at(-1) ?? t('panel.section.code')}</span>
+              <span className={css.sectionTitle}>{rootTitle ?? browsePath?.split('/').at(-1) ?? t('panel.section.code')}</span>
             </span>
             <span className={css.searchRow}>
               <input
@@ -634,11 +740,12 @@ export function ProductPipelinePanel({
               <button
                 type="button"
                 className={css.iconButton}
-                aria-label={t('picker.refresh')}
-                disabled={searchingAll ? allLoading : candidatesLoading}
+                aria-label={t(rootBrowse !== null ? 'picker.directory.refresh' : 'picker.refresh')}
+                disabled={rootBrowse !== null ? rootLoading : searchingAll ? allLoading : candidatesLoading}
                 onClick={() => {
                   setOriginalRevision(current => current + 1)
-                  if (searchingAll) setAllRefresh(current => current + 1)
+                  if (rootBrowse !== null) setRootTicket(current => current + 1)
+                  else if (searchingAll) setAllRefresh(current => current + 1)
                   else onRefreshCandidates()
                 }}
               >
@@ -647,8 +754,8 @@ export function ProductPipelinePanel({
             </span>
           </div>
           <div ref={codeListRef} className={css.codeList} tabIndex={-1}
-            role={browseFolders.length > 0 && activeFolder === null ? 'navigation' : 'radiogroup'}
-            aria-label={t(browseFolders.length > 0 && activeFolder === null ? 'picker.folders.aria' : 'picker.aria')}>
+            role={rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null) ? 'navigation' : 'radiogroup'}
+            aria-label={t(rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null) ? 'picker.folders.aria' : 'picker.aria')}>
             {upload !== null && activeFolder === upload.folder && (
               <ProductUploadForm
                 capability={upload}

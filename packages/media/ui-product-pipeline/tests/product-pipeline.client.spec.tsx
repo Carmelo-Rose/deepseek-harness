@@ -8,7 +8,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
   ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
@@ -121,6 +121,7 @@ interface ChipOverrides {
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null; mainBackend?: ProductMainBackend | null }
   listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  listBrowseRoot?: (label: string, relativePath: string, force?: boolean) => Promise<readonly ProductPipelineBrowseEntry[]>
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
@@ -147,6 +148,7 @@ function renderChip(over: ChipOverrides = {}) {
     draft: initialDraft = '',
     seed,
     listCandidates = vi.fn(async () => CATALOG),
+    listBrowseRoot = vi.fn(async () => []),
     listTemplates = vi.fn(async () => TEMPLATES),
     dictionary,
     getCachedCandidates = () => CATALOG,
@@ -187,6 +189,7 @@ function renderChip(over: ChipOverrides = {}) {
       useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
       useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(roster),
       listCandidates,
+      listBrowseRoot,
       listTemplates,
       getCachedCandidates,
       parameterHistory,
@@ -328,7 +331,7 @@ describe('ProductPipelineChip', () => {
     expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
   })
 
-  it('lists a browse root after the five brands and leaves that row on the brand list', () => {
+  it('opens the browse root after the five brands and lists that directory, then a child', async () => {
     const browseFolders = [
       'IT-GZO-品牌/【IT-挂件】',
       '马克华菲-品牌/【原片-待制作】',
@@ -341,11 +344,20 @@ describe('ProductPipelineChip', () => {
       browseRootLabels: ['【商品套图-原图-运营】'],
       candidates: [],
     }
-    renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    const listBrowseRoot = vi.fn(async (_label: string, relativePath: string): Promise<readonly ProductPipelineBrowseEntry[]> => {
+      if (relativePath === '') return [{ name: 'PD62610294', kind: 'directory' }]
+      if (relativePath === 'PD62610294') return [
+        { name: 'back.jpg', kind: 'file' },
+        { name: 'front.jpg', kind: 'file' },
+      ]
+      return []
+    })
+    const listCandidates = vi.fn(async () => catalog)
+    renderChip({ getCachedCandidates: () => catalog, listCandidates, listBrowseRoot })
     openPanel()
 
     const nav = screen.getByRole('navigation', { name: '选择目录' })
-    const rows = [...nav.querySelectorAll('button, [data-browse-root]')].map(row => row.textContent?.replaceAll(/\s+/g, ''))
+    const rows = [...nav.querySelectorAll('button')].map(row => row.textContent?.replaceAll(/\s+/g, ''))
     expect(rows).toEqual([
       'IT-GZO-品牌',
       '马克华菲-品牌',
@@ -354,10 +366,23 @@ describe('ProductPipelineChip', () => {
       '型麦-得物-品牌',
       '【商品套图-原图-运营】',
     ])
-    fireEvent.click(screen.getByText('【商品套图-原图-运营】'))
-    expect(screen.getByRole('button', { name: 'IT-GZO-品牌' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '【商品套图-原图-运营】' }))
+    expect(await screen.findByRole('button', { name: 'PD62610294' })).toBeTruthy()
+    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', '', false)
     expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
-    expect(nav.querySelector('[data-browse-root]')?.textContent?.replaceAll(/\s+/g, '')).toBe('【商品套图-原图-运营】')
+    fireEvent.click(screen.getByRole('button', { name: 'PD62610294' }))
+    expect(await screen.findByText('front.jpg')).toBeTruthy()
+    expect(screen.getByText('back.jpg')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /front\.jpg/ })).toBeNull()
+    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', 'PD62610294', false)
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    expect(await screen.findByRole('button', { name: 'PD62610294' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    expect(screen.getByRole('button', { name: 'IT-GZO-品牌' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '【商品套图-原图-运营】' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    expect(screen.getByRole('button', { name: '【IT-挂件】' })).toBeTruthy()
+    expect(listBrowseRoot).toHaveBeenCalledTimes(3)
   })
 
   it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {

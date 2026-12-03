@@ -271,6 +271,33 @@ export type ProductPipelineListCandidatesResult =
   | ProductPipelineSuccess<ProductPipelineListCandidatesValue>
   | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>
 
+/** One immediate child of a configured absolute browse root. */
+export interface ProductPipelineBrowseEntry {
+  /** Child file or directory name, one path segment. */
+  readonly name: string
+  /** `directory` can be opened; `file` is a leaf of this listing. */
+  readonly kind: 'directory' | 'file'
+}
+
+/** Request for one directory level under a configured absolute browse root. */
+export interface ProductPipelineListBrowseRootRequest {
+  /** Last path segment of one configured `browseRoots` entry. */
+  readonly label: string
+  /** `/`-separated path below that root. Empty lists the root itself. */
+  readonly relativePath: string
+}
+
+/** Immediate children of one browse-root directory. */
+export interface ProductPipelineListBrowseRootValue {
+  /** Directories first, then files, each ordered by name. */
+  readonly entries: readonly ProductPipelineBrowseEntry[]
+}
+
+/** Result returned by the `listBrowseRoot` Remote operation. */
+export type ProductPipelineListBrowseRootResult =
+  | ProductPipelineSuccess<ProductPipelineListBrowseRootValue>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>
+
 /** Empty request for the `capabilities` Remote operation. */
 export interface ProductPipelineCapabilitiesRequest {}
 

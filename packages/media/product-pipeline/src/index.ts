@@ -25,7 +25,7 @@ import type {} from '@deepseek-ai/dsh-agent'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
-import { assertProductFolder, flatProductOutputName, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
+import { assertProductFolder, browseChildPath, flatProductOutputName, listDirectoryEntries, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
 import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH } from './download.ts'
 import { handleProductOriginalPreviewHttp, PRODUCT_ORIGINAL_PREVIEW_PATH } from './original-preview.ts'
 import { resolveComfyClient } from './comfyui.ts'
@@ -84,6 +84,8 @@ import type {
   ProductPipelineFailure,
   ProductPipelineInvalidRequest,
   ProductPipelineJobId,
+  ProductPipelineListBrowseRootRequest,
+  ProductPipelineListBrowseRootResult,
   ProductPipelineListCandidatesRequest,
   ProductPipelineListCandidatesResult,
   ProductPipelineListCandidatesValue,
@@ -192,8 +194,8 @@ export interface Config {
   browseFolders?: string[]
   /**
    * Absolute folders listed after the brand rows. Each row name is the path's
-   * last segment. These folders are not scanned and are not run sources.
-   * Omitted leaves the brand list unchanged.
+   * last segment. Opening a row lists that folder one level at a time.
+   * These folders are not run sources. Omitted leaves the brand list unchanged.
    */
   browseRoots?: string[]
   /** Concurrent directory operations during product discovery; defaults to 8. */
@@ -355,7 +357,7 @@ export const Config: Schema<Config> = z.object({
 
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
-  browseRoots: z.array(z.string()).default([]).description('Absolute folders listed after the brand rows. Each row name is the path last segment. These folders are not scanned and are not run sources.'),
+  browseRoots: z.array(z.string()).default([]).description('Absolute folders listed after the brand rows. Each row name is the path last segment. Opening a row lists that folder one level at a time. These folders are not run sources.'),
   candidateScanConcurrency: z.number().step(1).min(1).max(32).default(DEFAULT_CANDIDATE_SCAN_CONCURRENCY).description('Concurrent filesystem operations when listing product candidates; default 8, maximum 32.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
@@ -1301,7 +1303,8 @@ export class ProductPipeline extends Service {
    * List product folders containing an immediate `原图/` directory, grouped
    * by configured brand/business folders when present. Absolute browse-root
    * paths stay on the Host; callers receive only their last path segment.
-   * `browseRoots` are not scanned.
+   * `browseRoots` are not scanned for product folders; {@link listBrowseRoot}
+   * reads one directory level when a row is opened.
    * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
    * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured
    * folder, `root-unavailable` when a root is unreadable.
@@ -1351,6 +1354,43 @@ export class ProductPipeline extends Service {
     } catch (error: unknown) {
       if (error instanceof ProductRootFailureError) {
         // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
+        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
+        return rejected<ProductPipelineRootUnavailable>({
+          code: 'root-unavailable',
+          reason: error.reason,
+          message: productRootFailureText(error),
+        })
+      }
+      return rejected<ProductPipelineInvalidRequest>({
+        code: 'invalid-request',
+        message: asError(error).message,
+      })
+    }
+  }
+
+  /**
+   * List the immediate children of one configured absolute browse root.
+   * The caller names the root by its last path segment and a `/`-separated
+   * path below it. Child names come back; the absolute path stays on the Host.
+   * A listed file or directory is not a product-folder run.
+   * @param request - root label and path below that root. An empty path lists the root.
+   * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
+   * `root-unavailable` when that directory cannot be read.
+   */
+  @Remote('listBrowseRoot')
+  async listBrowseRoot(
+    request: ProductPipelineListBrowseRootRequest,
+  ): Promise<ProductPipelineListBrowseRootResult> {
+    try {
+      const index = this.resolved.browseRootLabels.indexOf(request.label)
+      const root = index < 0 ? undefined : this.resolved.browseRoots[index]
+      if (root === undefined) throw new Error('product-pipeline: browse root is not configured')
+      const entries = await listDirectoryEntries(browseChildPath(root, request.relativePath))
+      return success({
+        entries: Object.freeze(entries.map(entry => Object.freeze({ ...entry }))),
+      })
+    } catch (error: unknown) {
+      if (error instanceof ProductRootFailureError) {
         this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
         return rejected<ProductPipelineRootUnavailable>({
           code: 'root-unavailable',

@@ -263,14 +263,15 @@
   }
 }
 
-.browseRoot {
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .browseRoot:hover {
-    background: transparent;
-  }
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
 }
 
 .folderName {

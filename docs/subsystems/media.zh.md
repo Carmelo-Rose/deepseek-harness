@@ -701,12 +701,24 @@ downloadHref(relativePath: string): string
  * List product folders containing an immediate `原图/` directory, grouped
  * by configured brand/business folders when present. Absolute browse-root
  * paths stay on the Host; callers receive only their last path segment.
- * `browseRoots` are not scanned.
+ * `browseRoots` are not scanned for product folders; {@link listBrowseRoot}
+ * reads one directory level when a row is opened.
  * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
  * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured
  * folder, `root-unavailable` when a root is unreadable.
  */
 @Remote('listCandidates') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>
+
+/**
+ * List the immediate children of one configured absolute browse root.
+ * The caller names the root by its last path segment and a `/`-separated
+ * path below it. Child names come back; the absolute path stays on the Host.
+ * A listed file or directory is not a product-folder run.
+ * @param request - root label and path below that root. An empty path lists the root.
+ * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
+ * `root-unavailable` when that directory cannot be read.
+ */
+@Remote('listBrowseRoot') async listBrowseRoot( request: ProductPipelineListBrowseRootRequest, ): Promise<ProductPipelineListBrowseRootResult>
 
 /**
  * List verified templates with localized labels, a thumbnail URL, and page-ordered sample image URLs.
