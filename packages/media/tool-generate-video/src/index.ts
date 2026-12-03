@@ -7,6 +7,7 @@ import { generateVideo, resolveRequest, VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS }
 import type { Config, GenerateVideoArgs, GenerateVideoValue, ResolvedConfig } from './generation.ts'
 import { configuredVideoModels, videoModel } from './models.ts'
 import { VideoGenerationService } from './direct.ts'
+import { videoDiagnostics } from './diagnostics.ts'
 export { VideoGenerationService } from './direct.ts'
 export { Config, VIDEO_ASPECT_RATIOS, VIDEO_RESOLUTIONS } from './generation.ts'
 export type { GenerateVideoArgs, GenerateVideoValue, VideoAspectRatio, VideoResolution } from './generation.ts'
@@ -75,7 +76,7 @@ export function apply(ctx: Context, config: Config): void {
       render: (_args, value) => [{ type: 'text', text: summaryText(value) }],
       presentationMeta: (_args, { video, ...settings }) => ({ ...settings, files: [video] }),
     },
-    timeoutMs: resolved.timeoutMs, isConcurrencySafe: () => true,
+    timeoutMs: resolved.timeoutMs + (resolved.replyType === 'async' ? resolved.submissionTimeoutMs : 0), isConcurrencySafe: () => true,
     presentCall: args => ({ card: 'generic', title: '生成视频', kind: 'other', rawInput: args.prompt.length > 80 ? `${args.prompt.slice(0, 80)}…` : args.prompt }),
     presentResult: (_args, result) => ({ card: 'generic', title: '生成视频结果', content: result.content }),
     async execute(args: GenerateVideoArgs, exec: ToolRunContext): Promise<GenerateVideoValue> {
@@ -86,7 +87,14 @@ export function apply(ctx: Context, config: Config): void {
       const source = args.referenceVideoAttachmentId === undefined ? undefined
         : message?.content.find(part => part.type === 'file' && part.attachment.attachmentId === args.referenceVideoAttachmentId)
       if (args.referenceVideoAttachmentId !== undefined && source?.type !== 'file') throw new Error('generate_video: reference video must be attached to the current user message')
-      return generateVideo(ctx, resolved, args, refs, exec.signal, source?.type === 'file' ? source.attachment : undefined)
+      const diagnostics = videoDiagnostics(ctx, { jobId: exec.callId, model: request.model,
+        ...(exec.agent === undefined ? {} : { sessionId: exec.agent.session.id }) })
+      try {
+        return await generateVideo(ctx, resolved, args, refs, exec.signal, source?.type === 'file' ? source.attachment : undefined, diagnostics.trace)
+      } catch (error) {
+        await diagnostics.fail(error)
+        throw error
+      }
     },
   }), resolved.toolFeature === undefined ? undefined : { feature: resolved.toolFeature })
 }

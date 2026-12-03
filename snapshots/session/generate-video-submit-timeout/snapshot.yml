@@ -1,0 +1,10 @@
+version: 1
+scenario: generate-video-submit-timeout
+profile: headless
+composition: generate-video-submit-timeout
+recording: authored
+header:
+  class: generate-video
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: generate-video-tool-result

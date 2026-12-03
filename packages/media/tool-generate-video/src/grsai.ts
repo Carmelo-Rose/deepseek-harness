@@ -2,6 +2,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { errorChain, HarnessError } from '@deepseek-ai/dsh-llm'
 import type { ResolvedConfig, VideoRequest } from './generation.ts'
+import type { VideoTrace } from './diagnostics.ts'
 
 interface VendorResponse {
   id?: string
@@ -24,7 +25,9 @@ class VideoVendorHttpError extends HarnessError {
   }
 }
 
-async function readVendorResponse(response: Response, signal: AbortSignal): Promise<VendorResponse> {
+async function readVendorResponse(response: Response, signal: AbortSignal,
+  onTaskId?: (id: string) => Promise<void>,
+  onTaskFailure?: (status: 'failed' | 'violation', error: string | undefined) => Promise<void>): Promise<VendorResponse> {
   let raw: unknown
   try {
     raw = await response.json()
@@ -42,11 +45,20 @@ async function readVendorResponse(response: Response, signal: AbortSignal): Prom
       typeof result !== 'object' || result === null || ('url' in result && typeof result.url !== 'string'))))) {
     throw new Error('generate_video: vendor response has invalid task or result fields')
   }
+  if (typeof value.id === 'string' && value.id.length > 0) await onTaskId?.(value.id)
   if (!response.ok) throw new VideoVendorHttpError(response.status, value.error)
   if (value.status === 'failed' || value.status === 'violation') {
+    await onTaskFailure?.(value.status, typeof value.error === 'string' ? value.error : undefined)
     throw new Error(`generate_video: vendor ${value.status}: ${value.error ?? 'generation failed'}`)
   }
   return value
+}
+
+function reportVendorFailure(trace: VideoTrace | undefined, stage: 'submitting' | 'polling') {
+  return async (status: 'failed' | 'violation', error: string | undefined): Promise<void> => {
+    const reset = error !== undefined && /connection reset by peer|ECONNRESET/iu.test(error)
+    await trace?.(stage, { vendorStatus: status, ...(reset ? { vendorErrorCategory: 'connection-reset' as const } : {}) })
+  }
 }
 
 function resultUrl(value: VendorResponse): string | undefined {
@@ -94,10 +106,11 @@ function unknownSubmission(error: unknown): HarnessError {
  * @param apiKey - resolved deployment credential.
  * @param request - fully resolved model request, including encoded media.
  * @param signal - cancellation shared with the owning generation operation.
+ * @param trace - backend-only progress reporter.
  * @returns a temporary result URL for immediate durable download.
  */
 export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, request: VideoRequest,
-  signal: AbortSignal): Promise<string> {
+  signal: AbortSignal, trace?: VideoTrace): Promise<string> {
   const { model, prompt, resolution, duration, seed, promptSkill, images, audios, firstFrame, lastFrame, videos } = request
   const aspectRatio = model === 'minimax-h3'
     ? request.aspectRatio === '9:16' ? 'portrait' : 'landscape'
@@ -105,30 +118,58 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
   const body = JSON.stringify({ model, prompt, aspectRatio, resolution, duration, seed, promptSkill,
     images, audios, firstFrame, lastFrame, videos, replyType: config.replyType })
   if (Buffer.byteLength(body) > config.maxRequestBytes) throw new Error('generate_video: encoded request exceeds maxRequestBytes')
+  const submissionTimeout = AbortSignal.timeout(config.replyType === 'async' ? config.submissionTimeoutMs : config.timeoutMs)
+  const submissionSignal = AbortSignal.any([signal, submissionTimeout])
   let response: Response
-  try {
-    response = await fetch(config.baseUrl, {
-      method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body, signal,
-    })
-  } catch (error) {
+  for (let attempt = 1; ; attempt++) {
     signal.throwIfAborted()
-    if (notSubmitted(error)) {
+    await trace?.('submitting', { attempt })
+    try {
+      response = await fetch(config.baseUrl, {
+        method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body,
+        signal: submissionSignal, redirect: 'manual',
+      })
+      break
+    } catch (error) {
+      signal.throwIfAborted()
+      if (submissionTimeout.aborted) {
+        throw new HarnessError('generate_video: submission timed out; the provider may have accepted a paid job. Check the provider before submitting again.',
+          'VIDEO_SUBMISSION_TIMEOUT', { cause: error })
+      }
+      if (!notSubmitted(error)) throw unknownSubmission(error)
+      if (attempt === 1) {
+        await trace?.('submitting', { attempt }, error)
+        continue
+      }
       throw new HarnessError(`generate_video: provider was unreachable before acceptance: ${errorChain(error)}`, 'VIDEO_VENDOR_UNAVAILABLE', { cause: error })
     }
-    throw unknownSubmission(error)
+  }
+  if (response.status >= 300 && response.status < 400) {
+    throw unknownSubmission(new Error(`provider redirected submission with HTTP ${String(response.status)}`))
   }
   let value: VendorResponse
   try {
-    value = await readVendorResponse(response, signal)
+    value = await readVendorResponse(response, submissionSignal, async (id) => {
+      await trace?.(response.ok ? 'accepted' : 'submitting', { vendorTaskId: id })
+    }, reportVendorFailure(trace, 'submitting'))
   } catch (error) {
+    signal.throwIfAborted()
+    if (submissionTimeout.aborted) {
+      throw new HarnessError('generate_video: submission timed out; the provider may have accepted a paid job. Check the provider before submitting again.',
+        'VIDEO_SUBMISSION_TIMEOUT', { cause: error })
+    }
     if (isVideoTransportFailure(error)) throw unknownSubmission(error)
     throw error
   }
   const completed = resultUrl(value)
-  if (completed !== undefined) return completed
+  if (completed !== undefined) {
+    if (!value.id) await trace?.('accepted')
+    return completed
+  }
   if (value.status === 'succeeded') throw new Error('generate_video: completed vendor task has no downloadable video URL')
   const id = value.id
   if (id === undefined || id.length === 0) throw new Error(`generate_video: vendor response contained neither a video URL nor a job id: ${value.error ?? JSON.stringify(value)}`)
+  await trace?.('polling')
   const url = new URL(config.resultUrl)
   url.searchParams.set('id', id)
   const deadline = Date.now() + config.timeoutMs
@@ -139,10 +180,11 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
     if (Date.now() >= deadline) break
     try {
       const polled = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` }, signal })
-      value = await readVendorResponse(polled, signal)
+      value = await readVendorResponse(polled, signal, undefined, reportVendorFailure(trace, 'polling'))
     } catch (error) {
       signal.throwIfAborted()
       if (!isRetryableResultFailure(error)) throw error
+      await trace?.('polling', undefined, error)
       lastFailure = error
       continue
     }
@@ -152,7 +194,7 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
     if (value.status === 'succeeded') throw new Error('generate_video: completed vendor task has no downloadable video URL')
   }
   if (lastFailure !== undefined) {
-    throw new HarnessError(`generate_video: could not read the result of vendor job ${id}: ${errorChain(lastFailure)}`, 'VIDEO_RESULT_UNAVAILABLE', { cause: lastFailure })
+    throw new HarnessError('generate_video: could not read the vendor result before timeout', 'VIDEO_RESULT_UNAVAILABLE', { cause: lastFailure })
   }
-  throw new HarnessError(`generate_video: timed out waiting for vendor job ${id}`, 'VIDEO_RESULT_TIMEOUT')
+  throw new HarnessError('generate_video: timed out waiting for the vendor result', 'VIDEO_RESULT_TIMEOUT')
 }
