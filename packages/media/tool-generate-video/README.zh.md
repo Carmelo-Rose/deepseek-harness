@@ -40,7 +40,7 @@ Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos
 
 挂载 Session、Session Projection 与 Agent 服务时，此包还为 [Web 输入框](../../client/ui-generate-video/README.zh.md)提供生成的视频 Remote。直接请求使用同一份服务商配置，不创建 LLM Turn。运行与终态检查点保存提示词、输出参数、参考图和持久 MP4，供 Session 回放使用。服务商错误记录为失败检查点，本地取消记录为停止检查点。Host 重启后恢复 Session 时，将遗留任务标记为停止，不再次提交厂商请求。
 
-查询结果时遇到网络故障，或 GrsAI 返回结果不存在，生成器会在 `timeoutMs` 内继续查询原任务 ID。MP4 下载遇到连接失败时最多尝试三次，相邻两次间隔 `pollIntervalMs`。生成只提交一次。网络故障导致生成失败时会报告连接错误的原因。
+查询结果时遇到网络故障，或 GrsAI 返回结果不存在，生成器会在 `timeoutMs` 内继续查询原任务 ID。MP4 下载遇到连接失败时最多尝试三次，相邻两次间隔 `pollIntervalMs`。仅在发送前连接失败时自动重试一次；提交超时、中断或重定向时结果不确定，不会重新提交。请配置最终生成地址：提交不会跟随重定向。Host 在 `$DSH_HOME/storages/video_generation_diagnostics.jsonl` 追加任务 ID、可用的会话 ID、阶段、收到的厂商任务 ID、厂商状态及安全错误代码或类别，不记录提示词、素材、链接或凭据。
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -54,7 +54,8 @@ Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos
 | `maxReferenceVideoBytes` | `33554432` | 参考 MP4 字节上限，编码前及读取中检查。 |
 | `maxRequestBytes` | `134217728` | base64编码后完整 JSON 请求的字节上限。 |
 | `replyType` | `async` | `async` 轮询或厂商 `json` 响应模式。 |
-| `timeoutMs` | `1200000` | 整次调用预算。 |
+| `timeoutMs` | `1200000` | 生成预算；异步直接调用和工具调用会加上提交预算。帽子参考模板将其作为整次调用预算。 |
+| `submissionTimeoutMs` | `120000` | 异步提交和响应的最长时间，两次连接尝试共用。同步 `json` 响应使用 `timeoutMs`。 |
 | `pollIntervalMs` | `5000` | 两次结果读取之间的等待时间。 |
 | `maxVideoBytes` | `536870912` | MP4 下载字节上限。 |
 | `registerTool` | `true` | 是否注册面向模型的 `generate_video` 工具。`false` 时只保留 `videoGeneration` Remote（共享 web-app bundle 使用此值，使生成保留在直接 Remote 路径上）。 |

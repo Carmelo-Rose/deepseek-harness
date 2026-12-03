@@ -5375,7 +5375,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-video`
 
 - `inject`: `attachments` · `tools`
-- `source`: [`packages/media/tool-generate-video/src/generation.ts:23`](../packages/media/tool-generate-video/src/generation.ts)
+- `source`: [`packages/media/tool-generate-video/src/generation.ts:24`](../packages/media/tool-generate-video/src/generation.ts)
 
 ```ts config-catalog
 /** Video provider configuration. */
@@ -5394,10 +5394,12 @@ export interface Config {
   model?: string
   /** Distinct supported model IDs available to callers. */
   enabledModels?: string[]
-  /** Vendor response mode; async submits once and polls for the result. */
+  /** Vendor response mode; async polls for the result. */
   replyType?: typeof REPLY_TYPES[number]
-  /** Whole generation budget in milliseconds. */
+  /** Generation budget in milliseconds; async direct and tool calls add the submission budget. */
   timeoutMs?: number
+  /** Maximum time to submit and receive a provider response in milliseconds. */
+  submissionTimeoutMs?: number
   /** Delay between asynchronous result reads in milliseconds. */
   pollIntervalMs?: number
   /** Maximum bytes downloaded for one generated MP4. */

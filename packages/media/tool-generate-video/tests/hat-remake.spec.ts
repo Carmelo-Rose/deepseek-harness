@@ -302,6 +302,7 @@ function resolvedConfig(fixture: Fixture): ResolvedConfig {
     maxRequestBytes: 32_000_000,
     replyType: 'json',
     timeoutMs: 30_000,
+    submissionTimeoutMs: 120_000,
     pollIntervalMs: 1,
     maxVideoBytes: 8_000_000,
     maxSourceBytes: 8_000_000,
