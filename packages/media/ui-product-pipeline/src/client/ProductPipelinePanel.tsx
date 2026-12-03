@@ -545,6 +545,9 @@ export function ProductPipelinePanel({
             />
             <span className={css.templateText}>
               <strong className={css.templateName}>{name}</strong>
+              {template.provider !== undefined && (
+                <span className={css.templateProvider}>{t('template.provider', { name: template.provider })}</span>
+              )}
               {!serves && (
                 <span className={css.templateReason}>{t('template.disabled', { label: t(`range.${range}`) })}</span>
               )}

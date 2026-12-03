@@ -675,11 +675,13 @@
 
 /* Dimmed, never hidden: the reason stays legible at full contrast. */
 .templateCard[data-disabled] .preview,
-.templateCard[data-disabled] .templateName {
+.templateCard[data-disabled] .templateName,
+.templateCard[data-disabled] .templateProvider {
   opacity: 0.45;
 }
 
-.templateReason {
+.templateReason,
+.templateProvider {
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;

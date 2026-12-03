@@ -46,11 +46,11 @@
       "kind": "asset"
     },
     "source-map.json": {
-      "sha256": "610208f431bce67c4d30ae70d5035c7c6d35ea3cfe97080f37b7a16a5ea3c18b",
+      "sha256": "057584bbc79375beb9d3973b19e25b2f9cf8c3f65b91751d1bd54ef7e0c6646b",
       "kind": "asset"
     },
     "template.json": {
-      "sha256": "1c50b783d4d7908dd57092111880105a90ed14a7d6e783e711d8f771544f73d6",
+      "sha256": "bf456e319a9cd0679657d6bb25b8971fe41dd5381158b075ae3a9f8566f71685",
       "kind": "template"
     }
   }

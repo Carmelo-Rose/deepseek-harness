@@ -97,6 +97,8 @@ export interface ProductTemplateChoice {
    * absent means the picker composes the heading from `brand` and `category`.
    */
   readonly shelfName?: { readonly zh: string }
+  /** Source-sheet creator shown under the template name. Absent when that sheet recorded none. */
+  readonly provider?: string
   /** Deliverable branches this template serves; other ranges are refused. */
   readonly supportedRanges: readonly ProductPipelineRange[]
   /** Card image URL; the Host catalog serves a compact thumbnail. */
