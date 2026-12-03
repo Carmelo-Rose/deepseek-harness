@@ -145,6 +145,9 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
     }
   }
   if (response.status >= 300 && response.status < 400) {
+    try {
+      await response.body?.cancel()
+    } catch (_error) { /* Keep the submission outcome unknown if response cleanup fails. */ }
     throw unknownSubmission(new Error(`provider redirected submission with HTTP ${String(response.status)}`))
   }
   let value: VendorResponse

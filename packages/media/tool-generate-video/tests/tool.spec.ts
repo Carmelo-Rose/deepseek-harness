@@ -273,6 +273,26 @@ describe('generate_video', () => {
     }
   })
 
+  it.each([false, true])('attempts to cancel a redirect response and preserves the unknown outcome: %s', async (cleanupFails) => {
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true
+        if (cleanupFails) throw new Error('cleanup failed')
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 307, headers: { location: '/redirected' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await call({ prompt: '纸飞机' })
+
+    expect(result).toMatchObject({
+      isError: true, error: { info: { name: 'HarnessError', code: 'VIDEO_SUBMISSION_OUTCOME_UNKNOWN' } },
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(cancelled).toBe(true)
+  })
+
   it('does not resubmit when the submission response body times out', async () => {
     await fiber.dispose()
     fiber = await ctx.plugin(ToolGenerateVideo, {
