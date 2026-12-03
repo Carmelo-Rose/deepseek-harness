@@ -17,7 +17,9 @@ export interface ManagedConversationBinding {
 
 const requestBindingSymbol = Symbol.for('@deepseek-ai/dsh-util-values/managed-conversation-requests')
 const realm: typeof globalThis & { [requestBindingSymbol]?: WeakMap<AbortSignal, ManagedConversationBinding> } = globalThis
-const requestBindings = realm[requestBindingSymbol] ??= new WeakMap()
+// A unique-symbol read is typed as the map itself, so name the missing case before installing one shared map.
+const currentBindings: WeakMap<AbortSignal, ManagedConversationBinding> | undefined = realm[requestBindingSymbol]
+const requestBindings = currentBindings ?? (realm[requestBindingSymbol] = new WeakMap())
 
 /** Model consumers that can be configured independently. */
 export type ManagedModelSlot = 'conversation' | 'imageToPrompt' | 'videoToPrompt' | 'dewuJudge' | 'complianceVision' | 'productAngle'

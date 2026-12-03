@@ -27,7 +27,7 @@ it.skipIf(webSnapshotMode() === 'record')('replays a BC publication and its clea
   const deployments = join(root, 'tenant-deployments.json')
   vi.stubEnv('DSH_CONVERSATION_DEPLOYMENTS_FILE', deployments)
   vi.stubEnv('DSH_GATEWAY_USER', 'test')
-  await using environment = { async [Symbol.asyncDispose]() { vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }) } }
+  await using _environment = { async [Symbol.asyncDispose]() { vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }) } }
   await writeFile(key, 'fixture-key')
   const scaffold = await launchWebScaffold({
     firstUse: true,

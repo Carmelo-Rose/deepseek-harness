@@ -232,7 +232,7 @@ export function apply(ctx: Context, config: Config): void {
           if (process.env.DSH_CONVERSATION_MODELS !== undefined) {
             const llm = connectionCtx.get('llm')
             const candidates = process.env.DSH_CONVERSATION_MODELS.split(',').filter(Boolean)
-            const checks = await Promise.allSettled(candidates.map(async candidate => {
+            const checks = await Promise.allSettled(candidates.map(async (candidate) => {
               if (llm === undefined) throw new Error('LLM runtime is unavailable')
               const [provider, model] = candidate.split('/', 2)
               if (!provider || !model) throw new Error('Invalid managed model candidate')

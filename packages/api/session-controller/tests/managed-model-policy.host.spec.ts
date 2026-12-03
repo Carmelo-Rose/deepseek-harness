@@ -34,7 +34,7 @@ class RecordingAdapter extends LlmAdapter {
   }
 }
 
-it.each([true, false])('reads each new assignment in an existing conversation (initially assigned: %s)', async initiallyAssigned => {
+it.each([true, false])('reads each new assignment in an existing conversation (initially assigned: %s)', async (initiallyAssigned) => {
   const directory = mkdtempSync(join(tmpdir(), 'session-managed-deployments-'))
   const deployments = join(directory, 'tenant-deployments.json')
   const policies: Record<string, { file: string; sha256: string; keyFile: string; planKeyFile: string }> = {}
