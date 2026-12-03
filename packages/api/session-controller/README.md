@@ -31,7 +31,7 @@ Prompt retries use the request identity in the first committed inbox insertion, 
 
 The controller reads a Session's recorded preset through the optional `agentPresets.presetForSession(session)` service method. A null result means no preset was recorded; an absent service means preset identity is unavailable to the controller.
 
-Before each ordinary conversation turn the controller samples the deployment's managed model policy for the `conversation` slot through `@deepseek-ai/dsh-util-values/managed-model-routing`. A route selects provider `baoluo-qianwen` with the policy's model and records the switch as a durable `model/selection`; a null route restores `agentDefaultModel.currentSelection()` when the current provider is that managed route. An unreadable or invalid policy fails the turn instead of falling back to the configured model.
+At the start of each ordinary conversation turn, the controller reads the current published `conversation` route and holds its credential for requests in that turn. A changed route records a durable `model/selection`. A null route restores the configured default in a Session currently using a managed Qianwen provider. An invalid publication fails the turn.
 
 History pages and follow opening snapshots carry one `{ type: 'event', event: SessionWireEvent }` record per durable Session event. The Client retains each accepted record as one durable `SessionEventLikeEntry`; Assistant token boundaries remain inside the compact stream on `assistant/message` or `assistant/attempt`. Tool arguments, result content, failures, and `tool/result.data.meta` pass through unchanged; the controller does not resolve a Tool definition, run a presenter, or attach UI data.
 
