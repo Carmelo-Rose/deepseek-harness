@@ -182,8 +182,8 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     }
     const sampleCount = sheetSamples[choice.workflowId]
       ?? (['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
-      : choice.workflowId === 'hat-it-street-style-v1' ? 6
-        : choice.workflowId.startsWith('miniso-') ? (choice.workflowId === 'miniso-antler-gloves-v1' ? 9 : 10) : 1)
+        : choice.workflowId === 'hat-it-street-style-v1' ? 6
+          : choice.workflowId.startsWith('miniso-') ? (choice.workflowId === 'miniso-antler-gloves-v1' ? 9 : 10) : 1)
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)

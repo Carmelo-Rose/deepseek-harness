@@ -7,6 +7,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { errorChain, HarnessError } from '@deepseek-ai/dsh-llm'
 import { generateVideoUrl, isVideoTransportFailure } from './grsai.ts'
+import type { VideoTrace } from './diagnostics.ts'
 import { configuredVideoModels, videoModel } from './models.ts'
 import type { VideoAspectRatio, VideoInputMode, VideoModelId, VideoResolution } from './models.ts'
 
@@ -35,10 +36,12 @@ export interface Config {
   model?: string
   /** Distinct supported model IDs available to callers. */
   enabledModels?: string[]
-  /** Vendor response mode; async submits once and polls for the result. */
+  /** Vendor response mode; async polls for the result. */
   replyType?: typeof REPLY_TYPES[number]
-  /** Whole generation budget in milliseconds. */
+  /** Generation budget in milliseconds; async direct and tool calls add the submission budget. */
   timeoutMs?: number
+  /** Maximum time to submit and receive a provider response in milliseconds. */
+  submissionTimeoutMs?: number
   /** Delay between asynchronous result reads in milliseconds. */
   pollIntervalMs?: number
   /** Maximum bytes downloaded for one generated MP4. */
@@ -67,7 +70,8 @@ export const Config: Schema<Config> = z.object({
   model: z.string().default('minimax-h3').description('Default enabled video model.'),
   enabledModels: z.array(z.string()).default(['minimax-h3', 'wan-3.0']).description('Distinct supported model IDs available to callers.'),
   replyType: z.union([...REPLY_TYPES]).default('async').description('Vendor response mode.'),
-  timeoutMs: z.number().step(1).min(1).default(20 * 60_000).description('Whole generation budget in milliseconds.'),
+  timeoutMs: z.number().step(1).min(1).default(20 * 60_000).description('Generation budget; async direct and tool calls add the submission budget.'),
+  submissionTimeoutMs: z.number().step(1).min(1).default(120_000).description('Maximum time for submission and its response.'),
   pollIntervalMs: z.number().step(1).min(1).default(5_000).description('Delay between result requests.'),
   maxVideoBytes: z.number().step(1).min(12).default(512 * 1024 * 1024).description('Maximum downloaded MP4 bytes.'),
   maxSourceBytes: z.number().step(1).min(12).default(100 * 1024 * 1024).description('Maximum hat-remake source-video bytes.'),
@@ -221,7 +225,7 @@ async function videoDataUrl(ctx: Context, ref: FileAttachmentRef, config: Resolv
   return `data:video/mp4;base64,${data.toString('base64')}`
 }
 
-async function fetchVideo(url: string, signal: AbortSignal, pauseMs: number): Promise<Response> {
+async function fetchVideo(url: string, signal: AbortSignal, pauseMs: number, trace?: VideoTrace): Promise<Response> {
   for (let retries = DOWNLOAD_TRANSPORT_ATTEMPTS - 1; ; retries--) {
     try {
       return await fetch(url, { redirect: 'follow', signal })
@@ -230,6 +234,7 @@ async function fetchVideo(url: string, signal: AbortSignal, pauseMs: number): Pr
       if (retries === 0 || !isVideoTransportFailure(error)) {
         throw new HarnessError(`generate_video: video download failed: ${errorChain(error)}`, 'VIDEO_DOWNLOAD_FAILED', { cause: error })
       }
+      await trace?.('downloading', undefined, error)
     }
     await wait(pauseMs, undefined, { signal })
   }
@@ -271,10 +276,13 @@ async function *videoChunks(response: Response, maxBytes: number): AsyncIterable
  * @param references - admitted images or the ordered first/last frame pair.
  * @param signal - cancellation for encoding, submission, polling and download. Download connection failures allow up to three attempts.
  * @param sourceVideo - Session-authorized reference video.
+ * @param trace - backend-only progress reporter.
  * @returns resolved settings and the generated durable attachment.
  */
 export async function generateVideo(ctx: Context, config: ResolvedConfig, args: GenerateVideoArgs,
-  references: readonly ImageAttachmentRef[], signal: AbortSignal, sourceVideo?: FileAttachmentRef): Promise<GenerateVideoValue> {
+  references: readonly ImageAttachmentRef[], signal: AbortSignal, sourceVideo?: FileAttachmentRef,
+  trace?: VideoTrace): Promise<GenerateVideoValue> {
+  await trace?.('preparing')
   assertVideoConfigured(config)
   const apiKey = config.apiKey?.trim() || process.env[config.apiKeyEnv]?.trim()
   if (!apiKey) throw new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
@@ -297,9 +305,11 @@ export async function generateVideo(ctx: Context, config: ResolvedConfig, args: 
     request.videos = [{ url: await videoDataUrl(ctx, sourceVideo, config, signal),
       startSeconds: args.startSeconds ?? 0, requireAudio: args.requireAudio ?? false }]
   } else if (sourceVideo !== undefined) throw new Error('generate_video: reference video requires video-reference mode')
-  const temporaryUrl = await generateVideoUrl(config, apiKey, request, signal)
-  const response = await fetchVideo(temporaryUrl, signal, config.pollIntervalMs)
+  const temporaryUrl = await generateVideoUrl(config, apiKey, request, signal, trace)
+  await trace?.('downloading')
+  const response = await fetchVideo(temporaryUrl, signal, config.pollIntervalMs, trace)
   const video = await ctx.attachments.saveFileStream({ data: videoChunks(response, config.maxVideoBytes), name: `${request.model}.mp4`, signal })
+  await trace?.('completed')
   return {
     model: request.model, prompt: request.prompt, aspectRatio: request.aspectRatio,
     resolution: request.resolution, duration: request.duration, inputMode: request.inputMode,

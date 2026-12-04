@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-tool-video-to-prompt'
 import { z } from 'zod'
 import { assertVideoConfigured, generateVideo, type GenerateVideoArgs, type ResolvedConfig } from './generation.ts'
 import type { HatRemakeCheckpoint } from './direct-types.ts'
+import type { VideoTrace } from './diagnostics.ts'
 
 const planSchema = z.object({
   supported: z.boolean(), reason: z.string().max(1000),
@@ -65,6 +66,7 @@ export interface HatRemakeProgress {
  * @param input - source video, product image, trim offset, and scoped user notes.
  * @param signal - cancellation signal for this preview.
  * @param checkpoint - callback that records each durable workflow checkpoint.
+ * @param trace - backend-only video progress reporter.
  * @returns the generated video attachment with source audio restored when present.
  */
 export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
@@ -72,7 +74,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
   product: ImageAttachmentRef
   startSeconds: number
   notes: string
-}, signal: AbortSignal, checkpoint: (value: HatRemakeProgress) => void): Promise<FileAttachmentRef> {
+}, signal: AbortSignal, checkpoint: (value: HatRemakeProgress) => void, trace?: VideoTrace): Promise<FileAttachmentRef> {
   const fs = ctx.get('fs')
   const subprocess = ctx.get('subprocess')
   const analysis = ctx.get('videoPromptAnalysis')
@@ -188,7 +190,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
     checkpoint({ references, remake })
     const args: GenerateVideoArgs = { model: 'minimax-h3', prompt, aspectRatio: aspectRatio === 'portrait' ? '9:16' : '16:9', resolution: '480p', duration: 10,
       referenceAudioUrls: audioUrl === undefined ? [] : [audioUrl] }
-    const generated = await generateVideo(ctx, config, args, [...references, productReference], signal)
+    const generated = await generateVideo(ctx, config, args, [...references, productReference], signal, undefined, trace)
     const native = await writeStored(generated.video, 'native.mp4', config.maxVideoBytes)
     remake = { ...remake, stage: 'audio' }
     checkpoint({ remake })
