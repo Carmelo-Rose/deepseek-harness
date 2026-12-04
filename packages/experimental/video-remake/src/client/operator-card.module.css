@@ -1,0 +1,26 @@
+.card {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.card p { margin: 0; }
+.card strong { font-weight: 600; }
+.header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.status, .meta, .path > span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.status[data-stage='delivered'] { color: var(--dsw-alias-label-primary); }
+.files { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.files li { display: flex; flex-wrap: wrap; gap: 4px 8px; min-inline-size: 0; }
+.files li > span { color: var(--dsw-alias-label-secondary); }
+.files a { color: var(--dsw-alias-state-business-primary); }
+.notes { white-space: pre-wrap; }
+.handoff, .delivery, .path { display: grid; gap: 5px; min-inline-size: 0; }
+.delivery { border-block-start: 0.5px solid var(--dsw-alias-border-l2); padding-block-start: 8px; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.actions > span { max-inline-size: 100%; }
+.card code { user-select: text; }

@@ -21,6 +21,9 @@
       "path": "../../session/session-projection"
     },
     {
+      "path": "../../session/session-title"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {

@@ -1,20 +1,22 @@
 /** Model-aware reference materials inside the composer menu. */
-import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Checkbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { VideoInputMode, VideoModelDescriptor } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { audioReferences, type createVideoStore } from './settings.ts'
 import css from './VideoDock.module.css'
 
-/** Scoped material controls and the shared upload picker. */
+/** Scoped controls for materials added through the composer. */
 export type VideoDockProps = PropsStore<ReturnType<typeof createVideoStore>> & PropsLocale<'generateVideo'>
-  & { pickAttachments: () => void; model: VideoModelDescriptor; attachmentCount: number }
+  & { model: VideoModelDescriptor; attachmentCount: number }
 
-/** Render only material combinations supported by the selected model. */
-export function VideoDock({ useStore, actions, t, pickAttachments, model, attachmentCount }: VideoDockProps) {
+/** Edit the reference modes and settings of a video draft.
+ * @param props - Scoped draft actions, model limits and the number of attached files.
+ * @returns Material controls for the selected workflow and reference mode.
+ */
+export function VideoDock({ useStore, actions, t, model, attachmentCount }: VideoDockProps) {
   const settings = useStore(value => value)
   if (settings.workflow === 'hat-reference-v1') return <section className={css.dock} aria-label={t('composer.references')}>
-    <p>{t('template.hat.attachments')}</p><p>{t('template.hat.output')}</p><p>{t('template.hat.audio')}</p>
-    <Button variant="outline" size="sm" onClick={pickAttachments}>{t('materials.add')}</Button>
+    <p className={css.hint}>{t('template.hat.attachments')}</p><p className={css.hint}>{t('template.hat.audio')}</p>
   </section>
   const invalidAudio = audioReferences(settings.audioUrls, model.maxAudios) === null
   const canChangeMode = attachmentCount === 0 && settings.audioUrls.trim() === ''
@@ -27,7 +29,6 @@ export function VideoDock({ useStore, actions, t, pickAttachments, model, attach
       </select>
     </label>
     {!canChangeMode && <p className={css.hint}>{t('materials.changeHint')}</p>}
-    {!model.inputModes.includes(settings.inputMode) && <p className={css.error} role="alert">{t('materials.unsupported')}</p>}
     {settings.inputMode === 'frames' ? <>
       <p className={css.hint}>{t('materials.framesHint')}</p>
       {(['first', 'last'] as const).map(role => <label className={css.field} key={role}>
@@ -59,6 +60,5 @@ export function VideoDock({ useStore, actions, t, pickAttachments, model, attach
         </details>
       </>}
     </>}
-    <Button variant="outline" size="sm" onClick={pickAttachments}>{t('materials.add')}</Button>
   </section>
 }

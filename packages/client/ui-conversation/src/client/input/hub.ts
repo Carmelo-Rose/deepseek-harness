@@ -113,6 +113,7 @@ export class InputHub implements SessionInputResolver {
         return {
           id: focus.storeFor(binding.sessionId).getSnapshot(),
           direct: focus.submitInterceptorRequiredFor(binding.sessionId).getSnapshot(),
+          ...(focus.literalInputFor(binding.sessionId) ? { literal: true as const } : {}),
         }
       },
       submissionState: () => {
@@ -170,7 +171,11 @@ export class InputHub implements SessionInputResolver {
     // The one teardown axis: listeners, shell, and map entries all ride the
     // scope fiber (nothing here outlives the scope).
     actx.effect(() => {
+      const focus = this.conversation().toolFocus
       const offs = [
+        focus.storeFor(binding.sessionId).subscribe(() => {
+          if (focus.literalInputFor(binding.sessionId)) shell.dismissTriggerMenus()
+        }),
         actx.on('slash/input-begin-command', req =>
           shell.beginCommand(req.claim, req.span) ? true : undefined),
         actx.on('slash/input-insert-reference', req =>

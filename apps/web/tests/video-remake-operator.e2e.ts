@@ -1,0 +1,148 @@
+/** Daily video remake task cards through the Web profile and private gateway callback. */
+import { createHmac } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-workspace'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { chromium } from 'playwright'
+import { expect, it, vi } from 'vitest'
+import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, recordFixture, seedSession, webSnapshotMode } from './scaffold.ts'
+import { newEnglishPage } from './support.ts'
+
+const packagePath = fileURLToPath(new URL('../../../packages/experimental/video-remake/package.json', import.meta.url))
+const snapshot = fileURLToPath(new URL('../../../snapshots/web/video-remake-operator/', import.meta.url))
+const jobId = '51111111-2222-4333-8444-555555555555'
+const secondJobId = '61111111-2222-4333-8444-555555555555'
+const thirdJobId = '71111111-2222-0333-0444-555555555555'
+const date = '2026-12-03'
+const nextDate = '2026-12-04'
+const filename = 'final.mp4'
+const deliveryDirectory = 'P:\\Baoluo\\Remakes'
+const ready = {
+  jobId, mode: 'product', stage: 'ready', workDirectory: `${deliveryDirectory}\\work\\${jobId}`,
+  deliveryDirectory, submitter: 'tester', submittedAt: `${date}T18:30:00.000Z`, notes: 'Keep the original framing.',
+  files: [{ role: 'source', name: 'original.mp4' }, { role: 'product', name: 'product.png' }],
+}
+const delivered = { jobId, mode: 'product', stage: 'delivered', filename, directory: deliveryDirectory }
+const token = 'local-operator-fixture-secret'
+const authorization = `Bearer ${createHmac('sha256', token).update('video-remake-event-v1').digest('hex')}`
+
+it('groups tasks into daily Sessions and updates the same card after explicit delivery', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-web-video-operator-'))
+  const overlay = join(root, 'operator.overlay.yml')
+  const fixture = join(snapshot, 'session.v4.jsonl')
+  const mode = webSnapshotMode()
+  vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', token)
+  try {
+    await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
+    const scaffold = await launchWebScaffold({ extraOverlayPath: overlay, extraInstallAnchors: [packagePath] })
+    try {
+      const operatorCwd = join(scaffold.workspaceCwd, 'incoming')
+      await mkdir(operatorCwd)
+      const workspace = await scaffold.ctx.workspaceRegistry.create(operatorCwd, 'Video remake workbench')
+      const sessionId = SessionId(`video-remake-${date}`)
+      const nextSessionId = SessionId(`video-remake-${nextDate}`)
+      const notify = (day: string, record: object, bearer = authorization, workspaceId: string = workspace.id) =>
+        scaffold.hostFetch('/api/internal/video-remake/operator-events', {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: bearer },
+          body: JSON.stringify({ workspaceId, date: day, record }),
+        })
+      expect((await notify(date, ready, 'Bearer invalid')).status).toBe(401)
+      expect((await notify(date, ready, authorization, 'missing-workspace')).status).toBe(404)
+      expect((await notify(date, delivered)).status).toBe(409)
+      const another = (id: string) => ({ ...ready, jobId: id, workDirectory: `${deliveryDirectory}\\work\\${id}` })
+      const sameDay = await Promise.all([notify(date, ready), notify(date, ready), notify(date, another(secondJobId))])
+      for (const response of sameDay) {
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ ok: true, sessionId })
+      }
+      const nextDay = await notify(nextDate, another(thirdJobId))
+      expect(nextDay.status).toBe(200)
+      expect(await nextDay.json()).toEqual({ ok: true, sessionId: nextSessionId })
+      await scaffold.ctx.workspaceRegistry.archiveSession(nextSessionId)
+      expect((await notify(nextDate, another(thirdJobId))).status).toBe(200)
+      expect(scaffold.ctx.workspaceRegistry.archivedSessionIds).toContain(nextSessionId)
+      expect((await notify(nextDate, another(secondJobId))).status).toBe(200)
+      expect(scaffold.ctx.workspaceRegistry.archivedSessionIds).not.toContain(nextSessionId)
+      expect((await notify(date, { ...ready, notes: 'changed request' })).status).toBe(409)
+      expect(workspace.sessionIds).toEqual(expect.arrayContaining([sessionId, nextSessionId]))
+      const { items } = await scaffold.ctx.sessionController.list({}, new AbortController().signal)
+      expect(items.find(item => item.sessionId === sessionId)).toMatchObject({ blank: false })
+      expect(scaffold.ctx.sessions.get(sessionId)?.ownEvents().find(event => event.type === 'session/title')?.data)
+        .toMatchObject({ title: date })
+
+      const browser = await chromium.launch()
+      try {
+        const page = await newEnglishPage(browser)
+        expect((await page.request.get(scaffold.authenticatedUrl)).ok()).toBe(true)
+        const actions: string[] = []
+        await page.route('**/api/video-remake/**', async (route) => {
+          const path = new URL(route.request().url()).pathname
+          if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
+          actions.push(path)
+          if (path.endsWith('/deliver')) {
+            expect(route.request().postDataJSON()).toEqual({})
+            const response = await notify(date, delivered)
+            expect(response.status).toBe(200)
+          }
+          await route.fulfill({ json: { id: jobId, stage: path.endsWith('/deliver') ? 'delivered' : 'claimed' } })
+        })
+        const open = async (id: SessionId): Promise<void> => {
+          const url = new URL(scaffold.baseUrl)
+          url.searchParams.set('session', id)
+          await page.goto(url.href)
+          await page.getByRole('region', { name: 'Video remake task' }).first().waitFor({ timeout: 15_000 })
+        }
+        await open(sessionId)
+        const cards = page.getByRole('region', { name: 'Video remake task' })
+        await expect.poll(() => cards.count()).toBe(2)
+        const task = page.locator(`[data-video-remake-operator="${jobId}"]`)
+        expect(await task.getByRole('link', { name: 'original.mp4' }).getAttribute('href'))
+          .toBe(`/api/video-remake/jobs/${jobId}/files/0?inline=1`)
+        await page.evaluate(() => {
+          Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+            writeText: async (text: string) => { window.sessionStorage.setItem('test-remake-prompt', text) },
+          } })
+        })
+        await task.getByRole('button', { name: 'Copy task prompt' }).click()
+        await task.getByText('Copied to clipboard').waitFor()
+        const copied = await page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))
+        expect(copied).toContain(`${ready.workDirectory}\\request.json`)
+        expect(copied).toContain(`video-clone-jobs/baoluo-${jobId}`)
+        expect(copied).toContain(`${ready.workDirectory}\\delivery.json`)
+        expect(await task.getByRole('textbox').count()).toBe(0)
+        expect(actions).toHaveLength(0)
+        await task.getByRole('button', { name: 'Deliver', exact: true }).click()
+        await task.getByText('Delivered', { exact: true }).waitFor()
+        expect(actions).toEqual([`/api/video-remake/jobs/${jobId}/claim`, `/api/video-remake/jobs/${jobId}/deliver`])
+        expect((await notify(date, delivered)).status).toBe(200)
+        expect((await notify(date, { ...delivered, filename: 'different.mp4' })).status).toBe(409)
+        expect(scaffold.ctx.sessions.get(sessionId)?.ownEvents().filter(event => event.type === 'turn/start')).toHaveLength(0)
+
+        if (mode === 'replay') {
+          const restoredId = SessionId('video-remake-2026-12-05')
+          await seedSession(scaffold, await readFile(fixture, 'utf8'), restoredId)
+          await open(restoredId)
+        } else {
+          await recordFixture(scaffold, sessionId, fixture)
+          await open(sessionId)
+        }
+        const settled = '[data-video-remake-operator]:has([data-stage="delivered"])'
+        await page.locator(settled).getByText(filename, { exact: true }).waitFor()
+        expect(await page.locator(settled).count()).toBe(1)
+        await compareOrRefreshGolden(join(snapshot, 'operator.expected.md'),
+          await captureStableAria(page, settled, scaffold.workspaceCwd), mode)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await scaffold.close()
+    }
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
+}, 120_000)

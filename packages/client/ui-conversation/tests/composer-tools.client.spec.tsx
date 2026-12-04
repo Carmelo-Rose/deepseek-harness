@@ -83,7 +83,7 @@ function fixture(roster: readonly ComposerTool[] = [
     useToolFocus: bindSnapshotSelector(focus),
     t: ((key: string) => key) as ComponentProps<typeof ComposerTools>['t'],
   } as ComponentProps<typeof ComposerTools>
-  return { props, activate, counts }
+  return { props, activate, counts, focus }
 }
 
 it('uses the chip activation registered for More and the chip button', () => {
@@ -142,4 +142,21 @@ it('shows a composer-tool tag in More and leaves untagged tools unlabeled', () =
   const alpha = screen.getByRole('menuitem', { name: 'Alpha' })
   expect(within(beta).getByText('实验')).toBeTruthy()
   expect(within(alpha).queryByText('实验')).toBeNull()
+})
+
+it('mounts focused-only tools when selected and never offers them from More', () => {
+  const { props, focus } = fixture([
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta', focusedOnly: true },
+  ])
+  const view = render(<ComposerTools {...props} />)
+  expect(view.container.querySelector('[data-tool-id="beta"]')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'shortcuts.more' }))
+  expect(screen.getByRole('menuitem', { name: 'Alpha' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Beta' })).toBeNull()
+
+  layout.visible = ['beta']
+  act(() => { focus.set('beta') })
+  expect(screen.getByRole('button', { name: 'beta chip' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: 'Beta' })).toBeNull()
 })

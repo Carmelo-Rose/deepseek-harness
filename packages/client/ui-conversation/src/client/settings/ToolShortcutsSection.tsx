@@ -34,7 +34,7 @@ export type ToolShortcutsSectionProps =
  */
 export function ToolShortcutsSection({ usePreference, useTools, setPinned, reset, renderSlot, t }: ToolShortcutsSectionProps) {
   const preference = usePreference(value => value)
-  const tools = useTools(value => value)
+  const tools = useTools(value => value).filter(tool => tool.focusedOnly !== true)
   const disabled = preference.status !== 'ready' || !preference.writable || preference.busy
   return (
     <section className={css.section} aria-busy={preference.busy}>

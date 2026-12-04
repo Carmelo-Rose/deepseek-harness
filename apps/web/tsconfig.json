@@ -62,6 +62,8 @@
     "tests/video-direct-generation.e2e.ts",
     "tests/product-pipeline-parameters.e2e.ts",
     "tests/luopan-report.e2e.ts",
+    "tests/video-remake.e2e.ts",
+    "tests/video-remake-operator.e2e.ts",
     "tests/search-empty-include.e2e.ts",
     "tests/code-card-layout.e2e.ts",
     "tests/code-language.snapshot.ts",

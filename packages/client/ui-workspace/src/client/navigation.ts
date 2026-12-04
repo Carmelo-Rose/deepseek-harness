@@ -39,7 +39,7 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
   /**
-   * Select a Session and show its Conversation as one UI navigation action.
+   * Select a Session and show its Conversation, superseding unfinished navigation.
    * @param target - known Session identity or durable direct-parent subagent address to display.
    */
   openSession(target: SessionTarget): void
@@ -306,7 +306,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   openSession(target: SessionTarget): void {
-    this.replaceMain(target, this.lifetime.signal, 'reveal')
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    this.replaceMain(target, navigation, 'reveal')
   }
 
   /**
