@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { ImageLightbox } from '../src/ImageLightbox.tsx'
@@ -7,6 +8,18 @@ import { ImageLightbox } from '../src/ImageLightbox.tsx'
 afterEach(cleanup)
 
 const labels = { dialog: '原图预览', close: '关闭原图预览' }
+
+/** Gallery width rules, read from the repo root. The thread-safe pool does not give this file a file-scheme URL. */
+function lightboxCss(): string {
+  return readFileSync('packages/client/ui-primitives/src/ImageLightbox.module.css', 'utf8')
+}
+
+function cssRule(selector: string): string {
+  const css = lightboxCss()
+  const start = css.indexOf(`${selector} {`)
+  if (start < 0) throw new Error(`missing ${selector}`)
+  return css.slice(start, css.indexOf('}', start) + 1)
+}
 
 describe('ImageLightbox', () => {
   it('shows the supplied title and starts a new image load when returning to a failed frame', () => {
@@ -73,6 +86,41 @@ describe('ImageLightbox', () => {
     expect(onClose).not.toHaveBeenCalled()
     const mask = document.querySelector('[aria-hidden="true"]') as HTMLElement
     fireEvent.mouseDown(mask)
+    expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.mouseDown(view.getByRole('dialog', { name: '原图预览' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes from the dim area the gallery covers, and keeps the image and strip', () => {
+    const onClose = vi.fn()
+    const onSelectThumbnail = vi.fn()
+    const frames = [
+      { src: 'blob:one', label: '第 1 张' },
+      { src: 'blob:two', label: '第 2 张' },
+    ]
+    const view = render(<ImageLightbox
+      src="blob:one" alt="原图" labels={{ ...labels, position: '第 1 / 共 2 张' }}
+      thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={onSelectThumbnail} onClose={onClose}
+    />)
+    fireEvent.mouseDown(view.getByRole('img', { name: '原图' }))
+    fireEvent.click(view.getByRole('button', { name: '第 2 张' }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onSelectThumbnail).toHaveBeenCalledWith(1)
+    const image = view.getByRole('img', { name: '原图' })
+    const strip = view.getByRole('button', { name: '第 1 张' }).parentElement
+    const frame = image.parentElement
+    expect(frame).toBe(strip?.parentElement)
+    expect(frame).toBe(view.getByText('第 1 / 共 2 张').parentElement)
+    const gallery = cssRule('.gallery')
+    const thumbs = cssRule('.thumbs')
+    expect(gallery).toMatch(/(?<![\w-])width:\s*max-content/)
+    expect(gallery).toMatch(/grid-template-columns:\s*max-content/)
+    expect(gallery).not.toMatch(/(?<![\w-])width:\s*min\(100%,\s*1600px\)/)
+    expect(thumbs).toMatch(/width:\s*0/)
+    expect(thumbs).toMatch(/min-width:\s*100%/)
+    expect(thumbs).toMatch(/overflow-x:\s*auto/)
+    if (frame === null) throw new Error('expected the image frame')
+    fireEvent.mouseDown(frame)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
