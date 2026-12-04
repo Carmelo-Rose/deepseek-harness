@@ -161,7 +161,7 @@ export async function handleProductOriginalPreviewHttp(
         const cached = await options?.cache?.get(key)
         if (cached !== undefined) {
           request.signal.throwIfAborted()
-          return respond(cached, 200, 'image/webp', cacheControl)
+          return respond(new Uint8Array(cached), 200, 'image/webp', cacheControl)
         }
         if (mode === 'display' && await displayFitsOriginal(bytes)) {
           request.signal.throwIfAborted()
@@ -171,7 +171,7 @@ export async function handleProductOriginalPreviewHttp(
           const image = await encodePreviewWebp(bytes, mode === 'thumb' ? PREVIEW_THUMB_EDGE : PREVIEW_DISPLAY_EDGE, mode === 'thumb' ? 75 : 80)
           request.signal.throwIfAborted()
           await options?.cache?.put(key, image)
-          return respond(image, 200, 'image/webp', cacheControl)
+          return respond(new Uint8Array(image), 200, 'image/webp', cacheControl)
         } catch (_error: unknown) {
           request.signal.throwIfAborted()
           return respond(INVALID_IMAGE, 422)

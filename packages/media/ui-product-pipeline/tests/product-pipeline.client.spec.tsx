@@ -683,6 +683,8 @@ describe('ProductPipelineChip', () => {
     expect(await screen.findByText('型麦-IT街头帽')).toBeTruthy()
     // The original composed heading is replaced, not shown beside the override.
     expect(screen.queryByText('型麦-IT棒球帽')).toBeNull()
+    // Scarf templates are not stable, so their shelf mounts only after Beta opens.
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     expect(screen.getByText('型麦-围巾')).toBeTruthy()
     chinese.view.unmount()
 
@@ -1528,6 +1530,8 @@ it('keeps an optional page disabled when switching through a required template',
   expect(setDraft.mock.calls[0]?.[0]).not.toContain('产品参数（parameters）')
 
   fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+  // This template is not stable, so its radio mounts only after Beta opens.
+  fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
   fireEvent.click(radio('围巾通用模板'))
   fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
   const requiredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })

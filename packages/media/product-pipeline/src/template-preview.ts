@@ -82,7 +82,7 @@ export class TemplatePreviewStore {
       const bytes = await readFile(absolute, { signal: request.signal })
       if (createHash('sha256').update(bytes).digest('hex') !== asset.digest) return fail(404)
       const mode = thumb === '1' ? 'thumb' : width !== null ? 'display' : 'file'
-      const send = (body: Buffer, type: string): Response => new Response(request.method === 'HEAD' ? null : body, {
+      const send = (body: Buffer, type: string): Response => new Response(request.method === 'HEAD' ? null : new Uint8Array(body), {
         headers: { 'cache-control': PREVIEW_IMMUTABLE_CACHE, 'x-content-type-options': 'nosniff', 'content-type': type },
       })
       const fileType = /\.png$/iu.test(file) ? 'image/png' : 'image/jpeg'
