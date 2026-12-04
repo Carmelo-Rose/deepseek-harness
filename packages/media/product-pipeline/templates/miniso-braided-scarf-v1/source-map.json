@@ -1,0 +1,121 @@
+{
+  "provider": "刘蓬霞",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rNVSNP",
+  "brandProject": "名创-围巾",
+  "selection": "该品牌-项目中尚未入库的另一条记录",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 790,
+      "height": 1422,
+      "originalPrompt": "一张杂志封面风格的电商主视觉图，竖构图半身人像。一位年轻甜美的亚洲女孩，深棕色双马尾卷发、空气刘海，发顶别一枚棕色小熊毛绒发夹。她佩戴驼色毛绒三股辫编织围巾，围巾末端缝有一块方形毛绒小熊贴布：小熊眯眼微笑、棕色刺绣鼻子、橙色圆点腮红，颈间系白底红波点蝴蝶结。她身穿浅灰色卫衣，微微歪头甜美微笑直视镜头。背景为米色欧式外墙，右上挂黑色复古壁灯，右侧绿植虚化，柔和自然光。画面上方排黑色衬线大字标题「Warm & Cozy」，左上小字「Scarf」、右上「Curated Autumn & Winter Accessories」、左侧「时尚围巾 Thoughtful design」，底部三栏浅灰英文小字段落与蓝色手写 logo。整体奶油暖调，高清写实摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_01.jpg"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 790,
+      "height": 1074,
+      "originalPrompt": "一张极简版式详情页，纯米灰色背景大面积留白。顶部居中黑色斜体衬线英文「Focus on Details」。中央放一张方形微距照片：驼色毛绒三股辫编织面料特写，辫结饱满、绒毛蓬松柔软、光影细腻。照片下方居中竖排七行黑色中文文案：「专注细节追求品质」「不易起球，不易掉毛」「大自然生机配色」「不挑人，简单易搭配」「适配多种风格」「柔软顺滑，温暖整个冬季」「展现优雅气质」。整体低饱和暖灰调，文艺留白排版，高清静物摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_02.jpg"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 790,
+      "height": 1393,
+      "originalPrompt": "电商详情页面料特写版式图，米灰底色。左上排黑色文字「交织的艺术」「CHEQUER」「「软糯感」面料 TWEED」。主体为大画幅驼色毛绒辫子编织微距：粗三股辫交错盘绕，毛纤维丰盈顺滑，明暗层次柔和；图上叠加白色英文 TYPE / COMFORTABLE / WARM，底部三组中英白字卖点「柔软亲肤 SKIN FRIENDLY」「软糯质感 SOFT MIST TEXTURE」「手感舒适 COMFORT」。柔和侧光凸显辫结立体感，暖驼色调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_03.jpg"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageField": "详情4",
+      "promptField": "详情4（提示词）",
+      "retainedImage": "source-image4.jpg",
+      "width": 790,
+      "height": 1590,
+      "originalPrompt": "一张电商详情页模特展示图，顶部白色横幅居中黑色文字「MODEL SHOW ♥ 模特展示」。主体近景特写：一位年轻甜美的亚洲女孩，深棕色双马尾长卷发、空气刘海，发顶别棕色小熊毛绒发夹，妆容清透，淡粉腮红、豆沙粉唇，微笑直视镜头。她佩戴奶白色毛绒三股辫编织围巾，围巾末端有方形棕色小熊贴布（眯眼刺绣脸、橙色腮红、白底红波点蝴蝶结）。她身穿浅灰色卫衣，双手轻抓围巾两端。背景为米色外墙与黑色壁灯，柔和自然光，暖调清新，高清写实摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_04.jpg"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageField": "详情5",
+      "promptField": "详情5（提示词）",
+      "retainedImage": "source-image5.jpg",
+      "width": 790,
+      "height": 1107,
+      "originalPrompt": "一张电商详情页模特展示图，方形特写偏左，右侧白色留白边栏竖排黑色英文衬线字「ELEGANCE NEVER GOES OUT OF STYLE」。主体是一位年轻亚洲女孩，深棕色双马尾卷发、空气刘海，别小熊毛绒发夹，低头浅笑、双眼轻垂，睫毛纤长。她佩戴奶白色毛绒辫子编织围巾，方形小熊贴布垂在胸前，双手环抱拢住围巾。身穿浅灰色卫衣，袖口有蓝色刺绣小 logo。背景米色墙面与壁灯、绿植虚化，柔和日光，奶油暖调，浅景深，高清写实摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_05.jpg"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageField": "详情6",
+      "promptField": "详情6（提示词）",
+      "retainedImage": "source-image6.jpg",
+      "width": 790,
+      "height": 1314,
+      "originalPrompt": "一张生活感平铺静物摄影图，俯拍视角。驼色毛绒三股辫编织围巾自然盘绕铺在白色褶皱床单上，围巾一端的方形小熊贴布完整展示：棕色毛绒小熊、眯眼刺绣脸、橙色腮红与白底红波点蝴蝶结。左上角斜放一本 LOEWE 杂志，旁置白色石膏头像小摆件，右上角露出白色金属网格篮一角。上午的强烈自然阳光透过窗户洒入，布面与绒毛上形成斑驳光影，高调白色系，慵懒治愈氛围，高清写实，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_06.jpg"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageField": "详情7",
+      "promptField": "详情7（提示词）",
+      "retainedImage": "source-image7.jpg",
+      "width": 790,
+      "height": 1407,
+      "originalPrompt": "一张电商详情页模特展示图，顶部白色横幅居中黑色文字「MODEL SHOW ♥ 模特展示」。主体近景特写：一位年轻甜美的亚洲女孩，深棕色双马尾长卷发、空气刘海，发顶别棕色小熊毛绒发夹，妆容清透，粉腮红、水蜜桃唇，侧脸望向远方，一只手抬起放在额前作遮阳眺望状。她佩戴粉色毛绒三股辫编织围巾，末端方形棕色小熊贴布醒目。身穿浅灰色卫衣，下摆有蓝色刺绣小 logo。背景米色外墙、黑色壁灯与绿植虚化，明亮柔和日光，粉灰配色甜美，高清写实摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_08.jpg"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageField": "详情8",
+      "promptField": "详情8（提示词）",
+      "retainedImage": "source-image8.jpg",
+      "width": 790,
+      "height": 1159,
+      "originalPrompt": "一张电商详情页静物图，方形特写偏左，右侧白色留白边栏竖排黑色英文衬线字「ELEGANCE NEVER GOES OUT OF STYLE」。主体为驼色毛绒三股辫编织围巾平铺在白色床单上的斜俯拍特写：辫结蓬松、绒毛在阳光斜照下层次分明，一端方形小熊贴布完整朝上（眯眼刺绣脸、橙色腮红、白底红波点蝴蝶结）。左上角露出杂志一角，右上角白色网格篮局部，窗光投下柔和光影，高调暖白调，高清写实静物摄影，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_09.jpg"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageField": "详情9",
+      "promptField": "详情9（提示词）",
+      "retainedImage": "source-image9.jpg",
+      "width": 790,
+      "height": 936,
+      "originalPrompt": "电商详情页细节模块，竖构图。顶部白色横幅居中黑色文字「PARTICULARS ♥ 匠心细节」。主体满幅为驼色毛绒辫子编织微距特写：粗三股辫自然交叠翻折，辫结饱满立体，毛纤维丰盈顺滑、根根分明，柔光下明暗细腻，质感蓬松软糯。超高清微距商业静物摄影，暖驼色调，8k。",
+      "sourceFile": "MINISO-Z62511145-3详情_11.jpg"
+    },
+    {
+      "slot": "10",
+      "detail": 10,
+      "imageField": "详情10",
+      "promptField": "详情10（提示词）",
+      "retainedImage": "source-image10.jpg",
+      "width": 790,
+      "height": 824,
+      "originalPrompt": "一张电商详情页微距细节特写图，正方形构图。画面中央是一枚缝在驼色毛绒围巾上的方形毛绒小熊贴布：浅棕长绒毛蓬松柔软、毛纤维根根分明；小熊脸部为刺绣细节——黑色眯眼弯月笑眼、深棕色椭圆针织鼻头配 X 形缝线嘴、两团橙色刺绣圆点腮红；颈间系一枚立体蝴蝶结，白色缎面配橙色波点，中央束橙色缎带；贴布顶部露出一小段白色挂绳圈，底部隐约可见刺绣小爪子。背景是同款驼色毛绒辫子编织围巾铺满画面，柔和平光凸显绒毛层次与刺绣质感，暖驼色调，超高清微距商业静物摄影，细节锐利，8k 分辨率。",
+      "sourceFile": "MINISO-Z62511145-3详情_12.jpg"
+    }
+  ],
+  "productCode": "62511145"
+}

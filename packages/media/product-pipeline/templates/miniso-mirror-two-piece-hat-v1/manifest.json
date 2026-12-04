@@ -1,0 +1,57 @@
+{
+  "version": "miniso-mirror-two-piece-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "f713fe8e9c1dfcbddf22b394fd90eaddd8054becbab1bf2861720bbe0b67d59c",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "c2ef1a12d5edce9bcba18aa4368b5e311ffac3c4bc9f9f5e569d67ddffe2bee8",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "8ecd23ef70c94d6f4773d76625cd7b5502b79b3d5a505c88b7fee747369799ee",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "2f4fb374bfa9a7693b962870ba79044217107e24fa4fd6fdc671f1e571661c14",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "4738fc234a7bcf46acc98a2670be7c73187912e728f81b58af74c4621a2062a1",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "59be4324588fc954a75766cc8a63801fd45e3d0b4820a57b3b37ef5bdb7e7357",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "0e2e839fdc8464932947f268b768f82831052433cdaac53a6b60f9b337629a96",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "0f664bd36d83dd3d4f15c7381cac5ef64857a936b0771384017d7c202fc050d3",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "c21d237b10335c9d7e38c65a5f3afa3420f8d67a270c29b107f5b2b43bfd1030",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "c2b36cdbae8376bce3cefa8d3373c27eedff270edaf88cc313a296bff497acfe",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "f05e75881b0adf18a4b892e4b38c6a5a1e4d177379c04a1f1c3502bbb95a835c",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "94bc197d42ffe0838e705decffa004b042acadc59dd1c36f1959d116efe255cc",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "0a13158c1e69516ad76509bcfa34da6133e8726f909c113e486de54bbcc3b22a",
+      "kind": "template"
+    }
+  }
+}

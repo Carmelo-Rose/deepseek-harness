@@ -1,0 +1,54 @@
+{
+  "provider": "黄友鹏",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rB4IY2",
+  "brandProject": "名创-棒球帽",
+  "selection": "该品牌-项目中尚未入库的另一条记录",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张半身人像摄影。画面中是一位漂亮亚洲女模特，2026年春秋季潮流穿搭戴着棒球帽，微微低头，帽檐遮住眼睛和鼻子，8k超高分辨率，背景简约 ，弱化了硬广感，真实照片质感，8K超高清分辨率，顶级时尚杂志大片，摄影杰作。必须与图片1颜色完全一致，不要自行加深、减淡或改变色调。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张半身人像摄影。画面中是一位漂亮亚洲女模特，2026年春秋季潮流穿搭戴着棒球帽，8k超高分辨率，背景简约 ，弱化了硬广感，真实照片质感，8K超高清分辨率，顶级时尚杂志大片，摄影杰作。必须与图片1颜色完全一致，不要自行加深、减淡或改变色调。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张半身人像摄影。画面中是一位帅气的亚洲男模特，微微低头，帽檐遮住眼睛和鼻子，2026年春秋季潮流穿搭戴着棒球帽，8k超高分辨率，背景简约 ，弱化了硬广感，真实照片质感，8K超高清分辨率，顶级时尚杂志大片，摄影杰作。必须与图片1颜色完全一致，不要自行加深、减淡或改变色调。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageField": "详情4",
+      "promptField": "详情4（提示词）",
+      "retainedImage": "source-image4.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张半身人像摄影。画面中是一位帅气的亚洲男模特，2026年春秋季潮流穿搭戴着棒球帽，8k超高分辨率，背景简约 ，弱化了硬广感，真实照片质感，8K超高清分辨率，顶级时尚杂志大片，摄影杰作。必须与图片1颜色完全一致，不要自行加深、减淡或改变色调。",
+      "sourceFile": "image.png"
+    }
+  ]
+}

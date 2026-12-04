@@ -655,6 +655,24 @@ describe('ProductPipelineChip', () => {
     expect(radio('年轻人群25-40')).toHaveProperty('disabled', false)
   })
 
+  it('shows each shelf count and folds that shelf when the heading is clicked', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('详情图'))
+
+    const shelf = await screen.findByRole('button', { name: '型麦-IT棒球帽，1 个模板' })
+    expect(shelf.textContent).toContain('（1）')
+    expect(shelf.getAttribute('aria-expanded')).toBe('true')
+    expect(shelf.querySelector('[data-folded="false"] svg[data-icon*="chevron-down"]')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    fireEvent.click(shelf)
+    expect(shelf.getAttribute('aria-expanded')).toBe('false')
+    expect(shelf.querySelector('[data-folded="true"] svg[data-icon*="chevron-down"]')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^年轻人群25-40/ })).toBeNull()
+    fireEvent.click(shelf)
+    expect(screen.getByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+  })
+
   it('headlines a renamed shelf in Chinese only and leaves the other shelves composed', async () => {
     const renamed = TEMPLATES.map(template => template.category.id === 'it-cap'
       ? { ...template, shelfName: { zh: '型麦-IT街头帽' } } : template)
@@ -673,6 +691,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio(en['range.images']))
 
     expect(await screen.findByText('SHOMARNE IT baseball cap')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'SHOMARNE IT baseball cap, 1 templates' }).textContent).toContain('(1)')
     expect(screen.getByText('Provider: 周强')).toBeTruthy()
     expect(screen.queryByText('型麦-IT街头帽')).toBeNull()
   })
