@@ -40,7 +40,7 @@ Wan reference-video requests carry one MP4 encoded by the Host as a data URI in 
 
 With Session, Session Projection and Agent services mounted, the package also provides a generated video Remote for the [Web composer](../../client/ui-generate-video/README.md). Direct requests use the same provider configuration without an LLM Turn. Their running and terminal checkpoints retain the prompt, output settings, reference images, and durable MP4 for Session replay. Provider failures become failed checkpoints; local cancellation becomes a stopped checkpoint. Restoring a Session after a Host restart stops abandoned jobs without submitting another vendor request.
 
-An accepted job keeps its GrsAI task ID when a result query hits a network failure or GrsAI returns its missing-result response. The generator polls that ID within `timeoutMs`. An MP4 download that fails to connect has up to three attempts spaced by `pollIntervalMs`. Submission takes one request. Transport failures report their cause when they end generation.
+An accepted job keeps its GrsAI task ID when a result query hits a network failure or GrsAI returns its missing-result response. The generator polls that ID within `timeoutMs`. An MP4 download that fails to connect has up to three attempts spaced by `pollIntervalMs`. Submission retries once only when the connection fails before sending; a timed-out, interrupted, or redirected submission has an unknown outcome and is not resubmitted. Configure the final generation URL: submission does not follow redirects. The Host appends the job ID, session ID when available, stage, vendor task ID when received, provider status, and safe error codes or categories to `$DSH_HOME/storages/video_generation_diagnostics.jsonl` without prompts, media, URLs, or credentials.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -54,7 +54,8 @@ An accepted job keeps its GrsAI task ID when a result query hits a network failu
 | `maxReferenceVideoBytes` | `33554432` | Maximum reference MP4 bytes, checked before encoding and while reading. |
 | `maxRequestBytes` | `134217728` | Maximum complete JSON request bytes after base64 encoding. |
 | `replyType` | `async` | `async` polling or vendor `json` response mode. |
-| `timeoutMs` | `1200000` | Whole call budget. |
+| `timeoutMs` | `1200000` | Generation budget; async direct and tool calls add the submission budget. The hat-reference workflow uses this as its whole-call budget. |
+| `submissionTimeoutMs` | `120000` | Maximum async submission and response time, shared by both connection attempts. Synchronous `json` responses use `timeoutMs`. |
 | `pollIntervalMs` | `5000` | Delay between result reads. |
 | `maxVideoBytes` | `536870912` | Maximum MP4 download size. |
 | `registerTool` | `true` | Register the model-facing `generate_video` tool. `false` keeps only the `videoGeneration` Remote (the shared web-app bundle uses this to keep generation on its direct Remote path). |

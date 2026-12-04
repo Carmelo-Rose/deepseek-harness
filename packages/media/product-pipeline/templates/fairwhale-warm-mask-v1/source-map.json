@@ -1,0 +1,110 @@
+{
+  "provider": "刘蓬霞",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rWCqEU",
+  "brandProject": "马华-口罩",
+  "selection": "该品牌-项目里提示词最完整的一条",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 790,
+      "height": 1223,
+      "originalPrompt": "一张电商详情页品牌封面图，竖构图情侣自拍近景。画面顶部白色横幅居中黑色粗体「MARK FAIRWHALE」。左侧一位年轻亚洲女性，浅栗棕色长直发，头顶架一副玳瑁色墨镜，单眼 wink 甜笑，佩戴米杏色 3D 立体保暖口罩，口罩上缘拼接奶白缎面弧形滚边，毛呢绒面料质感细腻，白色细耳带；身穿白色罗纹针织毛衣，肩挎金色链条包。右侧一位年轻亚洲男性，黑色蓬松短发，直视镜头，佩戴深麻灰色同款立体保暖口罩，口罩侧面有小枚白色品牌 logo；身穿黑色羽绒外套内搭黑色针织衫。浅灰纯净背景，柔和影棚平光，暖杏与深灰对比，高清写实商业摄影，8k。左上排黑色文字「马克华菲 MARK FAIRWHALE」，底部灰色横幅白色英文「NEW AUTUMN AND WINTER COLLECTION NOW AVAILABLE」。",
+      "sourceFile": "PD62609233详情1_01.jpg"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 790,
+      "height": 1085,
+      "originalPrompt": "一张电商详情页品牌封面图，竖构图情侣自拍近景。画面顶部白色横幅居中黑色粗体「MARK FAIRWHALE」。左侧一位年轻亚洲女性，浅栗棕色长直发，头顶架一副玳瑁色墨镜，单眼 wink 甜笑，佩戴米杏色 3D 立体保暖口罩，口罩上缘拼接奶白缎面弧形滚边，毛呢绒面料质感细腻，白色细耳带；身穿白色罗纹针织毛衣，肩挎金色链条包。右侧一位年轻亚洲男性，黑色蓬松短发，直视镜头，佩戴深麻灰色同款立体保暖口罩，口罩侧面有小枚白色品牌 logo；身穿黑色羽绒外套内搭黑色针织衫。浅灰纯净背景，柔和影棚平光，暖杏与深灰对比，高清写实商业摄影，8k。左上排黑色文字「马克华菲 MARK FAIRWHALE」，底部灰色横幅白色英文「NEW AUTUMN AND WINTER COLLECTION NOW AVAILABLE」。",
+      "sourceFile": "PD62609233详情1_02.jpg"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 790,
+      "height": 1084,
+      "originalPrompt": "一张电商详情页右文左图版式图，浅灰背景。主体面部大特写偏左：一位年轻亚洲女性，浅栗棕长直发，头顶架玳瑁墨镜，双眼直视镜头，睫毛纤长，佩戴米杏色 3D 立体保暖口罩——上缘拼接奶白缎面弧形滚边带光泽，下部毛呢绒面料细腻起绒，中缝立体剪裁线清晰，白色细耳带；她一只手拢在颊下，身穿白色罗纹针织毛衣。右上黑色品牌字「马克华菲 MARK FAIRWHALE」，右下角竖排黑字「透/气/不/闷」以斜杠分隔。柔和平光，暖杏奶油调，皮肤与织物纹理细腻，高清写实摄影，8k。",
+      "sourceFile": "PD62609233详情1_03.jpg"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageField": "详情4",
+      "promptField": "详情4（提示词）",
+      "retainedImage": "source-image4.jpg",
+      "width": 790,
+      "height": 745,
+      "originalPrompt": "一张电商详情页色卡陈列图，纯白背景。顶部居中黑色粗体英文「COLOR DISPLAY」，下方黑色中文「颜色展示」。主体为六只 3D 立体保暖口罩按两行三列等距排列，四分之三侧视角悬浮摆放：上排依次为藕粉、麻灰、米杏，下排为深咖、灰褐、黑色；每只口罩上缘均拼接同色系亮面缎带滚边，毛呢绒面料质感细腻，侧面小枚白色品牌 logo，同色耳带自然垂落并带圆形调节扣。柔和均匀平光，几乎无阴影，居中对称构图，留白充足，高清商业静物摄影，8k。",
+      "sourceFile": "PD62609233详情1_05.jpg"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageField": "详情5",
+      "promptField": "详情5（提示词）",
+      "retainedImage": "source-image5.jpg",
+      "width": 790,
+      "height": 1328,
+      "originalPrompt": "一张电商详情页模特展示图，顶部白色横幅居中黑色粗体「MODEL PRESENTATION」与中文「模特展示」。主体面部大特写：一位年轻亚洲女性，浅栗棕长直发，头顶架玳瑁色墨镜，直视镜头，眼妆清透，她一只手在脸侧比出剪刀手，手指戴细金戒指。她佩戴深咖色 3D 立体保暖口罩，上缘棕色缎面滚边，毛呢绒面料纹理清晰，侧面小枚白色品牌 logo。身穿白色罗纹针织毛衣，肩挎金色链条包带。浅灰背景，柔和影棚平光，暖棕奶油调，高清写实商业摄影，8k。",
+      "sourceFile": "PD62609233详情1_06.jpg"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageField": "详情6",
+      "promptField": "详情6（提示词）",
+      "retainedImage": "source-image6.jpg",
+      "width": 790,
+      "height": 1196,
+      "originalPrompt": "一张电商详情页模特满幅特写图，无文字。主体是一位年轻亚洲女性，浅栗棕长直发，头顶架玳瑁墨镜，双眼直视镜头，睫毛根根分明，皮肤白皙细腻。她佩戴灰褐色 3D 立体保暖口罩，上缘浅米缎面弧形滚边带柔和光泽，毛呢绒面料颗粒绒感清晰，中缝立体剪裁线分明，侧面小枚白色品牌 logo，同色耳带挂于耳上。身穿米白色针织毛衣。浅灰纯净背景，柔和平光，低饱和大地色调，超高清细节，写实商业摄影，8k。",
+      "sourceFile": "PD62609233详情1_07.jpg"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageField": "详情7",
+      "promptField": "详情7（提示词）",
+      "retainedImage": "source-image7.jpg",
+      "width": 790,
+      "height": 1052,
+      "originalPrompt": "一张电商详情页细节特写图，竖构图。顶部白色横幅居中黑色粗体「MODEL PRESENTATION」与中文「细节展示」。主体满幅为麻灰色毛呢绒口罩面料微距：绒面颗粒细腻、纤维交织清晰，上部露出浅灰缎面滚边接缝与立体剪裁转角，面料正中印有小枚白色反光品牌标识「MARK FAIRWHALE」两行字，边缘锐利。底部白色留白区居中排「— DETAILED DISPLAY —」与黑色大字「品牌标识」。柔和侧光凸显绒面与缎面材质反差，冷灰调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "PD62609233详情1_08.jpg"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageField": "详情8",
+      "promptField": "详情8（提示词）",
+      "retainedImage": "source-image8.jpg",
+      "width": 790,
+      "height": 850,
+      "originalPrompt": "一张电商详情页细节特写图。主体满幅为口罩内侧微距：浅灰色高密梭织内衬布面平整顺滑，细密斜纹肌理清晰，边缘走线均匀、针脚细密，与外侧毛呢绒翻折交接处层次分明，柔和光影呈现亲肤质感。底部白色留白区居中排「— DETAILED DISPLAY —」与黑色大字「亲肤内里」。柔和平光，低饱和灰调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "PD62609233详情1_09.jpg"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageField": "详情9",
+      "promptField": "详情9（提示词）",
+      "retainedImage": "source-image9.jpg",
+      "width": 790,
+      "height": 865,
+      "originalPrompt": "一张电商详情页细节特写图。主体为纯白背景上的口罩耳带微距特写：浅灰色扁形弹力耳带从左下角深灰毛呢绒口罩边缘延伸而出，带身织纹细腻，穿过一枚同色圆形硅胶调节扣，扣旁留出一小段带尾环，线条舒展、留白充足，凸显可调节松紧的功能细节。底部白色留白区居中排「— DETAILED DISPLAY —」与黑色大字「可调节设计」。柔和均匀平光，干净灰白调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "PD62609233详情1_10.jpg"
+    }
+  ],
+  "productCode": "62609233"
+}

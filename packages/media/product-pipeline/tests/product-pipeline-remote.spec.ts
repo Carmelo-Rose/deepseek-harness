@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -107,7 +107,7 @@ describe('productPipeline Remote', () => {
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
     expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['capabilities',
       'commitUpload', 'discardUpload', 'templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel',
-      'listCandidates', 'listTemplates'])
+      'listCandidates', 'listBrowseRoot', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -384,6 +384,111 @@ describe('productPipeline Remote', () => {
     await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseRoot })).resolves.toMatchObject({
       ok: false, error: { code: 'invalid-request' },
     })
+  })
+
+  it('lists the immediate children of a browse root and of a child directory', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const browseRoot = mkdtempSync(join(tmpdir(), 'dsh-browse-root-'))
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】'] as const
+    mkdirSync(join(browseRoot, 'PD62610294'))
+    mkdirSync(join(browseRoot, 'PD00000000'))
+    writeFileSync(join(browseRoot, 'zzz.txt'), 'note')
+    writeFileSync(join(browseRoot, 'PD62610294', 'back.jpg'), 'b')
+    writeFileSync(join(browseRoot, 'PD62610294', 'front.jpg'), 'a')
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot] })
+    fiber = mounted.fiber
+    const label = basename(browseRoot)
+    try {
+      await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+        ok: true,
+        value: { browseFolders, browseRootLabels: [label], candidates: [] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: '' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'PD00000000', kind: 'directory' },
+          { name: 'PD62610294', kind: 'directory' },
+          { name: 'zzz.txt', kind: 'file' },
+        ] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: 'PD62610294' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'back.jpg', kind: 'file' },
+          { name: 'front.jpg', kind: 'file' },
+        ] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: 'PD00000000' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [] },
+      })
+      const escaped = await mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: 'PD62610294/../../outside' })
+      expect(escaped).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+      if (escaped.ok) throw new Error('expected an escaping browse path to be rejected')
+      expect(escaped.error.message).not.toContain(browseRoot)
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label: 'missing-root', relativePath: '' })).resolves.toMatchObject({
+        ok: false, error: { code: 'invalid-request' },
+      })
+    } finally {
+      rmSync(browseRoot, { recursive: true, force: true })
+    }
+    const missing = await mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: '' })
+    expect(missing).toMatchObject({ ok: false, error: { code: 'root-unavailable', reason: 'missing' } })
+    if (missing.ok) throw new Error('expected a removed browse root to be rejected')
+    expect(missing.error.message).not.toContain(browseRoot)
+  })
+
+  it('runs an operations product folder without an 原图 child and still requires one for a brand', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const parent = mkdtempSync(join(tmpdir(), 'dsh-browse-parent-'))
+    const operations = '【商品套图-原图-运营】'
+    const browseRoot = join(parent, operations)
+    const relativePath = `${operations}/PD62610294`
+    mkdirSync(join(browseRoot, 'PD62610294'), { recursive: true })
+    mkdirSync(join(sourceRoot, 'IT-GZO-品牌', '【IT-帽子】', 'N4K0019'), { recursive: true })
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】'] as const
+    const request = { relativePath, workflowId: 'hat-62604171-v1', range: 'main' as const }
+    try {
+      const mounted = await mount({
+        sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot], testMode: true,
+      })
+      fiber = mounted.fiber
+      await expect(mounted.ctx.productPipeline.run(request)).resolves.toMatchObject({
+        publishedRoot: join(detailRoot, operations, 'PD62610294'),
+      })
+      expect(existsSync(join(detailRoot, operations, 'PD62610294', 'TEST_RESULT.txt'))).toBe(true)
+
+      const flatRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-flat-'))
+      runtimeRoots.push(flatRoot)
+      const flat = await mount({
+        sourceRoot, detailRoot: flatRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot],
+        outputFolderLayout: 'flat', testMode: true,
+      })
+      await expect(flat.ctx.productPipeline.run(request)).resolves.toMatchObject({
+        publishedRoot: join(flatRoot, 'PD62610294-AI'),
+      })
+
+      const live = await mount({
+        sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot],
+      })
+      let listed = ''
+      try {
+        await live.ctx.productPipeline.run(request)
+      } catch (error: unknown) {
+        listed = error instanceof Error ? error.message : String(error)
+      }
+      expect(listed).toContain('原图 has no usable JPG/JPEG/PNG files')
+      expect(listed).not.toContain('原图 directory is missing')
+      await expect(live.ctx.productPipeline.run({
+        relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019',
+        workflowId: 'hat-62604171-v1',
+        range: 'main',
+      })).rejects.toThrow('原图 directory is missing')
+    } finally {
+      rmSync(parent, { recursive: true, force: true })
+    }
   })
 
   it('rejects listCandidates when sourceRoot is unset', async () => {

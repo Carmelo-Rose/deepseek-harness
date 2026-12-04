@@ -9,6 +9,7 @@ import { buildModelPrompt, loadProductTemplate, validateTemplateBundle } from '.
 const templatesRoot = fileURLToPath(new URL('../templates', import.meta.url))
 const SKIN = '可见毛孔、细微雀斑、毛孔质感、肤色不均'
 const BRAND = { id: 'miniso', zh: '名创', en: 'MINISO', order: 3 }
+const FAIRWHALE = { id: 'mark-fairwhale', zh: '马克华菲', en: 'Mark Fairwhale', order: 4 }
 
 /** Authored shelf and person expectations per MINISO prompt-only bundle. */
 const BUNDLES = [
@@ -18,6 +19,15 @@ const BUNDLES = [
   { id: 'miniso-antler-gloves-v1', origin: 'workbook' as const, sheet: '周强', row: 5, count: 9, topCategory: 'gloves', person: ['01', '02', '03', '04', '05', '06', '07'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
   { id: 'miniso-rabbit-gloves-v1', origin: 'workbook' as const, sheet: '周强', row: 6, count: 10, topCategory: 'gloves', person: ['01', '02', '04', '05', '06', '07', '08'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
   { id: 'miniso-earmuffs-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', row: 26, count: 10, topCategory: 'earmuffs', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'earmuffs', zh: '耳罩', en: 'Earmuffs', order: 3 } },
+  { id: 'miniso-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rDrnTE', count: 10, topCategory: 'scarf', person: ['01', '04', '05', '06', '07', '08'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-baseball-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rkVsLD', count: 9, topCategory: 'hat', person: ['01', '03', '04', '05', '06', '07'], category: { id: 'baseball-cap', zh: '棒球帽', en: 'Baseball cap', order: 4 } },
+  { id: 'miniso-two-piece-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'ri7lPZ', count: 10, topCategory: 'set', person: ['01', '04', '05', '07', '08'], category: { id: 'two-piece-hat', zh: '二合一帽', en: '2-in-1 hat', order: 5 } },
+  { id: 'miniso-warm-mask-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rrV3xe', count: 10, topCategory: 'mask', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'warm-mask', zh: '保暖口罩', en: 'Warm mask', order: 6 } },
+  { id: 'fairwhale-winter-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rv0Jva', brand: FAIRWHALE, count: 9, topCategory: 'hat', person: ['01', '02', '03', '05', '06'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'fairwhale-plaid-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'r5WIUb', brand: FAIRWHALE, count: 8, topCategory: 'scarf', person: ['01', '02', '03', '04', '05'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'fairwhale-baseball-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rq1Zcq', brand: FAIRWHALE, count: 9, topCategory: 'hat', person: ['01', '02', '03', '05', '06'], category: { id: 'baseball-cap', zh: '棒球帽', en: 'Baseball cap', order: 4 } },
+  { id: 'fairwhale-earmuffs-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'r9ql5H', brand: FAIRWHALE, count: 9, topCategory: 'earmuffs', person: ['01', '02', '03', '05', '06'], category: { id: 'earmuffs', zh: '耳罩', en: 'Earmuffs', order: 3 } },
+  { id: 'fairwhale-warm-mask-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rWCqEU', brand: FAIRWHALE, count: 9, topCategory: 'mask', person: ['01', '02', '03', '05', '06'], category: { id: 'warm-mask', zh: '保暖口罩', en: 'Warm mask', order: 6 } },
 ] as const
 
 /** Workbook detail column letters in page order (image cell; prompt cell is the next column). */
@@ -41,7 +51,8 @@ for (const bundle of BUNDLES) {
     const template = await loadProductTemplate(root)
     const source = JSON.parse(await readFile(join(root, 'source-map.json'), 'utf8')) as {
       sheet: string
-      row: number
+      row?: number
+      recordId?: string
       pages: Array<{
         slot: string
         detail: number
@@ -56,13 +67,14 @@ for (const bundle of BUNDLES) {
       }>
     }
     expect(source.sheet).toBe(bundle.sheet)
-    expect(source.row).toBe(bundle.row)
+    if ('recordId' in bundle) expect(source.recordId).toBe(bundle.recordId)
+    else expect(source.row).toBe(bundle.row)
     expect(source.pages).toHaveLength(bundle.count)
     expect(template.supportedRanges).toEqual(['images'])
     expect(template.category).toBe(bundle.topCategory)
     expect(template.replaces).toBeUndefined()
-    expect(template.detail?.release).toBe('beta')
-    expect(template.detail?.taxonomy).toEqual({ brand: BRAND, category: bundle.category })
+    expect(template.detail?.release).toBe('release' in bundle ? bundle.release : 'stable')
+    expect(template.detail?.taxonomy).toEqual({ brand: 'brand' in bundle ? bundle.brand : BRAND, category: bundle.category })
     expect(activeTemplateSlots(template, undefined)).toEqual(
       source.pages.map(page => [page.slot, page.width, page.height, 'model']))
     const prompts: string[] = []

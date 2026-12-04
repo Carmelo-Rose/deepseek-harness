@@ -263,14 +263,15 @@
   }
 }
 
-.browseRoot {
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .browseRoot:hover {
-    background: transparent;
-  }
+.fileRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
 }
 
 .folderName {
@@ -675,11 +676,13 @@
 
 /* Dimmed, never hidden: the reason stays legible at full contrast. */
 .templateCard[data-disabled] .preview,
-.templateCard[data-disabled] .templateName {
+.templateCard[data-disabled] .templateName,
+.templateCard[data-disabled] .templateProvider {
   opacity: 0.45;
 }
 
-.templateReason {
+.templateReason,
+.templateProvider {
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 18px;

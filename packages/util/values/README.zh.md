@@ -9,7 +9,7 @@ kind: "package-library"
 
 ## 概述
 
-服务端可使用 `@deepseek-ai/dsh-util-values/managed-model-routing` 读取网关管理的模型策略和独立千问凭据。`DSH_MODEL_ROUTING_FILE` 未设置时沿用调用方原配置；指定后文件、策略或所需凭据不可读取均报错。每个 `null` 路由沿用原配置。
+服务端通过 `@deepseek-ai/dsh-util-values/managed-model-routing` 读取网关模型策略及其千问凭据。网关设置 `DSH_CONVERSATION_DEPLOYMENTS_FILE` 时，对话轮次解析当前租户的分配，并在读取凭据前校验策略摘要。未分配的租户和其他槽位使用配置的 `DSH_MODEL_ROUTING_FILE`。路由为 null 时沿用原有配置，已配置的文件无效时报错。
 
 调用方可以校验无损 JSON、读取流式参数、创建分离的 JSON 快照、冻结待发布值、比较 JSON 兼容数据，或终止不可达分支，而无需导入某个能力包。每次流式调用使用独立的 `PartialArguments` 读器；`PartialArguments.EMPTY` 是不含字段的共用封存视图。
 

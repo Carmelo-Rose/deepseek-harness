@@ -31,7 +31,7 @@ kind: "package-reference"
 
 控制器通过可选服务方法 `agentPresets.presetForSession(session)` 读取 Session 已记录的预设。null 结果表示未记录预设；服务缺席表示控制器无法获知预设身份。
 
-在每个普通对话轮次开始前，控制器通过 `@deepseek-ai/dsh-util-values/managed-model-routing` 读取部署为 `conversation` 槽位指定的管理模型策略。策略给出路由时以策略模型选择提供方 `baoluo-qianwen`，并把切换记录为持久 `model/selection`；策略为 null 且当前提供方正是该管理路由时，恢复 `agentDefaultModel.currentSelection()`。策略不可读取或无效时该轮次直接失败，不会回退到配置的模型。
+控制器在每个普通对话轮次开始时读取当前已发布的 `conversation` 路由，并为该轮的请求保留对应凭据。路由变化写入持久 `model/selection`。路由为 null 时，正在使用托管千问提供方的 Session 恢复到配置的默认模型。发布策略无效时，该轮失败。
 
 历史页与 follow opening 快照为每个持久 Session 事件携带一条 `{ type: 'event', event: SessionWireEvent }` record。Client 把每条已接受 record 保留为一个持久 `SessionEventLikeEntry`；Assistant token 边界保留在 `assistant/message` 或 `assistant/attempt` 的紧凑流内。工具参数、结果内容、失败信息和 `tool/result.data.meta` 原样通过；控制器不解析工具定义、不运行展示转换器，也不附加 UI 数据。
 

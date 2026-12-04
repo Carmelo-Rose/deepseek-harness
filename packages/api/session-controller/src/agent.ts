@@ -12,8 +12,8 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import { readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import { bindManagedConversationRequest, readManagedConversation, type ManagedConversationBinding } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import { isSessionListActivity } from './activity.ts'
 import { isSharedFreePoolModel } from './model-choice.ts'
@@ -35,11 +35,39 @@ function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
 }
 
 /** Apply a deployment selection once, before each ordinary conversation turn. */
-function installManagedModelSelection(ctx: Context): void {
-  ctx.on('agent/turn-starting', ({ agent }) => {
-    const route = readManagedModelRoute('conversation')
-    if (route !== undefined) agent.model.select({ provider: route.provider === 'qianwen-plan' ? 'baoluo-qianwen-plan' : 'baoluo-qianwen', model: route.model })
-    else if (agent.model.current()?.provider === 'baoluo-qianwen' || agent.model.current()?.provider === 'baoluo-qianwen-plan') agent.model.select(ctx.agentDefaultModel.currentSelection())
+function installManagedModelSelection(ctx: Context, defaultSelection: () => AgentModelSelection): void {
+  let active: { turn: number; binding: ManagedConversationBinding; provider: string } | { turn: number; error: LlmError } | undefined
+  ctx.on('agent/turn-starting', ({ agent, turn }) => {
+    active = undefined
+    try {
+      const binding = readManagedConversation()
+      if (binding !== undefined) {
+        const provider = binding.route.provider === 'qianwen-plan' ? 'baoluo-qianwen-plan' : 'baoluo-qianwen'
+        agent.model.select({ provider, model: binding.route.model })
+        active = { turn, binding, provider }
+      } else {
+        const current = agent.model.current()?.provider
+        if (current === 'baoluo-qianwen' || current === 'baoluo-qianwen-plan') agent.model.select(defaultSelection())
+      }
+    } catch (cause: unknown) {
+      const error = new LlmError('Cannot use the published conversation model. Check the model configuration in BC.', 'INVALID_CONFIG', { cause })
+      active = { turn, error }
+    }
+  })
+  ctx.on('agent/pre-step', ({ turn }, next) => {
+    if (active?.turn === turn && 'error' in active) throw active.error
+    return next()
+  })
+  ctx.on('agent/request', async ({ turn, signal }, next) => {
+    const config = await next()
+    const binding = active?.turn === turn && 'binding' in active && active.provider === config.provider && active.binding.route.model === config.model
+      ? active.binding : undefined
+    bindManagedConversationRequest(signal, binding)
+    return config
+  })
+  ctx.on('agent/turn-stopping', ({ signal }) => {
+    active = undefined
+    bindManagedConversationRequest(signal, undefined)
   })
 }
 
@@ -337,15 +365,18 @@ export class ApiSessionAgentController {
    */
   async composeAgent(presetId: string | undefined): Promise<ApiSessionComposition> {
     const presets = this.ctx.get('agentPresets')
+    const prepare = (agentCtx: Context): void => {
+      installModelSelection(agentCtx)
+      installManagedModelSelection(agentCtx, () => this.ctx.agentDefaultModel.currentSelection())
+    }
     if (presets === undefined) {
-      return { setup: (agentCtx) => { installModelSelection(agentCtx); installManagedModelSelection(agentCtx) } }
+      return { setup: prepare }
     }
     const resolvedId = (await presets.resolve(presetId)).id
     return {
       agentPreset: resolvedId,
       setup: async (agentCtx) => {
-        installModelSelection(agentCtx)
-        installManagedModelSelection(agentCtx)
+        prepare(agentCtx)
         await presets.mount(agentCtx, resolvedId)
       },
     }

@@ -1,0 +1,121 @@
+{
+  "provider": "刘蓬霞",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rrV3xe",
+  "brandProject": "名创-保暖口罩",
+  "selection": "该品牌-项目里提示词最完整的一条",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 790,
+      "height": 1213,
+      "originalPrompt": "一张电商详情页模特展示图，竖构图面部大特写。一位年轻甜美的亚洲女性，栗棕色长微卷发被风吹起，一只手轻撩耳边发丝，双眼清澈直视镜头。她佩戴浅灰色立体保暖口罩，3D 塑形剪裁贴合脸型，口鼻区有菱形排列的透气小孔，面料为细密摇粒绒质感，黑色弹性耳带。身穿米白色罗纹高领毛衣，外搭驼色羊毛大衣。背景为晴空下的雪山，蓝天白雪虚化，明亮冬日阳光在发丝上形成轮廓光，暖驼色与冷蓝对比清新。高清写实摄影，皮肤与绒面纹理细腻，8k。画面底部为黑底白字中文横幅「秋冬保暖口罩 立体造型 防风御寒」。",
+      "sourceFile": "MINISO-62610324帽子详情_02.jpg"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 790,
+      "height": 1002,
+      "originalPrompt": "一张电商详情页工艺对比版式图。满幅为浅灰色摇粒绒面料微距特写，表面绒面平滑无痕、无车缝线，左上角露出黑色内衬弧形边缘，角落有细线框小标签「Sunscreen」。右上排白色大字「触肤面 无缝线贴合」，左侧白色圆点配文字「无缝贴合工艺 平滑无痕」。画面下方内嵌一张方形对比小图：黑色面料上灰色锁边缝线走线杂乱凸起，配白字「普通缝线走线杂乱 摩擦感明显」。柔和侧光凸显绒面平整与缝线凸起的质感反差，冷灰高级调，高清微距商业摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_03.jpg"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 790,
+      "height": 1465,
+      "originalPrompt": "电商详情页面料特写版式图。顶部黑色横幅：左侧白色棉花图标配「优质面料」，右侧白色笑脸图标配「修饰脸型」，细白竖线分隔。下方浅灰白留白区排黑色文字「云感轻盈」「CHEQUER」「「软糯感」面料 TWEED」。主体为大画幅灰色摇粒绒微距：绒面细密蓬松呈颗粒状肌理，左侧斜向分布一列菱形排列的圆形透气小孔，孔洞边缘干净；图上叠加白色英文 TYPE / COMFORTABLE / WARM，底部三组中英白字卖点「柔软亲肤 SKIN FRIENDLY」「软糯质感 SOFT AND GLUTINOUS TEXTURE」「手感舒适 COMFORT」。均匀柔光，低饱和冷灰调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_04.jpg"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageField": "详情4",
+      "promptField": "详情4（提示词）",
+      "retainedImage": "source-image4.jpg",
+      "width": 790,
+      "height": 1596,
+      "originalPrompt": "一张电商详情页模特展示图，顶部白色横幅居中黑色文字「MODEL SHOW ♥ 模特展示」。主体面部大特写：一位年轻甜美的亚洲女性，栗棕色长卷发，皮肤白皙透亮，眼妆清透，直视镜头。她佩戴浅灰色立体保暖口罩，3D 剪裁、口鼻区菱形透气小孔清晰，黑色耳带带调节扣。身穿米白色罗纹高领毛衣，外搭驼色大衣，一只手轻抬至下颌侧。背景为蓝天雪山，明亮冬日阳光，发丝边缘透光，冷暖对比清新，高清写实摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_05.jpg"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageField": "详情5",
+      "promptField": "详情5（提示词）",
+      "retainedImage": "source-image5.jpg",
+      "width": 790,
+      "height": 1099,
+      "originalPrompt": "一张电商详情页模特展示图，方形特写偏左，右侧白色留白边栏竖排黑色英文衬线字「ELEGANCE NEVER GOES OUT OF STYLE」。主体是一位年轻亚洲女性，栗棕色长卷发，佩戴浅灰色立体摇粒绒保暖口罩，透气小孔呈菱形排列，她一只手轻贴口罩侧缘，眼神温柔直视镜头。身穿米白色罗纹高领毛衣，外搭驼色羊毛大衣。背景为晴空雪山，虚化的蓝白色调，强烈冬日侧顺光，轮廓光勾勒发丝，高清写实商业摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_06.jpg"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageField": "详情6",
+      "promptField": "详情6（提示词）",
+      "retainedImage": "source-image6.jpg",
+      "width": 790,
+      "height": 1334,
+      "originalPrompt": "一张电商详情页模特展示图，竖构图侧面近景特写。一位年轻亚洲女性，深栗色长微卷发，低头垂眸、神态恬静，睫毛纤长。她佩戴纯黑色立体保暖口罩，3D 剪裁贴合侧脸，面料细密绒感，黑色耳带。身穿米白色罗纹高领毛衣，外搭驼色羊毛大衣。背景为纯净蓝天与隐约雪山，明亮冬日阳光打出暖驼与冷蓝对比，发丝透光，浅景深，高清写实摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_07.jpg"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageField": "详情7",
+      "promptField": "详情7（提示词）",
+      "retainedImage": "source-image7.jpg",
+      "width": 790,
+      "height": 1424,
+      "originalPrompt": "一张电商详情页模特展示图，顶部白色横幅居中黑色文字「MODEL SHOW ♥ 模特展示」。主体面部大特写：一位年轻亚洲女性，栗棕色长卷发，双眼明亮直视镜头。她佩戴纯黑色立体保暖口罩，绒面细密、立体剪裁显脸小，黑色弹性耳带带调节扣，她一只手正轻拉耳带展示佩戴。身穿米白色罗纹高领毛衣，外搭驼色大衣。背景蓝天雪山虚化，明亮冬日阳光，高清写实商业摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_09.jpg"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageField": "详情8",
+      "promptField": "详情8（提示词）",
+      "retainedImage": "source-image8.jpg",
+      "width": 790,
+      "height": 1162,
+      "originalPrompt": "一张电商详情页模特展示图，方形特写偏左，右侧白色留白边栏竖排黑色英文衬线字「ELEGANCE NEVER GOES OUT OF STYLE」。主体是一位年轻亚洲女性，栗棕色长卷发，直视镜头，她佩戴卡其驼色立体摇粒绒保暖口罩，口鼻区菱形透气小孔清晰，一只手抬起轻拉黑色耳带。身穿米白色罗纹高领毛衣，外搭深驼色羊毛大衣。背景为雪山蓝天，冬日强侧光，发丝与绒面质感细腻，暖驼色调，高清写实摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_10.jpg"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageField": "详情9",
+      "promptField": "详情9（提示词）",
+      "retainedImage": "source-image9.jpg",
+      "width": 790,
+      "height": 1336,
+      "originalPrompt": "一张电商详情页模特展示图，竖构图面部大特写。一位年轻亚洲女性，栗棕色长卷发，双眼温柔直视镜头，一只手轻托口罩侧缘贴近脸颊。她佩戴卡其驼色立体保暖口罩，摇粒绒面料颗粒感细腻，菱形排列透气小孔居中，黑色耳带。身穿米白色罗纹高领毛衣，外搭驼色大衣。背景蓝天雪山虚化，明亮柔和冬日阳光，暖调驼色系，皮肤与织物纹理清晰，高清写实商业摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_11.jpg"
+    },
+    {
+      "slot": "10",
+      "detail": 10,
+      "imageField": "详情10",
+      "promptField": "详情10（提示词）",
+      "retainedImage": "source-image10.jpg",
+      "width": 790,
+      "height": 918,
+      "originalPrompt": "电商详情页细节模块，竖构图。顶部白色横幅居中黑色文字「PARTICULARS ♥ 匠心细节」。主体满幅为口罩边缘微距特写：外层面是浅灰色细密摇粒绒，颗粒绒感根根分明；内层贴合纯黑色平滑针织衬里，两层沿弧形边缘无缝压合、无车缝线迹，边缘干净利落，右下角露出一小段黑色耳带。纯白背景，柔和侧光凸显两层材质对比与无缝工艺，超高清微距商业静物摄影，8k。",
+      "sourceFile": "MINISO-62610324帽子详情_12.jpg"
+    }
+  ],
+  "productCode": "62610324"
+}

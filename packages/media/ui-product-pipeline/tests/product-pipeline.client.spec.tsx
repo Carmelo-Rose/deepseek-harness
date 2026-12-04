@@ -8,8 +8,8 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
-  ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice,
+  ProductParameters, ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -58,7 +58,7 @@ const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
 const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 
 const TEMPLATES: readonly ProductTemplateChoice[] = [
-  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
+  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, provider: '周强', release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
   { workflowId: 'hat-it-street-style-v1', name: { zh: '男女街头穿搭', en: 'Street Style · Women & Men' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qc=='], paidCount: 7, informationCount: 3 },
   { workflowId: 'scarf-universal-v1', name: { zh: '围巾·通用', en: 'Scarf · Universal' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
   { workflowId: 'scarf-pierre-cardin-v1', name: { zh: '皮卡·围巾', en: 'Pierre Cardin · Scarf' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
@@ -121,6 +121,7 @@ interface ChipOverrides {
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null; mainBackend?: ProductMainBackend | null }
   listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  listBrowseRoot?: (label: string, relativePath: string, force?: boolean) => Promise<readonly ProductPipelineBrowseEntry[]>
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
@@ -147,6 +148,7 @@ function renderChip(over: ChipOverrides = {}) {
     draft: initialDraft = '',
     seed,
     listCandidates = vi.fn(async () => CATALOG),
+    listBrowseRoot = vi.fn(async () => []),
     listTemplates = vi.fn(async () => TEMPLATES),
     dictionary,
     getCachedCandidates = () => CATALOG,
@@ -187,6 +189,7 @@ function renderChip(over: ChipOverrides = {}) {
       useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
       useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(roster),
       listCandidates,
+      listBrowseRoot,
       listTemplates,
       getCachedCandidates,
       parameterHistory,
@@ -328,7 +331,7 @@ describe('ProductPipelineChip', () => {
     expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
   })
 
-  it('lists a browse root after the five brands and leaves that row on the brand list', () => {
+  it('selects an operations product code without opening that folder', async () => {
     const browseFolders = [
       'IT-GZO-品牌/【IT-挂件】',
       '马克华菲-品牌/【原片-待制作】',
@@ -341,23 +344,45 @@ describe('ProductPipelineChip', () => {
       browseRootLabels: ['【商品套图-原图-运营】'],
       candidates: [],
     }
-    renderChip({ getCachedCandidates: () => catalog, listCandidates: vi.fn(async () => catalog) })
+    const listBrowseRoot = vi.fn(async (_label: string, relativePath: string): Promise<readonly ProductPipelineBrowseEntry[]> => {
+      if (relativePath === '') return [
+        { name: 'PD62610294', kind: 'directory' },
+        { name: 'readme.txt', kind: 'file' },
+      ]
+      return [{ name: 'front.jpg', kind: 'file' }]
+    })
+    const listCandidates = vi.fn(async () => catalog)
+    const { setDraft, store } = renderChip({ getCachedCandidates: () => catalog, listCandidates, listBrowseRoot })
     openPanel()
 
     const nav = screen.getByRole('navigation', { name: '选择目录' })
-    const rows = [...nav.querySelectorAll('button, [data-browse-root]')].map(row => row.textContent?.replaceAll(/\s+/g, ''))
+    const rows = [...nav.querySelectorAll('button')].map(row => row.textContent?.replaceAll(/\s+/g, ''))
     expect(rows).toEqual([
       'IT-GZO-品牌',
       '马克华菲-品牌',
       '名创优品-待审',
       '皮尔卡丹-品牌',
       '型麦-得物-品牌',
-      '【商品套图-原图-运营】',
+      '商品套图-原图-运营',
     ])
-    fireEvent.click(screen.getByText('【商品套图-原图-运营】'))
-    expect(screen.getByRole('button', { name: 'IT-GZO-品牌' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    expect(screen.getByRole('button', { name: '【IT-挂件】' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
+    expect(await screen.findByRole('radio', { name: 'PD62610294' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'PD62610294' })).toBeNull()
+    expect(screen.getByText('readme.txt')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'readme.txt' })).toBeNull()
+    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', '', false)
     expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
-    expect(nav.querySelector('[data-browse-root]')?.textContent?.replaceAll(/\s+/g, '')).toBe('【商品套图-原图-运营】')
+    fireEvent.click(radio('PD62610294'))
+    expect(listBrowseRoot).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('front.jpg')).toBeNull()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：【商品套图-原图-运营】/PD62610294\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('【商品套图-原图-运营】/PD62610294')
   })
 
   it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {
@@ -619,6 +644,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('详情图'))
 
     expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    expect(screen.getByText('提供者：周强')).toBeTruthy()
     expect(screen.getByText('型麦-IT棒球帽')).toBeTruthy()
     const beta = screen.getByText('Beta 实验模板（4）').closest('details')
     expect(beta).toHaveProperty('open', false)
@@ -647,6 +673,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio(en['range.images']))
 
     expect(await screen.findByText('SHOMARNE IT baseball cap')).toBeTruthy()
+    expect(screen.getByText('Provider: 周强')).toBeTruthy()
     expect(screen.queryByText('型麦-IT街头帽')).toBeNull()
   })
 

@@ -3131,9 +3131,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'listCandidates\') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
-        description: 'List product folders containing an immediate `原图/` directory, grouped by configured brand/business folders when present. Absolute browse-root paths stay on the Host; callers receive only their last path segment. `browseRoots` are not scanned.',
+        description: 'List product folders containing an immediate `原图/` directory, grouped by configured brand/business folders when present. Absolute browse-root paths stay on the Host; callers receive only their last path segment. `browseRoots` are not scanned for product folders; listBrowseRoot reads one directory level when a row is opened.',
         parameters: [{ name: 'request', description: 'selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.' }],
         returns: 'candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.',
+      },
+      {
+        signature: '@Remote(\'listBrowseRoot\') async listBrowseRoot( request: ProductPipelineListBrowseRootRequest, ): Promise<ProductPipelineListBrowseRootResult>',
+        description: 'List the immediate children of one configured absolute browse root. The caller names the root by its last path segment and a `/`-separated path below it. Child names come back; the absolute path stays on the Host. A listed file is not a product-folder run. A directory under `【商品套图-原图-运营】` is a product folder for run; other browse-root directories are only another level to list.',
+        parameters: [{ name: 'request', description: 'root label and path below that root. An empty path lists the root.' }],
+        returns: 'child names and kinds, `invalid-request` for an unknown root or an escaping path, `root-unavailable` when that directory cannot be read.',
       },
       {
         signature: '@Remote(\'listTemplates\') async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult>',
@@ -3143,7 +3149,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async run(request: ProductPipelineRequest): Promise<ProductPipelineResult>',
-        description: 'Prepare `原图/`, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`. Incomplete detail pages are attempted three times in this run before they are listed as failed; `images/` is replaced only when the set is complete.',
+        description: 'Prepare the product image directory, classify, write calibrated mains into `主图/`, SKU squares, paid slots and layouts, then atomically publish into `detailRoot`. Incomplete detail pages are attempted three times in this run before they are listed as failed; `images/` is replaced only when the set is complete.',
         parameters: [{ name: 'request', description: 'relative source folder, template id, optional main-stem filter, optional abort. Detail-inclusive production starts commit a tenant/template counter before generation; unavailable usage storage rejects before generation. Automatic page retries do not add starts.' }],
         returns: 'staging and publish result; `request.signal` already aborted rejects with that abort reason.',
       },
@@ -9657,6 +9663,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ProductPipelineAdmissionUnknown {\n    readonly code: \'admission-outcome-unknown\';\n    readonly jobId: ProductPipelineJobId;\n    readonly message: string;\n}',
   },
   {
+    name: 'ProductPipelineBrowseEntry',
+    declaration: 'export interface ProductPipelineBrowseEntry {\n    readonly name: string;\n    readonly kind: \'directory\' | \'file\';\n}',
+  },
+  {
     name: 'ProductPipelineCancelRequest',
     declaration: 'export interface ProductPipelineCancelRequest {\n    readonly sessionId: SessionId;\n    readonly jobId: ProductPipelineJobId;\n}',
   },
@@ -9699,6 +9709,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineJobId',
     declaration: 'export type ProductPipelineJobId = Branded<\'ProductPipelineJobId\'>;',
+  },
+  {
+    name: 'ProductPipelineListBrowseRootRequest',
+    declaration: 'export interface ProductPipelineListBrowseRootRequest {\n    readonly label: string;\n    readonly relativePath: string;\n}',
+  },
+  {
+    name: 'ProductPipelineListBrowseRootResult',
+    declaration: 'export type ProductPipelineListBrowseRootResult = ProductPipelineSuccess<ProductPipelineListBrowseRootValue> | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>;',
+  },
+  {
+    name: 'ProductPipelineListBrowseRootValue',
+    declaration: 'export interface ProductPipelineListBrowseRootValue {\n    readonly entries: readonly ProductPipelineBrowseEntry[];\n}',
   },
   {
     name: 'ProductPipelineListCandidatesRequest',
