@@ -29,10 +29,12 @@ const libraryDomainSpec = defineDomain({
  * Register the test-library route for a composition that provides tenant storage.
  * @param ctx - context carrying the web server, connection, and storage domain.
  * @param authorize - resolves the card from the tenant's Session before any state is read or written.
+ * @param requireGrant - optional role check before using the tenant's library.
  */
 export function registerPicksLibrary(
   ctx: Context,
   authorize: (body: Record<string, unknown>) => Promise<{ sessionId: string; card: LuopanPicksPublished }>,
+  requireGrant?: () => void,
 ): void {
   let opened: Promise<Domain<typeof libraryDomainSpec>> | undefined
   let writes = Promise.resolve()
@@ -59,14 +61,18 @@ export function registerPicksLibrary(
       const key = `${sessionId}/${card.pickId}`
       const action = parsed.data
       if (action.kind === 'read') {
+        requireGrant?.()
         const table = (await domain()).table('cards')
         if (!isLive()) throw new DeliveryError(503, 'test library is closing')
+        requireGrant?.()
         return table.get(key) ?? { entries: [] }
       }
       // A new card and its later edits use the same write queue so concurrent
       // adds and result changes always begin with the latest saved state.
       const write = writes.then(async () => {
+        requireGrant?.()
         const table = (await domain()).table('cards')
+        requireGrant?.()
         const current = table.get(key)?.entries ?? []
         if (action.kind === 'result' && !current.some(entry => entry.active && entry.productKey === action.productKey)) {
           throw new DeliveryError(409, 'product is not active in the test library')
