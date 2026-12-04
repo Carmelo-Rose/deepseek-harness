@@ -87,8 +87,9 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * Document-level original-image preview opened by clicking a thumbnail.
  * Closes on Escape, the close control, or a press outside the image, and
  * restores focus to the opener on unmount. A press on the image, a control,
- * or an open image menu stays in the preview. The dim surround is part of
- * that outside area even where the gallery frame covers the mask.
+ * or an open image menu stays in the preview. The frame stays as wide as the
+ * image; the thumbnail strip scrolls inside that width and does not extend
+ * the area that stays open.
  * Rendered through a body portal: an opener inside a transformed or filtered
  * ancestor would otherwise trap the fixed backdrop in that ancestor's box
  * instead of covering the viewport.

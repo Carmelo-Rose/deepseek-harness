@@ -862,9 +862,14 @@ describe('ProductPipelineChip', () => {
       return screen.getByRole('dialog', { name: '模板预览' })
     }
     const preview = openPreview()
-    fireEvent.mouseDown(within(preview).getByRole('img', { name: '男女街头穿搭' }))
+    const image = within(preview).getByRole('img', { name: '男女街头穿搭' })
+    const strip = within(preview).getByRole('button', { name: '第 1 张' }).parentElement
+    fireEvent.mouseDown(image)
+    fireEvent.click(within(preview).getByRole('button', { name: '第 2 张' }))
     expect(screen.getByRole('dialog', { name: '模板预览' })).toBeTruthy()
     const surround = within(preview).getByText('第 1 / 共 3 张').parentElement
+    expect(image.parentElement).toBe(strip?.parentElement)
+    expect(image.parentElement).toBe(surround)
     if (surround === null) throw new Error('expected the area around the preview image')
     fireEvent.mouseDown(surround)
     expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
@@ -1931,9 +1936,14 @@ describe('product-pipeline original images', () => {
       return screen.getByRole('dialog', { name: '商品原图：123' })
     }
     const preview = openPreview()
-    fireEvent.mouseDown(within(preview).getByRole('img', { name: '商品原图：123' }))
+    const image = within(preview).getByRole('img', { name: '商品原图：123' })
+    const strip = within(preview).getByRole('button', { name: '第 1 张' }).parentElement
+    fireEvent.mouseDown(image)
+    fireEvent.click(within(preview).getByRole('button', { name: '第 2 张' }))
     expect(screen.getByRole('dialog', { name: '商品原图：123' })).toBeTruthy()
     const surround = within(preview).getByText('第 1 / 共 3 张').parentElement
+    expect(image.parentElement).toBe(strip?.parentElement)
+    expect(image.parentElement).toBe(surround)
     if (surround === null) throw new Error('expected the area around the preview image')
     fireEvent.mouseDown(surround)
     expect(screen.queryByRole('dialog', { name: '商品原图：123' })).toBeNull()

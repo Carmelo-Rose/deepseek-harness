@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { ImageLightbox } from '../src/ImageLightbox.tsx'
@@ -7,6 +9,14 @@ import { ImageLightbox } from '../src/ImageLightbox.tsx'
 afterEach(cleanup)
 
 const labels = { dialog: '原图预览', close: '关闭原图预览' }
+
+const lightboxCss = readFileSync(fileURLToPath(new URL('../src/ImageLightbox.module.css', import.meta.url)), 'utf8')
+
+function cssRule(selector: string): string {
+  const start = lightboxCss.indexOf(`${selector} {`)
+  if (start < 0) throw new Error(`missing ${selector}`)
+  return lightboxCss.slice(start, lightboxCss.indexOf('}', start) + 1)
+}
 
 describe('ImageLightbox', () => {
   it('shows the supplied title and starts a new image load when returning to a failed frame', () => {
@@ -93,9 +103,21 @@ describe('ImageLightbox', () => {
     fireEvent.click(view.getByRole('button', { name: '第 2 张' }))
     expect(onClose).not.toHaveBeenCalled()
     expect(onSelectThumbnail).toHaveBeenCalledWith(1)
-    const surround = view.getByText('第 1 / 共 2 张').parentElement
-    if (surround === null) throw new Error('expected the area around the preview image')
-    fireEvent.mouseDown(surround)
+    const image = view.getByRole('img', { name: '原图' })
+    const strip = view.getByRole('button', { name: '第 1 张' }).parentElement
+    const frame = image.parentElement
+    expect(frame).toBe(strip?.parentElement)
+    expect(frame).toBe(view.getByText('第 1 / 共 2 张').parentElement)
+    const gallery = cssRule('.gallery')
+    const thumbs = cssRule('.thumbs')
+    expect(gallery).toMatch(/(?<![\w-])width:\s*max-content/)
+    expect(gallery).toMatch(/grid-template-columns:\s*max-content/)
+    expect(gallery).not.toMatch(/(?<![\w-])width:\s*min\(100%,\s*1600px\)/)
+    expect(thumbs).toMatch(/width:\s*0/)
+    expect(thumbs).toMatch(/min-width:\s*100%/)
+    expect(thumbs).toMatch(/overflow-x:\s*auto/)
+    if (frame === null) throw new Error('expected the image frame')
+    fireEvent.mouseDown(frame)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
