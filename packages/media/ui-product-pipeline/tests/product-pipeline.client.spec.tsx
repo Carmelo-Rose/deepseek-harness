@@ -893,6 +893,69 @@ describe('ProductPipelineChip', () => {
     expect(panel()).toBeTruthy()
   })
 
+  it('requests a template preview only when the card serves the range and nears the pane', async () => {
+    class IntersectionObserverStub implements IntersectionObserver {
+      static instances: IntersectionObserverStub[] = []
+      readonly observed = new Set<Element>()
+      readonly root: Element | Document | null
+      readonly rootMargin: string
+      readonly scrollMargin = ''
+      readonly thresholds: readonly number[] = []
+      constructor(private readonly callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        this.root = options?.root ?? null
+        this.rootMargin = options?.rootMargin ?? ''
+        IntersectionObserverStub.instances.push(this)
+      }
+      observe(element: Element): void { this.observed.add(element) }
+      unobserve(element: Element): void { this.observed.delete(element) }
+      disconnect(): void { this.observed.clear() }
+      takeRecords(): IntersectionObserverEntry[] { return [] }
+      intersect(element: Element, isIntersecting: boolean): void {
+        this.callback([{ target: element, isIntersecting } as IntersectionObserverEntry], this)
+      }
+    }
+    const detailOnly = {
+      ...TEMPLATES[0]!, workflowId: 'detail-only', name: { zh: '仅详情', en: 'Detail only' },
+      supportedRanges: ['images'] as const, release: 'stable' as const,
+    }
+    const everyRange = {
+      ...TEMPLATES[0]!, workflowId: 'every-range', name: { zh: '全范围', en: 'Every range' },
+      supportedRanges: ['images', 'all'] as const, release: 'stable' as const,
+    }
+    const beta = { ...TEMPLATES[1]!, release: 'beta' as const }
+    vi.stubGlobal('IntersectionObserver', IntersectionObserverStub)
+    try {
+      renderChip({ listTemplates: async () => [everyRange, detailOnly, beta] })
+      openPanel()
+      fireEvent.click(radio('详情图'))
+      const ready = await screen.findByRole('button', { name: '放大预览：全范围' })
+      const limited = screen.getByRole('button', { name: '放大预览：仅详情' })
+      expect(ready.querySelector('img')).toBeNull()
+      expect(limited.querySelector('img')).toBeNull()
+      expect(screen.queryByRole('button', { name: '放大预览：男女街头穿搭' })).toBeNull()
+      const observer = IntersectionObserverStub.instances.find(item => item.rootMargin === '96px 0px')
+      const card = ready.parentElement
+      if (observer === undefined || card === null) throw new Error('missing template observer')
+      act(() => { observer.intersect(card, true) })
+      expect(ready.querySelector('img')?.getAttribute('src')).toBe(everyRange.preview)
+      expect(ready.querySelector('img')?.getAttribute('loading')).toBe('lazy')
+      expect(limited.querySelector('img')).toBeNull()
+
+      fireEvent.click(radio('整套'))
+      const disabled = screen.getByRole('button', { name: '放大预览：仅详情' })
+      act(() => { observer.intersect(disabled.parentElement ?? disabled, true) })
+      expect(disabled.querySelector('img')).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: '型麦-IT棒球帽，2 个模板' }))
+      expect(screen.queryByRole('button', { name: '放大预览：全范围' })).toBeNull()
+      fireEvent.click(screen.getByText('Beta 实验模板（1）'))
+      const hidden = screen.getByRole('button', { name: '放大预览：男女街头穿搭' })
+      expect(hidden.querySelector('img')).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('loads template gallery thumbnails separately from the selected full image', async () => {
     const sample = 'api/product-pipeline/template-preview?workflow=hat&file=one.jpg&version=abc'
     const template = TEMPLATES.find(item => item.workflowId === 'hat-it-street-style-v1')!
@@ -903,7 +966,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
     fireEvent.click(screen.getByRole('button', { name: '放大预览：男女街头穿搭' }))
     const dialog = screen.getByRole('dialog', { name: '模板预览' })
-    expect(within(dialog).getByRole('img', { name: '男女街头穿搭' }).getAttribute('src')).toBe(sample)
+    expect(within(dialog).getByRole('img', { name: '男女街头穿搭' }).getAttribute('src')).toBe(`${sample}&w=1600`)
     expect(within(within(dialog).getByRole('button', { name: '第 1 张' })).getByRole('presentation').getAttribute('src')).toBe(`${sample}&thumb=1`)
   })
 
@@ -1777,8 +1840,22 @@ describe('product-pipeline original images', () => {
     expect(radio('123')).toHaveProperty('checked', false)
   })
 
+  it('treats a non-object original versions map as an unreadable list', async () => {
+    interceptManifest(() => Response.json({ files: ['front.jpg'], versions: ['front.jpg'] }))
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    expect(await screen.findByRole('button', { name: '重试加载原图：123' })).toBeTruthy()
+  })
+
   it('browses all originals of an unselected product without selecting it', async () => {
-    interceptManifest(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    interceptManifest(() => Response.json({
+      files: ['front.jpg', 'side.png', 'back.jpg'],
+      versions: { 'front.jpg': '10-20', 'side.png': '11-21', 'back.jpg': '12-22' },
+    }))
     renderChip({
       capabilities: async () => originalHost,
       listCandidates: async () => singleCodeCatalog,
@@ -1793,6 +1870,12 @@ describe('product-pipeline original images', () => {
     const frame = (): string | null => preview.getByRole('img').getAttribute('src')
     expect(preview.getByText('原图 · 123')).toBeTruthy()
     expect(frame()).toContain('file=front.jpg')
+    expect(frame()).toContain('w=1600')
+    expect(frame()).toContain('v=10-20')
+    expect(frame()).not.toContain('thumb=1')
+    const strip = within(preview.getByRole('button', { name: '第 1 张' })).getByRole('presentation').getAttribute('src')
+    expect(strip).toContain('thumb=1')
+    expect(strip).toContain('v=10-20')
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     expect(frame()).toContain('file=back.jpg')
     fireEvent.click(preview.getByRole('button', { name: '下一张' }))

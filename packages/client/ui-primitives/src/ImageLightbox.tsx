@@ -32,6 +32,38 @@ export interface ImageLightboxThumbnail {
 
 type ImageLightboxGestures = Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
 
+function StripFrame({ src, label, current, onSelect }: {
+  src: string
+  label: string
+  current: boolean
+  onSelect: () => void
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null)
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const button = ref.current
+    const root = button?.parentElement ?? null
+    if (near || button === null || root === null || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) setNear(true)
+    }, { root, rootMargin: '64px' })
+    observer.observe(button)
+    return () => { observer.disconnect() }
+  }, [near])
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={css.thumb}
+      aria-label={label}
+      aria-current={current ? 'true' : undefined}
+      onClick={onSelect}
+    >
+      {near && <img src={src} alt="" />}
+    </button>
+  )
+}
+
 function LightboxImage({ src, alt, failedLabel, contextMenuProps }: {
   src: string
   alt: string
@@ -53,6 +85,7 @@ function LightboxImage({ src, alt, failedLabel, contextMenuProps }: {
  *
  * Optional `onPrev` / `onNext` add arrow-key and on-screen gallery navigation.
  * More than one thumbnail also shows `labels.position` and a selectable strip.
+ * Strip images load as each frame nears the strip; the buttons stay mounted.
  *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
@@ -161,16 +194,13 @@ export function ImageLightbox({
             <p className={css.position} aria-live="polite">{gallery.position}</p>
             <div className={css.thumbs}>
               {gallery.frames.map((frame, index) => (
-                <button
+                <StripFrame
                   key={frame.src}
-                  type="button"
-                  className={css.thumb}
-                  aria-label={frame.label}
-                  aria-current={index === thumbnailIndex ? 'true' : undefined}
-                  onClick={() => { gallery.select(index) }}
-                >
-                  <img src={frame.src} alt="" />
-                </button>
+                  src={frame.src}
+                  label={frame.label}
+                  current={index === thumbnailIndex}
+                  onSelect={() => { gallery.select(index) }}
+                />
               ))}
             </div>
           </div>
