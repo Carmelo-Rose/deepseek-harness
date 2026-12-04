@@ -121,11 +121,23 @@ export interface CommandContribution {
  * onSelect typically submits a completed line back through command.execute.
  * A decoration never manufactures a row: a name with no host catalog entry
  * in the session's directory simply never reaches the decoration.
+ * An available decoration may replace that existing row's title and description.
+ * A built-in face keeps its own title and description.
  */
 export interface CommandDecoration {
   /** The HOST command name this decorates (without the leading slash). */
   readonly name: string
-  /** Capability filter, called with a fresh projection per bare invocation. */
+  /**
+   * Localized title for the existing catalog row.
+   * @returns the title shown in place of the command name.
+   */
+  label?(): string
+  /**
+   * Localized description for the existing catalog row.
+   * @returns the description shown in place of the host catalog text.
+   */
+  description?(): string
+  /** Capability filter, called with a fresh projection per bare invocation and per candidate pass. */
   available(session: ClientSessionContext): boolean
   /** The bare-invocation UI. */
   readonly ui: CommandUiSpec

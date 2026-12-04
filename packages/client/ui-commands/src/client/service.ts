@@ -3,7 +3,8 @@
  * session-keyed directory, the client-contribution registry, and the
  * per-session popupSelect controllers. Candidate synthesis merges the host
  * catalog with contributions by availability, gives built-in Host rows their
- * localized face (presentation.ts), then position-filters; an empty query
+ * localized face (presentation.ts), and lets an available decoration title a
+ * non-built-in host row. An empty query
  * lists the Add and Commands sections in usage order, a typed query ranks
  * every row by the `/` menu's shared name-and-label ranking (ui-primitives
  * `rankByName`). A host/contribution name collision fails loud. Every
@@ -217,6 +218,25 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   }
 
   /**
+   * Title and description for a host row that has no built-in face.
+   * An available decoration may replace the catalog description and supply a title.
+   * @param descriptor - effective Host command descriptor.
+   * @param session - projection used to ask whether the decoration applies.
+   * @returns the row title, when the decoration supplies one, and the description to show.
+   */
+  private decoratedHostFace(
+    descriptor: CommandDescriptor,
+    session: ClientSessionContext,
+  ): Pick<InputTriggerCandidate, 'label' | 'description'> {
+    const decoration = this.live.decorations.get(descriptor.name)
+    if (decoration === undefined || !decoration.available(session)) return { description: descriptor.description }
+    return {
+      ...(decoration.label === undefined ? {} : { label: decoration.label() }),
+      description: decoration.description?.() ?? descriptor.description,
+    }
+  }
+
+  /**
    * Menu candidates: host catalog + contribution availability, built-in rows
    * localized, then position filtering; sections for an empty query, the
    * shared name-and-label ranking for a typed one.
@@ -229,7 +249,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
       seen.add(c.name)
       rows.push({
         name: c.name,
-        ...(builtinRowFace(c, this.t) ?? { description: c.description }),
+        ...(builtinRowFace(c, this.t) ?? this.decoratedHostFace(c, session)),
         ...(c.input !== undefined ? { hint: c.input.hint } : {}),
       })
     }

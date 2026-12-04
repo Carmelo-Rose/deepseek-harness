@@ -77,3 +77,44 @@
 .error {
   color: var(--dsw-alias-state-error-primary);
 }
+
+.guide {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  /* Stack sibling above the input card, so the width matches that card. */
+  width: calc(
+    100% -
+    var(--dsh-composer-side-clearance) -
+    var(--dsh-composer-side-clearance)
+  );
+  max-width: var(--dsh-composer-card-max-width);
+  margin: 0 auto;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.guideTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.guide p {
+  margin: 0;
+}
+
+.headers {
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}

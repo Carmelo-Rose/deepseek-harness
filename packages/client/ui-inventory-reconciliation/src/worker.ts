@@ -1,13 +1,30 @@
 /** One workbook per Worker, with a terminal response and transferred export bytes. */
 import { checkArchiveSize } from './client/archive.ts'
 import { InventoryWorkbookError, type InventoryWorkerRequest, type InventoryWorkerResponse } from './client/protocol.ts'
-import { reconcileWorkbook } from './client/workbook.ts'
+import { inventoryTemplateBytes, reconcileWorkbook } from './client/workbook.ts'
 
-globalThis.onmessage = (event: MessageEvent<InventoryWorkerRequest>): void => {
+type WorkerInbound = InventoryWorkerRequest | { readonly kind: 'template' }
+
+globalThis.onmessage = (event: MessageEvent<WorkerInbound>): void => {
   void respond(event.data)
 }
 
-async function respond({ bytes, limits }: InventoryWorkerRequest): Promise<void> {
+async function respond(message: WorkerInbound): Promise<void> {
+  if (isTemplateRequest(message)) {
+    try {
+      const bytes = await inventoryTemplateBytes()
+      const copy = new ArrayBuffer(bytes.byteLength)
+      new Uint8Array(copy).set(bytes)
+      const response: InventoryWorkerResponse = { ok: true, template: copy }
+      globalThis.postMessage(response, { transfer: [copy] })
+    } catch (error: unknown) {
+      void error
+      const response: InventoryWorkerResponse = { ok: false, code: 'unavailable' }
+      globalThis.postMessage(response)
+    }
+    return
+  }
+  const { bytes, limits } = message
   try {
     checkArchiveSize(bytes, limits.maxExpandedBytes)
     const result = await reconcileWorkbook(bytes, limits)
@@ -19,4 +36,8 @@ async function respond({ bytes, limits }: InventoryWorkerRequest): Promise<void>
       : { ok: false, code: 'invalidWorkbook' }
     globalThis.postMessage(response)
   }
+}
+
+function isTemplateRequest(message: WorkerInbound): message is { readonly kind: 'template' } {
+  return 'kind' in message
 }

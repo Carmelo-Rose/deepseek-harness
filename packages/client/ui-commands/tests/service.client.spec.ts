@@ -568,6 +568,34 @@ describe('decorations (bare-invocation UI on host commands)', () => {
     expect(executeCalls).toHaveLength(2)
   })
 
+  it('titles a non-builtin host row and runs the action instead of the host command', async () => {
+    const run = vi.fn()
+    const { command, source, executeCalls } = await bench({
+      commands: () => Promise.resolve({
+        commands: [{
+          name: 'inventory-reconciliation',
+          description: 'Record a reconciliation completed by the inventory workbook shortcut.',
+        }],
+      }),
+    })
+    command.decorate({
+      name: 'inventory-reconciliation',
+      available: () => true,
+      label: () => '库存核对',
+      description: () => '打开说明卡，再下载模板或选择库存工作簿',
+      ui: { kind: 'action', run },
+    })
+    const [row] = await source.candidates(proj('s1'), req(''))
+    expect(row).toMatchObject({
+      name: 'inventory-reconciliation',
+      label: '库存核对',
+      description: '打开说明卡，再下载模板或选择库存工作簿',
+    })
+    expect(menuPick(source, 'inventory-reconciliation', proj('s1'))).toBe('handled')
+    expect(run).toHaveBeenCalledOnce()
+    expect(executeCalls).toEqual([])
+  })
+
   it('duplicate decoration names fail loud', async () => {
     const { command } = await bench()
     const dispose = command.decorate(goalDecoration())

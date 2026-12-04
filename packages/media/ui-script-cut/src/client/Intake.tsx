@@ -1,8 +1,9 @@
 /** Composer chip that drafts a plain-language cut request and picks one video. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IconScriptCutOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconScriptCutOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import css from './Intake.module.css'
 
 /** Intake callbacks projected by the plugin's apply closure. */
 export interface IntakeInjected extends ComposerToolChipInjected {
@@ -87,6 +88,11 @@ export function Intake({
         }}
       />
     </ModeChip>
-    {tip !== null && <span role="status">{tip}</span>}
+    <span className={css.hold}>
+      {tip !== null && <span className={css.hint} role="status">{tip}</span>}
+      <Button variant="outline" size="sm" onClick={() => { pickAttachments((batch) => { picked.current.push(batch) }) }}>
+        {t('chooseVideo')}
+      </Button>
+    </span>
   </>
 }

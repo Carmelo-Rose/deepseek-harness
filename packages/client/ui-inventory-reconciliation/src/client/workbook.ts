@@ -1,7 +1,10 @@
 /** XLSX input and export for the fixed inventory workbook. */
 import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs'
+import { INVENTORY_TEMPLATE_FILENAME } from './constants.ts'
 import { InventoryWorkbookError, type InventoryRunResult } from './protocol.ts'
 import { InventoryOverflowError, PROJECTS, reconcile, type InventoryRow, type Project, type Reconciliation } from './reconcile.ts'
+
+export { INVENTORY_TEMPLATE_FILENAME }
 
 const SOURCE_SHEETS = ['进货表', '出库表'] as const
 const OPENING_SHEET = '期初库存'
@@ -456,4 +459,43 @@ function styleHeader(row: Row): void {
   row.height = 22
   row.font = { bold: true, color: { argb: 'FFFFFFFF' } }
   row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF245673' } }
+}
+
+const TEMPLATE_EXAMPLE_ROWS = [
+  ['A001', '6900000000011', '冰丝防晒帽', '黑色/均码', 10, 0, 5, 0, 0, 15],
+  ['A001', '6900000000028', '冰丝防晒帽', '白色/均码', 0, 8, 0, 0, 2, 10],
+] as const
+
+/**
+ * Build the upload template: receipt rows are examples, the other sheets carry headers only.
+ * @returns XLSX bytes for `库存核对模板.xlsx`.
+ */
+export async function inventoryTemplateBytes(): Promise<Uint8Array<ArrayBuffer>> {
+  const book = new ExcelJS.Workbook()
+  const headers = ['款式编码', PRODUCT_CODE, PRODUCT_NAME, SPECIFICATION, ...PROJECTS.map(project => project.header), '总计']
+  const receipts = book.addWorksheet(SOURCE_SHEETS[0])
+  receipts.addRow(headers)
+  for (const row of TEMPLATE_EXAMPLE_ROWS) {
+    const added = receipts.addRow([...row])
+    added.getCell(2).value = row[1]
+  }
+  for (const name of [SOURCE_SHEETS[1], OPENING_SHEET]) book.addWorksheet(name).addRow(headers)
+  const prices = book.addWorksheet(PRICE_SHEET)
+  prices.getCell('B1').value = PRODUCT_CODE
+  prices.getCell('E1').value = UNIT_PRICE
+  return new Uint8Array(await book.xlsx.writeBuffer())
+}
+
+/** Download the template under its fixed file name. */
+export async function downloadInventoryTemplate(): Promise<void> {
+  if (typeof document === 'undefined') return
+  const bytes = await inventoryTemplateBytes()
+  const url = URL.createObjectURL(new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = INVENTORY_TEMPLATE_FILENAME
+  link.click()
+  URL.revokeObjectURL(url)
 }

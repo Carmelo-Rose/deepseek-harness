@@ -4,6 +4,7 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
+import { IMAGE2_PARAMS_STORAGE_PREFIX, image2ParamsStorageKey } from './param-persistence.ts'
 import type { Image2EdgeMode } from './templates.ts'
 
 /**
@@ -90,7 +91,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // settings and marks the new list unset.
     // v10: `viralDegree` joined the shape; a v9 blob would rehydrate without it.
     // v11: `viralDegree` left the shape; a v10 blob would rehydrate with it.
-    persist: 'dsh.image2.mode.v11',
+    persist: IMAGE2_PARAMS_STORAGE_PREFIX,
     actions: {
       setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
       setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
@@ -120,7 +121,7 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       if (typeof localStorage !== 'undefined') {
         const suffix = scopeKey === undefined ? '' : `.${scopeKey}`
         try {
-          const nextKey = `dsh.image2.mode.v11${suffix}`
+          const nextKey = image2ParamsStorageKey(scopeKey)
           if (localStorage.getItem(nextKey) === null) {
             const v10 = localStorage.getItem(`dsh.image2.mode.v10${suffix}`)
             const v9 = localStorage.getItem(`dsh.image2.mode.v9${suffix}`)

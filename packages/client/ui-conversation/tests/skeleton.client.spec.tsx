@@ -338,6 +338,7 @@ function mount(
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
+          useAttachmentHold={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useToolPlaceholder={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           stop={stop}
           t={t}

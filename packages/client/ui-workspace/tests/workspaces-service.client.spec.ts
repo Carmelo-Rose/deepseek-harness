@@ -48,6 +48,17 @@ function persistSelection(selection: {
   return backing
 }
 
+/** Http page storage for one tab. Not a shareable address. */
+function stubWebTab(entries: Map<string, string>): Map<string, string> {
+  vi.stubGlobal('location', { protocol: 'http:' })
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value) },
+    removeItem: (key: string) => { entries.delete(key) },
+  })
+  return entries
+}
+
 function workspace(
   id: string,
   sessionIds: readonly SessionId[] = [],
@@ -1841,5 +1852,116 @@ describe('UiWorkspaceService', () => {
 
     await expect(uiWorkspace.pickDirectory())
       .rejects.toThrow('directory picker is unavailable in this composition')
+  })
+
+  it('starts a clean session in a new web tab instead of the last selection', async () => {
+    const saved = summary('saved', { cwd: '/w/recent', updatedAt: 9 })
+    persistSelection({ sessionId: saved.id })
+    const tab = stubWebTab(new Map())
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [saved.id])]),
+      sessions: sessionState([saved]),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-recent'), { source: 'mainView' })
+    })
+    expect(b.sessions.create.mock.calls[0]?.[0]).toEqual({ workspaceId: wid('recent') })
+    expect(b.sessions.retain).not.toHaveBeenCalledWith(saved.id, expect.anything())
+    expect(tab.get('dsh.tab.session')).toBe(sid('created-recent'))
+  })
+
+  it('reopens the session a web tab already showed', async () => {
+    const kept = summary('kept', { cwd: '/w/recent' })
+    persistSelection({ sessionId: sid('other') })
+    const tab = stubWebTab(new Map([['dsh.tab.session', sid('kept')]]))
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [kept.id])]),
+      sessions: sessionState([kept]),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledWith(sid('kept'), { source: 'mainView' })
+    })
+    expect(b.sessions.create).not.toHaveBeenCalled()
+    expect(tab.get('dsh.tab.session')).toBe(sid('kept'))
+  })
+
+  it('restores a subagent on web refresh when the tab still shows that session', async () => {
+    const address: SubagentAddress = {
+      parentSessionId: sid('parent'),
+      childSessionId: sid('child'),
+      mode: 'continuable',
+    }
+    persistSelection({ sessionId: address.childSessionId, subagentAddress: address })
+    stubWebTab(new Map([['dsh.tab.session', sid('child')]]))
+    const b = bench({
+      workspaces: workspaceState([workspace('recent')]),
+      sessions: sessionState(),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledWith(address, { source: 'mainView' })
+    })
+    expect(b.sessions.create).not.toHaveBeenCalled()
+  })
+
+  it('does not restore a saved subagent in a new web tab', async () => {
+    const address: SubagentAddress = {
+      parentSessionId: sid('parent'),
+      childSessionId: sid('child'),
+      mode: 'continuable',
+    }
+    const child = summary('child', { cwd: '/w/recent' })
+    persistSelection({ sessionId: address.childSessionId, subagentAddress: address })
+    stubWebTab(new Map())
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [child.id])]),
+      sessions: sessionState([child]),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-recent'), { source: 'mainView' })
+    })
+    expect(b.sessions.retain).not.toHaveBeenCalledWith(address, expect.anything())
+  })
+
+  it('skips a blank whose composer still holds a draft when a web tab starts clean', async () => {
+    const dirty = summary('dirty', { blank: true, cwd: '/w/recent' })
+    const backing = persistSelection({})
+    backing.set(`dsh.conversation.${dirty.id}`, JSON.stringify({ draft: { text: '反推这张图片', references: [] } }))
+    stubWebTab(new Map())
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [dirty.id])]),
+      sessions: sessionState([dirty]),
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.create).toHaveBeenCalledWith({ workspaceId: wid('recent') })
+    })
+    expect(b.sessions.create.mock.calls.some(([request]) => request?.sessionId === dirty.id)).toBe(false)
+  })
+
+  it('still reuses a blank whose composer is empty', async () => {
+    const blank = summary('blank', { blank: true, cwd: '/w/recent' })
+    persistSelection({})
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [blank.id])]),
+      sessions: sessionState([blank]),
+    })
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledTimes(1) })
+    b.uiWorkspace.startSession()
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledTimes(2) })
+    expect(b.sessions.create.mock.calls[1]?.[0]).toEqual({ workspaceId: wid('recent'), sessionId: sid('blank') })
+  })
+
+  it('does not reuse a blank that still holds a draft when starting a new session', async () => {
+    const dirty = summary('dirty', { blank: true, cwd: '/w/recent', updatedAt: 5 })
+    const backing = persistSelection({})
+    backing.set(`dsh.conversation.${dirty.id}`, JSON.stringify({ draft: '反推这张图片' }))
+    const b = bench({
+      workspaces: workspaceState([workspace('recent', [dirty.id])]),
+      sessions: sessionState([dirty]),
+    })
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledTimes(1) })
+    expect(b.sessions.create.mock.calls[0]?.[0]).toEqual({ workspaceId: wid('recent'), sessionId: sid('dirty') })
+    b.uiWorkspace.startSession()
+    await vi.waitFor(() => { expect(b.sessions.create).toHaveBeenCalledTimes(2) })
+    expect(b.sessions.create.mock.calls[1]?.[0]).toEqual({ workspaceId: wid('recent') })
   })
 })

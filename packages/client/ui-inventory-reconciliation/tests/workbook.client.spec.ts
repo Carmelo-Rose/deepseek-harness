@@ -1,7 +1,7 @@
 /** Round-trip fixtures for the inventory workbook template. */
 import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs'
 import { describe, expect, test } from 'vitest'
-import { reconcileWorkbook } from '../src/client/workbook.ts'
+import { INVENTORY_TEMPLATE_FILENAME, inventoryTemplateBytes, reconcileWorkbook } from '../src/client/workbook.ts'
 
 const limits = { maxExpandedBytes: 1_000_000, maxRowsPerSheet: 100 }
 const headers = ['款式编码', '商品编码', '商品名称', '颜色及规格', '1.包罗', '2.名创', '3.皮尔卡丹', '4.IT', '5.马克华菲', '总计']
@@ -410,5 +410,23 @@ describe('inventory workbook', () => {
     await expect(reconcileWorkbook(await workbookBytes(workbook), limits)).rejects.toMatchObject({
       code: 'unsupportedWorkbook', sheet: '进货表',
     })
+  })
+
+  test('builds an upload template the checker accepts', async () => {
+    expect(INVENTORY_TEMPLATE_FILENAME).toBe('库存核对模板.xlsx')
+    const bytes = await inventoryTemplateBytes()
+    const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+    const result = await reconcileWorkbook(copy, limits)
+    expect(typeof result.summary.debtCount).toBe('number')
+    const book = await load(copy)
+    expect(rowValues(sheet(book, '进货表').getRow(1))).toEqual(headers)
+    expect(sheet(book, '进货表').getCell('B2').value).toBe('6900000000011')
+    expect(rowValues(sheet(book, '出库表').getRow(1))).toEqual(headers)
+    expect(rowValues(sheet(book, '期初库存').getRow(1))).toEqual(headers)
+    const prices = sheet(book, '单价表')
+    expect(prices.getCell('A1').value).toBeNull()
+    expect(prices.getCell('B1').value).toBe('商品编码')
+    expect(prices.getCell('E1').value).toBe('单价')
+    expect(book.getWorksheet('往来明细')).toBeUndefined()
   })
 })

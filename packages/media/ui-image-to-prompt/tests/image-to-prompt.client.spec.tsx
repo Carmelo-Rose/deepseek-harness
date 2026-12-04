@@ -62,9 +62,9 @@ function makeInputActions(onDraft: (text: string) => void, onSubmit: () => void)
   }
 }
 
-/** Input-machine snapshot carrying only the draft, the one field this chip reads. */
-function inputSelector(draft: string) {
-  const state = { draft } as InputState
+/** Input-machine snapshot carrying the draft and attachment ids this chip reads. */
+function inputSelector(draft: string, attachmentIds: readonly string[] = []) {
+  const state = { draft, attachmentIds } as InputState
   return <S,>(select: (input: InputState) => S): S => select(state)
 }
 
@@ -217,6 +217,8 @@ describe('ImageToPromptChip', () => {
     expect(pickAttachments).toHaveBeenCalledTimes(1)
     expect(submit).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '退出图片反推' })).toBeTruthy()
+    expect(screen.getByText(zh['chip.needImage'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh['chip.upload'] })).toBeTruthy()
   })
 })
 
@@ -245,7 +247,7 @@ describe('ImageToPromptChip exit', () => {
       moveFocus = setFocusedId
       const props = {
         ...standard,
-        useInput: inputSelector(draft),
+        useInput: inputSelector(draft, rail),
         inputActions: makeInputActions((text) => {
           writes.push(text)
           setDraftState(text)
@@ -286,6 +288,8 @@ describe('ImageToPromptChip exit', () => {
 
     expect(screen.getByTestId('draft').textContent).toBe(zh['chip.draft'])
     expect(screen.getByRole('button', { name: '退出图片反推' })).toBeTruthy()
+    expect(screen.queryByText(zh['chip.needImage'])).toBeNull()
+    expect(screen.getByRole('button', { name: zh['chip.upload'] })).toBeTruthy()
   })
 
   it('clears the untouched drafted request through the persisted draft write on exit', () => {
@@ -364,7 +368,9 @@ describe('real Loader composition', () => {
 
     face.setFocus('image-to-prompt')
 
-    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'image-to-prompt', { promptToolFeature: 'image_to_prompt' })
+    expect(setToolFocus).toHaveBeenCalledWith('session-1', 'image-to-prompt', {
+      promptToolFeature: 'image_to_prompt', attachmentHint: '先上传一张图片',
+    })
     face.setFocus('other-tool')
     expect(setToolFocus).toHaveBeenLastCalledWith('session-1', 'other-tool', undefined)
     face.setFocus(null)

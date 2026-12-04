@@ -21,9 +21,11 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { composerOccupied } from './composer-residue.ts'
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
+import { clearTabSession, readTabSession, webTabMemoryActive, writeTabSession } from './tab-session.ts'
 
 interface MainSelection {
   readonly sessionId?: SessionId
@@ -175,6 +177,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   /** The latest in-flight connection per Workspace; a request joins it only when both name the same preset. */
   private readonly connecting = new Map<WorkspaceId, {
     readonly agentPreset: string | undefined
+    readonly skipOccupied: boolean
     readonly attempt: Promise<SessionId>
   }>()
   private readonly lifetime = new AbortController()
@@ -225,20 +228,23 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    */
   private async connectBlank(
     workspaceId: WorkspaceId,
-    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+    reuse: Pick<StartSessionOptions, 'agentPreset'> & { readonly skipOccupied?: boolean },
   ): Promise<SessionId> {
     const workspace = this.workspaces.list.getSnapshot().items
       .find(item => item.workspaceId === workspaceId)
     if (workspace === undefined) {
       throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
     }
+    const skipOccupied = reuse.skipOccupied === true
     const inflight = this.connecting.get(workspaceId)
-    if (inflight !== undefined && inflight.agentPreset === reuse.agentPreset) return inflight.attempt
+    if (inflight !== undefined && inflight.agentPreset === reuse.agentPreset && inflight.skipOccupied === skipOccupied) {
+      return inflight.attempt
+    }
 
     const attempt = this.createInWorkspace(workspace, reuse).finally(() => {
       if (this.connecting.get(workspaceId)?.attempt === attempt) this.connecting.delete(workspaceId)
     })
-    this.connecting.set(workspaceId, { agentPreset: reuse.agentPreset, attempt })
+    this.connecting.set(workspaceId, { agentPreset: reuse.agentPreset, skipOccupied, attempt })
     return attempt
   }
 
@@ -247,7 +253,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   /** Name the first reusable member blank; a requested preset also skips blanks listing another preset. */
-  private createInWorkspace(workspace: WorkspaceView, options: Pick<StartSessionOptions, 'agentPreset'>): Promise<SessionId> {
+  private createInWorkspace(
+    workspace: WorkspaceView,
+    options: Pick<StartSessionOptions, 'agentPreset'> & { readonly skipOccupied?: boolean },
+  ): Promise<SessionId> {
     const archived = this.workspaces.list.getSnapshot().archivedSessionIds
     const sessions = this.sessions.list.getSnapshot()
     const blank = sessions.ids.find((id) => {
@@ -256,6 +265,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       return summary !== undefined && summary.blank && summary.cwd === workspace.path
         && workspace.sessionIds.includes(id) && !archived.includes(id)
         && (options.agentPreset === undefined || typeof listed !== 'string' || listed === options.agentPreset)
+        && (options.skipOccupied !== true || !composerOccupied(id))
     })
     return this.createNamed({
       workspaceId: workspace.workspaceId,
@@ -316,7 +326,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   openWorkspace(
     workspaceId: WorkspaceId,
     beforeOpen?: (sessionId: SessionId) => void,
-    options: Pick<StartSessionOptions, 'agentPreset'> = {},
+    options: Pick<StartSessionOptions, 'agentPreset'> & { readonly skipOccupied?: boolean } = {},
     manualStart?: object,
   ): Promise<void> {
     const request = manualStart ?? this.beginManualStart()
@@ -333,7 +343,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private async openWorkspaceSession(
     workspaceId: WorkspaceId,
     beforeOpen: ((sessionId: SessionId) => void) | undefined,
-    reuse: Pick<StartSessionOptions, 'agentPreset'>,
+    reuse: Pick<StartSessionOptions, 'agentPreset'> & { readonly skipOccupied?: boolean },
     manualStart: object,
   ): Promise<void> {
     const navigation = this.beginNavigation(manualStart)
@@ -396,7 +406,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       const binding = this.sessions.binding(id)
       if (binding === undefined) this.draftPreparationFailed()
       this.prepareDraft(binding, draftOptions)
-    } : undefined, agentPreset === undefined ? {} : { agentPreset }, manualStart)
+    } : undefined, {
+      ...(agentPreset === undefined ? {} : { agentPreset }),
+      skipOccupied: true,
+    }, manualStart)
     void opening.then(
       () => { this.finishManualStart(manualStart) },
       () => { this.finishManualStart(manualStart) },
@@ -588,6 +601,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   private async restoreSelection(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
+    if (webTabMemoryActive()) {
+      await this.restoreWebTab(workspaces, sessions)
+      return
+    }
     const saved = this.selection.getSnapshot()
     if (saved.subagentAddress !== undefined) {
       this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')
@@ -637,10 +654,48 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return true
   }
 
+  /**
+   * Reopen the session this browser tab already showed.
+   * A tab with no memory starts clean and does not adopt the last selection.
+   */
+  private async restoreWebTab(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
+    const remembered = readTabSession()
+    const saved = this.selection.getSnapshot()
+    if (remembered !== undefined) {
+      const sessionId = sessions.ids.find(item => item === remembered)
+      const archived = workspaces.archivedSessionIds.some(id => id === remembered)
+      if (!archived && saved.sessionId === remembered && saved.subagentAddress !== undefined) {
+        this.replaceMain(saved.subagentAddress, this.lifetime.signal, 'preserve')
+        return
+      }
+      if (sessionId !== undefined && !workspaces.archivedSessionIds.includes(sessionId)) {
+        this.replaceMain(sessionId, this.lifetime.signal, 'preserve')
+        return
+      }
+    }
+    await this.openUnsavedHome(workspaces, sessions)
+  }
+
+  /** Open a blank that does not already hold a draft or a tool mode. */
+  private async openUnsavedHome(workspaces: WorkspaceSnapshot, sessions: SessionListState): Promise<void> {
+    const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
+    this.restorationNavigation = navigation
+    let target = recentWorkspace(workspaces.items, sessions.byId)
+    if (target === undefined && workspaces.items.length === 0 && sessions.ids.length === 0) {
+      const prepared = await this.initializeDefaultWorkspace(navigation)
+      if (navigation.aborted) return
+      target = prepared?.workspaceId
+    }
+    if (target === undefined) return
+    const sessionId = await this.connectBlank(target, { skipOccupied: true })
+    if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'preserve')
+  }
+
   private clearMain(): void {
     const previous = this.mainReference
     this.mainReference = undefined
     this.selection.set({})
+    clearTabSession()
     previous?.release()
     this.ctx.layout.selectPanel(null)
   }
@@ -674,6 +729,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const previous = this.mainReference
     this.mainReference = reference
     previous?.release()
+    writeTabSession(reference.sessionId)
     if (panel === 'reveal') this.ctx.layout.selectPanel(null)
   }
 

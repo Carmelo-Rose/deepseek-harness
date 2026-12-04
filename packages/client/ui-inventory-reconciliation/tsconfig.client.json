@@ -18,6 +18,7 @@
     { "path": "../locale/tsconfig.client.json" },
     { "path": "../store" },
     { "path": "../ui-chat/tsconfig.client.json" },
+    { "path": "../ui-commands" },
     { "path": "../ui-conversation/tsconfig.client.json" },
     { "path": "../ui-input-trigger" },
     { "path": "../ui-primitives" },
