@@ -119,7 +119,10 @@ export function apply(ctx: Context, _config: Config): void {
       relativePath: {
         type: 'string',
         required: true,
-        description: 'Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot (for example `123` or `brand/123`).',
+        description: 'Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot '
+          + '(for example `123` or `brand/123`). '
+          + '`【商品套图-原图-运营】/<code>` is that operations folder itself; copy it unchanged. '
+          + 'Its images are the folder\'s direct files, not an `原图/` child.',
       },
       workflowId: {
         type: 'string',

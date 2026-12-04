@@ -3,14 +3,51 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  assertProductFolder, CANDIDATE_MAX_DEPTH, classifyProductRootFailure, flatProductOutputName,
-  listProductCandidates, ProductRootFailureError, productRootFailureText,
+  assertProductFolder, browseChildPath, CANDIDATE_MAX_DEPTH, classifyProductRootFailure, flatProductOutputName,
+  listDirectoryEntries, listProductCandidates, ProductRootFailureError, productRootFailureText,
 } from '../src/candidates.ts'
 
 /** A rejection carrying one Node filesystem `code`. */
 function fsError(code: string): Error {
   return Object.assign(new Error(`${code}: ${code} failed`), { code })
 }
+
+describe('browseChildPath', () => {
+  const root = 'P:\\团队空间\\包罗\\【商品套图-原图-运营】'
+
+  it('joins a child with the path style of the absolute root', () => {
+    expect(browseChildPath(root, '')).toBe(root)
+    expect(browseChildPath(root, 'PD62610294')).toBe(`${root}\\PD62610294`)
+    expect(browseChildPath(root, 'PD62610294/nested')).toBe(`${root}\\PD62610294\\nested`)
+    expect(browseChildPath('/tmp/products', 'PD62610294')).toBe('/tmp/products/PD62610294')
+  })
+
+  it('rejects a path that leaves the browse root', () => {
+    expect(() => browseChildPath(root, '..')).toThrow('browse path must stay inside the browse root')
+    expect(() => browseChildPath(root, 'PD62610294/../../outside')).toThrow('browse path must stay inside the browse root')
+    expect(() => browseChildPath(root, 'P:\\other')).toThrow('browse path must be relative to the browse root')
+  })
+})
+
+describe('listDirectoryEntries', () => {
+  let root: string | undefined
+
+  afterEach(() => {
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+    root = undefined
+  })
+
+  it('returns the immediate directories and files and does not walk further', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-browse-entries-'))
+    mkdirSync(join(root, 'PD62610294'))
+    writeFileSync(join(root, 'readme.txt'), 'note')
+    writeFileSync(join(root, 'PD62610294', 'front.jpg'), 'a')
+    await expect(listDirectoryEntries(root)).resolves.toEqual([
+      { name: 'PD62610294', kind: 'directory' },
+      { name: 'readme.txt', kind: 'file' },
+    ])
+  })
+})
 
 describe('classifyProductRootFailure', () => {
   it('separates an absent root from a denied one and an unreachable share', () => {

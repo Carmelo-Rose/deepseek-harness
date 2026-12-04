@@ -6,8 +6,8 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
-  ProductParameterHistory,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue,
+  ProductTemplateChoice, ProductParameterHistory,
   ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
@@ -34,6 +34,13 @@ export interface ProductPipelineCandidateListing {
    * @param force - when true, bypass the cache and replace it.
    */
   listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  /**
+   * List one directory level under a configured absolute browse root.
+   * @param label - last path segment of that root.
+   * @param relativePath - `/`-separated path below it; empty lists the root.
+   * @param force - when true, bypass the cache and replace it.
+   */
+  listBrowseRoot: (label: string, relativePath: string, force?: boolean) => Promise<readonly ProductPipelineBrowseEntry[]>
   /** Last successful listing, or `null` before the first fetch completes. */
   getCachedCandidates: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
   /** Optional upload, download, and preview features advertised by the Host. */
@@ -83,7 +90,7 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
   setFocus, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
@@ -134,10 +141,10 @@ export function ProductPipelineChip({
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
   const listing = useRef({
-    getCachedCandidates, listCandidates, listTemplates, parameterHistory,
+    getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, parameterHistory,
     saveParameters, capabilities, uploadOriginals,
   })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters,
+  listing.current = { getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, parameterHistory, saveParameters,
     capabilities, uploadOriginals }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
@@ -263,6 +270,8 @@ export function ProductPipelineChip({
   // A search from the folder tree needs every business folder's codes, not
   // only the open one. Each folder keeps its own cache entry, so a repeated
   // search reuses the scans and `force` is the only way to re-walk the drive.
+  const listRoot = useCallback((label: string, relativePath: string, force = false) =>
+    listing.current.listBrowseRoot(label, relativePath, force), [])
   const listAllCandidates = useCallback(async (
     folders: readonly string[], force: boolean,
   ): Promise<readonly ProductPipelineCandidate[]> => {
@@ -381,6 +390,7 @@ export function ProductPipelineChip({
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
           browseRootLabels={browseRootLabels}
+          onListBrowseRoot={listRoot}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}
