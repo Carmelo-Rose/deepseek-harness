@@ -52,6 +52,7 @@
 - button "Video model": MiniMax H3
 - button "Video generation settings": 9:16 · 768p · 5s
 - button "Add materials"
+- button "Material settings"
 - button "Exit video generation"
 - button "More"
 - button "Send message"
@@ -82,23 +83,12 @@
     - option "14s"
     - option "15s"
 - menu:
-  - text: Generation workflow
-  - combobox "Generation workflow":
-    - option "General video generation" [selected]
-    - option "Hat video remake"
-  - group:
-    - text: Reference materials
-    - region "Reference materials":
-      - text: Material mode
-      - combobox "Material mode":
-        - option "Reference materials" [selected]
-        - option "First and last frames"
-      - paragraph: Up to 9 images for people, products, settings or style.
-      - checkbox "Use images attached to this request as references" [checked]
-      - text: Use images attached to this request as references
-      - group: Audio references (optional)
-  - group: Choose video template
-  - text: Seed (optional)
-  - textbox "Seed (optional)"
-  - checkbox "Optimize prompt" [checked]
-  - text: Optimize prompt
+  - region "Reference materials":
+    - text: Material mode
+    - combobox "Material mode":
+      - option "Reference materials" [selected]
+      - option "First and last frames"
+    - paragraph: Up to 9 images for people, products, settings or style.
+    - checkbox "Use images attached to this request as references" [checked]
+    - text: Use images attached to this request as references
+    - group: Audio references (optional)

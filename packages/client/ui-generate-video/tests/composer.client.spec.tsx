@@ -82,7 +82,8 @@ describe('video composer', () => {
     expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
     expect(screen.getByRole('button', { name: zh['models.label'] })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh.title }))
-    expect(screen.getByRole('combobox', { name: zh['parameters.workflow'] })).toBeTruthy()
+    const menu = screen.getByRole('menu')
+    expect(menu.textContent).toBe(zh['template.hat'])
     expect(await h.submit()).toEqual({ kind: 'success' })
     expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'minimax-h3', aspectRatio: '9:16' })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
@@ -215,29 +216,25 @@ describe('video composer', () => {
     expect(h.send.mock.calls[0]?.[2]).toMatchObject({ inputMode: 'video-reference', requireAudio: false, startSeconds: 0 })
   })
 
-  it('keeps blank prompt, audio and seed errors out of the provider', async () => {
+  it('keeps blank prompts and invalid audio out of the provider', async () => {
     const h = harness()
     render(<VideoChip {...h.seats} />)
     expect(await h.submit({ text: '' })).toMatchObject({ kind: 'error' })
     act(() => { h.store.actions.setAudioUrls('file:///private.mp3') })
     expect(await h.submit()).toMatchObject({ kind: 'error' })
-    act(() => { h.store.actions.setAudioUrls(''); h.store.actions.setSeed('1.5') })
-    expect(await h.submit()).toMatchObject({ kind: 'error' })
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('keeps the fixed hat workflow separate from prompt templates', async () => {
+  it('opens the fixed hat workflow and returns to direct generation', async () => {
     const h = harness()
-    h.store.actions.setTemplate('lifestyle')
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh.title }))
-    const workflow = screen.getByRole('combobox', { name: zh['parameters.workflow'] })
-    expect(document.activeElement).toBe(workflow)
-    fireEvent.change(workflow, { target: { value: 'hat-reference-v1' } })
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['template.hat'] }))
     expect(await h.submit({ text: '' })).toEqual({ kind: 'success' })
     expect(h.remake).toHaveBeenCalledOnce()
     expect(h.send).not.toHaveBeenCalled()
-    fireEvent.change(workflow, { target: { value: 'standard' } })
+    fireEvent.click(screen.getByRole('button', { name: zh.title }))
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['composer.backToGeneration'] }))
     expect(await h.submit()).toEqual({ kind: 'success' })
     expect(h.send).toHaveBeenCalledOnce()
   })
@@ -284,6 +281,8 @@ describe('video composer', () => {
   it('parses audio counts and incomplete recorded arguments', () => {
     expect(videoDraftOf('{')).toBeNull()
     expect(videoDraftOf('null')).toBeNull()
+    expect(videoDraftOf('{"prompt":"video","seed":42,"promptSkill":false}')).toMatchObject({ seed: 42, promptSkill: false })
+    expect(videoDraftOf('{"prompt":"video","seed":9007199254740992}')?.seed).toBeUndefined()
     expect(audioReferences('https://example.com/a\nhttp://example.com/b', 2)).toHaveLength(2)
     expect(audioReferences('https://example.com/a\nhttp://example.com/b', 1)).toBeNull()
   })

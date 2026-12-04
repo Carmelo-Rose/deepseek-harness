@@ -89,8 +89,7 @@ describe('native video generation', () => {
   }
 
   async function openMaterialSettings(): Promise<void> {
-    await page.getByRole('button', { name: 'Generate video', exact: true }).click()
-    await page.locator('summary').filter({ hasText: /^Reference materials$/u }).click()
+    await page.getByRole('button', { name: 'Material settings', exact: true }).click()
   }
 
   it('replays historical video and shows compact, viewport-fitting model and parameter menus', async () => {
@@ -123,6 +122,9 @@ describe('native video generation', () => {
       return box !== null && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 720
         && parameterBox !== null && attachmentBox !== null && Math.abs(parameterBox.y - attachmentBox.y) < 1
     }).toBe(true)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Generate video', exact: true }).click()
+    expect(await page.getByRole('menu').innerText()).toBe('Hat video remake')
     await page.keyboard.press('Escape')
     await openMaterialSettings()
     snapshots.push(await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd))
