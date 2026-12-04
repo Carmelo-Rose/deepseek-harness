@@ -49,7 +49,7 @@ function pixels(value: string | undefined): number {
  * jsdom does not place flex items. Apply the strip's padding, gap, and justification
  * to the frame width the lightbox measured.
  */
-function stripPlacement(frame: number, count: number): { offset: number, content: number, center: number } {
+function stripPlacement(frame: number, count: number): { offset: number; content: number; center: number } {
   const strip = declarations('.thumbs')
   const thumb = declarations('.thumb')
   const justify = strip.get('justify-content') ?? ''
@@ -85,7 +85,7 @@ function frameOf(view: { getByRole: (role: string, options: { name: string }) =>
   return frame
 }
 
-function installFrameMeasurement(box: { natural: number, locked: number }): { restore: () => void } {
+function installFrameMeasurement(box: { natural: number; locked: number }): { restore: () => void } {
   const previous = globalThis.ResizeObserver
   let nested = false
   globalThis.ResizeObserver = FrameObserver
