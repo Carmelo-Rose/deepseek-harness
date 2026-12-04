@@ -84,9 +84,7 @@ export async function displayFitsOriginal(bytes: Buffer): Promise<boolean> {
   if (bytes.length > PREVIEW_PASS_THROUGH_BYTES) return false
   try {
     const meta = await sharp(bytes).metadata()
-    const width = meta.width ?? Number.POSITIVE_INFINITY
-    const height = meta.height ?? Number.POSITIVE_INFINITY
-    return width <= PREVIEW_DISPLAY_EDGE && height <= PREVIEW_DISPLAY_EDGE
+    return meta.width <= PREVIEW_DISPLAY_EDGE && meta.height <= PREVIEW_DISPLAY_EDGE
   } catch (_error: unknown) {
     return false
   }
