@@ -713,7 +713,7 @@ export function ProductPipelinePanel({
           groups.push({ key, heading, templates: [template] })
         } else current.templates.push(template)
       }
-      return groups.flatMap(group => {
+      return groups.flatMap((group) => {
         const stateKey = `${section}|${group.key}`
         const folded = foldedShelves.has(stateKey)
         const headingButton = (
@@ -724,7 +724,7 @@ export function ProductPipelinePanel({
             aria-expanded={!folded}
             aria-label={t('template.shelf.aria', { heading: group.heading, count: group.templates.length })}
             onClick={() => {
-              setFoldedShelves(current => {
+              setFoldedShelves((current) => {
                 const next = new Set(current)
                 if (next.has(stateKey)) next.delete(stateKey)
                 else next.add(stateKey)
