@@ -25,9 +25,9 @@ export type VideoChipProps = PropsRuntime<'conversation.input.left'>
   & PropsStore<ReturnType<typeof createVideoStore>> & InjectFace<VideoChipInjected> & PropsLocale<'generateVideo'>
   & PropsRenderSlots<'conversation.video-generation.identity'>
 
-/** Keep model-specific controls within one composer entry.
+/** Keep the video shortcut on the remake menu, and direct controls on a restored generation.
  * @param props - Session draft controls and provider catalog supplied by the composer.
- * @returns An idle or focused chip, or null while another mode is active.
+ * @returns An idle entry, a remake shell, a direct composer, or null while another mode is active.
  */
 export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceholder, registerSubmitInterceptor,
   registerActivation, send, remake, reloadModels, t, useInput, inputActions, pickAttachments, useResource,
@@ -46,9 +46,14 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const [open, setOpen] = useState<'mode' | 'model' | 'parameters' | null>(null)
   const workflowField = useRef<HTMLSelectElement>(null)
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
+  const enterEntry = useCallback(() => {
+    actions.setEntryOnly(true)
+    setOpen(null)
+    activate()
+  }, [actions, activate])
   const toggleMode = useCallback(() => { setOpen(value => value === 'mode' ? null : 'mode') }, [])
   const closeMenu = useCallback(() => { setOpen(null) }, [])
-  useEffect(() => registerActivation(activate), [activate, registerActivation])
+  useEffect(() => registerActivation(enterEntry), [enterEntry, registerActivation])
   useEffect(() => {
     if (active && open === 'mode') workflowField.current?.focus({ preventScroll: true })
   }, [active, open])
@@ -61,6 +66,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     const { active, settings, model, ready } = current.current
     if (request.composerFocus !== undefined && request.composerFocus.id !== VIDEO_TOOL_ID) return null
     if (!active) return request.composerFocus?.id === VIDEO_TOOL_ID ? { kind: 'error', text: t('submit.modeChanged') } : null
+    if (settings.entryOnly) return { kind: 'error', text: t('submit.chooseRemake') }
     if (!ready || model === undefined) return { kind: 'error', text: t('models.unavailable') }
     if (settings.workflow === 'hat-reference-v1') return remake(request, request.text.trim())
     if (settings.requireModelSelection) return { kind: 'error', text: t('models.choose') }
@@ -84,7 +90,18 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
 
   if (focus !== null && !active) return null
   if (!active) return <ModeChip><ModeChip.Segment kind="identity" label={t('composer.open')}
-    icon={<IconVideoGenerateOutlineRegular size={14} />} tag={t('composer.beta')} onClick={activate}>{t('chip.label')}</ModeChip.Segment></ModeChip>
+    icon={<IconVideoGenerateOutlineRegular size={14} />} tag={t('composer.beta')} onClick={enterEntry}>{t('chip.label')}</ModeChip.Segment></ModeChip>
+  if (settings.entryOnly) return <div className={css.entry}>
+    <ModeChip focused className={css.videoChip ?? ''}>
+      {renderSlotChain('conversation.video-generation.identity', {
+        label: t('chip.label'), expanded: open === 'mode', onToggle: toggleMode, onClose: closeMenu, onReturn: activate,
+      }, { fallback: <ModeChip.Segment kind="identity" label={t('chip.label')} expanded={open === 'mode'}
+        icon={<IconVideoGenerateOutlineRegular size={14} />} onClick={toggleMode}>
+        <span className={css.compactLabel}>{t('chip.label')}</span>
+      </ModeChip.Segment> })}
+      <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); actions.setEntryOnly(false); setFocus(null) }} />
+    </ModeChip>
+  </div>
   const ratio = settings.aspectRatio ?? model?.defaults.aspectRatio
   const resolution = settings.resolution ?? model?.defaults.resolution
   return <div className={css.entry}>

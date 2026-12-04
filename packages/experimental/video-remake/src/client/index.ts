@@ -16,12 +16,11 @@ import { en as operatorEn, zh as operatorZh } from './operator-locales.ts'
 import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { createRemakeDraft, remakeTool } from './draft.ts'
-import { canSubmitRemake } from './submit.ts'
 
 /** Browser services supplying composers and durable conversation nodes. */
 export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'uiWorkspace']
 
-/** Register replay and show the submit shortcut only to an eligible gateway account.
+/** Register replay, delivery cards, and the video-entry remake menu.
  * @param ctx - scoped Client services.
  */
 export function apply(ctx: Context): void {
@@ -39,13 +38,7 @@ export function apply(ctx: Context): void {
   })
   const requested = new URLSearchParams(window.location.search).get('session')
   if (requested !== null && /^video-remake-\d{4}-\d{2}-\d{2}$/u.test(requested)) openDailyLink(ctx, SessionId(requested))
-  ctx.effect(() => {
-    const controller = new AbortController()
-    void canSubmitRemake(controller.signal).then((enabled) => {
-      if (enabled && !controller.signal.aborted) registerComposer(ctx, t)
-    }).catch((error: unknown) => { if (!controller.signal.aborted) ctx.logger.warn(`video-remake access unavailable: ${String(error)}`) })
-    return () => { controller.abort() }
-  }, 'video-remake: eligibility')
+  registerComposer(ctx, t)
 }
 
 function openDailyLink(ctx: Context, sessionId: SessionId): void {

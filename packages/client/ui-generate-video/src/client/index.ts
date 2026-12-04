@@ -206,8 +206,13 @@ export function apply(ctx: Context): void {
     }
   })
   ctx.slots.inject('tool.call.videoPrompt.actions', () => ctx.slots.register({
-    name: 'tool.call.videoPrompt.actions', id: VIDEO_TOOL_ID, locale: 'generateVideo',
-    inject: (sessionId: SessionId) => ({ activate: () => { activate(sessionId) } }),
+    name: 'tool.call.videoPrompt.actions', id: VIDEO_TOOL_ID, locale: 'generateVideo', store,
+    inject: (sessionId: SessionId, videoActions) => ({
+      activate: () => {
+        videoActions.setEntryOnly(false)
+        activate(sessionId)
+      },
+    }),
   }, VideoUsePrompt))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node',

@@ -28,6 +28,8 @@ export interface VideoSettings {
   requireAudio: boolean
   seed: string
   promptSkill: boolean
+  /** Shortcut focus shows the remake menu and hides direct generation controls. */
+  entryOnly: boolean
 }
 /** Parameters recoverable from a generated video record. */
 export interface VideoDraft {
@@ -59,6 +61,7 @@ type VideoActions = {
   setRequireAudio: (draft: VideoSettings, value: boolean) => void
   setSeed: (draft: VideoSettings, value: string) => void
   setPromptSkill: (draft: VideoSettings, value: boolean) => void
+  setEntryOnly: (draft: VideoSettings, value: boolean) => void
   restore: (draft: VideoSettings, value: VideoDraft) => void
 }
 
@@ -71,7 +74,7 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
     init: (): VideoSettings => ({
       model: null, requireModelSelection: false, template: 'standard', workflow: 'standard', aspectRatio: null, resolution: null,
       duration: 5, useImages: true, audioUrls: '', inputMode: 'references', firstFrameIndex: 0, lastFrameIndex: 1,
-      startSeconds: 0, requireAudio: false, seed: '', promptSkill: true,
+      startSeconds: 0, requireAudio: false, seed: '', promptSkill: true, entryOnly: false,
     }),
     actions: {
       setModel: (draft, model) => {
@@ -98,8 +101,11 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setRequireAudio: (draft, value) => { draft.requireAudio = value },
       setSeed: (draft, value) => { draft.seed = value },
       setPromptSkill: (draft, value) => { draft.promptSkill = value },
+      setEntryOnly: (draft, value) => { draft.entryOnly = value },
       restore: (draft, value) => {
-        Object.assign(draft, value, { requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '' })
+        Object.assign(draft, value, {
+          requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '', entryOnly: false,
+        })
       },
     },
   })

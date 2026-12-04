@@ -74,8 +74,37 @@ describe('video composer', () => {
     expect(screen.getByRole('button', { name: zh['composer.open'] }).textContent).toContain('视频生成')
     act(() => { h.activate() })
     expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
+    expect(h.store.getSnapshot().entryOnly).toBe(true)
+    expect(screen.queryByRole('button', { name: zh['models.label'] })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: zh['parameters.workflow'] })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.focus.getSnapshot()).toBeNull()
+    expect(h.store.getSnapshot().entryOnly).toBe(false)
+  })
+
+  it('shows the remake menu on the second click and does not submit direct generation', async () => {
+    const h = harness()
+    h.focus.set(null)
+    render(<VideoChip {...h.seats} renderSlotChain={(_key, owner, options) => owner.expanded
+      ? <div role="menu">视频复刻</div> : options?.fallback} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.open'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['chip.label'] }))
+    expect(screen.getByRole('menu').textContent).toBe('视频复刻')
+    expect(screen.queryByRole('button', { name: zh['composer.settings'] })).toBeNull()
+    expect(await h.submit()).toEqual({ kind: 'error', text: zh['submit.chooseRemake'] })
+    expect(h.send).not.toHaveBeenCalled()
+    expect(h.remake).not.toHaveBeenCalled()
+  })
+
+  it('returns direct generation controls when a recorded video is restored', () => {
+    const h = harness()
+    h.focus.set(null)
+    render(<VideoChip {...h.seats} />)
+    act(() => { h.activate() })
+    act(() => { h.store.actions.restore(videoDraftOf('{"prompt":"video"}')!) })
+    expect(h.store.getSnapshot().entryOnly).toBe(false)
+    expect(screen.getByRole('button', { name: zh['models.label'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh['composer.settings'] }).textContent).toContain('16:9')
   })
 
   it('does not capture another mode’s Send or submit after leaving video mode', async () => {

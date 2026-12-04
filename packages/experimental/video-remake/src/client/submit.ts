@@ -10,6 +10,7 @@ export interface RemakeSubmission {
 }
 
 /** Query whether this signed-in tenant may request a remake.
+ * The video entry does not use this result to choose its menu. Staging and submit still go through the jobs API.
  * @param signal - cancels when the Client plugin is disposed.
  * @returns true for authorized submitters.
  */
