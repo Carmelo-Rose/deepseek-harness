@@ -38,6 +38,6 @@ export function readRemakeRecord(value: unknown): RemakeRecord | undefined {
   if (stage !== 'delivered' || typeof filename !== 'string' || filename.length > 240
     || /[\\/:*?"<>|]/u.test(filename) || !/^.+\.mp4$/iu.test(filename)
     || typeof directory !== 'string' || directory.length > 512 || !/^[a-z]:\\[^\\]/iu.test(directory)
-    || [...filename, ...directory].some(character => character.charCodeAt(0) < 32)) return undefined
+    || /[\u0000-\u001f]/u.test(filename) || /[\u0000-\u001f]/u.test(directory)) return undefined
   return { jobId, mode, stage, filename, directory }
 }

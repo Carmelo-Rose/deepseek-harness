@@ -41,9 +41,9 @@ export function apply(ctx: Context): void {
   if (requested !== null && /^video-remake-\d{4}-\d{2}-\d{2}$/u.test(requested)) openDailyLink(ctx, SessionId(requested))
   ctx.effect(() => {
     const controller = new AbortController()
-    void canSubmitRemake(controller.signal).then(enabled => {
+    void canSubmitRemake(controller.signal).then((enabled) => {
       if (enabled && !controller.signal.aborted) registerComposer(ctx, t)
-    }).catch(error => { if (!controller.signal.aborted) ctx.logger.warn(`video-remake access unavailable: ${String(error)}`) })
+    }).catch((error: unknown) => { if (!controller.signal.aborted) ctx.logger.warn(`video-remake access unavailable: ${String(error)}`) })
     return () => { controller.abort() }
   }, 'video-remake: eligibility')
 }

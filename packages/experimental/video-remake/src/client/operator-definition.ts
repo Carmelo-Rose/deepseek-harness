@@ -32,7 +32,7 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCard> = {
   },
   update(context, match) {
     const job = record(match.event)
-    return context.state && job?.stage === 'delivered' ? { task: context.state.task, delivery: job } : context.state
+    return job?.stage === 'delivered' ? { task: context.state.task, delivery: job } : context.state
   },
   buildViewNode(context) {
     if (context.state === undefined || context.start === undefined) return null

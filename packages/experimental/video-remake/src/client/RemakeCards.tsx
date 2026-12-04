@@ -30,7 +30,7 @@ export function RemakeDelivery({ node, t }: PropsRuntime<'conversation.chat.node
     <p><code>{delivery.directory}</code></p>
     <div className={css.actions}>
       {feedback !== undefined && <span role="status">{t(feedback)}</span>}
-      <Button variant="outline" size="sm" onClick={() => { void writeClipboard(delivery.directory).then(ok => { setFeedback(ok ? 'copied' : 'copyFailed') }) }}>
+      <Button variant="outline" size="sm" onClick={() => { void writeClipboard(delivery.directory).then((ok) => { setFeedback(ok ? 'copied' : 'copyFailed') }) }}>
         {t('copy')}
       </Button>
     </div>

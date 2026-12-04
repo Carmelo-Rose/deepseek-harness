@@ -42,13 +42,13 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         let sessionId = fixtureSession
         const attempts: string[] = []
         const errors: string[] = []
-        page.on('pageerror', error => { errors.push(error.message) })
-        page.on('console', line => { if (line.type() === 'error') errors.push(line.text()) })
+        page.on('pageerror', (error) => { errors.push(error.message) })
+        page.on('console', (line) => { if (line.type() === 'error') errors.push(line.text()) })
         const notify = (stage: 'submitted' | 'delivered', authorization = bearer) => scaffold.hostFetch('/api/internal/video-remake/events', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
           body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
         })
-        await page.route('**/api/video-remake/**', async route => {
+        await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           attempts.push(path)
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
@@ -73,7 +73,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           expect(items.find(item => item.sessionId === sessionId)).toMatchObject({ blank: false })
         }
         const openOriginal = async (expectedTitle: string | RegExp): Promise<void> => {
-          await page.addInitScript(workspaceId => {
+          await page.addInitScript((workspaceId) => {
             localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
               groupBy: 'workspace', orderBy: 'updated', groupExpansion: { [workspaceId]: true },
               sessionOrderByAccount: {}, archivedFilter: 'default',

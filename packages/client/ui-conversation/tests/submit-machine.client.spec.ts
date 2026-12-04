@@ -119,7 +119,7 @@ describe('submit-machine: plain × enter', () => {
     expect(m.state.phase).toBe('adjudicating')
   })
 
-  it.each([false, true])('sends literal tool notes with material ids when command claim state is %s', claimed => {
+  it.each([false, true])('sends literal tool notes with material ids when command claim state is %s', (claimed) => {
     const m = new SubmitMachine()
     const claim = claimOf('goal')
     if (claimed) m.dispatch({ type: 'claim', claim })

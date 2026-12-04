@@ -79,7 +79,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         const page = await newEnglishPage(browser)
         expect((await page.request.get(scaffold.authenticatedUrl)).ok()).toBe(true)
         const actions: string[] = []
-        await page.route('**/api/video-remake/**', async route => {
+        await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
           actions.push(path)

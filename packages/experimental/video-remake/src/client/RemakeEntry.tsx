@@ -1,7 +1,8 @@
 /** Video remake choices and material tiles inside the shared composer. */
 import { useEffect, useRef, useState } from 'react'
 import {
-  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconImageOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular,
+  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  IconImageOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular,
   IconVideoGenerateOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip, Tooltip, useObjectUrl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -76,7 +77,7 @@ export function VideoRemakeMenu({ label, expanded, onToggle, onClose, onReturn, 
     { id: 'back', label: t('backToGeneration'), icon: <IconChevronLeftOutlineRegular size={14} /> },
   ]
   return <ModeMenu compact {...{ label, expanded, onToggle, onClose, items }}
-    choose={id => {
+    choose={(id) => {
       if (id === 'remake') setLevel('remake')
       else if (id === 'back' || ((id === 'product' || id === 'both') && select(id, onReturn))) onClose()
     }} />
@@ -99,7 +100,7 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, set
     <ModeMenu label={t(mode)} visibleLabel={t(mode === 'both' ? 'bothShort' : 'product')}
       expanded={expanded && !busy} onToggle={() => { setExpanded(value => !value) }}
       onClose={() => { setExpanded(false) }} disabled={busy} {...{ mode, items: remakeModes(t) }}
-      choose={id => {
+      choose={(id) => {
         if ((id === 'product' || id === 'both') && select(id)) setExpanded(false)
       }} />
     <ModeChip.Segment kind="param" label={t('backToGeneration')} disabled={busy} onClick={backToGeneration}>

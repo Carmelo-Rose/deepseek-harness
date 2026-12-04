@@ -33,7 +33,7 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
       })
       setDeliveryFeedback(response.ok ? 'awaitingUpdate'
         : response.status === 404 ? 'taskUnavailable' : 'deliveryFailed')
-    } catch (error) {
+    } catch {
       if (!request.signal.aborted) setDeliveryFeedback('deliveryFailed')
     } finally {
       pending.current = undefined
@@ -44,7 +44,7 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
       jobId: task.jobId, mode: t(task.mode), manifest: `${task.workDirectory}\\request.json`,
       deliveryManifest: `${task.workDirectory}\\delivery.json`,
     })
-    void writeClipboard(text).then(ok => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
+    void writeClipboard(text).then((ok) => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
   }
   const busy = deliveryFeedback === 'delivering'
   const status = delivery === undefined ? 'ready' : 'delivered'

@@ -53,7 +53,8 @@ export function ComposerAttachments({
     return installDocumentDropEvents(canAcceptDrop, onAddFiles, dragDepth, setDragActive, readFileDrag)
   }, [canAcceptDrop, onAddFiles, readFileDrag])
   const owner = {
-    attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits, composerTool,
+    attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
+    composerTool,
   }
   if (structured) return renderSlot('conversation.input.attachments.structured', owner)
   return <>

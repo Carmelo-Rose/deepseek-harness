@@ -43,11 +43,11 @@ interface ParkedDraft {
 
 interface RemakeDraftController {
   readonly state: ObservableSnapshot<RemakeDraft>
-  select(mode: RemakeMode, onReturn?: () => void): boolean
-  replace(role: RemakeRole, files: readonly File[]): void
-  backToGeneration(): void
-  setPlaceholder(text: string): void
-  dispose(): void
+  readonly select: (mode: RemakeMode, onReturn?: () => void) => boolean
+  readonly replace: (role: RemakeRole, files: readonly File[]) => void
+  readonly backToGeneration: () => void
+  readonly setPlaceholder: (text: string) => void
+  readonly dispose: () => void
 }
 
 /** Create and route one draft without uploading until the ordinary Send action.
