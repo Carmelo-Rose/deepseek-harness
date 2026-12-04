@@ -21,6 +21,97 @@ function cssRule(selector: string): string {
   return css.slice(start, css.indexOf('}', start) + 1)
 }
 
+function ruleBody(selector: string): string {
+  const css = lightboxCss()
+  const token = `${selector} {`
+  const start = css.indexOf(token)
+  if (start < 0) throw new Error(`missing ${selector}`)
+  const bodyStart = start + token.length
+  return css.slice(bodyStart, css.indexOf('}', bodyStart)).replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
+function declarations(selector: string): Map<string, string> {
+  const declared = new Map<string, string>()
+  for (const part of ruleBody(selector).split(';')) {
+    const splitAt = part.indexOf(':')
+    if (splitAt < 0) continue
+    declared.set(part.slice(0, splitAt).trim(), part.slice(splitAt + 1).trim())
+  }
+  return declared
+}
+
+function pixels(value: string | undefined): number {
+  if (value === undefined || !value.endsWith('px')) throw new Error(`expected a px length, got ${value}`)
+  return Number(value.slice(0, -2))
+}
+
+/**
+ * jsdom does not place flex items. Apply the strip's padding, gap, and justification
+ * to the frame width the lightbox measured.
+ */
+function stripPlacement(frame: number, count: number): { offset: number, content: number, center: number } {
+  const strip = declarations('.thumbs')
+  const thumb = declarations('.thumb')
+  const justify = strip.get('justify-content') ?? ''
+  const padding = pixels(strip.get('padding'))
+  const gap = pixels(strip.get('gap'))
+  const content = count * pixels(thumb.get('width')) + Math.max(0, count - 1) * gap
+  const inner = frame - padding * 2
+  const tokens = justify.split(/\s+/)
+  const centers = tokens.includes('center')
+  const safe = tokens.includes('safe')
+  const offset = centers && (safe ? content <= inner : true) ? (inner - content) / 2 : 0
+  return { offset, content, center: padding + offset + content / 2 }
+}
+
+class FrameObserver implements ResizeObserver {
+  static latest: FrameObserver | undefined
+  readonly observed = new Set<Element>()
+  constructor(private readonly callback: ResizeObserverCallback) {
+    FrameObserver.latest = this
+  }
+  observe(target: Element): void { this.observed.add(target) }
+  unobserve(target: Element): void { this.observed.delete(target) }
+  disconnect(): void { this.observed.clear() }
+  takeRecords(): ResizeObserverEntry[] { return [] }
+  fire(target: Element): void {
+    this.callback([{ target } as ResizeObserverEntry], this)
+  }
+}
+
+function frameOf(view: { getByRole: (role: string, options: { name: string }) => HTMLElement }): HTMLElement {
+  const frame = view.getByRole('img', { name: '原图' }).parentElement
+  if (frame === null) throw new Error('expected the image frame')
+  return frame
+}
+
+function installFrameMeasurement(box: { natural: number, locked: number }): { restore: () => void } {
+  const previous = globalThis.ResizeObserver
+  let nested = false
+  globalThis.ResizeObserver = FrameObserver
+  const rect = vi.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLImageElement) {
+    if (this.getAttribute('alt') !== '原图') return new DOMRect()
+    const framed = this.parentElement?.hasAttribute('data-frame') === true
+    if (!nested && FrameObserver.latest !== undefined) {
+      nested = true
+      const observed = [...FrameObserver.latest.observed]
+      const stage = observed.find(element => element.tagName !== 'IMG')
+      const image = observed.find(element => element.tagName === 'IMG')
+      if (stage !== undefined) FrameObserver.latest.fire(stage)
+      if (image !== undefined) FrameObserver.latest.fire(image)
+    }
+    return new DOMRect(0, 0, framed ? box.locked : box.natural, 400)
+  })
+  return {
+    restore: () => {
+      rect.mockRestore()
+      FrameObserver.latest = undefined
+      if (previous === undefined) Reflect.deleteProperty(globalThis, 'ResizeObserver')
+      else globalThis.ResizeObserver = previous
+    },
+  }
+}
+
 describe('ImageLightbox', () => {
   it('shows the supplied title and starts a new image load when returning to a failed frame', () => {
     const onClose = vi.fn()
@@ -270,6 +361,227 @@ describe('ImageLightbox', () => {
       expect(onSelect).toHaveBeenCalledWith(1)
     } finally {
       vi.unstubAllGlobals()
+    }
+  })
+
+  it('centers three thumbnails under the rendered image without widening the frame', () => {
+    const box = { natural: 320, locked: 320 }
+    const measurement = installFrameMeasurement(box)
+    const onClose = vi.fn()
+    try {
+      const frames = [1, 2, 3].map(n => ({ src: `blob:${n}`, label: `第 ${n} 张` }))
+      const view = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 3 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={onClose}
+      />)
+      const frame = frameOf(view)
+      const strip = view.getByRole('button', { name: '第 1 张' }).parentElement
+      if (strip === null) throw new Error('expected the thumbnail strip')
+      expect(frame.style.width).toBe('320px')
+      expect(frame.hasAttribute('data-frame')).toBe(true)
+      expect(strip.parentElement).toBe(frame)
+      expect(declarations('.gallery').get('min-width')).toBe('0')
+      expect(declarations('.gallery[data-frame]').get('grid-template-columns')).toBe('minmax(0, 100%)')
+      expect(declarations('.thumbs').get('overflow-x')).toBe('auto')
+      const placed = stripPlacement(320, 3)
+      expect(placed.content).toBeLessThan(320)
+      expect(placed.center).toBe(160)
+      expect(placed.offset).toBeGreaterThan(0)
+      fireEvent.mouseDown(view.getByRole('img', { name: '原图' }))
+      fireEvent.mouseDown(view.getByRole('button', { name: '第 2 张' }))
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.mouseDown(strip)
+      fireEvent.mouseDown(view.getByText('第 1 / 共 3 张'))
+      fireEvent.mouseDown(frame)
+      const mask = document.querySelector('[aria-hidden="true"]')
+      if (mask === null) throw new Error('expected the mask')
+      fireEvent.mouseDown(mask)
+      expect(onClose).toHaveBeenCalledTimes(4)
+    } finally {
+      measurement.restore()
+    }
+  })
+
+  it('scrolls a long thumbnail row inside the rendered image instead of widening it', () => {
+    const box = { natural: 320, locked: 320 }
+    const measurement = installFrameMeasurement(box)
+    const onClose = vi.fn()
+    try {
+      const frames = Array.from({ length: 12 }, (_, index) => ({
+        src: `blob:${index}`, label: `第 ${index + 1} 张`,
+      }))
+      const view = render(<ImageLightbox
+        src="blob:0" alt="原图" labels={{ ...labels, position: '第 1 / 共 12 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={onClose}
+      />)
+      const frame = frameOf(view)
+      expect(frame.style.width).toBe('320px')
+      const placed = stripPlacement(320, 12)
+      expect(placed.content).toBeGreaterThan(320)
+      expect(placed.offset).toBe(0)
+      expect(parseFloat(frame.style.width)).toBeLessThan(placed.content)
+      fireEvent.mouseDown(view.getByRole('button', { name: '第 12 张' }))
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.mouseDown(frame)
+      expect(onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      measurement.restore()
+    }
+  })
+
+  it('uses the height-limited image width when that is narrower than the unlocked image', () => {
+    const box = { natural: 1160, locked: 400 }
+    const measurement = installFrameMeasurement(box)
+    try {
+      const frames = [1, 2, 3].map(n => ({ src: `blob:${n}`, label: `第 ${n} 张` }))
+      const view = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 3 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      expect(frameOf(view).style.width).toBe('400px')
+      view.unmount()
+      box.natural = 200
+      box.locked = 0
+      const collapsed = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 3 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      expect(frameOf(collapsed).style.width).toBe('200px')
+    } finally {
+      measurement.restore()
+    }
+  })
+
+  it('follows a narrower image and a wider stage without letting the strip set the width', () => {
+    const box = { natural: 320, locked: 320 }
+    const measurement = installFrameMeasurement(box)
+    try {
+      const frames = [1, 2, 3].map(n => ({ src: `blob:${n}`, label: `第 ${n} 张` }))
+      const view = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 3 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      const frame = frameOf(view)
+      const observer = FrameObserver.latest
+      if (observer === undefined) throw new Error('expected a frame observer')
+      const image = view.getByRole('img', { name: '原图' })
+      frame.removeAttribute('data-frame')
+      act(() => { observer.fire(image) })
+      expect(frame.style.width).toBe('320px')
+      expect(frame.hasAttribute('data-frame')).toBe(true)
+      act(() => { observer.fire(image) })
+      expect(frame.style.width).toBe('320px')
+      box.locked = 300
+      act(() => { observer.fire(image) })
+      expect(frame.style.width).toBe('300px')
+      box.locked = 0
+      act(() => { observer.fire(image) })
+      expect(frame.style.width).toBe('300px')
+      box.natural = 480
+      box.locked = 480
+      const stage = [...observer.observed].find(element => element.tagName !== 'IMG')
+      if (stage === undefined) throw new Error('expected the stage observer')
+      act(() => { observer.fire(stage) })
+      expect(frame.style.width).toBe('480px')
+      const placed = stripPlacement(480, 3)
+      expect(placed.center).toBe(240)
+    } finally {
+      measurement.restore()
+    }
+  })
+
+  it('keeps the measured frame when a later read reports no image width', () => {
+    const box = { natural: 320, locked: 320 }
+    const measurement = installFrameMeasurement(box)
+    try {
+      const frames = [1, 2].map(n => ({ src: `blob:${n}`, label: `第 ${n} 张` }))
+      const view = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 2 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      const frame = frameOf(view)
+      expect(frame.style.width).toBe('320px')
+      box.natural = 0
+      const observer = FrameObserver.latest
+      const stage = observer === undefined
+        ? undefined
+        : [...observer.observed].find(element => element.tagName !== 'IMG')
+      if (observer === undefined || stage === undefined) throw new Error('expected the stage observer')
+      act(() => { observer.fire(stage) })
+      expect(frame.style.width).toBe('320px')
+      expect(frame.hasAttribute('data-frame')).toBe(true)
+      view.unmount()
+      box.natural = 0
+      box.locked = 0
+      const empty = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 2 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      const unmeasured = frameOf(empty)
+      expect(unmeasured.style.width).toBe('')
+      expect(unmeasured.hasAttribute('data-frame')).toBe(false)
+      box.natural = 280
+      box.locked = 280
+      fireEvent.load(empty.getByRole('img', { name: '原图' }))
+      expect(unmeasured.style.width).toBe('280px')
+    } finally {
+      measurement.restore()
+    }
+  })
+
+  it('clears the frame when the main image fails and ignores a later image-size notice', () => {
+    const box = { natural: 320, locked: 320 }
+    const measurement = installFrameMeasurement(box)
+    try {
+      const frames = [1, 2].map(n => ({ src: `blob:${n}`, label: `第 ${n} 张` }))
+      const view = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, failed: '原图加载失败', position: '第 1 / 共 2 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      const image = view.getByRole('img', { name: '原图' })
+      const frame = image.parentElement
+      if (frame === null) throw new Error('expected the image frame')
+      expect(frame.style.width).toBe('320px')
+      fireEvent.error(image)
+      expect(view.getByRole('alert').textContent).toBe('原图加载失败')
+      expect(frame.style.width).toBe('')
+      expect(frame.hasAttribute('data-frame')).toBe(false)
+      const observer = FrameObserver.latest
+      if (observer === undefined) throw new Error('expected a frame observer')
+      act(() => { observer.fire(document.body) })
+      expect(frame.style.width).toBe('')
+    } finally {
+      measurement.restore()
+    }
+  })
+
+  it('measures again from the window when ResizeObserver is unavailable', () => {
+    const previous = globalThis.ResizeObserver
+    Reflect.deleteProperty(globalThis, 'ResizeObserver')
+    const box = { natural: 300, locked: 300 }
+    const rect = vi.spyOn(HTMLImageElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLImageElement) {
+      if (this.getAttribute('alt') !== '原图') return new DOMRect()
+      const framed = this.parentElement?.hasAttribute('data-frame') === true
+      return new DOMRect(0, 0, framed ? box.locked : box.natural, 400)
+    })
+    try {
+      const frames = [1, 2, 3].map(n => ({ src: `blob:${n}`, label: `第 ${n} 张` }))
+      const view = render(<ImageLightbox
+        src="blob:1" alt="原图" labels={{ ...labels, position: '第 1 / 共 3 张' }}
+        thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()}
+      />)
+      const frame = frameOf(view)
+      expect(frame.style.width).toBe('300px')
+      box.natural = 360
+      box.locked = 360
+      act(() => { window.dispatchEvent(new Event('resize')) })
+      expect(frame.style.width).toBe('360px')
+      expect(stripPlacement(360, 3).center).toBe(180)
+      view.unmount()
+    } finally {
+      rect.mockRestore()
+      if (previous === undefined) Reflect.deleteProperty(globalThis, 'ResizeObserver')
+      else globalThis.ResizeObserver = previous
     }
   })
 })

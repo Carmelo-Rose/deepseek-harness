@@ -61,7 +61,7 @@
   box-shadow: var(--dsw-elevation-prominent);
 }
 
-/* Sized by the main image. The strip scrolls inside that width and does not widen the frame. */
+/* Width follows the rendered image. The strip scrolls inside it and does not widen the frame. */
 .gallery {
   position: relative;
   display: grid;
@@ -70,10 +70,17 @@
   align-items: center;
   justify-items: center;
   gap: 8px;
+  /* The centered stage is a flex item; without this it will not shrink below the image's intrinsic width. */
+  min-width: 0;
   width: max-content;
   max-width: min(100%, 1600px);
   max-height: 100%;
   min-height: 0;
+}
+
+/* Column tracks the rendered image once that width is known. */
+.gallery[data-frame] {
+  grid-template-columns: minmax(0, 100%);
 }
 
 .gallery .image {
@@ -84,6 +91,7 @@
 
 .position {
   margin: 0;
+  max-width: 100%;
   padding: 2px 10px;
   border-radius: 999px;
   corner-shape: round;
@@ -95,6 +103,8 @@
 
 .thumbs {
   display: flex;
+  /* Frames that fit sit under the image. Overflow starts at the first frame so it can scroll into view. */
+  justify-content: safe center;
   gap: 8px;
   justify-self: stretch;
   /* A zero width keeps the strip's content out of the column's max-content size. */

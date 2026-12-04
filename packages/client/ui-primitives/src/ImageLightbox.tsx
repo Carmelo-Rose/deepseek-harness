@@ -1,5 +1,5 @@
 import type { HTMLAttributes } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
@@ -64,16 +64,24 @@ function StripFrame({ src, label, current, onSelect }: {
   )
 }
 
-function LightboxImage({ src, alt, failedLabel, contextMenuProps }: {
+function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef }: {
   src: string
   alt: string
   failedLabel: string
   contextMenuProps: ImageLightboxGestures | undefined
+  imageRef: (node: HTMLImageElement | null) => void
 }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <p className={css.failure} role="alert">{failedLabel}</p>
-  return <img className={css.image} src={src} alt={alt} {...contextMenuProps}
+  return <img ref={imageRef} className={css.image} src={src} alt={alt} {...contextMenuProps}
     onError={() => { setFailed(true) }} />
+}
+
+/** Drop a measured frame so the strip cannot stay wider than a missing image. */
+function releaseFrame(frame: HTMLDivElement | null): void {
+  if (frame === null) return
+  frame.style.width = ''
+  frame.removeAttribute('data-frame')
 }
 
 /** A press on the image, a control, or an open image menu stays in the preview. */
@@ -87,9 +95,9 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * Document-level original-image preview opened by clicking a thumbnail.
  * Closes on Escape, the close control, or a press outside the image, and
  * restores focus to the opener on unmount. A press on the image, a control,
- * or an open image menu stays in the preview. The frame stays as wide as the
- * image; the thumbnail strip scrolls inside that width and does not extend
- * the area that stays open.
+ * or an open image menu stays in the preview. The frame matches the rendered
+ * image. The thumbnail strip centers frames that fit and scrolls the rest
+ * inside that width, so the strip does not extend the area that stays open.
  * Rendered through a body portal: an opener inside a transformed or filtered
  * ancestor would otherwise trap the fixed backdrop in that ancestor's box
  * instead of covering the viewport.
@@ -129,15 +137,96 @@ export function ImageLightbox({
   const restoreRef = useRef<HTMLElement | null>(null)
   const onPrevRef = useRef(onPrev)
   const onNextRef = useRef(onNext)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const galleryRef = useRef<HTMLDivElement | null>(null)
+  const imageRef = useRef<HTMLImageElement | null>(null)
+  const [imageNode, setImageNode] = useState<HTMLImageElement | null>(null)
+  const bindImage = useCallback((node: HTMLImageElement | null) => {
+    imageRef.current = node
+    setImageNode(node)
+    if (node !== null) return
+    releaseFrame(galleryRef.current)
+  }, [])
   onPrevRef.current = onPrev
   onNextRef.current = onNext
   const gallery = thumbnails !== undefined && thumbnails.length > 1
     && onSelectThumbnail !== undefined && labels.position !== undefined
     ? { frames: thumbnails, select: onSelectThumbnail, position: labels.position }
     : undefined
+  const showStrip = gallery !== undefined
   const image = labels.failed === undefined
-    ? <img className={css.image} src={src} alt={alt} {...contextMenuProps} />
-    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} />
+    ? <img ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} />
+    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} imageRef={bindImage} />
+
+  useLayoutEffect(() => {
+    const frame = galleryRef.current
+    if (frame === null) return
+    const stage = stageRef.current
+    /* v8 ignore next -- gallery layout runs only after the stage ref is set. */
+    if (stage === null) return
+    // max-content follows the intrinsic width, not the height-limited rendered width.
+    let probing = false
+    const probe = (): void => {
+      if (probing) return
+      const current = imageRef.current
+      if (current === null) {
+        releaseFrame(frame)
+        return
+      }
+      probing = true
+      try {
+        const previous = frame.style.width
+        const framed = frame.hasAttribute('data-frame')
+        frame.style.width = ''
+        frame.removeAttribute('data-frame')
+        const natural = current.getBoundingClientRect().width
+        if (!(natural > 0)) {
+          if (framed) frame.setAttribute('data-frame', '')
+          frame.style.width = previous
+          return
+        }
+        frame.setAttribute('data-frame', '')
+        frame.style.width = `${natural}px`
+        const locked = current.getBoundingClientRect().width
+        if (locked > 0 && Math.abs(locked - natural) >= 0.5) frame.style.width = `${locked}px`
+      } finally {
+        probing = false
+      }
+    }
+    const shrink = (): void => {
+      if (probing) return
+      const current = imageRef.current
+      if (current === null) return
+      if (!frame.hasAttribute('data-frame')) {
+        probe()
+        return
+      }
+      const rendered = current.getBoundingClientRect().width
+      const styled = Number.parseFloat(frame.style.width)
+      if (rendered > 0 && rendered + 0.5 < styled) frame.style.width = `${rendered}px`
+    }
+    const current = imageRef.current
+    current?.addEventListener('load', probe)
+    let observer: ResizeObserver | undefined
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.target === stage) probe()
+          else shrink()
+        }
+      })
+      observer.observe(stage)
+      if (current !== null) observer.observe(current)
+    } else {
+      window.addEventListener('resize', probe)
+    }
+    probe()
+    return () => {
+      current?.removeEventListener('load', probe)
+      observer?.disconnect()
+      window.removeEventListener('resize', probe)
+    }
+  }, [src, showStrip, imageNode])
 
   useEffect(() => {
     const current = dialogRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
@@ -192,7 +281,7 @@ export function ImageLightbox({
       aria-label={labels.dialog}
       onMouseDown={(event) => { if (!keepsPreviewOpen(event.target)) onClose() }}
     >
-      <div className={css.stage} data-title={labels.title !== undefined || undefined}>
+      <div ref={stageRef} className={css.stage} data-title={labels.title !== undefined || undefined}>
         <div className={css.mask} aria-hidden="true" />
         {labels.title !== undefined && <p className={css.title} aria-hidden="true">{labels.title}</p>}
         {onPrev !== undefined && labels.prev !== undefined && (
@@ -201,7 +290,7 @@ export function ImageLightbox({
           </button>
         )}
         {gallery === undefined ? image : (
-          <div className={css.gallery}>
+          <div ref={galleryRef} className={css.gallery}>
             {image}
             <p className={css.position} aria-live="polite">{gallery.position}</p>
             <div className={css.thumbs}>
