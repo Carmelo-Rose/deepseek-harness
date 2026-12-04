@@ -44,12 +44,22 @@ function LightboxImage({ src, alt, failedLabel, contextMenuProps }: {
     onError={() => { setFailed(true) }} />
 }
 
+/** A press on the image, a control, or an open image menu stays in the preview. */
+function keepsPreviewOpen(target: EventTarget): boolean {
+  /* v8 ignore next -- pointer hit testing reports an Element, not a text node or window. */
+  if (!(target instanceof Element)) return false
+  return target.closest('img, button, [role="menu"]') !== null
+}
+
 /**
  * Document-level original-image preview opened by clicking a thumbnail.
- * Closes on Escape, backdrop press, or the close control, and restores focus
- * to the opener on unmount. Rendered through a body portal: an opener inside
- * a transformed or filtered ancestor would otherwise trap the fixed backdrop
- * in that ancestor's box instead of covering the viewport.
+ * Closes on Escape, the close control, or a press outside the image, and
+ * restores focus to the opener on unmount. A press on the image, a control,
+ * or an open image menu stays in the preview. The dim surround is part of
+ * that outside area even where the gallery frame covers the mask.
+ * Rendered through a body portal: an opener inside a transformed or filtered
+ * ancestor would otherwise trap the fixed backdrop in that ancestor's box
+ * instead of covering the viewport.
  *
  * Optional `onPrev` / `onNext` add arrow-key and on-screen gallery navigation.
  * More than one thumbnail also shows `labels.position` and a selectable strip.
@@ -146,9 +156,10 @@ export function ImageLightbox({
       role="dialog"
       aria-modal="true"
       aria-label={labels.dialog}
+      onMouseDown={(event) => { if (!keepsPreviewOpen(event.target)) onClose() }}
     >
       <div className={css.stage} data-title={labels.title !== undefined || undefined}>
-        <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
+        <div className={css.mask} aria-hidden="true" />
         {labels.title !== undefined && <p className={css.title} aria-hidden="true">{labels.title}</p>}
         {onPrev !== undefined && labels.prev !== undefined && (
           <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>

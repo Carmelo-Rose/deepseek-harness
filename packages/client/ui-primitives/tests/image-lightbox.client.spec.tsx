@@ -74,6 +74,29 @@ describe('ImageLightbox', () => {
     const mask = document.querySelector('[aria-hidden="true"]') as HTMLElement
     fireEvent.mouseDown(mask)
     expect(onClose).toHaveBeenCalledTimes(1)
+    fireEvent.mouseDown(view.getByRole('dialog', { name: '原图预览' }))
+    expect(onClose).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes from the dim area the gallery covers, and keeps the image and strip', () => {
+    const onClose = vi.fn()
+    const onSelectThumbnail = vi.fn()
+    const frames = [
+      { src: 'blob:one', label: '第 1 张' },
+      { src: 'blob:two', label: '第 2 张' },
+    ]
+    const view = render(<ImageLightbox
+      src="blob:one" alt="原图" labels={{ ...labels, position: '第 1 / 共 2 张' }}
+      thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={onSelectThumbnail} onClose={onClose}
+    />)
+    fireEvent.mouseDown(view.getByRole('img', { name: '原图' }))
+    fireEvent.click(view.getByRole('button', { name: '第 2 张' }))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onSelectThumbnail).toHaveBeenCalledWith(1)
+    const surround = view.getByText('第 1 / 共 2 张').parentElement
+    if (surround === null) throw new Error('expected the area around the preview image')
+    fireEvent.mouseDown(surround)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('keeps Tab focus inside the dialog controls', () => {

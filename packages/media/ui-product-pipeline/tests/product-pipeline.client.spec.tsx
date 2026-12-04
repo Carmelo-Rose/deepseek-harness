@@ -830,6 +830,29 @@ describe('ProductPipelineChip', () => {
     expect(panel()).toBeTruthy()
   })
 
+  it('closes a detail-image preview from the area outside the image and from the close control', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
+    const openPreview = (): HTMLElement => {
+      fireEvent.click(screen.getByRole('button', { name: '放大预览：男女街头穿搭' }))
+      return screen.getByRole('dialog', { name: '模板预览' })
+    }
+    const preview = openPreview()
+    fireEvent.mouseDown(within(preview).getByRole('img', { name: '男女街头穿搭' }))
+    expect(screen.getByRole('dialog', { name: '模板预览' })).toBeTruthy()
+    const surround = within(preview).getByText('第 1 / 共 3 张').parentElement
+    if (surround === null) throw new Error('expected the area around the preview image')
+    fireEvent.mouseDown(surround)
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    expect(panel()).toBeTruthy()
+    fireEvent.click(within(openPreview()).getByRole('button', { name: '关闭预览' }))
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    expect(panel()).toBeTruthy()
+  })
+
   it('pages every sample of a template and leaves a single sample without paging controls', async () => {
     renderChip()
     openPanel()
@@ -1784,6 +1807,35 @@ describe('product-pipeline original images', () => {
     expect(panel()).toBeTruthy()
     expect(document.activeElement).toBe(opener)
     expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('closes an original-image preview from the area outside the image and from the close control', async () => {
+    interceptManifest(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+    fireEvent.load(await within(loading).findByRole('presentation'))
+    const opener = screen.getByRole('button', { name: '查看原图：123' })
+    const openPreview = (): HTMLElement => {
+      fireEvent.click(opener)
+      return screen.getByRole('dialog', { name: '商品原图：123' })
+    }
+    const preview = openPreview()
+    fireEvent.mouseDown(within(preview).getByRole('img', { name: '商品原图：123' }))
+    expect(screen.getByRole('dialog', { name: '商品原图：123' })).toBeTruthy()
+    const surround = within(preview).getByText('第 1 / 共 3 张').parentElement
+    if (surround === null) throw new Error('expected the area around the preview image')
+    fireEvent.mouseDown(surround)
+    expect(screen.queryByRole('dialog', { name: '商品原图：123' })).toBeNull()
+    expect(panel()).toBeTruthy()
+    expect(radio('123')).toHaveProperty('checked', false)
+    fireEvent.click(within(openPreview()).getByRole('button', { name: '关闭预览' }))
+    expect(screen.queryByRole('dialog', { name: '商品原图：123' })).toBeNull()
+    expect(document.activeElement).toBe(opener)
   })
 
   it('uses the next source image for the thumbnail when the first image fails', async () => {
