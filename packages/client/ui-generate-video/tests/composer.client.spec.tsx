@@ -6,6 +6,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { VideoGenerationIdentityOwner } from '../src/client/index.ts'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
 import { VideoDock } from '../src/client/VideoDock.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
@@ -16,6 +17,11 @@ import type { VideoModelCatalog } from '@deepseek-ai/dsh-tool-generate-video/typ
 
 afterEach(cleanup)
 const t = makeTranslate(zh)
+
+function isVideoIdentityOwner(owner: unknown): owner is VideoGenerationIdentityOwner {
+  return typeof owner === 'object' && owner !== null && 'expanded' in owner && typeof owner.expanded === 'boolean'
+}
+
 const sid = SessionId('video-composer-test')
 const unused = (): never => { throw new Error('unused framework seat') }
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
@@ -85,7 +91,7 @@ describe('video composer', () => {
   it('shows the remake menu on the second click and does not submit direct generation', async () => {
     const h = harness()
     h.focus.set(null)
-    render(<VideoChip {...h.seats} renderSlotChain={(_key, owner, options) => owner.expanded
+    render(<VideoChip {...h.seats} renderSlotChain={(_key, owner, options) => isVideoIdentityOwner(owner) && owner.expanded
       ? <div role="menu">视频复刻</div> : options?.fallback} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.open'] }))
     fireEvent.click(screen.getByRole('button', { name: zh['chip.label'] }))
