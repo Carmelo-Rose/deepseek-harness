@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
-  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -92,6 +92,77 @@ export function rangeNeedsTemplate(range: ProductPipelineRange): boolean {
  */
 export function templateServesRange(template: ProductTemplateChoice, range: ProductPipelineRange): boolean {
   return template.supportedRanges.includes(range)
+}
+
+const TEMPLATE_PREVIEW_ROUTE = 'api/product-pipeline/template-preview?'
+
+/** Lightbox URL for a versioned template preview. Data URLs and other routes stay unchanged. */
+function templateDisplaySrc(src: string): string {
+  if (!src.startsWith(TEMPLATE_PREVIEW_ROUTE)) return src
+  const params = new URLSearchParams(src.slice(TEMPLATE_PREVIEW_ROUTE.length))
+  params.delete('thumb')
+  params.set('w', '1600')
+  return `${TEMPLATE_PREVIEW_ROUTE}${params}`
+}
+
+function TemplateCard({ template, range, language, workflowId, saving, groupName, watch, t, onEnlarge, onSelect }: {
+  template: ProductTemplateChoice
+  range: ProductPipelineRange
+  language: 'zh' | 'en'
+  workflowId: string | null
+  saving: boolean
+  groupName: string
+  watch: ReturnType<typeof useProductOriginalVisibility>
+  t: TranslateNS<'productPipeline'>
+  onEnlarge: (template: ProductTemplateChoice) => void
+  onSelect: (workflowId: string) => void
+}): ReactNode {
+  const serves = templateServesRange(template, range)
+  const frame = useRef<HTMLDivElement | null>(null)
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    if (!serves) {
+      setNear(typeof IntersectionObserver === 'undefined')
+      return
+    }
+    const element = frame.current
+    if (element === null || typeof IntersectionObserver === 'undefined') return
+    return watch(element, (visible) => { if (visible) setNear(true) })
+  }, [serves, watch])
+  const name = template.name[language]
+  return (
+    <div ref={frame} className={css.templateCard}
+      data-selected={template.workflowId === workflowId || undefined} data-disabled={!serves || undefined}>
+      <button
+        type="button"
+        className={css.previewButton}
+        aria-label={t('template.preview.aria', { name })}
+        disabled={!serves || saving}
+        onClick={() => { onEnlarge(template) }}
+      >
+        {serves && near && <img className={css.preview} src={template.preview} alt={name} loading="lazy" decoding="async" />}
+      </button>
+      <label className={css.templateBody} data-selected={template.workflowId === workflowId || undefined}>
+        <input
+          className={css.radio}
+          type="radio"
+          name={`${groupName}-template`}
+          checked={template.workflowId === workflowId}
+          disabled={!serves || saving}
+          onChange={() => { onSelect(template.workflowId) }}
+        />
+        <span className={css.templateText}>
+          <strong className={css.templateName}>{name}</strong>
+          {template.provider !== undefined && (
+            <span className={css.templateProvider}>{t('template.provider', { name: template.provider })}</span>
+          )}
+          {!serves && (
+            <span className={css.templateReason}>{t('template.disabled', { label: t(`range.${range}`) })}</span>
+          )}
+        </span>
+      </label>
+    </div>
+  )
 }
 
 /** Panel props: the confirmed selection, both catalogs, and the draft guard. */
@@ -199,7 +270,9 @@ export function ProductPipelinePanel({
   const [rootLoading, setRootLoading] = useState(false)
   const [rootTicket, setRootTicket] = useState(0)
   const codeListRef = useRef<HTMLDivElement | null>(null)
+  const configRef = useRef<HTMLDivElement | null>(null)
   const watchOriginal = useProductOriginalVisibility(codeListRef, originalPreviewRoute !== null)
+  const watchTemplate = useProductOriginalVisibility(configRef, rangeNeedsTemplate(range))
   const [originalRevision, setOriginalRevision] = useState(0)
   const [originalGallery, setOriginalGallery] = useState<ProductOriginalGallery | null>(null)
   const closeOriginalPreview = useCallback(() => { setOriginalGallery(null) }, [])
@@ -210,6 +283,10 @@ export function ProductPipelinePanel({
   // emptied picker instead of leaving the operator guessing.
   const [resetRange, setResetRange] = useState<ProductPipelineRange | null>(null)
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
+  // Shelf folds are view state for this open panel. Dismissing it unmounts the
+  // dialog, so the next open starts with every shelf expanded.
+  const [foldedShelves, setFoldedShelves] = useState<ReadonlySet<string>>(() => new Set())
+  const [betaOpen, setBetaOpen] = useState(false)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [previewRetrying, setPreviewRetrying] = useState(false)
   const previewRetryStarted = useRef(false)
@@ -657,71 +734,74 @@ export function ProductPipelinePanel({
     }
     if (templates === null) return <p className={css.note}>{t('template.loading')}</p>
     if (templates.length === 0) return <p className={css.note}>{t('template.empty')}</p>
-    const card = (template: ProductTemplateChoice): ReactNode => {
-      const serves = templateServesRange(template, range)
-      const name = template.name[language]
-      return (
-        <div key={template.workflowId} className={css.templateCard}
-          data-selected={template.workflowId === workflowId || undefined} data-disabled={!serves || undefined}>
-          <button
-            type="button"
-            className={css.previewButton}
-            aria-label={t('template.preview.aria', { name })}
-            disabled={!serves || saving}
-            onClick={() => { setEnlarged(template); setPreviewIndex(0) }}
-          >
-            <img className={css.preview} src={template.preview} alt={name} />
-          </button>
-          <label className={css.templateBody} data-selected={template.workflowId === workflowId || undefined}>
-            <input
-              className={css.radio}
-              type="radio"
-              name={`${groupName}-template`}
-              checked={template.workflowId === workflowId}
-              disabled={!serves || saving}
-              onChange={() => {
-                setWorkflowId(template.workflowId)
-                setResetRange(null)
-              }}
-            />
-            <span className={css.templateText}>
-              <strong className={css.templateName}>{name}</strong>
-              {template.provider !== undefined && (
-                <span className={css.templateProvider}>{t('template.provider', { name: template.provider })}</span>
-              )}
-              {!serves && (
-                <span className={css.templateReason}>{t('template.disabled', { label: t(`range.${range}`) })}</span>
-              )}
-            </span>
-          </label>
-        </div>
-      )
-    }
-    const grouped = (choices: readonly ProductTemplateChoice[]): ReactNode[] => {
-      const rows: ReactNode[] = []
-      let shelf: string | null = null
+    const card = (template: ProductTemplateChoice): ReactNode => (
+      <TemplateCard
+        key={template.workflowId}
+        template={template}
+        range={range}
+        language={language}
+        workflowId={workflowId}
+        saving={saving}
+        groupName={groupName}
+        watch={watchTemplate}
+        t={t}
+        onEnlarge={(choice) => { setEnlarged(choice); setPreviewIndex(0) }}
+        onSelect={(next) => { setWorkflowId(next); setResetRange(null) }}
+      />
+    )
+    const grouped = (choices: readonly ProductTemplateChoice[], section: 'stable' | 'beta'): ReactNode[] => {
+      const groups: { key: string; heading: string; templates: ProductTemplateChoice[] }[] = []
       for (const template of choices) {
-        const next = `${template.brand.id}|${template.category.id}`
-        if (next !== shelf) {
+        const key = `${template.brand.id}|${template.category.id}`
+        const current = groups[groups.length - 1]
+        if (current === undefined || current.key !== key) {
           // An operator-renamed shelf is Chinese-only; English keeps the composed brand-and-category heading.
           const heading = language === 'zh' && template.shelfName !== undefined
             ? template.shelfName.zh
             : t('template.group', { brand: template.brand[language], category: template.category[language] })
-          rows.push(<p key={`shelf-${next}`} className={css.shelf}>{heading}</p>)
-          shelf = next
-        }
-        rows.push(card(template))
+          groups.push({ key, heading, templates: [template] })
+        } else current.templates.push(template)
       }
-      return rows
+      return groups.flatMap((group) => {
+        const stateKey = `${section}|${group.key}`
+        const folded = foldedShelves.has(stateKey)
+        const headingButton = (
+          <button
+            type="button"
+            key={`shelf-${stateKey}`}
+            className={css.shelf}
+            aria-expanded={!folded}
+            aria-label={t('template.shelf.aria', { heading: group.heading, count: group.templates.length })}
+            onClick={() => {
+              setFoldedShelves((current) => {
+                const next = new Set(current)
+                if (next.has(stateKey)) next.delete(stateKey)
+                else next.add(stateKey)
+                return next
+              })
+            }}
+          >
+            <span>{group.heading}</span>
+            <span className={css.shelfMark} data-folded={folded ? 'true' : 'false'}>
+              <span className={css.shelfCount}>{t('template.shelf.count', { count: group.templates.length })}</span>
+              <IconChevronDownOutlineRegular className={css.shelfChevron} size={12} />
+            </span>
+          </button>
+        )
+        return folded ? [headingButton] : [headingButton, ...group.templates.map(card)]
+      })
     }
     const stable = templates.filter(template => template.release === 'stable')
     const beta = templates.filter(template => template.release !== 'stable')
+    const betaExpanded = betaOpen || beta.some(template => template.workflowId === workflowId)
     return <>
-      {grouped(stable)}
-      {beta.length > 0 && <details className={css.betaSection}
-        open={beta.some(template => template.workflowId === workflowId) || undefined}>
-        <summary className={css.betaSummary}>{t('template.beta', { count: beta.length })}</summary>
-        <div className={css.betaGrid}>{grouped(beta)}</div>
+      {grouped(stable, 'stable')}
+      {beta.length > 0 && <details className={css.betaSection} open={betaExpanded}>
+        <summary className={css.betaSummary} onClick={(event) => {
+          event.preventDefault()
+          setBetaOpen(open => !open)
+        }}>{t('template.beta', { count: beta.length })}</summary>
+        {betaExpanded && <div className={css.betaGrid}>{grouped(beta, 'beta')}</div>}
       </details>}
     </>
   })()
@@ -835,7 +915,7 @@ export function ProductPipelinePanel({
                   ...(!canEditParameters ? { title: t(path === null ? 'panel.missing.code' : 'parameters.template.required') } : {}) },
               ]} />
           </div>
-          <div className={css.cfgPane}>
+          <div ref={configRef} className={css.cfgPane}>
             <div id={`${groupName}-view-settings-panel`} role="tabpanel" aria-labelledby={`${groupName}-view-settings`}
               className={css.configurationSections} hidden={view !== 'settings'}>
               <section className={css.section}>
@@ -962,7 +1042,7 @@ export function ProductPipelinePanel({
       </div>
       {enlarged !== null && (
         <ImageLightbox
-          src={previewFrame ?? enlarged.preview}
+          src={templateDisplaySrc(previewFrame ?? enlarged.preview)}
           alt={enlarged.name[language]}
           labels={{
             dialog: t('template.preview.dialog'),

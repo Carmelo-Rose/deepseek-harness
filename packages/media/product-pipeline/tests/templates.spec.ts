@@ -28,6 +28,25 @@ const MINISO_PERSON: Record<string, readonly string[]> = {
   'miniso-baseball-cap-v1': ['01', '03', '04', '05', '06', '07'],
   'miniso-two-piece-hat-v1': ['01', '04', '05', '07', '08'],
   'miniso-warm-mask-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-cat-ear-hat-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-cable-earflap-hat-v1': ['01', '04', '05', '06', '07', '08'],
+  'miniso-ribbed-beanie-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-plush-bucket-hat-v1': ['01', '04', '05', '06'],
+  'miniso-outdoor-knit-hat-v1': ['01', '02', '03', '04', '05', '06'],
+  'miniso-snapshot-bucket-hat-v1': ['01', '02', '03', '04'],
+  'miniso-mohair-scarf-v1': ['01', '04', '05', '06', '07', '08'],
+  'miniso-braided-scarf-v1': ['01', '04', '05', '07'],
+  'miniso-blue-plaid-scarf-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-geometric-scarf-v1': ['01', '04', '05', '06'],
+  'miniso-covered-scarf-v1': ['01', '02', '03', '04'],
+  'miniso-chunky-knit-scarf-v1': ['01', '02'],
+  'miniso-fine-knit-gloves-v1': ['02'],
+  'miniso-mirror-two-piece-hat-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-simple-two-piece-hat-v1': ['01', '02', '03', '04', '05', '06'],
+  'miniso-panda-set-v1': ['01', '04', '05', '06', '07'],
+  'miniso-low-brim-cap-v1': ['01', '02', '03', '04'],
+  'miniso-couple-mask-v1': ['01', '04', '05', '06', '07'],
+  'miniso-upward-mask-v1': ['01', '02', '03', '04', '05'],
 }
 /** Person-marked pages on the smartsheet prompt-only bundles under Mark Fairwhale. */
 const SHEET_PERSON: Record<string, readonly string[]> = {
@@ -36,6 +55,11 @@ const SHEET_PERSON: Record<string, readonly string[]> = {
   'fairwhale-baseball-cap-v1': ['01', '02', '03', '05', '06'],
   'fairwhale-earmuffs-v1': ['01', '02', '03', '05', '06'],
   'fairwhale-warm-mask-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-glance-earmuffs-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-upward-earmuffs-v1': ['01', '02', '03', '04', '05'],
+  'fairwhale-lifestyle-cap-v1': ['01', '02', '03'],
+  'fairwhale-plain-scarf-v1': ['01', '02', '03', '04'],
+  'fairwhale-stripe-scarf-v1': ['01', '02'],
 }
 /** Shelf category id per MINISO bundle. */
 const MINISO_CATEGORY: Record<string, string> = {
@@ -54,6 +78,30 @@ const MINISO_CATEGORY: Record<string, string> = {
   'fairwhale-baseball-cap-v1': 'baseball-cap',
   'fairwhale-earmuffs-v1': 'earmuffs',
   'fairwhale-warm-mask-v1': 'warm-mask',
+  'miniso-cat-ear-hat-v1': 'winter-hat',
+  'miniso-cable-earflap-hat-v1': 'winter-hat',
+  'miniso-ribbed-beanie-v1': 'winter-hat',
+  'miniso-plush-bucket-hat-v1': 'winter-hat',
+  'miniso-outdoor-knit-hat-v1': 'winter-hat',
+  'miniso-snapshot-bucket-hat-v1': 'winter-hat',
+  'miniso-mohair-scarf-v1': 'scarf',
+  'miniso-braided-scarf-v1': 'scarf',
+  'miniso-blue-plaid-scarf-v1': 'scarf',
+  'miniso-geometric-scarf-v1': 'scarf',
+  'miniso-covered-scarf-v1': 'scarf',
+  'miniso-chunky-knit-scarf-v1': 'scarf',
+  'miniso-fine-knit-gloves-v1': 'gloves',
+  'miniso-mirror-two-piece-hat-v1': 'two-piece-hat',
+  'miniso-simple-two-piece-hat-v1': 'two-piece-hat',
+  'miniso-panda-set-v1': 'three-piece-set',
+  'miniso-low-brim-cap-v1': 'baseball-cap',
+  'miniso-couple-mask-v1': 'warm-mask',
+  'miniso-upward-mask-v1': 'warm-mask',
+  'fairwhale-glance-earmuffs-v1': 'earmuffs',
+  'fairwhale-upward-earmuffs-v1': 'earmuffs',
+  'fairwhale-lifestyle-cap-v1': 'baseball-cap',
+  'fairwhale-plain-scarf-v1': 'scarf',
+  'fairwhale-stripe-scarf-v1': 'scarf',
 }
 
 it('adds the business skin-texture wording only to packaged person photographs', async () => {
@@ -96,48 +144,101 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   const shelf: Record<string, readonly [number, number]> = {
     'hat-closeup-ulzzang-v2': [4, 3],
     'hat-it-street-style-v1': [6, 2],
+    'hat-it-knit-beanie-v1': [3, 0],
+    'hat-it-studio-cap-v1': [2, 0],
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
     'miniso-winter-hat-v1': [10, 0],
+    'miniso-cat-ear-hat-v1': [10, 0],
+    'miniso-cable-earflap-hat-v1': [10, 0],
+    'miniso-ribbed-beanie-v1': [10, 0],
+    'miniso-plush-bucket-hat-v1': [8, 0],
+    'miniso-outdoor-knit-hat-v1': [6, 0],
+    'miniso-snapshot-bucket-hat-v1': [4, 0],
     'miniso-three-piece-set-v1': [10, 0],
+    'miniso-panda-set-v1': [10, 0],
     'miniso-scarf-v1': [10, 0],
+    'miniso-mohair-scarf-v1': [10, 0],
+    'miniso-braided-scarf-v1': [10, 0],
+    'miniso-blue-plaid-scarf-v1': [10, 0],
+    'miniso-geometric-scarf-v1': [9, 0],
+    'miniso-covered-scarf-v1': [4, 0],
+    'miniso-chunky-knit-scarf-v1': [2, 0],
     'miniso-touchscreen-gloves-v1': [10, 0],
     'miniso-antler-gloves-v1': [9, 0],
     'miniso-rabbit-gloves-v1': [10, 0],
+    'miniso-fine-knit-gloves-v1': [3, 0],
     'miniso-earmuffs-v1': [10, 0],
     'miniso-baseball-cap-v1': [9, 0],
+    'miniso-low-brim-cap-v1': [4, 0],
     'miniso-two-piece-hat-v1': [10, 0],
+    'miniso-mirror-two-piece-hat-v1': [10, 0],
+    'miniso-simple-two-piece-hat-v1': [6, 0],
     'miniso-warm-mask-v1': [10, 0],
+    'miniso-couple-mask-v1': [9, 0],
+    'miniso-upward-mask-v1': [5, 0],
     'fairwhale-winter-hat-v1': [9, 0],
     'hat-fairwhale-v1': [7, 2],
     'scarf-fairwhale-v2': [8, 1],
     'fairwhale-plaid-scarf-v1': [8, 0],
+    'fairwhale-plain-scarf-v1': [4, 0],
+    'fairwhale-stripe-scarf-v1': [2, 0],
     'fairwhale-earmuffs-v1': [9, 0],
+    'fairwhale-glance-earmuffs-v1': [9, 0],
+    'fairwhale-upward-earmuffs-v1': [7, 0],
     'fairwhale-baseball-cap-v1': [9, 0],
+    'fairwhale-lifestyle-cap-v1': [3, 0],
     'fairwhale-warm-mask-v1': [9, 0],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
     .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
-      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾'],
+      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'],
+      ['hat-it-knit-beanie-v1', '型麦·编织帽', 'IT棒球帽'],
+      ['hat-it-studio-cap-v1', '型麦·棚拍棒球帽', 'IT棒球帽'],
+      ['scarf-universal-v1', '围巾·通用', '围巾'],
       ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'],
       ['miniso-winter-hat-v1', '名创·小熊耳朵冬帽', '冬帽'],
+      ['miniso-cat-ear-hat-v1', '名创·猫耳针织帽', '冬帽'],
+      ['miniso-cable-earflap-hat-v1', '名创·麻花护耳帽', '冬帽'],
+      ['miniso-ribbed-beanie-v1', '名创·罗纹翻边冷帽', '冬帽'],
+      ['miniso-plush-bucket-hat-v1', '名创·毛绒渔夫帽', '冬帽'],
+      ['miniso-outdoor-knit-hat-v1', '名创·户外针织帽', '冬帽'],
+      ['miniso-snapshot-bucket-hat-v1', '名创·随拍渔夫帽', '冬帽'],
       ['miniso-three-piece-set-v1', '名创·小熊三件套', '三合一'],
+      ['miniso-panda-set-v1', '名创·熊猫三件套', '三合一'],
       ['miniso-scarf-v1', '名创·围巾', '围巾'],
+      ['miniso-mohair-scarf-v1', '名创·马海毛围巾', '围巾'],
+      ['miniso-braided-scarf-v1', '名创·编织围巾', '围巾'],
+      ['miniso-blue-plaid-scarf-v1', '名创·蓝白格纹围巾', '围巾'],
+      ['miniso-geometric-scarf-v1', '名创·几何围巾', '围巾'],
+      ['miniso-covered-scarf-v1', '名创·遮口针织围巾', '围巾'],
+      ['miniso-chunky-knit-scarf-v1', '名创·粗针织围巾', '围巾'],
       ['miniso-touchscreen-gloves-v1', '名创·触屏针织手套', '手套'],
       ['miniso-antler-gloves-v1', '名创·鹿角半指手套', '手套'],
       ['miniso-rabbit-gloves-v1', '名创·兔子翻盖半指手套', '手套'],
+      ['miniso-fine-knit-gloves-v1', '名创·细针织手套', '手套'],
       ['miniso-earmuffs-v1', '名创·耳罩', '耳罩'],
       ['miniso-baseball-cap-v1', '名创·棒球帽', '棒球帽'],
+      ['miniso-low-brim-cap-v1', '名创·压檐棒球帽', '棒球帽'],
       ['miniso-two-piece-hat-v1', '名创·二合一帽', '二合一帽'],
+      ['miniso-mirror-two-piece-hat-v1', '名创·对镜二合一帽', '二合一帽'],
+      ['miniso-simple-two-piece-hat-v1', '名创·简约二合一帽', '二合一帽'],
       ['miniso-warm-mask-v1', '名创·保暖口罩', '保暖口罩'],
+      ['miniso-couple-mask-v1', '名创·情侣口罩', '保暖口罩'],
+      ['miniso-upward-mask-v1', '名创·仰拍口罩', '保暖口罩'],
       ['fairwhale-winter-hat-v1', '马克华菲·冬帽', '冬帽'],
       ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
       ['scarf-fairwhale-v2', '马克华菲·围巾', '围巾'],
       ['fairwhale-plaid-scarf-v1', '马克华菲·格纹围巾', '围巾'],
+      ['fairwhale-plain-scarf-v1', '马克华菲·极简围巾', '围巾'],
+      ['fairwhale-stripe-scarf-v1', '马克华菲·条纹围巾', '围巾'],
       ['fairwhale-earmuffs-v1', '马克华菲·耳罩', '耳罩'],
+      ['fairwhale-glance-earmuffs-v1', '马克华菲·回眸耳罩', '耳罩'],
+      ['fairwhale-upward-earmuffs-v1', '马克华菲·仰头耳罩', '耳罩'],
       ['fairwhale-baseball-cap-v1', '马克华菲·棒球帽', '棒球帽'],
+      ['fairwhale-lifestyle-cap-v1', '马克华菲·生活方式棒球帽', '棒球帽'],
       ['fairwhale-warm-mask-v1', '马克华菲·口罩', '保暖口罩']])
   expect(Object.fromEntries(choices.flatMap(choice => choice.provider === undefined ? [] : [[choice.workflowId, choice.provider]])))
     .toEqual({
@@ -161,6 +262,32 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       'fairwhale-earmuffs-v1': '刘蓬霞',
       'fairwhale-baseball-cap-v1': '林成钩',
       'fairwhale-warm-mask-v1': '刘蓬霞',
+      'hat-it-knit-beanie-v1': '黄友鹏',
+      'hat-it-studio-cap-v1': '黄友鹏',
+      'miniso-cat-ear-hat-v1': '林成钩',
+      'miniso-cable-earflap-hat-v1': '林成钩',
+      'miniso-ribbed-beanie-v1': '刘蓬霞',
+      'miniso-plush-bucket-hat-v1': '林成钩',
+      'miniso-outdoor-knit-hat-v1': '黄友鹏',
+      'miniso-snapshot-bucket-hat-v1': '黄友鹏',
+      'miniso-panda-set-v1': '林成钩',
+      'miniso-mohair-scarf-v1': '林成钩',
+      'miniso-braided-scarf-v1': '刘蓬霞',
+      'miniso-blue-plaid-scarf-v1': '林成钩',
+      'miniso-geometric-scarf-v1': '林成钩',
+      'miniso-covered-scarf-v1': '黄友鹏',
+      'miniso-chunky-knit-scarf-v1': '黄友鹏',
+      'miniso-fine-knit-gloves-v1': '黄友鹏',
+      'miniso-low-brim-cap-v1': '黄友鹏',
+      'miniso-mirror-two-piece-hat-v1': '刘蓬霞',
+      'miniso-simple-two-piece-hat-v1': '黄友鹏',
+      'miniso-couple-mask-v1': '林成钩',
+      'miniso-upward-mask-v1': '黄友鹏',
+      'fairwhale-plain-scarf-v1': '黄友鹏',
+      'fairwhale-stripe-scarf-v1': '黄友鹏',
+      'fairwhale-glance-earmuffs-v1': '刘蓬霞',
+      'fairwhale-upward-earmuffs-v1': '林成钩',
+      'fairwhale-lifestyle-cap-v1': '黄友鹏',
     })
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
@@ -173,22 +300,19 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
         ? MINISO_CATEGORY[choice.workflowId]!
         : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
-          : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
+          : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
-    const sheetSamples: Record<string, number> = {
-      'miniso-baseball-cap-v1': 9, 'fairwhale-winter-hat-v1': 9, 'fairwhale-plaid-scarf-v1': 8,
-      'fairwhale-baseball-cap-v1': 9, 'fairwhale-earmuffs-v1': 9, 'fairwhale-warm-mask-v1': 9,
-    }
-    const sampleCount = sheetSamples[choice.workflowId]
-      ?? (['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
-        : choice.workflowId === 'hat-it-street-style-v1' ? 6
-          : choice.workflowId.startsWith('miniso-') ? (choice.workflowId === 'miniso-antler-gloves-v1' ? 9 : 10) : 1)
+    const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
+      : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('hat-it-')
+        ? shelf[choice.workflowId]![0]
+        : 1
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
     if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
     const sampleNames = choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
+      || choice.workflowId === 'hat-it-knit-beanie-v1' || choice.workflowId === 'hat-it-studio-cap-v1'
       ? choice.previews.map((_, index) => `source-image${index + 1}.jpg`)
       : choice.workflowId === 'hat-it-street-style-v1'
         ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']

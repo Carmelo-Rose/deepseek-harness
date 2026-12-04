@@ -1,0 +1,57 @@
+{
+  "version": "miniso-mohair-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "be492e1a23ffe54b59e8f5b91f7c4ed8ce09c0e883aad9f2db68a53e2e649e7b",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "87a23793e6dc58473f980f2bb13d043dbf4193bf7de4f5a1a20f80204ef817b6",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "e2afaa262d8bd500dcd9eacd623c6759f1bf4df44cecc1311b1010e406b98566",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "05cfa6f2fd5d0003afbe6f51d382f52bf8278d7e060df6cb10c49177bc52f885",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "1438e8bd9fc30eba8bfdb329c617f97d8805d3d1fe559d9e1e8ba51393cab185",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "74569ba5199df067517726d566a316fad367f12b5fd57b87f3ad1b1519b3fb71",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "3dba8d11a00d8bfe45ff6e5bce905fbb75b3a5bccdcaef41bb1482685b6a68a3",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "bd19e95768c9af40bec5386032bbf97beb5afc0d7847cef7834dc991f4d4d5fd",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "80eb7ac3abe55851a5a6b3727f5b72dbcd1cd7c7619da9a337b7426e5a396092",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "ec0ee3eb510991024ed0f46476ee2b0a7b6cd33d63e35e992c3ff64fd4bdea4c",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "aa3c7828d0736cf1efbdde560629e750d3f3bf1361a4a469cdf678107fbd5e95",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "baad18549b98d133697ac2eaed04021ef56dd075b12fe0473d773d40160cf233",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "df6ba8ab90df8b0233be196aecc46984e60c15a8dd4f1b2af2ecc9b2dac5b8ac",
+      "kind": "template"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { ImageLightbox } from '../src/ImageLightbox.tsx'
 
 afterEach(cleanup)
@@ -200,6 +200,52 @@ describe('ImageLightbox', () => {
     expect(scrollIntoView).toHaveBeenCalled()
     fireEvent.click(view.getByRole('button', { name: '第 1 张' }))
     expect(onSelectThumbnail).toHaveBeenCalledWith(0)
+  })
+
+  it('loads a strip image only after that frame nears the strip', () => {
+    class IntersectionObserverStub implements IntersectionObserver {
+      static instances: IntersectionObserverStub[] = []
+      readonly observed = new Set<Element>()
+      readonly root: Element | Document | null
+      readonly rootMargin: string
+      readonly scrollMargin = ''
+      readonly thresholds: readonly number[] = []
+      constructor(private readonly callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        this.root = options?.root ?? null
+        this.rootMargin = options?.rootMargin ?? ''
+        IntersectionObserverStub.instances.push(this)
+      }
+      observe(element: Element): void { this.observed.add(element) }
+      unobserve(element: Element): void { this.observed.delete(element) }
+      disconnect(): void { this.observed.clear() }
+      takeRecords(): IntersectionObserverEntry[] { return [] }
+      intersect(element: Element, isIntersecting: boolean): void {
+        this.callback([{ target: element, isIntersecting } as IntersectionObserverEntry], this)
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', IntersectionObserverStub)
+    const onSelect = vi.fn()
+    try {
+      const view = render(<ImageLightbox
+        src="blob:one" alt="原图" labels={{ ...labels, position: '第 1 / 共 2 张' }}
+        thumbnails={[{ src: 'blob:one', label: '第 1 张' }, { src: 'blob:two', label: '第 2 张' }]}
+        thumbnailIndex={0} onSelectThumbnail={onSelect} onClose={vi.fn()}
+      />)
+      const first = view.getByRole('button', { name: '第 1 张' })
+      const second = view.getByRole('button', { name: '第 2 张' })
+      expect(within(first).queryByRole('presentation')).toBeNull()
+      expect(within(second).queryByRole('presentation')).toBeNull()
+      const observer = IntersectionObserverStub.instances.find(item => item.observed.has(first))
+      expect(observer?.rootMargin).toBe('64px')
+      if (observer === undefined) throw new Error('missing strip observer')
+      act(() => { observer.intersect(first, true) })
+      expect(within(first).getByRole('presentation').getAttribute('src')).toBe('blob:one')
+      expect(within(second).queryByRole('presentation')).toBeNull()
+      fireEvent.click(second)
+      expect(onSelect).toHaveBeenCalledWith(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

@@ -1,0 +1,57 @@
+{
+  "version": "miniso-cat-ear-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "6b684d21bb01638fe097844d30cb8e89cd6817b7a29ca92a9882618680fbb2bf",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "e8855f4dc4e4f18daeb1ae1c5485bdff0bd2f62d83fe172a6fb81a345256d4fc",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "512a490e4a7098fea8ffe654b64064e47ebe4ea5b8e1a5c2395516bdc174ac20",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "5b57c49497d620efcbd9997e21ecd9555067073d624485b964204010fa1ad485",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "42d7dad4e0b6bd894533ac55cd092d4a9df56c869b1f3bcb55a2e9c5cc587b23",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "10134fca9ba2c7a4ab0500b3fa7e50023999f0f86701188c817a77feb6cb402f",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "c329d740a7b4d4d6b1531369cb652578f31cd4f9cd4a909da744b6edd659c292",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "6ec33fe84baa785cca12609fc8db40c74cd5ce64207e10f725ecc06820337aaf",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "b24ca9cdfaac94fc4da80ae08268d433bfb48a7f883f7c2492e908952e3b501d",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "485d861650bc6bfd8e05ddba98d37279716b96466553f9cab22ff72d3d9aa708",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "a7b7826dfe15ee1ca1440378b3f2e63fde27da7b52e0446bc66e21520647b6d2",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "32c8c357d50afc8ed919a58d32ed23ac42f71d4deca3d773399c207796a8b1eb",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "2bf94afcdfb75bd5aad017848d814baa814a5c61a4b0a964f921a0c54910fcd6",
+      "kind": "template"
+    }
+  }
+}

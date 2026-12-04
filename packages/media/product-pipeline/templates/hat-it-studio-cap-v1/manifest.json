@@ -1,0 +1,25 @@
+{
+  "version": "hat-it-studio-cap-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "f20941d3609b04b6e7e82bd67ae9ecbcf897a61a9bf1eeeec7dfd43d27cd992c",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "356c5f712122f00e667e995a579d58f0c9339bf49f7e858e0f4b15673866b4fe",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "1c27c2d314f50c8d668ad3eaf1ac1d336643264dd56d100de2cf5d07a9928f60",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "bde420f096bddc6611040328d17fc7db010b8cd5d7158e37378a8f5e83253079",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "431daf6d7de5fb25cf5c24363ef830f16f133d6c64d6b38db22abe667927797b",
+      "kind": "template"
+    }
+  }
+}

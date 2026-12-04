@@ -1,0 +1,57 @@
+{
+  "version": "miniso-cable-earflap-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "459fa87972570ee4b548f2c31997e3439f54fd5eefd11920a6afb5cf21aa372f",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "19ee8343e99492a9a8feb47b7d06f2f264d7bf4926fcc15cd9b33d62d570b598",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "2e3937044e4c7f45c250e3e9f5ba25854221556687dd8560d37c2cdbf6eeafa2",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "31871791c66d1b41c8333223be52ba791c1df4c3cc970cb3893f92bcf16250c0",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "3d743d7058085e2e9d0c7fae9d644eabd2f58e98b1d14d76cfac08510f46604e",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "a419d0d2be904cbf9bec344b4c1a08b5ddbaea598a3832aeb1b49e5aedc08ed7",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "b842aa3e7579678b7d10d1a313e5291d1e966a4739209d385032ff8d1916a378",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "0fe2df0ae6ca44fdce18bf239aac08df2a8b81cd1a848f3e9210867d68fcc94d",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "0d6078ebb9fb68bae8a92cabb492b2875aeb342d1ae2fd38943614adca855672",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "cd9a0cb01f746f2c4235ea7a028550838193c90e30c7fe7f0a850593d7e5654d",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "b3dd816a4e1dd801b8352df17a874291f383f063361f4ef1cdf08591d3aad88c",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "31fa7f07f0f15e83020317d1b1f0dd01c68008b629556132e7cc32b69f0be2d2",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "d9312e5512e61a61b148d21be1f0dd6dd52f9f611ad6ca4be571c4d526105e39",
+      "kind": "template"
+    }
+  }
+}

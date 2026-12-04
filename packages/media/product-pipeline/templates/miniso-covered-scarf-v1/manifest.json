@@ -1,0 +1,33 @@
+{
+  "version": "miniso-covered-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "2914cc37a0d094b2f08236329170c51ac772878d07cb9141080127bfb2df6030",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "745e2522669e1543f45b77680bd3cb74e3475146c81bad18e7693d295f26ff1d",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "8d5bef668203bd3b1f9a81fb7b90e75853e9b562c354e2174ee6211baf0aa46d",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "3849935ffcf4bf65a289f203b494fa16c1484292e1ace3096c0429e88f840d95",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "586ce7fd3884e7d7c99ed41d78a69f9b4f7ab8faef4ccc0d9f1dddc0d8477270",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "f1fc349be4d64bc30b629693bb8e4c7b907f2db228b80cef01b9a5ef68e71b94",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "3814ee3501f99c5fa6716b172dd08ae16599b36a5d29f70dce61c27f4494fcb6",
+      "kind": "template"
+    }
+  }
+}
