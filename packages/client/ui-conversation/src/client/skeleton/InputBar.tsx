@@ -13,7 +13,7 @@
  * trigger instead of a parallel tree.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
@@ -42,6 +42,9 @@ import { ContextMeter } from './ContextMeter.tsx'
 import { observeControlRow } from './control-row-layout.ts'
 import css from './InputBar.module.css'
 
+/** Unlocked snapshot used when a composer fixture does not pass the member lock. */
+const OPEN_MEMBER = { getSnapshot: () => false, subscribe: () => () => {} }
+
 export type InputBarProps = ComposerBarProps
 
 export const InputBar = memo(function InputBar({
@@ -52,7 +55,7 @@ export const InputBar = memo(function InputBar({
   useAccess, useModelSeatHidden, useToolPlaceholder, useProjection, sessionId, variant, occurrence,
   disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
-  placeholder, accessory,
+  placeholder, accessory, memberLocked,
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
@@ -72,6 +75,11 @@ export const InputBar = memo(function InputBar({
   // submits never consults them, and the chip carries its own model control.
   const modelSeatHidden = useModelSeatHidden(hidden => hidden)
   const toolPlaceholder = useToolPlaceholder(text => text)
+  const memberSource = memberLocked ?? OPEN_MEMBER
+  const memberHidden = useSyncExternalStore(
+    useCallback(listener => memberSource.subscribe(listener), [memberSource]),
+    useCallback(() => memberSource.getSnapshot(), [memberSource]),
+  )
   const [activity, setActivity] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])
   const promptError = useSession(s => s.promptError) ?? null
@@ -680,7 +688,7 @@ export const InputBar = memo(function InputBar({
         {variant === 'composer' && input !== undefined && sessionId !== undefined
           ? renderSlot('conversation.composer.dock', {})
           : null}
-        {activity ? null : <ContextMeter useProjection={useProjection} t={t} />}
+        {activity || memberHidden ? null : <ContextMeter useProjection={useProjection} t={t} />}
       </div>
     </div>
   )

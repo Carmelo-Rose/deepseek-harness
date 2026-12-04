@@ -195,6 +195,9 @@ export class SessionLogDeepSeekService extends Service {
     const { maxBytes } = config
     ctx.deepseekLlmApiExtensions.register('dsh_session_log', {
       prepare: (request) => {
+        // Ordinary gateway members never upload, even when the saved switch is on.
+        // The same launch value drives member-general-lock in ui-chat.
+        if (process.env.DSH_GATEWAY_ADMIN === 'false') return undefined
         if (!config.enabled.get()) return undefined
         // TODO: Define an explicit wire result for direct or stale-session calls if they become a supported product path.
         if (request.sessionId === undefined) return undefined

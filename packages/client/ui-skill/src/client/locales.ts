@@ -13,7 +13,39 @@ export const zh = {
   'row.instructions': '说明',
   'row.inspect': '查看',
   'menu.userOnly': '仅用户',
+  'display.script-cut.name': '按文案挑动作',
+  'display.script-cut.description': '按文案从长素材里挑动作剪成参考视频，也能做口播去停顿',
+  'display.office.name': '办公文件',
+  'display.office.description': '新建或修改 Word、Excel、PPT，查看 PDF',
+  'display.office-docx.name': 'Word 文档',
+  'display.office-docx.description': '新建、查看、修改 Word 文档',
+  'display.office-xlsx.name': 'Excel 表格',
+  'display.office-xlsx.description': '新建、查看、修改 Excel 表格和公式',
+  'display.office-pptx.name': 'PPT 演示',
+  'display.office-pptx.description': '新建、查看、修改 PPT',
+  'display.dsh-doc.name': '使用说明',
+  'display.dsh-doc.description': '查询本产品的功能和设置怎么用',
+  'display.diagnose-windows-sandbox-acl.name': 'Windows 权限诊断',
+  'display.diagnose-windows-sandbox-acl.description': '排查 Windows 上的文件权限问题',
 } satisfies Record<string, string>
+
+/** English display names for skills that ship an English catalog description. */
+const skillDisplayEn = {
+  'display.script-cut.name': 'Pick actions from the script',
+  'display.script-cut.description': 'Pick actions from long footage to match a script, and cut pauses from speech',
+  'display.office.name': 'Office files',
+  'display.office.description': 'Create or edit Word, Excel, and PowerPoint, and view PDFs',
+  'display.office-docx.name': 'Word document',
+  'display.office-docx.description': 'Create, view, or edit a Word document',
+  'display.office-xlsx.name': 'Excel spreadsheet',
+  'display.office-xlsx.description': 'Create, view, or edit an Excel spreadsheet and its formulas',
+  'display.office-pptx.name': 'PowerPoint deck',
+  'display.office-pptx.description': 'Create, view, or edit a PowerPoint deck',
+  'display.dsh-doc.name': 'Product guide',
+  'display.dsh-doc.description': 'Look up how a feature or setting works',
+  'display.diagnose-windows-sandbox-acl.name': 'Windows permission diagnosis',
+  'display.diagnose-windows-sandbox-acl.description': 'Investigate file permission problems on Windows',
+} as const satisfies Record<string, string>
 
 /** The skill namespace key union. */
 export type SkillKey = keyof typeof zh
@@ -28,6 +60,7 @@ export const en = {
   'row.instructions': 'Instructions',
   'row.inspect': 'Inspect',
   'menu.userOnly': 'user-only',
+  ...skillDisplayEn,
 } satisfies Record<SkillKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -40,6 +73,7 @@ export const ja = {
   'row.instructions': '手順',
   'row.inspect': '詳細を確認',
   'menu.userOnly': 'ユーザー専用',
+  ...skillDisplayEn,
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -52,6 +86,7 @@ export const es = {
   'row.instructions': 'Instrucciones',
   'row.inspect': 'inspeccionar',
   'menu.userOnly': 'solo usuario',
+  ...skillDisplayEn,
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -64,6 +99,7 @@ export const fr = {
   'row.instructions': 'Instructions',
   'row.inspect': 'Inspecter',
   'menu.userOnly': 'utilisateur uniquement',
+  ...skillDisplayEn,
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -76,6 +112,7 @@ export const de = {
   'row.instructions': 'Anweisungen',
   'row.inspect': 'Inspizieren',
   'menu.userOnly': 'Nur für Benutzer',
+  ...skillDisplayEn,
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -88,6 +125,7 @@ export const ru = {
   'row.instructions': 'Инструкции',
   'row.inspect': 'Осмотреть',
   'menu.userOnly': 'только для пользователей',
+  ...skillDisplayEn,
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -100,4 +138,5 @@ export const pt = {
   'row.instructions': 'Instruções',
   'row.inspect': 'Inspecionar',
   'menu.userOnly': 'somente usuário',
+  ...skillDisplayEn,
 } satisfies Record<keyof typeof en, string>

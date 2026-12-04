@@ -39,21 +39,22 @@ function bench(apps: readonly string[] | null = ['finder', 'cursor'], cwd: strin
   return { ctx, registry, locale, developerAccess, controller, list, row, sessionId, fetcher, gate, choose, report, failed, fiber, resolve }
 }
 
-it.each([null, [], ['unlabelled']])('omits unavailable catalog %j from both menu targets', async (apps) => {
+it.each([null, [], ['unlabelled']])('keeps a disabled header action when the catalog is %j', async (apps) => {
   const b = bench(apps)
   await b.fiber.await()
-  for (const kind of ['session', 'sessionHeader'] as const) expect(b.resolve(kind).source.getSnapshot()).toEqual([])
+  expect(b.resolve('session').source.getSnapshot()).toEqual([])
+  expect(b.resolve('sessionHeader').source.getSnapshot()).toEqual([{
+    id: 'openWith', label: 'Open in an app on this computer', icon: { key: 'open-in-app.application' },
+    disabled: true, separatorBefore: true,
+  }])
 })
 
-it('hides launch actions without developer access and follows role changes', async () => {
+it('keeps launch actions for ordinary members', async () => {
   const b = bench()
   await b.fiber.await()
-  const menu = b.resolve()
-  expect(menu.source.getSnapshot()).toHaveLength(1)
   b.developerAccess.set(false)
-  expect(menu.source.getSnapshot()).toEqual([])
-  b.developerAccess.set(true)
-  expect(menu.source.getSnapshot()).toHaveLength(1)
+  expect(b.resolve().source.getSnapshot()).toHaveLength(1)
+  expect(b.resolve('sessionHeader').source.getSnapshot()[0]?.label).toBe('Open in an app on this computer')
 })
 
 it('omits unknown directories and follows metadata, locale and applications without labeling preferences', async () => {
@@ -63,14 +64,14 @@ it('omits unknown directories and follows metadata, locale and applications with
   const menu = b.resolve(), header = b.resolve('sessionHeader')
   expect(menu.source.getSnapshot()).toEqual([])
   b.list.set({ ...b.list.getSnapshot(), byId: { [b.sessionId]: b.row } })
-  expect(menu.source.getSnapshot()[0]).toMatchObject({ label: 'Open in', disabled: false })
+  expect(menu.source.getSnapshot()[0]).toMatchObject({ label: 'Open in an app on this computer', disabled: false })
   expect(menu.source.getSnapshot()[0]?.separatorBefore).toBeUndefined()
   expect(header.source.getSnapshot()[0]?.separatorBefore).toBe(true)
   expect(menu.source.getSnapshot()[0]?.children?.map(row => row.label)).toEqual(['Finder', 'Cursor'])
   b.controller.choose('cursor')
   expect(menu.source.getSnapshot()[0]?.children?.map(row => row.label)).toEqual(['Finder', 'Cursor'])
   b.locale.setLocale('zh')
-  expect(menu.source.getSnapshot()[0]?.label).toBe('在应用中打开')
+  expect(menu.source.getSnapshot()[0]?.label).toBe('用本机应用打开')
   expect(header.source.getSnapshot()[0]?.children?.[1]?.label).toBe('Cursor')
   b.controller.apps.set(['cursor', 'unknown', 'finder'])
   expect(menu.source.getSnapshot()[0]?.children?.map(row => row.label)).toEqual(['Cursor', '访达'])
@@ -81,7 +82,10 @@ it('omits unknown directories and follows metadata, locale and applications with
   })
   b.controller.apps.set([])
   expect(menu.source.getSnapshot()).toEqual([])
-  expect(header.source.getSnapshot()).toEqual([])
+  expect(header.source.getSnapshot()).toEqual([{
+    id: 'openWith', label: '用本机应用打开', icon: { key: 'open-in-app.application' },
+    disabled: true, separatorBefore: true,
+  }])
 })
 
 it.each(['session', 'sessionHeader'] as const)('launches the captured %s directory, disables all openers, and remembers only after success', async (kind) => {

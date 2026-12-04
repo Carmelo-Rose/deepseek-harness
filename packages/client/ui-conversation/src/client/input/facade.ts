@@ -228,6 +228,9 @@ export class SessionInputShell implements SessionInput {
 
   // ---- editor plumbing ----
 
+  /** Detect text captured by a quiet draft restore. Later caret moves with the same text do not open a menu. */
+  private quietDetectText: string | undefined
+
   /** Re-project, sync the claim with the leading command chip, publish, and feed trigger tracking after every editor commit. */
   private onEditorUpdate(): void {
     const prev = this.draftEditor.refreshProjection()
@@ -239,10 +242,19 @@ export class SessionInputShell implements SessionInput {
       this.rev += 1
       this.dispatchRun(({ type: 'draft-changed', command: this.projection.command }))
     }
+    const detectText = this.projection.detectText
+    if (this.quietDetectText !== undefined) {
+      if (this.quietDetectText === '') {
+        this.quietDetectText = detectText
+        return
+      }
+      if (detectText === this.quietDetectText) return
+      this.quietDetectText = undefined
+    }
     const caret = this.projection.caret
     if (caret !== null) {
       this.deps.inputTriggers?.()?.track(
-        this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
+        detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
       )
     }
   }
@@ -266,12 +278,15 @@ export class SessionInputShell implements SessionInput {
    * Placeholder-sanitized; newlines split paragraphs; the caret lands at the
    * end. Merged into history so a seed is not an undoable step of its own.
    * @param text - plain text or the complete semantic document.
+   * @param options - `openMenu: false` restores text without opening a slash menu. Typing after that still opens it.
    */
-  setDraft(text: DraftInput): void {
+  setDraft(text: DraftInput, options?: { readonly openMenu?: boolean }): void {
     const draft = resolveDraftInput(text)
+    if (options?.openMenu === false) this.quietDetectText = ''
     this.cancelCommandRestore()
     if (draft.references.length === 0 && (draft.quotes?.length ?? 0) === 0) this.draftEditor.setDraft(draft.text)
     else this.draftEditor.restoreDraft(draft.text, draft.references, draft.quotes, { remove: this.deps.quoteRemoveLabel?.() ?? '' })
+    if (options?.openMenu === false && this.quietDetectText === '') this.quietDetectText = undefined
     if (draft.command === undefined) return
     this.pendingCommand = { token: draft.command.token, rev: this.rev }
     this.restoreCommand()

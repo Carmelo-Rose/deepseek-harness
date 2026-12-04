@@ -36,6 +36,7 @@
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 // Type-only: the forwarded `plugin-manager/changed` declaration.
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
@@ -173,15 +174,27 @@ export function apply(ctx: ClientContext): void {
       const skills = await fetchCatalog(session.sessionId).promise
       // Superseded keystroke: the shared fetch stays warm, this caller yields.
       if (signal.aborted) return []
-      // The same ranking as the command group of this menu: case-insensitive
-      // ordered subsequence, prefix hits first.
-      return rankByName(skills, query)
-        .map(skill => ({
+      // Localized title first, then the command group's ranker: a
+      // case-insensitive ordered subsequence of the id or that title, prefix
+      // hits first.
+      const locked = ctx.get('configForms')?.memberGeneralLocked.getSnapshot() === true
+      const rows = skills.flatMap((skill) => {
+        if (locked && MEMBER_HIDDEN_SKILLS.has(skill.name)) return []
+        const labelKey = skillDisplay(skill.name, 'name')
+        const blurbKey = skillDisplay(skill.name, 'description')
+        const label = labelKey === undefined ? undefined : t(labelKey)
+        const blurb = blurbKey === undefined ? firstSentence(skill.description) : t(blurbKey)
+        const description = skill.modelInvocable ? blurb : `${t('menu.userOnly')} · ${blurb}`
+        return [{
           name: skill.name,
-          // The user-only marker rides the description (the menu's only
-          // secondary text); `hint` is the claim-state ghost text, not a badge.
-          description: skill.modelInvocable ? skill.description : `${t('menu.userOnly')} · ${skill.description}`,
-        }))
+          // The gray token repeats the localized title. The menu draws no
+          // second copy, and it does not fall back to the English id. The
+          // row stays in the list either way.
+          ...(label === undefined ? {} : { label, alias: label }),
+          description,
+        }]
+      })
+      return rankByName(rows, query)
     },
     warm(session) {
       // Fire-and-forget scope-birth prewarm; the shared fetch reports
@@ -261,4 +274,33 @@ export function apply(ctx: ClientContext): void {
       clearAll()
     }
   }, 'ui-skill: source')
+}
+
+/** Developer-facing skills ordinary gateway members do not see in the slash menu. */
+const MEMBER_HIDDEN_SKILLS = new Set([
+  'dsh-doc', 'office', 'office-docx', 'office-xlsx', 'office-pptx', 'diagnose-windows-sandbox-acl',
+])
+
+/**
+ * Localized slash title or description for a known skill.
+ * @param name - catalog skill name.
+ * @param field - title or description.
+ * @returns the dictionary key, or undefined when this skill has no display copy.
+ */
+function skillDisplay(name: string, field: 'name' | 'description'): SkillKey | undefined {
+  const key = `display.${name}.${field}`
+  return key in zh ? key as SkillKey : undefined
+}
+
+/**
+ * First sentence of a catalog description, capped at 40 code points.
+ * @param description - the skill's catalog description.
+ * @returns the shortened sentence.
+ */
+function firstSentence(description: string): string {
+  const sentence = description.split(/[。.!?\n]/u)[0]?.trim() ?? description.trim()
+  // oxlint-disable-next-line typescript/no-misused-spread -- the description cap counts code points, and that is the unit it slices.
+  const chars = [...sentence]
+  if (chars.length <= 40) return sentence
+  return `${chars.slice(0, 40).join('')}…`
 }

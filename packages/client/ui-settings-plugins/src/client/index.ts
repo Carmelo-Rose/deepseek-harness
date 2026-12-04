@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import { PluginsSettingsSection } from './PluginsSettingsSection.tsx'
 import type { PluginsSettingsSectionInjected, PluginsSettingsTabEntry } from './PluginsSettingsSection.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
@@ -26,7 +27,7 @@ export type { PluginsSettingsSectionInjected, PluginsSettingsSectionProps } from
 const NS = 'settings.plugins'
 
 /** Required services (cordis fiber inject). */
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'configForms']
 
 /**
  * Mount the built-in plugins section.
@@ -73,7 +74,7 @@ export function apply(ctx: ClientContext): void {
 
   // This package owns the one Built-in plugins navigation entry and the tab
   // chrome; feature plugins contribute pages without competing for Settings nav rows.
-  ctx.slots.inject('settings.section', () => ctx.slots.register({
+  ctx.slots.inject('settings.section', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
     name: 'settings.section',
     id: 'plugins',
     order: 15,
@@ -81,5 +82,5 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: sectionInjected,
     children: { 'settings.plugins.tab': { kind: 'list', scope: 'root' } },
-  }, PluginsSettingsSection))
+  }, PluginsSettingsSection)))
 }

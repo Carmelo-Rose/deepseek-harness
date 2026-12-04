@@ -194,7 +194,7 @@ export class InputHub implements SessionInputResolver {
         return () => { shell.refreshLexiconSubscription() }
       }, 'conversation.input: reference catalogs')
     })
-    shell.setDraft(readConversationDraft(binding.sessionId))
+    shell.setDraft(readConversationDraft(binding.sessionId), { openMenu: false })
     return shell
   }
 

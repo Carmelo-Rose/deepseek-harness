@@ -1,4 +1,4 @@
-/** Application submenus for captured Sessions, shared by header and row menus; launching follows business developer access. */
+/** Application submenus for captured Sessions, shared by the header and the row menu. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ContextMenuTargetMap, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -22,7 +22,6 @@ export function registerSessionOpenWith(
   report: OpenInAppToastSource['report'],
 ): void {
   const resolve = ({ sessionId }: ContextMenuTargetMap['sessionHeader']): readonly MenuAction[] => {
-    if (!ctx.uiConversation.developerAccess.getSnapshot()) return []
     const directory = ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd
     const applications = (controller.apps.getSnapshot() ?? []).flatMap((id) => {
       const key = APP_LABEL_KEY[id]
@@ -36,7 +35,6 @@ export function registerSessionOpenWith(
         id: `app:${id}`, label: name, disabled,
         icon: { key: 'open-in-app.application', src: `${OPEN_IN_APP_ICON_PREFIX_ROUTE}/${id}` },
         run: async () => {
-          if (!ctx.uiConversation.developerAccess.getSnapshot()) return
           const outcome = await controller.launch(id, directory)
           if (outcome.kind === 'opened') controller.choose(id)
           report(outcome)
@@ -47,8 +45,16 @@ export function registerSessionOpenWith(
   for (const target of ['session', 'sessionHeader'] as const) {
     ctx.effect(() => ctx.contextMenus.register({
       id: 'open-in-app.openWith', target, order: 500,
-      observe: () => [controller.apps, controller.operation, ctx.sessions.list, ctx.locale, ctx.uiConversation.developerAccess],
-      resolve: value => resolve(value).map(action => target === 'sessionHeader' ? { ...action, separatorBefore: true } : action),
+      observe: () => [controller.apps, controller.operation, ctx.sessions.list, ctx.locale],
+      resolve: (value) => {
+        const actions = resolve(value)
+        // The session title menu always names this action. A row menu stays
+        // empty until a workspace directory and a named application exist.
+        const rows = actions.length > 0 || target !== 'sessionHeader'
+          ? actions
+          : [{ id: 'openWith', label: t('menu.openIn'), icon: { key: 'open-in-app.application' }, disabled: true }]
+        return rows.map(action => target === 'sessionHeader' ? { ...action, separatorBefore: true } : action)
+      },
     }), `open-in-app: ${target} directory menu`)
   }
 }

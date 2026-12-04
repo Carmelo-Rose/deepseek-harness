@@ -396,12 +396,12 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       && new URL(response.url()).pathname === '/api/session.export', { timeout: 30_000 })
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 })
     await exportButton.click()
-    await page.getByRole('menuitem', { name: 'Download session log' }).click()
+    await page.getByRole('menuitem', { name: 'Export conversation' }).click()
     const response = await responsePromise
     expect(response.status()).toBe(200)
     const download = await downloadPromise
     expect(download.suggestedFilename()).toMatch(/^dsh-session-.+\.zip$/)
-    const dialog = page.getByRole('dialog', { name: 'Session download started' })
+    const dialog = page.getByRole('dialog', { name: 'Download started' })
     await dialog.waitFor({ timeout: 30_000 })
     // The real host streamed the ZIP; its root entry is the persisted log
     // text verbatim (the assembled seam: real route, real persistence read).
@@ -454,12 +454,12 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       const exportDone = slashEvents.find(event =>
         event.type === 'command/done' && event.data.commandId === exportRun.data.commandId)
       expect(exportDone?.type).toBe('command/done')
-      await page.getByRole('dialog', { name: 'Session download started' }).waitFor({ timeout: 30_000 })
-      await page.getByRole('dialog', { name: 'Session download started' })
+      await page.getByRole('dialog', { name: 'Download started' }).waitFor({ timeout: 30_000 })
+      await page.getByRole('dialog', { name: 'Download started' })
         .getByText('Close', { exact: true }).click()
       await observer.getByText('Session log download requested.', { exact: true }).waitFor({ timeout: 30_000 })
       expect(observerDownloads).toBe(0)
-      expect(await observer.getByRole('dialog', { name: 'Session download started' }).count()).toBe(0)
+      expect(await observer.getByRole('dialog', { name: 'Download started' }).count()).toBe(0)
       expect({
         pageErrors: observerTripwire.pageErrors,
         slotErrors: observerSlotErrors,
@@ -493,7 +493,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       && new URL(response.url()).pathname === '/api/session.markdown', { timeout: 30_000 })
     const copyButton = page.getByRole('button', { name: 'More actions' })
     await copyButton.click()
-    await page.getByRole('menuitem', { name: 'Copy Session as Markdown' }).click()
+    await page.getByRole('menuitem', { name: 'Copy conversation' }).click()
     const response = await markdownResponse
     expect(response.status()).toBe(200)
     expect(response.headers()['content-type']).toBe('text/markdown; charset=utf-8')
@@ -526,7 +526,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     expect(normalized.endsWith('\n\n')).toBe(false)
 
     await copyButton.click()
-    expect(await page.getByRole('menuitem', { name: 'Copy Session as Markdown' }).isDisabled()).toBe(false)
+    expect(await page.getByRole('menuitem', { name: 'Copy conversation' }).isDisabled()).toBe(false)
     await page.keyboard.press('Escape')
   }, 60_000)
 

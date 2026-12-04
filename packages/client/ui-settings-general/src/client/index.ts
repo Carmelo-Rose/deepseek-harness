@@ -277,13 +277,13 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('settings.header', () =>
     ctx.slots.register({ name: 'settings.header', locale: NS }, HeaderContent))
   if (documentInjected !== undefined) {
-    ctx.slots.inject('settings.action', () => ctx.slots.register({
+    ctx.slots.inject('settings.action', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
       name: 'settings.action',
       id: 'open-document',
       order: 0,
       locale: NS,
       inject: documentInjected,
-    }, SettingsDocumentAction))
+    }, SettingsDocumentAction)))
   }
   ctx.slots.inject('settings.close', () =>
     ctx.slots.register({ name: 'settings.close', locale: NS }, CloseLabel))

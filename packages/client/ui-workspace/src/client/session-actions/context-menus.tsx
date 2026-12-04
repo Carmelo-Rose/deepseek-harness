@@ -1,5 +1,6 @@
 /** Structured Session actions over the workspace owner's existing callbacks. */
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -25,10 +26,14 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
   ): void => {
     ctx.effect(() => ctx.contextMenus.register({
       id: `session.${id}`, target: 'session', order,
-      observe: ({ sessionId }) => [
-        ctx.workspaces.list, ctx.locale,
-        ...endpoints.map(action => ctx.remoteAccess.source('session', sessionId, action)),
-      ],
+      observe: ({ sessionId }) => {
+        const locked = ctx.get('configForms')?.memberGeneralLocked
+        return [
+          ctx.workspaces.list, ctx.locale,
+          ...(locked === undefined ? [] : [locked]),
+          ...endpoints.map(action => ctx.remoteAccess.source('session', sessionId, action)),
+        ]
+      },
       resolve,
     }), `ui-workspace: ${id} menu`)
   }
@@ -52,10 +57,13 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'fork', label: t('menu.fork'), icon: { key: 'workspace.fork' }, commandId: 'session.fork' as ShortcutCommandId,
     run: () => { actions.forkSession(target.sessionId) },
   }] : [])
-  register('id', 450, [], target => [{
-    id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,
-    run: () => actions.copySessionId(target.sessionId),
-  }])
+  register('id', 450, [], (target) => {
+    if (ctx.get('configForms')?.memberGeneralLocked.getSnapshot() === true) return []
+    return [{
+      id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,
+      run: () => actions.copySessionId(target.sessionId),
+    }]
+  })
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
     if (!allowed(target, restoring ? 'workspace/unarchiveSession' : 'workspace/archiveSession')) return []

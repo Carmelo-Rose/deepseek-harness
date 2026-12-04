@@ -19,6 +19,7 @@ async function bench() {
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('zh')
   ctx.provide('locale', locale)
+  ctx.provide('configForms', { memberGeneralLocked: { getSnapshot: () => false, subscribe: () => () => {} } })
   return { ctx, slots: ctx.get('slots') as SlotRegistry }
 }
 
@@ -36,7 +37,7 @@ describe('ui-settings-plugins apply', () => {
   })
 
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale'])
+    expect(inject).toEqual(['slots', 'locale', 'configForms'])
   })
 
   it('registers one Built-in plugins section and declares its tab slot, contributing no tab of its own', async () => {

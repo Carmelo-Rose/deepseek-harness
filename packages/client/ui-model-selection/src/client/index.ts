@@ -9,6 +9,8 @@
  * inline error) without forking the state. Addressed subagent sessions expose
  * neither entry because those Agent-bound RPCs would activate persisted
  * history outside the direct-parent continuation path.
+ * While `ui-chat.memberGeneralLocked` is true, `/model` stays registered and
+ * the composer seat stays unregistered.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
 import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -21,6 +23,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+// Type-only: `ctx.configForms.memberGeneralLocked`, the gateway member lock.
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ModelDirectoryState } from './directory.ts'
@@ -29,6 +33,7 @@ import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type ModelKey } from './locales.ts'
 import { orderModelProviders } from './provider-order.ts'
+import { registerWhileUnlocked } from './register-while-unlocked.ts'
 
 export { ModelDirectory } from './directory.ts'
 export type { ModelDirectoryState } from './directory.ts'
@@ -130,6 +135,7 @@ export function apply(ctx: ClientContext): void {
       name: 'model',
       label: () => t('command.label'),
       description: () => t('command.description'),
+      alias: () => t('command.alias'),
       icon: IconDataOutlineRegular,
       available: session => sessions.subagentAddress(session.sessionId) === undefined,
       ui: {
@@ -166,31 +172,35 @@ export function apply(ctx: ClientContext): void {
   })
 
   // Entry 2: the composer's named model seat over the SAME directory.
+  // Gateway members keep /model. The seat follows ui-chat.memberGeneralLocked.
   ctx.inject(['slots', 'modelDirectories'], (scope: ClientContext) => {
     const models = scope.modelDirectories
     const sessions = scope.sessions
-    scope.slots.inject('conversation.input.model', () => scope.slots.register({
-      name: 'conversation.input.model',
-      locale: NS,
-      children: {
-        'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
-        'conversation.input.model.options': { kind: 'list', scope: 'session' },
-      },
-      inject: (sessionId): ModelSelectInjected => {
-        const directory = models.directoryFor(sessionId)
-        const available = sessions.subagentAddress(sessionId) === undefined
-        return {
-          available,
-          directory: directory.store,
-          load: () => {
-            if (available) directory.load().catch(() => { /* surfaced on the store */ })
-          },
-          resolveText: text => ctx.locale.resolveText(text),
-          select: (selection: ModelSelection) => available
-            ? directory.select(selection)
-            : Promise.resolve(undefined),
-        }
-      },
-    }, ModelSelect))
+    scope.slots.inject('conversation.input.model', () => registerWhileUnlocked(
+      scope.get('configForms')?.memberGeneralLocked,
+      () => scope.slots.register({
+        name: 'conversation.input.model',
+        locale: NS,
+        children: {
+          'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
+          'conversation.input.model.options': { kind: 'list', scope: 'session' },
+        },
+        inject: (sessionId): ModelSelectInjected => {
+          const directory = models.directoryFor(sessionId)
+          const available = sessions.subagentAddress(sessionId) === undefined
+          return {
+            available,
+            directory: directory.store,
+            load: () => {
+              if (available) directory.load().catch(() => { /* surfaced on the store */ })
+            },
+            resolveText: text => ctx.locale.resolveText(text),
+            select: (selection: ModelSelection) => available
+              ? directory.select(selection)
+              : Promise.resolve(undefined),
+          }
+        },
+      }, ModelSelect),
+    ))
   })
 }

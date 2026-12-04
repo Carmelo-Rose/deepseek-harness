@@ -30,7 +30,7 @@ Status: implemented
 
 ## 后果
 
-不在 `harness.admin.roles` 里的租户使用其组装默认选定的模型，且无法更改，包括继承了管理员 overlay 的自定义角色。可见性现在只回答一个问题——这个角色是不是管理员——而不是某人恰好收到的那些层的并集，所以授予选择器是改 `admin.roles`，不是新增角色文件。
+不在 `harness.admin.roles` 里的租户不加载 `ui-model-selection` 这一行，包括继承了管理员 overlay 的自定义角色。Web 组装仅当 `DSH_GATEWAY_ADMIN` 为字符串 `false` 时，以 `ui-model-selection-member` 再加载同一插件。这次加载保留 `/model`，并在 `ui-chat.memberGeneralLocked` 为 true 时不注册 `conversation.input.model`。管理员和独立 Web 仍在原来那一行上保留两个入口。原来那一行的可见性仍只回答一个问题——这个角色是不是管理员——所以授予那一行是改 `admin.roles`，不是新增角色文件。
 
 启动变量是 `DSH_GATEWAY_ADMIN`，由 `tenantLaunch` 按 `isAdminIn` 发布。成员通用设置锁定读取同一个变量（[成员通用设置](2026-11-07-member-general-settings-lock.zh.md)）。只改一侧的变量名时，另一侧会落在未设置、未锁定的行为上。
 
@@ -38,4 +38,4 @@ Status: implemented
 
 ## 测试
 
-`gateway/tests/tenant-role-entitlements.spec.ts` 断言该策略 overlay 解析后的行内容、完整的租户 `dsh web` argv 且策略 patch 位于最后、以及子进程环境里发布的管理员标记与受管根目录。`verify-cordis-config` 校验这个新 overlay 文件，`gateway/tests/admin-authorization.spec.ts` 继续负责 `isAdminIn` 自身。
+`gateway/tests/tenant-role-entitlements.spec.ts` 断言该策略 overlay 解析后的行内容、完整的租户 `dsh web` argv 且策略 patch 位于最后、以及子进程环境里发布的管理员标记与受管根目录。`verify-cordis-config` 校验这个新 overlay 文件，`gateway/tests/admin-authorization.spec.ts` 继续负责 `isAdminIn` 自身。模型选择的浏览器插件规格在 `memberGeneralLocked` 为 true 时保持 `/model` 已注册并省略 composer 模型位，并在该快照变为 true 时卸下模型位。

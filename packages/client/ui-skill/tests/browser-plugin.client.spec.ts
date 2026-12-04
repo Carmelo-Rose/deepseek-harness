@@ -64,14 +64,26 @@ function providePresentation(ctx: Context): PresentationCapture {
       capture.dictionaries.push({ namespace, dictionaries })
       return () => { capture.localeDisposed = true }
     },
-    // Minimal bound-translate fake: zh dictionary lookup, key passthrough on miss.
-    bind: () => (key: string) => key === 'menu.userOnly' ? '仅用户' : key,
+    // Minimal bound-translate fake. script-cut display copy is the Chinese
+    // title a member types; other keys pass through so unlabeled skills stay
+    // on their catalog text.
+    bind: () => (key: string) => {
+      if (key === 'menu.userOnly') return '仅用户'
+      if (key === 'display.script-cut.name') return '按文案挑动作'
+      if (key === 'display.script-cut.description') return '按文案从长素材里挑动作剪成参考视频，也能做口播去停顿'
+      return key
+    },
   })
   return capture
 }
 
 /** Boot the plugin over fake slash/connection faces; returns the captured source and its ctx. */
-async function bench(list: ListFn, addressed?: SessionId, opening: Pick<SessionFixture, 'initialOpen' | 'snapshot'> = {}) {
+async function bench(
+  list: ListFn,
+  addressed?: SessionId,
+  opening: Pick<SessionFixture, 'initialOpen' | 'snapshot'> = {},
+  memberLocked = false,
+) {
   const ctx = new Context()
   const openResource = vi.fn()
   ctx.provide('sidebarRight', { openResource })
@@ -90,6 +102,11 @@ async function bench(list: ListFn, addressed?: SessionId, opening: Pick<SessionF
       : sid(id))
   }
   const remote = new TestRemote(ctx, { skills: { list } })
+  if (memberLocked) {
+    ctx.provide('configForms', {
+      memberGeneralLocked: { getSnapshot: () => true, subscribe: () => () => {} },
+    })
+  }
   const presentation = providePresentation(ctx)
   const fiber = ctx.plugin({ inject: [...inject], apply })
   onTestFinished(async () => { await fiber.dispose() })
@@ -152,6 +169,20 @@ describe('apply', () => {
           'row.instructions': '说明',
           'row.inspect': '查看',
           'menu.userOnly': '仅用户',
+          'display.script-cut.name': '按文案挑动作',
+          'display.script-cut.description': '按文案从长素材里挑动作剪成参考视频，也能做口播去停顿',
+          'display.office.name': '办公文件',
+          'display.office.description': '新建或修改 Word、Excel、PPT，查看 PDF',
+          'display.office-docx.name': 'Word 文档',
+          'display.office-docx.description': '新建、查看、修改 Word 文档',
+          'display.office-xlsx.name': 'Excel 表格',
+          'display.office-xlsx.description': '新建、查看、修改 Excel 表格和公式',
+          'display.office-pptx.name': 'PPT 演示',
+          'display.office-pptx.description': '新建、查看、修改 PPT',
+          'display.dsh-doc.name': '使用说明',
+          'display.dsh-doc.description': '查询本产品的功能和设置怎么用',
+          'display.diagnose-windows-sandbox-acl.name': 'Windows 权限诊断',
+          'display.diagnose-windows-sandbox-acl.description': '排查 Windows 上的文件权限问题',
         },
         en: {
           'row.title': 'Skill',
@@ -162,6 +193,20 @@ describe('apply', () => {
           'row.instructions': 'Instructions',
           'row.inspect': 'Inspect',
           'menu.userOnly': 'user-only',
+          'display.script-cut.name': 'Pick actions from the script',
+          'display.script-cut.description': 'Pick actions from long footage to match a script, and cut pauses from speech',
+          'display.office.name': 'Office files',
+          'display.office.description': 'Create or edit Word, Excel, and PowerPoint, and view PDFs',
+          'display.office-docx.name': 'Word document',
+          'display.office-docx.description': 'Create, view, or edit a Word document',
+          'display.office-xlsx.name': 'Excel spreadsheet',
+          'display.office-xlsx.description': 'Create, view, or edit an Excel spreadsheet and its formulas',
+          'display.office-pptx.name': 'PowerPoint deck',
+          'display.office-pptx.description': 'Create, view, or edit a PowerPoint deck',
+          'display.dsh-doc.name': 'Product guide',
+          'display.dsh-doc.description': 'Look up how a feature or setting works',
+          'display.diagnose-windows-sandbox-acl.name': 'Windows permission diagnosis',
+          'display.diagnose-windows-sandbox-acl.description': 'Investigate file permission problems on Windows',
         },
         ja: {
           'row.title': 'スキル',
@@ -172,6 +217,20 @@ describe('apply', () => {
           'row.instructions': '手順',
           'row.inspect': '詳細を確認',
           'menu.userOnly': 'ユーザー専用',
+          'display.script-cut.name': 'Pick actions from the script',
+          'display.script-cut.description': 'Pick actions from long footage to match a script, and cut pauses from speech',
+          'display.office.name': 'Office files',
+          'display.office.description': 'Create or edit Word, Excel, and PowerPoint, and view PDFs',
+          'display.office-docx.name': 'Word document',
+          'display.office-docx.description': 'Create, view, or edit a Word document',
+          'display.office-xlsx.name': 'Excel spreadsheet',
+          'display.office-xlsx.description': 'Create, view, or edit an Excel spreadsheet and its formulas',
+          'display.office-pptx.name': 'PowerPoint deck',
+          'display.office-pptx.description': 'Create, view, or edit a PowerPoint deck',
+          'display.dsh-doc.name': 'Product guide',
+          'display.dsh-doc.description': 'Look up how a feature or setting works',
+          'display.diagnose-windows-sandbox-acl.name': 'Windows permission diagnosis',
+          'display.diagnose-windows-sandbox-acl.description': 'Investigate file permission problems on Windows',
         },
       },
     }])
@@ -472,6 +531,25 @@ describe('pick lands plain text', () => {
     expect(source.codec).toBeUndefined()
     expect(typeof source.matchSpace).toBe('undefined')
     expect(typeof source.matchEnter).toBe('undefined')
+  })
+})
+
+describe('localized command name', () => {
+  const scriptCut = {
+    name: 'script-cut',
+    label: '按文案挑动作',
+    alias: '按文案挑动作',
+    description: '按文案从长素材里挑动作剪成参考视频，也能做口播去停顿',
+  }
+
+  it('keeps the row when the gray token repeats the Chinese title, and a Chinese query still matches', async () => {
+    const { source } = await bench(listOk([
+      { name: 'script-cut', description: 'English catalog text', modelInvocable: true },
+      { name: 'office', description: 'Office files', modelInvocable: true },
+    ]), undefined, {}, true)
+    expect(await source.candidates(proj('s1'), req(''))).toEqual([scriptCut])
+    expect(await source.candidates(proj('s1'), req('按文案'))).toEqual([scriptCut])
+    expect(await source.candidates(proj('s1'), req('script'))).toEqual([scriptCut])
   })
 })
 

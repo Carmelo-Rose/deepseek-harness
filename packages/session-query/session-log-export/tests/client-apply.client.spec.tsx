@@ -59,11 +59,11 @@ describe('session-log-download browser plugin', () => {
   it('follows feedback plugin availability without adding Header actions to Session context menus', async () => {
     const b = await bench()
     const menu = b.menu()
-    expect(menu.source.getSnapshot().map(row => row.label)).toEqual(['Copy Session as Markdown', 'Download session log'])
+    expect(menu.source.getSnapshot().map(row => row.label)).toEqual(['Copy conversation', 'Export conversation'])
     const openSession = vi.fn()
     const feedback = b.ctx.plugin((ctx) => { ctx.provide('feedbackUi', { openSession }) })
     await feedback.await()
-    await vi.waitFor(() => { expect(menu.source.getSnapshot().map(row => row.label)).toEqual(['Copy Session as Markdown', 'Download session log', 'Feedback']) })
+    await vi.waitFor(() => { expect(menu.source.getSnapshot().map(row => row.label)).toEqual(['Copy conversation', 'Export conversation', 'Feedback']) })
     b.menu().select('session-log-download.feedback/feedback')
     expect(openSession).toHaveBeenCalledWith(SID)
     await feedback.dispose()
@@ -123,7 +123,7 @@ describe('session-log-download browser plugin', () => {
     const menu = b.menu()
     b.menu().select('session-log-download.export/download')
     expect(menu.source.getSnapshot().map(row => [row.label, row.disabled === true])).toEqual([
-      ['Copy Session as Markdown', false], ['Download session log', true], ['Feedback', false],
+      ['Copy conversation', false], ['Export conversation', true], ['Feedback', false],
     ])
     b.menu().select('session-log-download.export/download')
     expect(fetcher).toHaveBeenCalledOnce()
@@ -139,7 +139,7 @@ describe('session-log-download browser plugin', () => {
     expect(face.hooks.sessionMarkdownCopy.getSnapshot().notice?.kind).toBe('preparationFailed')
     expect(b.failed).not.toHaveBeenCalled()
     b.ctx.locale.setLocale('zh')
-    expect(menu.source.getSnapshot()[0]?.label).not.toBe('Copy Session as Markdown')
+    expect(menu.source.getSnapshot()[0]?.label).not.toBe('Copy conversation')
   })
 
   it('downloads only for an export execution acknowledged by this browser client', async () => {

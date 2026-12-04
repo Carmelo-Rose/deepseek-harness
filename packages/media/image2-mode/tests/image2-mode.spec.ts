@@ -122,6 +122,16 @@ afterEach(async () => {
   Reflect.deleteProperty(process.env, API_KEY_ENV)
 })
 
+/** Beijing `MMDD HH:mm`, matching the Image2 session title clock. */
+function beijingTitleStamp(now: number): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(now))
+  const read = (type: Intl.DateTimeFormatPartTypes): string => parts.find(part => part.type === type)?.value ?? '00'
+  const hour = read('hour') === '24' ? '00' : read('hour')
+  return `${read('month')}${read('day')} ${hour}:${read('minute')}`
+}
+
 describe('Image2ModeService', () => {
   it('keeps Nano Banana 2.1 in active references and excludes retired Nano Banana 2', () => {
     expect(image2ReferenceChoices('gpt-image-2')).toEqual([
@@ -661,11 +671,12 @@ describe('Image2ModeService', () => {
     expect(titles).toHaveLength(1)
     const title = titles[0]
     if (title?.type !== 'session/title') return
-    const now = new Date()
-    const expected = `生成图片-${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+    const stamp = beijingTitleStamp(Date.now())
+    const previous = beijingTitleStamp(Date.now() - 60_000)
     // The `user` source is what the date title requires, not a label for who typed it:
     // the session-title invariant rejects a citation-free `fallback` title.
-    expect(title.data).toMatchObject({ title: expected, messageSeqs: [], source: { kind: 'user' } })
+    expect([`一只猫 · ${stamp}`, `一只猫 · ${previous}`]).toContain(title.data.title)
+    expect(title.data).toMatchObject({ messageSeqs: [], source: { kind: 'user' } })
 
     // A second generation on the same session must not overwrite the first date.
     await ctx.image2.generate({
