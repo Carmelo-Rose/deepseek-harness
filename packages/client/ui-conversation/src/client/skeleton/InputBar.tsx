@@ -533,6 +533,7 @@ export const InputBar = memo(function InputBar({
           uploads,
           onRetryFile: (id) => { retryFileUpload?.(id) },
           uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
+          pickAttachments,
           dropLimits: imageLimits === undefined ? undefined : {
             count: imageLimits.maxImagesPerMessage,
             size: imageSizeText(imageLimits.maxImageBytes),
