@@ -1,0 +1,136 @@
+/** Manual video remake intake and delivery through the tenant Web composition. */
+import { createHmac } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { expect, it, vi } from 'vitest'
+import type {} from '@deepseek-ai/dsh-api-session-controller'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-workspace'
+import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, recordFixture, seedSession, webSnapshotMode } from './scaffold.ts'
+import { newEnglishPage } from './support.ts'
+
+const workspacePackage = fileURLToPath(new URL('../../../packages/experimental/video-remake/package.json', import.meta.url))
+const snapshot = fileURLToPath(new URL('../../../snapshots/web/video-remake/', import.meta.url))
+const fixtureSession = SessionId('baoluo-video-remake-test')
+const title = 'Remake request test'
+const filename = '07-换产品-15秒.mp4'
+const directory = 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻'
+const probeToken = 'local-fixture-token'
+const bearer = `Bearer ${createHmac('sha256', probeToken).update('video-remake-event-v1').digest('hex')}`
+
+it('submits chosen video and product assets, then reopens the authorized delivery in the original conversation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-web-video-remake-'))
+  const overlay = join(root, 'video-remake.overlay.yml')
+  const fixture = join(snapshot, 'session.v4.jsonl')
+  const mode = webSnapshotMode()
+  vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', probeToken)
+  try {
+    await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
+    const scaffold = await launchWebScaffold({ extraOverlayPath: overlay, extraInstallAnchors: [workspacePackage] })
+    try {
+      const browser = await chromium.launch()
+      try {
+        let page = await newEnglishPage(browser)
+        let jobId = ''
+        let sessionId = fixtureSession
+        const attempts: string[] = []
+        const errors: string[] = []
+        page.on('pageerror', error => { errors.push(error.message) })
+        page.on('console', line => { if (line.type() === 'error') errors.push(line.text()) })
+        const notify = (stage: 'submitted' | 'delivered', authorization = bearer) => scaffold.hostFetch('/api/internal/video-remake/events', {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization },
+          body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
+        })
+        await page.route('**/api/video-remake/**', async route => {
+          const path = new URL(route.request().url()).pathname
+          attempts.push(path)
+          if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
+          if (path.endsWith('/jobs')) {
+            const body = route.request().postDataJSON() as { jobId: string; sessionId: string }
+            expect(body).toMatchObject({ mode: 'product', notes: 'Use the new product throughout', files: [
+              { role: 'source', name: 'original.mp4' }, { role: 'product', name: 'product.png' },
+            ] })
+            expect(body.jobId).toMatch(/^[a-f\d-]{36}$/u)
+            jobId = 'f0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+            sessionId = SessionId(body.sessionId)
+          }
+          if (path.endsWith('/submit')) {
+            const callback = await notify('submitted')
+            expect(callback.status, await callback.text()).toBe(200)
+          }
+          await route.fulfill({ json: { id: jobId, stage: path.endsWith('/submit') ? 'pending' : 'staging' } })
+        })
+        const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video workspace')
+        const expectListed = async (): Promise<void> => {
+          const { items } = await scaffold.ctx.sessionController.list({}, new AbortController().signal)
+          expect(items.find(item => item.sessionId === sessionId)).toMatchObject({ blank: false })
+        }
+        const openOriginal = async (): Promise<void> => {
+          await page.addInitScript(workspaceId => {
+            localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
+              groupBy: 'workspace', orderBy: 'updated', groupExpansion: { [workspaceId]: true },
+              sessionOrderByAccount: {}, archivedFilter: 'default',
+            }))
+          }, workspace.id)
+          await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+          await page.getByRole('treeitem').filter({ has: page.getByText(title, { exact: true }) }).click({ timeout: 15_000 })
+        }
+        if (mode === 'replay') {
+          await seedSession(scaffold, await readFile(fixture, 'utf8'), sessionId)
+          const restored = await scaffold.ctx.sessionController.resolveAgent(sessionId)
+          if ('error' in restored) throw restored.error
+          await workspace.attachSession(sessionId)
+          await expectListed()
+          await openOriginal()
+        } else {
+          await page.goto(scaffold.authenticatedUrl)
+          const tools = page.locator('[data-composer-shortcuts]')
+          await tools.waitFor({ timeout: 15_000 })
+          await tools.locator('[data-tool-id="video-remake"]').waitFor({ state: 'attached', timeout: 8_000 }).catch((error: unknown) => {
+            throw new Error(`video remake shortcut did not mount. Requests: ${attempts.join(', ')}. Browser errors: ${errors.join('\n')}`, { cause: error })
+          })
+          const direct = page.getByRole('button', { name: 'Video remake', exact: true })
+          if (!await direct.isVisible()) {
+            await tools.getByRole('button', { name: 'More', exact: true }).click()
+            await page.getByRole('menuitem', { name: 'Video remake' }).click()
+          } else await direct.click()
+          const form = page.getByRole('dialog', { name: 'Video remake' })
+          await form.getByRole('radio', { name: 'Replace person and product' }).check()
+          await form.getByLabel('Reference photos of the person').waitFor()
+          await form.getByRole('radio', { name: 'Replace product', exact: true }).check()
+          await form.getByLabel('Original video').setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: Buffer.from('original') })
+          await form.getByLabel('Product images').setInputFiles({ name: 'product.png', mimeType: 'image/png', buffer: Buffer.from('product') })
+          await form.getByLabel('Additional instructions (optional)').fill('Use the new product throughout')
+          await form.getByRole('button', { name: 'Submit remake' }).click()
+          await page.getByText('Processing', { exact: true }).waitFor()
+          expect(attempts.filter(path => path.includes('/files/'))).toHaveLength(2)
+          await expectListed()
+          await scaffold.ctx.sessionController.rename({ sessionId, title })
+          await page.context().close()
+          expect((await notify('delivered', 'Bearer invalid')).status).toBe(401)
+          expect((await notify('delivered')).status).toBe(200)
+          expect((await notify('delivered')).status).toBe(200)
+          await recordFixture(scaffold, sessionId, fixture)
+          page = await newEnglishPage(browser)
+          await openOriginal()
+        }
+        await page.getByText(filename, { exact: true }).waitFor()
+        await page.getByText(directory, { exact: true }).waitFor()
+        expect(await page.getByText(filename, { exact: true }).count()).toBe(1)
+        expect(await page.getByRole('button', { name: 'Copy path' }).count()).toBe(1)
+        await compareOrRefreshGolden(join(snapshot, 'delivery.expected.md'),
+          await captureStableAria(page, '[data-video-remake-delivery]', scaffold.workspaceCwd), mode)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await scaffold.close()
+    }
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(root, { force: true, recursive: true })
+  }
+}, 120_000)

@@ -1,6 +1,6 @@
 /** Session-list activity shared by summary folding and Session reuse policy. */
 
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-commands/types'
 
 /**
@@ -20,4 +20,5 @@ export function isSessionListActivity(event: SessionEvent): boolean {
     || event.type.startsWith('productPipeline/logo-removal')
     || event.type.startsWith('job/registered')
     || event.type.startsWith('job/settled')
+    || pluginRecordOf(event)?.type === 'plugin:video-remake/status-v1'
 }

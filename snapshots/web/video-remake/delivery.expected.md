@@ -1,0 +1,5 @@
+- strong: 07-换产品-{{duration}}.mp4
+- text: Delivered
+- paragraph:
+  - code: P:\团队空间\包罗\【Agent生成导出-待审】\视频复刻
+- button "Copy path"

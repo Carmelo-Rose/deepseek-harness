@@ -85,18 +85,31 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('confirms incompatible output settings before switching models and keeps materials', async () => {
+  it('switches models immediately, adjusts incompatible settings and keeps materials', async () => {
     const h = harness()
     h.store.actions.setAudioUrls('https://example.com/voice.mp3')
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
-    fireEvent.click(screen.getByRole('button', { name: /Wan 3.0/u }))
-    expect(h.store.getSnapshot().model).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Wan 3.0/u }))
+    expect(screen.queryByRole('menu')).toBeNull()
     expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', resolution: '720p', audioUrls: 'https://example.com/voice.mp3' })
     await h.submit()
     expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'wan-3.0', duration: 5, resolution: '720p' })
     expect(h.send.mock.calls[0]?.[1]).not.toHaveProperty('promptSkill')
+  })
+
+  it('applies a portrait ratio and opens the attachment picker from the chip', async () => {
+    const h = harness()
+    render(<VideoChip {...h.seats} />)
+    const settings = screen.getByRole('button', { name: zh['composer.settings'] })
+    fireEvent.click(settings)
+    fireEvent.click(screen.getByRole('button', { name: /竖屏.*9:16/u }))
+    expect(settings.textContent).toContain('9:16')
+    fireEvent.click(screen.getByRole('button', { name: zh['materials.add'] }))
+    expect(h.seats.pickAttachments).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+    await h.submit()
+    expect(h.send.mock.calls[0]?.[1]).toMatchObject({ aspectRatio: '9:16' })
   })
 
   it.each([2, 16])('refuses Wan duration %s without sending', async (duration) => {
@@ -118,15 +131,18 @@ describe('video composer', () => {
     expect(h.send.mock.calls[0]?.[1]).toMatchObject({ duration, resolution: '1080p' })
   })
 
-  it('retains an invalid duration for correction instead of sending an older value', async () => {
+  it('retains a duration that needs correction after choosing another resolution', async () => {
     const h = harness()
+    h.store.actions.setDuration(15)
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
-    fireEvent.change(screen.getByRole('spinbutton', { name: zh['duration.custom'] }), { target: { value: '16' } })
-    expect(h.store.getSnapshot().duration).toBe(16)
+    fireEvent.change(screen.getByRole('combobox', { name: zh['composer.resolution'] }), { target: { value: '1080p' } })
+    const duration = screen.getByRole('combobox', { name: zh['composer.duration'] })
+    expect(duration.getAttribute('aria-invalid')).toBe('true')
+    expect(h.store.getSnapshot().duration).toBe(15)
     expect(await h.submit()).toMatchObject({ kind: 'error' })
     expect(h.send).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByRole('spinbutton', { name: zh['duration.custom'] }), { target: { value: '7' } })
+    fireEvent.change(duration, { target: { value: '7' } })
     expect(await h.submit()).toEqual({ kind: 'success' })
   })
 
@@ -134,9 +150,11 @@ describe('video composer', () => {
     const h = harness()
     h.store.actions.setModel(videoModel('wan-3.0'))
     h.store.actions.setInputMode('video-reference')
-    h.store.actions.setModel(videoModel('minimax-h3'))
     render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /MiniMax H3/u }))
     expect(h.store.getSnapshot().inputMode).toBe('video-reference')
+    expect(screen.getByRole('alert').textContent).toBe(zh['materials.unsupported'])
     expect(await h.submit()).toEqual({ kind: 'error', text: zh['materials.unsupported'] })
   })
 
@@ -168,9 +186,12 @@ describe('video composer', () => {
 
   it('keeps the fixed hat workflow separate from prompt templates', async () => {
     const h = harness()
-    h.store.actions.setWorkflow('hat-reference-v1')
     h.store.actions.setTemplate('lifestyle')
     render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh.title }))
+    const workflow = screen.getByRole('combobox', { name: zh['parameters.workflow'] })
+    expect(document.activeElement).toBe(workflow)
+    fireEvent.change(workflow, { target: { value: 'hat-reference-v1' } })
     expect(await h.submit({ text: '' })).toEqual({ kind: 'success' })
     expect(h.remake).toHaveBeenCalledOnce()
     expect(h.send).not.toHaveBeenCalled()
@@ -194,7 +215,7 @@ describe('video composer', () => {
 
   it('shows audio validation and video controls only in their respective material modes', () => {
     const h = harness()
-    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} pickAttachments={vi.fn()} model={videoModel('wan-3.0')} attachmentCount={0} />)
+    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} model={videoModel('wan-3.0')} attachmentCount={0} />)
     fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
     expect(screen.getByRole('alert').textContent).toBe(t('materials.audioInvalid', { n: 5 }))
     act(() => { h.store.actions.setAudioUrls(''); h.store.actions.setInputMode('video-reference') })

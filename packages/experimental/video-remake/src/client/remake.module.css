@@ -1,0 +1,45 @@
+.dialog { max-height: 100%; }
+.dialogContent { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.form, .field, .card { display: grid; gap: 10px; min-width: 0; }
+.form fieldset { border: 0; margin: 0; padding: 0; }
+.form legend { margin-bottom: 8px; }
+.modes { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.modes label { display: inline-flex; align-items: center; gap: 6px; }
+.field input, .field textarea {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  font: inherit;
+  color: var(--dsw-alias-label-primary);
+}
+.field input::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 5px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  color: inherit;
+  background: var(--dsw-alias-bg-base);
+  font: inherit;
+}
+.field input:not(:disabled)::file-selector-button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.field textarea {
+  padding: 8px;
+  resize: vertical;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-base);
+}
+.feedback { color: var(--dsw-alias-state-error-primary); margin: 0; }
+.actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.card {
+  max-inline-size: 100%;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  font-size: 13px;
+}
+.card header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.card strong { font-weight: 500; overflow-wrap: anywhere; }
+.card p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.card code { user-select: text; }
