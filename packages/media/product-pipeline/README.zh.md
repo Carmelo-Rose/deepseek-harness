@@ -32,7 +32,7 @@ kind: "package-reference"
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录以 `invalid-request` 失败；`sourceRoot`、所选目录或输出根读不到时以 `root-unavailable` 失败，`reason` 区分 `missing`／`denied`／`unavailable`，消息只说明失败种类，不带 Host 绝对路径。`browseRoots` 不在这次扫描里。 |
 | `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件不能作为一次商品目录运行。`【商品套图-原图-运营】` 下的目录是货号文件夹；其他浏览根里的目录只是再列一层。 |
-| `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供缩略图和原图；URL 标识已校验的文件版本。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
+| `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供 240 像素 WebP 缩略图（`thumb=1`）、长边不超过 1600 像素的显示图（`w=1600`），或已校验的原文件。成功响应允许浏览器私有缓存，编码结果由 Host 预览缓存复用。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
 | `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由、配置源根目录时可用的原图预览路由，以及已配置的上传控件和上限。 |
 | `commitUpload(request)` | 把一批已上传文件整体替换为 `<uploadFolder>/<货号>/原图/`，返回可直接选中的商品路径。批次为空、超限、有重名 stem，或该货号正在本 Host 生成时拒绝，且不动现有原图。 |
@@ -55,7 +55,7 @@ kind: "package-reference"
 
 Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及可选上传路由。`GET|HEAD /api/product-pipeline/preview?relativePath=` 返回当前成品目录和位图条目；添加 `&file=` 可读取列表中的一张 JPG/JPEG/PNG/WebP 图片。预览排除私有文件和越界链接。Windows 上同一卷的盘符、UNC 和 `\\?\` 前缀仍返回该图片。`realpath` 无法解析该卷时，仅当列出的路径是普通文件且路径中没有 junction 才返回。预览禁用缓存与内容嗅探，不启动生成。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
 
-原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名。目录内没有支持的图片时返回空清单。添加 `file=` 可读取一张完整图片，再添加 `thumb=1` 可获取保持原比例的 WebP 缩略图。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
+原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名，并附带 `versions`：每个文件名对应 `mtimeMs-size`。目录内没有支持的图片时返回空清单。`file=` 读取一张图片。`thumb=1` 返回长边不超过 240 像素、保持原比例的 WebP 缩略图。`w=1600` 返回长边不超过 1600 像素的显示图：文件大于 128KiB 或任一边超过 1600 时为 WebP，否则返回原始字节。`v` 与该文件版本一致时，浏览器可以私有缓存这次响应。文件名清单和其他响应使用 `private, no-store`。版本相符的缩略图和显示图从 Host 预览缓存复用，不再重新编码。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
 
 主图、SKU 与详情成品右下角带低对比度、柔化边缘的「AI 生成」水印（12% 白色填充，搭配低透明度描边和阴影），`原图/` 保持无水印。水印在发布时只加一层；加不上水印的成品不会发布。
 
@@ -211,6 +211,7 @@ SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体�
 - **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
 - **进程内调度** — 货号与 GPU 上限协调单个 Host。持久任务状态属于商品提供者；多个 Host 不得同时打开同一个商品任务存储。
+- **预览图缓存在单个 Host** — 编码后的 240 像素缩略图和 1600 像素显示图保存在内存和操作系统临时目录中复用。只有 URL 中的版本与文件一致时，浏览器才可以私有缓存该响应。文件名清单和未带版本的原图响应保持 `private, no-store`。另一台机器看不到这份缓存。大小和 mtime 都没变的替换文件可能复用上一份结果。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。
 
 <a id="dev-note"></a>
