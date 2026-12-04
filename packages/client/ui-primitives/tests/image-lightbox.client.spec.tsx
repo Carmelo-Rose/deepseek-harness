@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { ImageLightbox } from '../src/ImageLightbox.tsx'
@@ -10,12 +9,16 @@ afterEach(cleanup)
 
 const labels = { dialog: '原图预览', close: '关闭原图预览' }
 
-const lightboxCss = readFileSync(fileURLToPath(new URL('../src/ImageLightbox.module.css', import.meta.url)), 'utf8')
+/** Gallery width rules, read from the repo root. The thread-safe pool does not give this file a file-scheme URL. */
+function lightboxCss(): string {
+  return readFileSync('packages/client/ui-primitives/src/ImageLightbox.module.css', 'utf8')
+}
 
 function cssRule(selector: string): string {
-  const start = lightboxCss.indexOf(`${selector} {`)
+  const css = lightboxCss()
+  const start = css.indexOf(`${selector} {`)
   if (start < 0) throw new Error(`missing ${selector}`)
-  return lightboxCss.slice(start, lightboxCss.indexOf('}', start) + 1)
+  return css.slice(start, css.indexOf('}', start) + 1)
 }
 
 describe('ImageLightbox', () => {
