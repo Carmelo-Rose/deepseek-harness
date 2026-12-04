@@ -1,4 +1,8 @@
-/** Authenticated previews of direct image files in a product's `原图/` folder. */
+/**
+ * Authenticated previews of a product's source images.
+ * A brand path reads that product's immediate `原图/` folder.
+ * `【商品套图-原图-运营】/<code>` reads image files directly in that browse-root child.
+ */
 import { constants, type Stats } from 'node:fs'
 import { lstat, open, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -11,6 +15,8 @@ import { originalImageType } from './original-image.ts'
 export const PRODUCT_ORIGINAL_PREVIEW_PATH = '/api/product-pipeline/original-preview'
 
 const ORIGINALS_FOLDER = '原图'
+/** Listing key for the operations browse root. The same literal is the picker row key. */
+const OPERATIONS_BROWSE_FOLDER = '【商品套图-原图-运营】'
 const SIGNATURE = {
   'image/jpeg': Buffer.from('ffd8ff', 'hex'),
   'image/png': Buffer.from('89504e470d0a1a0a', 'hex'),
@@ -56,6 +62,7 @@ async function originalsDirectoryIdentity(root: string, rootInfo: Stats, segment
  * @param request - `GET|HEAD ?relativePath=` lists names, `&file=` selects a source, and `&thumb=1` requests its thumbnail.
  * @param sourceRoot - configured source directory on the Host.
  * @param browseFolders - configured business folders. An empty list uses the source root.
+ * @param operationsRoot - absolute `【商品套图-原图-运营】` folder. Omitted leaves that path unread.
  * @returns JSON containing `files`, original JPEG/PNG bytes, or a WebP thumbnail.
  * Unreadable sources return 503, absent or excluded files 404, invalid queries 400 and invalid image data 422.
  */
@@ -63,6 +70,7 @@ export async function handleProductOriginalPreviewHttp(
   request: Request,
   sourceRoot: string,
   browseFolders: readonly string[],
+  operationsRoot?: string,
 ): Promise<Response> {
   request.signal.throwIfAborted()
   const respond = (body: BodyInit, status: number, type = 'text/plain; charset=utf-8'): Response =>
@@ -77,15 +85,21 @@ export async function handleProductOriginalPreviewHttp(
     || (thumb !== null && (thumb !== '1' || file === null))) {
     return respond('product-pipeline: invalid original preview request', 400)
   }
-  const businessDepth = browseFolders.length === 0 ? 0 : 2
-  const product = segments.slice(businessDepth)
-  if (product.length === 0 || product.length > CANDIDATE_MAX_DEPTH
-    || product.some(segment => segment.startsWith('.') || segment === ORIGINALS_FOLDER)
-    || (businessDepth > 0 && !browseFolders.includes(segments.slice(0, businessDepth).join('/')))) {
-    return respond(NOT_FOUND, 404)
+  const operationsCode = segments.length === 2 && segments[0] === OPERATIONS_BROWSE_FOLDER ? segments[1] : undefined
+  if (operationsCode !== undefined && operationsRoot === undefined) return respond(NOT_FOUND, 404)
+  if (operationsCode === undefined) {
+    const businessDepth = browseFolders.length === 0 ? 0 : 2
+    const product = segments.slice(businessDepth)
+    if (product.length === 0 || product.length > CANDIDATE_MAX_DEPTH
+      || product.some(segment => segment.startsWith('.') || segment === ORIGINALS_FOLDER)
+      || (businessDepth > 0 && !browseFolders.includes(segments.slice(0, businessDepth).join('/')))) {
+      return respond(NOT_FOUND, 404)
+    }
   }
 
-  const root = path.resolve(sourceRoot)
+  const containment = operationsCode === undefined ? sourceRoot : operationsRoot
+  if (containment === undefined) return respond(NOT_FOUND, 404)
+  const root = path.resolve(containment)
   const rootInfo = await stat(root).catch((_error: unknown) => {
     request.signal.throwIfAborted()
     // A source-root read failure may include the configured Host path.
@@ -94,7 +108,7 @@ export async function handleProductOriginalPreviewHttp(
   if (rootInfo === undefined || !rootInfo.isDirectory()) return respond(UNREADABLE, 503)
 
   try {
-    const directorySegments = [...segments, ORIGINALS_FOLDER]
+    const directorySegments = operationsCode === undefined ? [...segments, ORIGINALS_FOLDER] : [operationsCode]
     const directory = path.join(root, ...directorySegments)
     const directoryIdentity = await originalsDirectoryIdentity(root, rootInfo, directorySegments)
     if (directoryIdentity === undefined) return respond(NOT_FOUND, 404)

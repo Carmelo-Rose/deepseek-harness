@@ -84,6 +84,7 @@ import type {
   ProductPipelineFailure,
   ProductPipelineInvalidRequest,
   ProductPipelineJobId,
+  ProductPipelineBrowseEntry,
   ProductPipelineListBrowseRootRequest,
   ProductPipelineListBrowseRootResult,
   ProductPipelineListCandidatesRequest,
@@ -1122,7 +1123,7 @@ export class ProductPipeline extends Service {
           path: PRODUCT_ORIGINAL_PREVIEW_PATH,
           methods: ['GET', 'HEAD'],
           requestBody: 'buffered',
-          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders),
+          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, this.operationsRoot()),
         }), 'productPipeline.originalPreviewRoute')
       }
       scope.effect(() => connection.fetch.register({
@@ -1443,6 +1444,34 @@ export class ProductPipeline extends Service {
     }
   }
 
+  /** Absolute operations browse root, when that label is configured. */
+  private operationsRoot(): string | undefined {
+    const index = this.resolved.browseRootLabels.indexOf(OPERATIONS_BROWSE_FOLDER)
+    return index < 0 ? undefined : this.resolved.browseRoots[index]
+  }
+
+  /**
+   * Mark each operations product directory with whether its publish folder exists.
+   * Files stay unmarked. One output directory is read, not each product folder.
+   * @param entries - immediate children of the operations root.
+   * @returns the same children. Directories gain `hasPublishedOutput`.
+   */
+  private async operationsPublication(
+    entries: readonly ProductPipelineBrowseEntry[],
+  ): Promise<readonly ProductPipelineBrowseEntry[]> {
+    const detailRoot = this.resolved.detailRoot
+    if (detailRoot === undefined || detailRoot.length === 0) {
+      return entries.map(entry => entry.kind === 'directory' ? { ...entry, hasPublishedOutput: false } : entry)
+    }
+    const flat = this.resolved.outputFolderLayout === 'flat'
+    const names = await listPublishedNames(flat ? detailRoot : path.join(detailRoot, OPERATIONS_BROWSE_FOLDER))
+    return entries.map(entry => {
+      if (entry.kind !== 'directory') return entry
+      const outputName = flat ? flatProductOutputName(entry.name, this.resolved.flatOutputSuffix) : entry.name
+      return { ...entry, hasPublishedOutput: names.has(outputName) }
+    })
+  }
+
   /**
    * List the immediate children of one configured absolute browse root.
    * The caller names the root by its last path segment and a `/`-separated
@@ -1450,6 +1479,7 @@ export class ProductPipeline extends Service {
    * A listed file is not a product-folder run. A directory under
    * `【商品套图-原图-运营】` is a product folder for {@link run}; other
    * browse-root directories are only another level to list.
+   * A directory at that operations root includes `hasPublishedOutput`.
    * @param request - root label and path below that root. An empty path lists the root.
    * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
    * `root-unavailable` when that directory cannot be read.
@@ -1463,8 +1493,11 @@ export class ProductPipeline extends Service {
       const root = index < 0 ? undefined : this.resolved.browseRoots[index]
       if (root === undefined) throw new Error('product-pipeline: browse root is not configured')
       const entries = await listDirectoryEntries(browseChildPath(root, request.relativePath))
+      const listed = request.label === OPERATIONS_BROWSE_FOLDER && request.relativePath === ''
+        ? await this.operationsPublication(entries)
+        : entries
       return success({
-        entries: Object.freeze(entries.map(entry => Object.freeze({ ...entry }))),
+        entries: Object.freeze(listed.map(entry => Object.freeze({ ...entry }))),
       })
     } catch (error: unknown) {
       if (error instanceof ProductRootFailureError) {

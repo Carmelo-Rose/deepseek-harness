@@ -3137,7 +3137,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'listBrowseRoot\') async listBrowseRoot( request: ProductPipelineListBrowseRootRequest, ): Promise<ProductPipelineListBrowseRootResult>',
-        description: 'List the immediate children of one configured absolute browse root. The caller names the root by its last path segment and a `/`-separated path below it. Child names come back; the absolute path stays on the Host. A listed file is not a product-folder run. A directory under `【商品套图-原图-运营】` is a product folder for run; other browse-root directories are only another level to list.',
+        description: 'List the immediate children of one configured absolute browse root. The caller names the root by its last path segment and a `/`-separated path below it. Child names come back; the absolute path stays on the Host. A listed file is not a product-folder run. A directory under `【商品套图-原图-运营】` is a product folder for run; other browse-root directories are only another level to list. A directory at that operations root includes `hasPublishedOutput`.',
         parameters: [{ name: 'request', description: 'root label and path below that root. An empty path lists the root.' }],
         returns: 'child names and kinds, `invalid-request` for an unknown root or an escaping path, `root-unavailable` when that directory cannot be read.',
       },
@@ -9664,7 +9664,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineBrowseEntry',
-    declaration: 'export interface ProductPipelineBrowseEntry {\n    readonly name: string;\n    readonly kind: \'directory\' | \'file\';\n}',
+    declaration: 'export interface ProductPipelineBrowseEntry {\n    readonly name: string;\n    readonly kind: \'directory\' | \'file\';\n    readonly hasPublishedOutput?: boolean;\n}',
   },
   {
     name: 'ProductPipelineCancelRequest',
