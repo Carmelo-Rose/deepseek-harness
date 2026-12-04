@@ -142,7 +142,7 @@ Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命
 
 每次输入框提交都携带原始发生时间、操作来源、投递意图以及会话模型和运行状态快照，贯穿异步命令裁决。快照还记录会话是否仍为空白，以及会话记录的 Agent preset id。普通消息通知在引用序列化前发出一次，纯附件提交也遵循这一规则；已处理或认领的命令不发出通知。快照读取与通知消费异常不能阻断发送。在桌面端，该通知报告 `send_button_click`，携带 `is_new_session`（会话为空白时为 true）和表示 preset 类别的 `agent_preset`：`cordis` 记为 `creator`；`ptc`、`minimal` 与 `standard` 沿用各自的 id；其他 preset 记为 `other`。会话未记录 preset 时省略 `agent_preset`。不发送自定义 preset 的 id。
 
-Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session 及其焦点声明。聚焦条目可设置 `requiresSubmitInterceptor`，同时保留模型选择入口。条目可声明 `literalInput`，以便其提交路径接收全部草稿文本，包括以斜杠开头的草稿。已捕获的 Send 选择保持不变；必需的 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
+Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session 及其焦点声明。聚焦条目可设置 `requiresSubmitInterceptor`，同时保留模型选择入口。条目可声明 `literalInput`，以便其提交路径接收全部草稿文本，包括以斜杠开头的草稿。`focusedOnly` 条目只在自身获焦时挂载，不出现在「更多」和快捷入口设置中。切换模式时，可通过 `SessionInput.draftSnapshot` 读取语义编辑草稿，并通过 `setDraft` 恢复，附件资源单独管理。已捕获的 Send 选择保持不变；必需的 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
 
 普通 Send 会等待 Host。Enter 会把草稿文本、引用 chip 和附件捕获为一次提交。Composer 进入 `sending` 状态，编辑器和附件栏变为只读，并显示发送进度，直到 Host 通过 prompt 回执或携带相同 request id 的 Inbox 行接受提示。只有接受后，草稿、附件、出现位置表和撤销历史才会在一个事务中清空，并且发生在 echo 渲染之前。拒绝或失败会让 composer 恢复为 `plain`，保留原草稿和附件，因此同一时间只允许一条消息在途。只读阶段结束时若焦点落在文档正文，Desktop 会把焦点还给编辑器，移动端则移到 composer 卡片且不重新打开键盘；用户在此期间聚焦的控件会保留焦点。
 

@@ -14,7 +14,6 @@
 .field :is(select, input) { max-width: 60%; }
 .outputFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .outputField { display: grid; min-width: 0; gap: 4px; }
-.modelOption { display: flex; flex-direction: column; align-items: flex-start; padding: 4px 0; }
 .catalogError { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--dsw-alias-state-error-primary); }
 .dock :is(.dock, .templates) { padding: 0; }
 .dock details > summary { cursor: pointer; }

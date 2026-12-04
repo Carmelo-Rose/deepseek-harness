@@ -13,12 +13,14 @@ Baoluo 的可选扩展。允许同事提交视频复刻任务，在原会话收�
 
 ## 使用本包
 
-当 Gateway 开启视频复刻功能时，将本包加载到 Baoluo 租户的 Web 组合中。Gateway 检查哪些账号可以提交和处理任务。点开已启用的「视频生成」或「视频复刻」快捷入口，选择「换产品」或「换人、换产品」。在输入区添加原视频和所需参考图，可选填补充要求，再点输入框的发送按钮。会话显示「处理中」。Host 受理时将未命名的会话命名为 `视频复刻 - MMDD`。负责人确认交付后，会话出现包含文件名和「复制路径」操作的消息。
+在 Baoluo 租户的 Web 组合中加载本包并开启视频复刻。点开已启用的「视频生成」，选「视频复刻」，再选「换产品」或「换人、换产品」。添加原视频和所需参考图，可选填补充要求，再点「发送」。会话显示「处理中」。Host 受理时将未命名的会话命名为 `视频复刻 - MMDD`。
+
+新任务进入指定负责人工作区的 `YYYY-MM-DD` 会话。负责人查看素材，复制任务提示词，手动启动本地 `video_edit_learning` 流程。提示词指向任务共享目录中的 `request.json`。验收通过的文件放入交付目录后，负责人在任务卡上填写文件名并点「交付」。任务卡更新，原会话收到文件名和「复制路径」操作。
 
 ## 模型体验
 
-Gateway 在负责人待办中保存原始素材和要求。Host 将状态、最终文件名和共享目录写成可跳过的插件记录。记录用于界面展示，不进入模型输入，也不启动模型轮次。
+Gateway 保存任务并管理素材访问权限。Host 将租户状态和负责人卡片分别存为可跳过的插件记录。卡片用于界面展示，交付时不写入模型输入或启动模型轮次。
 
 ## 开发说明
 
-Gateway 调用原租户 Host 的 `POST /api/internal/video-remake/events`。Host 使用租户进程密钥 `DSH_GATEWAY_SHARE_TOKEN` 和消息 `video-remake-event-v1` 做 HMAC-SHA256，核对请求的 Bearer 凭据。处理函数只查找已有的 Session，日志刷盘后才返回成功。重试同一提交或交付时保留卡片原位置。Baoluo 租户环境之外不注册此路由。
+Gateway 调用原租户 Host 的 `POST /api/internal/video-remake/events`，并调用指定负责人 Host 的 `POST /api/internal/video-remake/operator-events`。两条路由均用 `DSH_GATEWAY_SHARE_TOKEN` 和 `video-remake-event-v1` 做 HMAC-SHA256。负责人回调收到工作区 ID 和按 Gateway 所在机器时区确定的受理日期，在该工作区打开或创建 `video-remake-YYYY-MM-DD`，待 Session 日志写盘后确认。相同请求重试时保留卡片原位置。两条路由均依赖 Baoluo 租户环境。

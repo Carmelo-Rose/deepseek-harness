@@ -13,12 +13,14 @@ An optional Baoluo extension for coworkers to request a video remake and receive
 
 ## Use this package
 
-Load it in the Baoluo tenant Web composition with the Gateway's video remake feature enabled. The Gateway checks which accounts may submit or handle requests. In the composer, open the active video generation chip or the **Video remake** shortcut, then choose **Replace product** or **Replace person and product**. Add the original video and required reference images in the composer, optionally enter instructions, then use the composer’s **Send** button. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request. An operator-authorized delivery adds a message containing the filename and a **Copy path** control.
+Load the package in the Baoluo tenant Web composition with video remake enabled. In the composer, open the active **Generate video** chip and choose **Video remake** to select **Replace product** or **Replace person and product**. Add the original video and required reference images, optionally enter instructions, and choose **Send**. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request.
+
+New requests reach the assigned operator’s workspace in a `YYYY-MM-DD` conversation. The operator reviews the materials, copies the task prompt, and starts the local `video_edit_learning` workflow manually. The prompt points to `request.json` in the job’s shared work folder. Once the approved file is in the delivery directory, the operator enters its filename on the task card and chooses **Deliver**. The task card updates, and the original conversation receives the filename and a **Copy path** control.
 
 ## Model Experience
 
-The Gateway keeps original materials and instructions in the operator inbox. The Host records status, the final filename, and the shared directory as ignorable plugin records. These records are display data and do not enter model input or start a model turn.
+The Gateway keeps the job and file access policy. The Host stores tenant status and operator cards as separate ignorable plugin records. The cards are display data and delivery writes no model input or turn.
 
 ## Dev Note
 
-The Gateway calls `POST /api/internal/video-remake/events` on the originating tenant Host. The Host accepts a bearer derived from the tenant process secret `DSH_GATEWAY_SHARE_TOKEN` with HMAC-SHA256 and the message `video-remake-event-v1`. The handler resolves only an existing Session and returns a successful receipt after its log has flushed. A replay of the same submission or final delivery keeps the original card position. The route is absent outside the Baoluo tenant environment.
+The Gateway calls `POST /api/internal/video-remake/events` on the originating Host and `POST /api/internal/video-remake/operator-events` on the designated operator Host. Both use HMAC-SHA256 with `DSH_GATEWAY_SHARE_TOKEN` and `video-remake-event-v1`. The operator callback receives the workspace ID and the frozen date in the Gateway machine’s time zone, resolves or creates `video-remake-YYYY-MM-DD` in that workspace, and acknowledges after the Session log flushes. Identical retries keep the original card position. Both routes require the Baoluo tenant environment.

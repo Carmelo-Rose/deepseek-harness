@@ -1,9 +1,10 @@
 /** Video remake choices and material tiles inside the shared composer. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  IconCloseOutlineRegular, IconImageOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular,
+  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconImageOutlineRegular, IconPlusOutlineRegular, IconUserOutlineRegular,
   IconVideoGenerateOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip, Tooltip, useObjectUrl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-generate-video/client'
 import type { RemakeMode } from '../record.ts'
@@ -12,11 +13,10 @@ import css from './remake.module.css'
 
 type Draft = ReturnType<typeof createRemakeDraft>
 
-/** Mode state and operations shared by the two entry points and the material tiles. */
+/** Mode state and actions shared by the active remake chip. */
 export interface RemakeEntryActions {
-  activate: Draft['activate']
   select: Draft['select']
-  exit: Draft['exit']
+  backToGeneration: Draft['backToGeneration']
   setPlaceholder: Draft['setPlaceholder']
   hooks: { remake: Draft['state'] }
 }
@@ -27,70 +27,84 @@ export interface RemakeAttachmentActions {
   hooks: { remake: Draft['state'] }
 }
 
-type ModeMenuProps = PropsLocale<'videoRemake'> & {
-  label: string
-  expanded: boolean
-  onToggle: () => void
-  onClose: () => void
-  select: Draft['select']
-  mode?: RemakeMode | null
-  disabled?: boolean
-  compact?: true
+type ModeMenuProps = Pick<PropsRuntime<'conversation.video-generation.identity'>, 'label' | 'expanded' | 'onToggle' | 'onClose'> & {
+  readonly items: readonly MenuEntry[]
+  readonly choose: (id: string) => void
+  readonly mode?: RemakeMode
+  readonly visibleLabel?: string
+  readonly disabled?: boolean
+  readonly compact?: true
 }
 
-function ModeMenu({ label, expanded, onToggle, onClose, select, mode, disabled, compact, t }: ModeMenuProps) {
+function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
+  return [
+    { id: 'product', label: <span className={css.choice}>
+      <span>{t('product')}</span><span className={css.choiceDetail} aria-hidden>{t('productDetails')}</span>
+    </span>, icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
+    { id: 'both', label: <span className={css.choice}>
+      <span>{t('both')}</span><span className={css.choiceDetail} aria-hidden>{t('bothDetails')}</span>
+    </span>, icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
+  ]
+}
+
+function ModeMenu({ label, visibleLabel, expanded, onToggle, onClose, items, choose, mode, disabled, compact }: ModeMenuProps) {
   return <Menu open={expanded} onClose={onClose} portal side="top" listClassName={css.menu}
-    selectedId={mode ?? undefined}
-    items={[
-      { type: 'label', id: 'remake', text: t('title') },
-      { id: 'product', label: <span className={css.choice}>
-        <span>{t('product')}</span><span className={css.choiceDetail} aria-hidden>{t('productDetails')}</span>
-      </span>, icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
-      { id: 'both', label: <span className={css.choice}>
-        <span>{t('both')}</span><span className={css.choiceDetail} aria-hidden>{t('bothDetails')}</span>
-      </span>, icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
-    ]} onSelect={id => {
-      if ((id === 'product' || id === 'both') && select(id)) onClose()
-    }}
+    selectedId={mode} items={items} onSelect={choose} autoFocus
     anchor={<ModeChip.Segment kind="identity" label={label} expanded={expanded}
       icon={compact ? <IconVideoGenerateOutlineRegular size={14} /> : undefined} disabled={disabled ?? false} onClick={onToggle}>
-      <span className={compact ? css.chipLabel : undefined}>{label}</span>
+      <span className={compact ? css.chipLabel : undefined}>{visibleLabel ?? label}</span>
     </ModeChip.Segment>}
   />
 }
 
-/** Present the same remake choices from the active video-generation identity.
- * @param props - existing trigger state and scoped remake actions.
- * @returns The original identity with its remake menu.
+/** Open the video business menu, then advance to the selected business.
+ * @param props - the generation trigger, its return action, and scoped remake selection.
+ * @returns An anchored two-level menu.
  */
-export function VideoRemakeMenu({ label, expanded, onToggle, onClose, select, t }:
+export function VideoRemakeMenu({ label, expanded, onToggle, onClose, onReturn, select, t }:
   PropsRuntime<'conversation.video-generation.identity'> & PropsLocale<'videoRemake'> & InjectFace<Pick<RemakeEntryActions, 'select'>> & { matched: true }) {
-  return <ModeMenu compact {...{ label, expanded, onToggle, onClose, select, t }} />
+  const [level, setLevel] = useState<'video' | 'remake'>('video')
+  useEffect(() => { if (!expanded) setLevel('video') }, [expanded])
+  const items: readonly MenuEntry[] = level === 'video' ? [
+    { id: 'remake', label: <span className={css.business}>
+      <span>{t('title')}</span><IconChevronRightOutlineRegular aria-hidden size={14} />
+    </span>, icon: <IconVideoPromptOutlineRegular size={16} /> },
+  ] : [
+    { type: 'label', id: 'remake', text: t('title') },
+    ...remakeModes(t),
+    { type: 'separator', id: 'back-separator' },
+    { id: 'back', label: t('backToGeneration'), icon: <IconChevronLeftOutlineRegular size={14} /> },
+  ]
+  return <ModeMenu compact {...{ label, expanded, onToggle, onClose, items }}
+    choose={id => {
+      if (id === 'remake') setLevel('remake')
+      else if (id === 'back' || ((id === 'product' || id === 'both') && select(id, onReturn))) onClose()
+    }} />
 }
 
-/** Render the shortcut and manage access to the active remake modes.
- * @param props - the scoped composer activation and remake state.
- * @returns A shortcut, or an active remake chip with its two choices.
+/** Show the active remake's current mode and return control.
+ * @param props - scoped mode actions and the shared composer state.
+ * @returns The focused chip for the remake draft.
  */
-export function RemakeEntry({ registerActivation, useRemake, useInput, activate, select, exit, setPlaceholder, t }:
+export function RemakeEntry({ useRemake, useInput, select, backToGeneration, setPlaceholder, t }:
   PropsRuntime<'conversation.input.left'> & PropsLocale<'videoRemake'> & InjectFace<RemakeEntryActions>) {
   const [expanded, setExpanded] = useState(false)
-  const mode = useRemake(draft => draft.mode)
-  const active = useRemake(draft => draft.active)
+  const draft = useRemake(value => value)
   const busy = useInput(input => input.phase !== 'plain')
-  const open = useCallback(() => { if (activate()) setExpanded(true) }, [activate])
-  useEffect(() => registerActivation(open), [open, registerActivation])
   const placeholder = t('notes')
-  useEffect(() => {
-    if (active) setPlaceholder(placeholder)
-    else setExpanded(false)
-  }, [active, placeholder, setPlaceholder])
-  if (!active) return <ModeChip><ModeChip.Segment kind="identity" label={t('title')}
-    icon={<IconVideoGenerateOutlineRegular size={14} />} onClick={open}>{t('title')}</ModeChip.Segment></ModeChip>
+  useEffect(() => { if (draft.active) setPlaceholder(placeholder) }, [draft.active, placeholder, setPlaceholder])
+  if (!draft.active || draft.mode === null) return null
+  const mode = draft.mode
   return <ModeChip focused>
-    <ModeMenu label={t(mode ?? 'title')} expanded={expanded && !busy} onToggle={() => { setExpanded(value => !value) }}
-      onClose={() => { setExpanded(false) }} disabled={busy} {...{ mode, select, t }} />
-    {!busy && <ModeChip.Exit label={t('close')} onClick={exit} />}
+    <ModeMenu label={t(mode)} visibleLabel={t(mode === 'both' ? 'bothShort' : 'product')}
+      expanded={expanded && !busy} onToggle={() => { setExpanded(value => !value) }}
+      onClose={() => { setExpanded(false) }} disabled={busy} {...{ mode, items: remakeModes(t) }}
+      choose={id => {
+        if ((id === 'product' || id === 'both') && select(id)) setExpanded(false)
+      }} />
+    <ModeChip.Segment kind="param" label={t('backToGeneration')} disabled={busy} onClick={backToGeneration}>
+      {t('backToGeneration')}
+    </ModeChip.Segment>
   </ModeChip>
 }
 

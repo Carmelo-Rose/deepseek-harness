@@ -538,7 +538,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'useAccess: (action: RemoteEndpoint) => boolean',
       'useTrajectory: UseTrajectory',
     ],
-    keyDomain: 'fixed by the owner\'s key table { [Kind in ChatNodeKind]: { node: ChatNode<Kind> } }, already taken: assistant-step, command, command-input, compaction, context, generated-video, image2-job, image2-split, logo-removal-result, luopan-picks, luopan-report, manual-compaction, model-retry, product-compliance, product-pipeline-result, question-reply, steering, system-prompt, tool-call, turn-error, turn-max-tokens, turn-process, turn-tail, turn-trigger, unknown, user, video-remake-delivery, video-remake-status, workflow-run',
+    keyDomain: 'fixed by the owner\'s key table { [Kind in ChatNodeKind]: { node: ChatNode<Kind> } }, already taken: assistant-step, command, command-input, compaction, context, generated-video, image2-job, image2-split, logo-removal-result, luopan-picks, luopan-report, manual-compaction, model-retry, product-compliance, product-pipeline-result, question-reply, steering, system-prompt, tool-call, turn-error, turn-max-tokens, turn-process, turn-tail, turn-trigger, unknown, user, video-remake-delivery, video-remake-operator, video-remake-status, workflow-run',
     hookContext: 'ChatNodeHookContext',
     slotInject: 'ChatNodeInjected',
     declaredBy: 'an entry in \'conversation.chat.flow\' (client-ui-chat), so it exists while that entry is mounted',
@@ -570,6 +570,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-ui-luopan-report PicksCard key \'luopan-picks\'',
       'video-remake RemakeStatus key \'video-remake-status\'',
       'video-remake RemakeDelivery key \'video-remake-delivery\'',
+      'video-remake OperatorCard key \'video-remake-operator\'',
       'ui-product-compliance ReportCard key \'product-compliance\'',
       'ui-product-pipeline LogoResultCard key \'logo-removal-result\'',
       'ui-product-pipeline ProductResultCard key \'product-pipeline-result\'',
@@ -2777,7 +2778,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       },
     ],
     ownerProps: [
-      '/** Controls for an alternate action menu on the active video chip. */\nexport interface VideoGenerationIdentityOwner {\n  readonly label: string\n  readonly expanded: boolean\n  readonly onToggle: () => void\n  readonly onClose: () => void\n}',
+      '/** Controls for an alternate action menu on the active video chip. */\nexport interface VideoGenerationIdentityOwner {\n  readonly label: string\n  readonly expanded: boolean\n  readonly onToggle: () => void\n  readonly onClose: () => void\n  /** Restore the generation mode after an optional video action exits. */\n  readonly onReturn: () => void\n}',
     ],
     ownerPropsReferences: [],
     standardProps: [
@@ -2810,7 +2811,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.video-generation.identity\', () => ctx.slots.register(\n      { name: \'conversation.video-generation.identity\', select: owner => null },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-generate-video/src/client/index.ts:45',
+    source: 'packages/client/ui-generate-video/src/client/index.ts:47',
   },
   {
     key: 'conversation.view',

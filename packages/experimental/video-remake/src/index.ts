@@ -8,11 +8,12 @@ import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
 import { z } from 'zod'
+import { registerOperatorCallback } from './operator.ts'
 import { readRemakeRecord, remakeRecordType } from './record.ts'
 import type { RemakeRecord } from './record.ts'
 
 /** Dependencies available in the tenant web Host. */
-export const inject = ['webServer', 'sessions', 'sessionController', 'sessionProjections']
+export const inject = ['webServer', 'sessions', 'sessionController', 'sessionProjections', 'sessionPersistence', 'workspaceRegistry']
 
 const eventsPath = '/api/internal/video-remake/events'
 const statusSchema = z.discriminatedUnion('stage', [
@@ -44,6 +45,7 @@ export async function apply(ctx: Context): Promise<void> {
   const tenantToken = process.env.DSH_GATEWAY_SHARE_TOKEN
   if (!tenantToken) return
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()
+  await registerOperatorCallback(ctx, expected)
   const projection = await ctx.sessionProjections.register({
     key: 'videoRemakeJobs', stateVersion: 1, stateSchema: z.array(statusSchema).readonly(),
     init: (): readonly RemakeRecord[] => [],

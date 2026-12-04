@@ -17,6 +17,7 @@
     { "path": "../../client/ui-generate-video" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-slots" },
+    { "path": "../../client/ui-workspace" },
     { "path": "../../core/session" },
     { "path": "../../util/crypto" }
   ]

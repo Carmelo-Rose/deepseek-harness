@@ -5,13 +5,15 @@
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
-  "files": ["src/index.ts", "src/record.ts"],
+  "files": ["src/index.ts", "src/record.ts", "src/operator.ts", "src/operator-record.ts"],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../api/session-controller/tsconfig.host.json" },
     { "path": "../../core/session" },
     { "path": "../../host/webserver" },
+    { "path": "../../session/session-persistence" },
     { "path": "../../session/session-projection" },
-    { "path": "../../session/session-title" }
+    { "path": "../../session/session-title" },
+    { "path": "../../workspace/workspace" }
   ]
 }

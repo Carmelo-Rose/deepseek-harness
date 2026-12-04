@@ -1,9 +1,10 @@
 /** Baoluo video remake controls and delivery labels. */
 export const zh = {
   title: '视频复刻',
-  close: '退出视频复刻',
+  backToGeneration: '返回视频生成',
   product: '换产品',
   both: '换人、换产品',
+  bothShort: '换人、换产品',
   productDetails: '使用原视频与产品图',
   bothDetails: '使用原视频、产品图与人物图',
   materials: '复刻素材',
@@ -34,9 +35,10 @@ export const zh = {
 /** English fallback for workspaces using another interface language. */
 export const en: Record<keyof typeof zh, string> = {
   title: 'Video remake',
-  close: 'Exit video remake',
+  backToGeneration: 'Back to video generation',
   product: 'Replace product',
   both: 'Replace person and product',
+  bothShort: 'Person + product',
   productDetails: 'Original video and product images',
   bothDetails: 'Video + product + person photos',
   materials: 'Remake materials',

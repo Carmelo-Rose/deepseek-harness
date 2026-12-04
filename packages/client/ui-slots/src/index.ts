@@ -818,6 +818,8 @@ export type KindOptions<
        * entry without mounting it. Omitted entries have no capsule.
        */
       tag?: SlotLabel
+      /** Only render when selected by the owner; participating owners omit the entry from discovery. */
+      focusedOnly?: true
       /** Cell shadowing rank (ascending, default 0, lowest renders; same id + same priority throws — see {@link SlotCore.register}). */
       priority?: number
     }
@@ -898,7 +900,7 @@ type BaseOptions<
  */
 export interface StoredEntry {
   component: unknown
-  options: { key?: string; id?: string; order?: number; label?: SlotLabel; tag?: SlotLabel; priority?: number }
+  options: { key?: string; id?: string; order?: number; label?: SlotLabel; tag?: SlotLabel; focusedOnly?: true; priority?: number }
   /** Chain routing selector (type-erased like `inject`; present exactly on chain-slot entries). */
   select?: ((owner: never) => unknown) | undefined
   /** Registrant business face; positional params derive from the declaration (sessionId?, actions?). */
@@ -937,6 +939,7 @@ interface ErasedOptions {
   order?: number | undefined
   label?: SlotLabel | undefined
   tag?: SlotLabel | undefined
+  focusedOnly?: true | undefined
   select?: ((owner: never) => unknown) | undefined
   priority?: number | undefined
   children?: Record<string, SlotSpec<SlotEntryDef>> | undefined
@@ -1345,6 +1348,7 @@ export class SlotCore {
         ...(options.order !== undefined ? { order: options.order } : {}),
         ...(options.label !== undefined ? { label: options.label } : {}),
         ...(options.tag !== undefined ? { tag: options.tag } : {}),
+        ...(options.focusedOnly === true ? { focusedOnly: true as const } : {}),
         ...(options.priority !== undefined ? { priority: options.priority } : {}),
       },
       ...(options.select !== undefined ? { select: options.select } : {}),

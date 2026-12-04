@@ -1,5 +1,7 @@
 .menu { width: 264px; max-width: calc(100vw - 24px); }
 .menu [role='menuitem'] { min-height: 48px; }
+.business { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.business svg { flex: none; color: var(--dsw-alias-label-secondary); }
 .choice { display: grid; gap: 2px; min-width: 0; font-weight: 500; }
 .choiceDetail { color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 400; }
 .choiceIcon {

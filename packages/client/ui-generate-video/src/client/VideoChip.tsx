@@ -90,7 +90,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   return <div className={css.entry}>
     <ModeChip focused className={css.videoChip ?? ''}>
       {renderSlotChain('conversation.video-generation.identity', {
-        label: t('chip.label'), expanded: open === 'mode', onToggle: toggleMode, onClose: closeMenu,
+        label: t('chip.label'), expanded: open === 'mode', onToggle: toggleMode, onClose: closeMenu, onReturn: activate,
       }, { fallback: <Menu open={open === 'mode'} portal side="top" compact listClassName={css.parameterMenu} onClose={closeMenu}
         anchor={<ModeChip.Segment kind="identity" label={t('title')} expanded={open === 'mode'} icon={<IconVideoGenerateOutlineRegular size={14} />}
           onClick={toggleMode}><span className={css.compactLabel}>{t('chip.label')}</span>
@@ -113,15 +113,13 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
           </>}
         </section>
       </Menu> })}
-      <Menu open={open === 'model'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
+      <Menu open={open === 'model'} portal side="top" compact onClose={() => { setOpen(null) }}
         anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} icon={<IconSparkleRegular className={css.compactGlyph} />}
           onClick={() => { setOpen(open === 'model' ? null : 'model') }}>
           {!hat && settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}
         </ModeChip.Segment>}
         selectedId={settings.requireModelSelection && !hat ? undefined : model?.id}
-        items={models.map(candidate => ({ id: candidate.id, disabled: hat, label: <span className={css.modelOption}>
-          <span>{candidate.displayName}</span><span className={css.hint}>{candidate.resolutions.map(item => item.id).join(' / ')} · {t('models.upTo', { n: Math.max(...candidate.resolutions.map(item => item.maxSeconds)) })}</span>
-        </span> }))}
+        items={models.map(candidate => ({ id: candidate.id, disabled: hat, label: candidate.displayName }))}
         onSelect={(id) => {
           const candidate = models.find(value => value.id === id)
           if (candidate === undefined) return

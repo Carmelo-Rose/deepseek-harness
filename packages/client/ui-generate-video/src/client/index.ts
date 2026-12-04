@@ -33,6 +33,8 @@ export interface VideoGenerationIdentityOwner {
   readonly expanded: boolean
   readonly onToggle: () => void
   readonly onClose: () => void
+  /** Restore the generation mode after an optional video action exits. */
+  readonly onReturn: () => void
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

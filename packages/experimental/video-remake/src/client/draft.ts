@@ -1,8 +1,8 @@
 /** Browser-owned video remake draft for one retained conversation. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ComposerSubmitRequest, DraftAttachmentId, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { ComposerSubmitRequest, DraftAttachmentId, DraftSnapshot, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { RemakeMode } from '../record.ts'
@@ -36,26 +36,48 @@ const empty: RemakeDraft = { active: false, mode: null, materials: [] }
 const acceptedVideo = /\.(mp4|mov|webm)$/iu
 const acceptedImage = /\.(jpe?g|png|webp|avif)$/iu
 
+interface ParkedDraft {
+  readonly document: DraftSnapshot
+  readonly attachmentIds: readonly DraftAttachmentId[]
+}
+
+interface RemakeDraftController {
+  readonly state: ObservableSnapshot<RemakeDraft>
+  select(mode: RemakeMode, onReturn?: () => void): boolean
+  replace(role: RemakeRole, files: readonly File[]): void
+  backToGeneration(): void
+  setPlaceholder(text: string): void
+  dispose(): void
+}
+
 /** Create and route one draft without uploading until the ordinary Send action.
  * @param ctx - client scope with conversation intake and submit services.
  * @param binding - the Session generation that owns its browser files.
  * @param t - locale for the composer Send outcome.
  * @returns the observable draft, its edit actions, and their scope disposer.
  */
-export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: TranslateNS<'videoRemake'>) {
+export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: TranslateNS<'videoRemake'>): RemakeDraftController {
   const { sessionId, session } = binding
   const conversation = ctx.conversation
   const focus = conversation.toolFocus.storeFor(sessionId)
   const input = conversation.input.for(binding.ctx)
   const state = createSnapshotStore<RemakeDraft>(empty)
   let attempt: { id: string; notes: string } | undefined
-  const activate = (): boolean => {
-    if (ctx.sessions.binding(sessionId) !== binding || input.state.getSnapshot().phase !== 'plain'
-      || session.getSnapshot().subagent !== null) return false
-    conversation.toolFocus.set(sessionId, remakeTool, { hidesModelSeat: true, literalInput: true })
-    const current = state.getSnapshot()
-    if (!current.active) state.set({ ...current, active: true })
-    return true
+  let generationDraft: ParkedDraft | undefined
+  let remakeDraft: ParkedDraft | undefined
+  let returnToGeneration: (() => void) | undefined
+  let submitted = false
+  const isCurrent = (): boolean => ctx.sessions.binding(sessionId) === binding
+  const isEditable = (): boolean => input.state.getSnapshot().phase === 'plain'
+  const takeDraft = (): ParkedDraft => {
+    const { attachmentIds } = input.state.getSnapshot()
+    const document = input.draftSnapshot
+    for (const id of attachmentIds) input.removeAttachment(id)
+    return { document, attachmentIds }
+  }
+  const restoreDraft = (draft: ParkedDraft | undefined): void => {
+    input.setDraft(draft?.document ?? '')
+    if (draft !== undefined) input.addAttachments(conversation.resolveDraftAttachments(draft.attachmentIds).map(file => file.id))
   }
   const remove = (materials: readonly DraftMaterial[]): void => {
     for (const { id } of materials) {
@@ -63,22 +85,39 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
       conversation.releaseDraftAttachment(id)
     }
   }
-  const clear = (): void => {
+  const restoreGeneration = (): void => {
+    if (generationDraft === undefined || focus.getSnapshot() === remakeTool || !isCurrent() || !isEditable()) return
+    const regular = generationDraft
+    generationDraft = undefined
     const current = state.getSnapshot()
-    if (current === empty) return
-    remove(current.materials)
-    attempt = undefined
-    state.set(empty)
+    if (submitted) {
+      remove(current.materials)
+      attempt = undefined
+      remakeDraft = undefined
+      state.set(empty)
+    } else {
+      remakeDraft = takeDraft()
+      state.set({ ...current, active: false })
+    }
+    submitted = false
+    restoreDraft(regular)
   }
-  const exit = (): void => {
-    if (focus.getSnapshot() !== remakeTool || input.state.getSnapshot().phase !== 'plain') return
-    conversation.toolFocus.set(sessionId, null)
+  const backToGeneration = (): void => {
+    if (focus.getSnapshot() === remakeTool && isEditable()) returnToGeneration?.()
   }
   const setPlaceholder = (text: string): void => {
     if (focus.getSnapshot() === remakeTool) conversation.toolPlaceholder.set(sessionId, text)
   }
-  const select = (mode: RemakeMode): boolean => {
-    if (!activate()) return false
+  const select = (mode: RemakeMode, onReturn?: () => void): boolean => {
+    if (!isCurrent() || !isEditable() || session.getSnapshot().subagent !== null) return false
+    if (focus.getSnapshot() !== remakeTool) {
+      if (onReturn === undefined || generationDraft !== undefined) return false
+      returnToGeneration = onReturn
+      generationDraft = takeDraft()
+      conversation.toolFocus.set(sessionId, remakeTool, { hidesModelSeat: true, literalInput: true })
+      restoreDraft(remakeDraft)
+      remakeDraft = undefined
+    }
     const current = state.getSnapshot()
     if (mode !== current.mode) attempt = undefined
     const removePeople = mode === 'product' && current.mode === 'both'
@@ -136,6 +175,7 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
       return { kind: 'error', text: t('failed') }
     }
     if (request.signal.aborted) return { kind: 'error', text: t('notAvailable') }
+    submitted = true
     if (focus.getSnapshot() === remakeTool) conversation.toolFocus.set(sessionId, null)
     return { kind: 'success' }
   }
@@ -146,13 +186,23 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     if (conversation.toolPlaceholder.storeFor(sessionId).getSnapshot() === t('notes')) {
       conversation.toolPlaceholder.set(sessionId, null)
     }
-    clear()
+    restoreGeneration()
+  })
+  const stopInput = input.state.subscribe(() => {
+    if (generationDraft === undefined || !isEditable() || focus.getSnapshot() === remakeTool) return
+    // The shell publishes the accepted Send after clearing its document and attachment ids.
+    queueMicrotask(restoreGeneration)
   })
   const dispose = (): void => {
     if (focus.getSnapshot() === remakeTool) conversation.toolFocus.set(sessionId, null)
+    stopInput()
     stopFocus()
     unregister()
-    clear()
+    for (const id of generationDraft?.attachmentIds ?? []) conversation.releaseDraftAttachment(id)
+    for (const id of remakeDraft?.attachmentIds ?? []) conversation.releaseDraftAttachment(id)
+    remove(state.getSnapshot().materials)
+    generationDraft = undefined
+    remakeDraft = undefined
   }
-  return { state, activate, select, replace, exit, setPlaceholder, dispose }
+  return { state, select, replace, backToGeneration, setPlaceholder, dispose }
 }
