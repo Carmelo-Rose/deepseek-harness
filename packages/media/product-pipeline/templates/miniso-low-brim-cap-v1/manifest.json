@@ -1,0 +1,33 @@
+{
+  "version": "miniso-low-brim-cap-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "ef742f30bad134ba0be6d31f9e3c311c069376ee0fc54fa8842b20d52f0c207f",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "f5b4267b34ece338f4703fda9531eebab01618e7928de19bf7a8d59b56609907",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "dd42a50517248d3c62e32f877d5f4202104b08baf272e10c5d6a0e083d0b7763",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "9dc1534d9838580c1ce7c5bcd6c10ad020fa55dbb484fda7a0a3940c8b295423",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "74026fe21d4e1822d25b94d7fd4a593f00a616f342ec12e397cb07b1afca778f",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "4f203bfd25e3814e8a5f70cd9054b5739a4335c472dc046dcdc96c80b3c93d30",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "dfb18f4ac7db41f66918153431a8942702eb9bb2f38ebf619208b533436b059c",
+      "kind": "template"
+    }
+  }
+}

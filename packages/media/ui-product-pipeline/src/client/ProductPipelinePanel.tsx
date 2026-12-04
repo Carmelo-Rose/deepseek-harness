@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import {
-  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -210,6 +210,9 @@ export function ProductPipelinePanel({
   // emptied picker instead of leaving the operator guessing.
   const [resetRange, setResetRange] = useState<ProductPipelineRange | null>(null)
   const [enlarged, setEnlarged] = useState<ProductTemplateChoice | null>(null)
+  // Shelf folds are view state for this open panel. Dismissing it unmounts the
+  // dialog, so the next open starts with every shelf expanded.
+  const [foldedShelves, setFoldedShelves] = useState<ReadonlySet<string>>(() => new Set())
   const [previewFailed, setPreviewFailed] = useState(false)
   const [previewRetrying, setPreviewRetrying] = useState(false)
   const previewRetryStarted = useRef(false)
@@ -697,31 +700,56 @@ export function ProductPipelinePanel({
         </div>
       )
     }
-    const grouped = (choices: readonly ProductTemplateChoice[]): ReactNode[] => {
-      const rows: ReactNode[] = []
-      let shelf: string | null = null
+    const grouped = (choices: readonly ProductTemplateChoice[], section: 'stable' | 'beta'): ReactNode[] => {
+      const groups: { key: string; heading: string; templates: ProductTemplateChoice[] }[] = []
       for (const template of choices) {
-        const next = `${template.brand.id}|${template.category.id}`
-        if (next !== shelf) {
+        const key = `${template.brand.id}|${template.category.id}`
+        const current = groups[groups.length - 1]
+        if (current === undefined || current.key !== key) {
           // An operator-renamed shelf is Chinese-only; English keeps the composed brand-and-category heading.
           const heading = language === 'zh' && template.shelfName !== undefined
             ? template.shelfName.zh
             : t('template.group', { brand: template.brand[language], category: template.category[language] })
-          rows.push(<p key={`shelf-${next}`} className={css.shelf}>{heading}</p>)
-          shelf = next
-        }
-        rows.push(card(template))
+          groups.push({ key, heading, templates: [template] })
+        } else current.templates.push(template)
       }
-      return rows
+      return groups.flatMap(group => {
+        const stateKey = `${section}|${group.key}`
+        const folded = foldedShelves.has(stateKey)
+        const headingButton = (
+          <button
+            type="button"
+            key={`shelf-${stateKey}`}
+            className={css.shelf}
+            aria-expanded={!folded}
+            aria-label={t('template.shelf.aria', { heading: group.heading, count: group.templates.length })}
+            onClick={() => {
+              setFoldedShelves(current => {
+                const next = new Set(current)
+                if (next.has(stateKey)) next.delete(stateKey)
+                else next.add(stateKey)
+                return next
+              })
+            }}
+          >
+            <span>{group.heading}</span>
+            <span className={css.shelfMark} data-folded={folded ? 'true' : 'false'}>
+              <span className={css.shelfCount}>{t('template.shelf.count', { count: group.templates.length })}</span>
+              <IconChevronDownOutlineRegular className={css.shelfChevron} size={12} />
+            </span>
+          </button>
+        )
+        return folded ? [headingButton] : [headingButton, ...group.templates.map(card)]
+      })
     }
     const stable = templates.filter(template => template.release === 'stable')
     const beta = templates.filter(template => template.release !== 'stable')
     return <>
-      {grouped(stable)}
+      {grouped(stable, 'stable')}
       {beta.length > 0 && <details className={css.betaSection}
         open={beta.some(template => template.workflowId === workflowId) || undefined}>
         <summary className={css.betaSummary}>{t('template.beta', { count: beta.length })}</summary>
-        <div className={css.betaGrid}>{grouped(beta)}</div>
+        <div className={css.betaGrid}>{grouped(beta, 'beta')}</div>
       </details>}
     </>
   })()

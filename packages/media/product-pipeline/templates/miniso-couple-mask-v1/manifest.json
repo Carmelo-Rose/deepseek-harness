@@ -1,0 +1,53 @@
+{
+  "version": "miniso-couple-mask-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "3465afb65a996d853aef293043d8087123b9e12103ed1e24ae2a9bf76db7ff43",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "928170d6631b1fd3e20be3aa61450a806f30744ef831ae043d06ed6362df7f86",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "5abf33759453ed18a0b0c7c926f58f730f7cfdbd3af5e90decd08dbd110b1f5b",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "68365dd5bb6afc80dba4e49f1c52a59f75c757c10186c0609fbae7df316abf18",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "82c532d322be8f93c872f6d921503241e0eb61211361ebcd3c71794e2173b36f",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "ad6bdeb2381548a67485344da8335083c2106d957b7e5918e9631c9d6baf63a8",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "efee4995d97ff34f7719420c778c9c9affed629f93b604b1bad051a587207b0d",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "61fd80aa28ca4a4df9ff2b0f001466c192fc4f68665ffe6657db73fb59f11456",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "fe1712b1ef11fcda2aa6882ab2f915afd329c078382ca4ad384f3b6008c04d70",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "352dfd39679b17463a02ab9e5e94f97138b6d5b01ce161e8a46cbaf223056f39",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "c8e2fc5a64e3570e1dda0402e3cad972cb1dd14725f25c069c88d10429078301",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "64007d4ccb69e956f3ed359b396620267e98bebd67445158d49331a4c029a465",
+      "kind": "template"
+    }
+  }
+}
