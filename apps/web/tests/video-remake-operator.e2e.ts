@@ -84,7 +84,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
           actions.push(path)
           if (path.endsWith('/deliver')) {
-            expect(route.request().postDataJSON()).toEqual({ filename })
+            expect(route.request().postDataJSON()).toEqual({})
             const response = await notify(date, delivered)
             expect(response.status).toBe(200)
           }
@@ -112,7 +112,8 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         const copied = await page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))
         expect(copied).toContain(`${ready.workDirectory}\\request.json`)
         expect(copied).toContain(`video-clone-jobs/baoluo-${jobId}`)
-        await task.getByRole('textbox', { name: 'Final filename' }).fill(filename)
+        expect(copied).toContain(`${ready.workDirectory}\\delivery.json`)
+        expect(await task.getByRole('textbox').count()).toBe(0)
         expect(actions).toHaveLength(0)
         await task.getByRole('button', { name: 'Deliver', exact: true }).click()
         await task.getByText('Delivered', { exact: true }).waitFor()

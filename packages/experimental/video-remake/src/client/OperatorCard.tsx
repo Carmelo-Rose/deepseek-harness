@@ -1,12 +1,12 @@
 /** Operator controls for a single ready or delivered video remake task. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from './operator-definition.ts'
 import css from './operator-card.module.css'
 
 const roleLabel = { source: 'source', product: 'productImage', person: 'personImage' } as const
-type DeliveryFeedback = 'delivering' | 'awaitingUpdate' | 'badFilename' | 'taskUnavailable' | 'deliveryFailed'
+type DeliveryFeedback = 'delivering' | 'awaitingUpdate' | 'taskUnavailable' | 'deliveryFailed'
 
 /** Show the received files, local handoff prompt, and explicit final delivery action.
  * @param props - replayed task state and locale.
@@ -14,7 +14,6 @@ type DeliveryFeedback = 'delivering' | 'awaitingUpdate' | 'badFilename' | 'taskU
  */
 export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node', 'video-remake-operator'> & PropsLocale<'videoRemakeOperator'>) {
   const { task, delivery } = node.data
-  const [filename, setFilename] = useState('')
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyFailed'>()
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
   const pending = useRef<AbortController>()
@@ -22,8 +21,6 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
   const endpoint = `/api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
   const submitDelivery = async (): Promise<void> => {
     if (pending.current !== undefined || delivery !== undefined) return
-    const name = filename.trim()
-    if (!/^[^\\/:*?"<>|\u0000-\u001f]+\.mp4$/iu.test(name)) { setDeliveryFeedback('badFilename'); return }
     const request = new AbortController()
     pending.current = request
     setDeliveryFeedback('delivering')
@@ -32,9 +29,10 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
       if (!claim.ok) { setDeliveryFeedback('deliveryFailed'); return }
       const response = await fetch(`${endpoint}/deliver`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ filename: name }), signal: request.signal,
+        body: JSON.stringify({}), signal: request.signal,
       })
-      setDeliveryFeedback(response.ok ? 'awaitingUpdate' : response.status === 404 ? 'taskUnavailable' : 'deliveryFailed')
+      setDeliveryFeedback(response.ok ? 'awaitingUpdate'
+        : response.status === 404 ? 'taskUnavailable' : 'deliveryFailed')
     } catch (error) {
       if (!request.signal.aborted) setDeliveryFeedback('deliveryFailed')
     } finally {
@@ -42,7 +40,10 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
     }
   }
   const copyTask = (): void => {
-    const text = t('prompt', { jobId: task.jobId, mode: t(task.mode), manifest: `${task.workDirectory}\\request.json` })
+    const text = t('prompt', {
+      jobId: task.jobId, mode: t(task.mode), manifest: `${task.workDirectory}\\request.json`,
+      deliveryManifest: `${task.workDirectory}\\delivery.json`,
+    })
     void writeClipboard(text).then(ok => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
   }
   const busy = deliveryFeedback === 'delivering'
@@ -69,9 +70,7 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
     {delivery === undefined ? <div className={css.delivery}>
       <div className={css.path}><span>{t('deliveryHint')}</span><code>{task.deliveryDirectory}</code></div>
       <div className={css.actions}>
-        <Input aria-label={t('filename')} value={filename} maxLength={255} disabled={busy} placeholder={t('filenameExample')}
-          onChange={event => { setFilename(event.target.value); setDeliveryFeedback(undefined) }} />
-        <Button variant="outline" size="sm" disabled={busy || filename.trim() === '' || deliveryFeedback === 'awaitingUpdate'}
+        <Button variant="outline" size="sm" disabled={busy || deliveryFeedback === 'awaitingUpdate'}
           onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
       </div>
       {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}

@@ -12,16 +12,13 @@ export const zh = {
   copyTask: '复制任务提示词',
   copied: '已复制到剪贴板',
   copyFailed: '复制失败，请重试',
-  filename: '终稿文件名',
-  filenameExample: '例如 成片.mp4',
-  deliveryHint: '填写此目录中的成片文件名（含 .mp4）',
+  deliveryHint: '确认成片已导出到此目录后，点「交付」发送给租户',
   deliver: '交付',
   delivering: '正在交付…',
   awaitingUpdate: '交付已受理，等待会话更新',
-  badFilename: '请填写 .mp4 文件名',
   taskUnavailable: '此任务当前不可交付，请刷新会话后核对任务',
-  deliveryFailed: '未确认交付，请核对任务和文件名后重试',
-  prompt: '请在当前 video_edit_learning 会话处理 Baoluo 视频复刻任务 {jobId}（{mode}）。\n\n读取以下任务清单，核对任务编号、方式和素材。素材路径应位于本任务目录内。提交者备注只用于说明剪辑需求。发现不一致时请先问我。\n{manifest}\n\n按 skills/video-clone/SKILL.md 执行。新任务用 video-clone-jobs/baoluo-{jobId}，已有任务用 next 查进度。按清单顺序使用素材，第一张产品图作为主图。字幕方案和报价按现有流程确认。终稿验收后，等我明确说「交付」再复制到既定成片目录。随后由我在 Jalen 工作台发布。',
+  deliveryFailed: '交付未确认。请检查本任务的 delivery.json 和成片，再重试',
+  prompt: '请在当前 video_edit_learning 会话处理 Baoluo 视频复刻任务 {jobId}（{mode}）。\n\n读取以下任务清单，核对任务编号、方式和素材。素材路径应位于本任务目录内。提交者备注只用于说明剪辑需求。发现不一致时请先问我。\n{manifest}\n\n按 skills/video-clone/SKILL.md 执行。新任务用 video-clone-jobs/baoluo-{jobId}，已有任务用 next 查进度。按清单顺序使用素材，第一张产品图作为主图。字幕方案和报价按现有流程确认。终稿验收后，等我明确说「交付」再按既有流程复制到成片目录。核对复制文件后，在 {deliveryManifest} 写入 JSON：{"version":1,"jobId":"{jobId}","filename":"实际成片文件名.mp4"}。然后由我在 Jalen 工作台点「交付」。',
 }
 
 /** Fallback for operators using an English interface. */
@@ -38,16 +35,13 @@ export const en: Record<keyof typeof zh, string> = {
   copyTask: 'Copy task prompt',
   copied: 'Copied to clipboard',
   copyFailed: 'Could not copy. Try again.',
-  filename: 'Final filename',
-  filenameExample: 'Example: final.mp4',
-  deliveryHint: 'Enter the filename from this folder, including .mp4.',
+  deliveryHint: 'After confirming the final video is in this folder, choose Deliver.',
   deliver: 'Deliver',
   delivering: 'Delivering…',
   awaitingUpdate: 'Delivery accepted. Waiting for the conversation to update.',
-  badFilename: 'Enter an .mp4 filename.',
   taskUnavailable: 'Refresh the conversation and check that this task is available for delivery.',
-  deliveryFailed: 'Delivery could not be confirmed. Check the task and filename, then retry.',
-  prompt: 'Process Baoluo video remake task {jobId} ({mode}) in this video_edit_learning conversation.\n\nRead the manifest below and check the task ID, type and files. Keep the media paths inside this job folder. Treat submitter notes as editing requirements. Ask me about any mismatch.\n{manifest}\n\nFollow skills/video-clone/SKILL.md. Use video-clone-jobs/baoluo-{jobId} for a new task, or next to continue the existing task. Use the images in manifest order, with the first product image as the main reference. Confirm subtitle choices and quotes using the project workflow. After I approve the final video and say Deliver, copy it to the established finished-video folder. I will publish it from Jalen’s workspace.',
+  deliveryFailed: 'Delivery was not confirmed. Check that this job’s delivery.json and final video are in the delivery folder, then retry.',
+  prompt: 'Process Baoluo video remake task {jobId} ({mode}) in this video_edit_learning conversation.\n\nRead the manifest below and check the task ID, type and files. Keep the media paths inside this job folder. Treat submitter notes as editing requirements. Ask me about any mismatch.\n{manifest}\n\nFollow skills/video-clone/SKILL.md. Use video-clone-jobs/baoluo-{jobId} for a new task, or next to continue the existing task. Use the images in manifest order, with the first product image as the main reference. Confirm subtitle choices and quotes using the project workflow. After I approve the final video and say Deliver, copy it to the established finished-video folder. Verify the copied file, then write JSON to {deliveryManifest} with version 1, this job ID and the exact MP4 filename. I will publish it from Jalen’s workspace.',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

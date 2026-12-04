@@ -15,7 +15,7 @@ An optional Baoluo extension for coworkers to request a video remake and receive
 
 Load the package in the Baoluo tenant Web composition with video remake enabled. In the composer, open the active **Generate video** chip and choose **Video remake** to select **Replace product** or **Replace person and product**. Add the original video and required reference images, optionally enter instructions, and choose **Send**. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request.
 
-New requests reach the assigned operator’s workspace in a `YYYY-MM-DD` conversation. The operator reviews the materials, copies the task prompt, and starts the local `video_edit_learning` workflow manually. The prompt points to `request.json` in the job’s shared work folder. Once the approved file is in the delivery directory, the operator enters its filename on the task card and chooses **Deliver**. The task card updates, and the original conversation receives the filename and a **Copy path** control.
+New requests reach the assigned operator’s workspace in a `YYYY-MM-DD` conversation. The operator reviews the materials, copies the task prompt, and starts the local `video_edit_learning` workflow manually. The prompt points to `request.json` in the job’s shared work folder. After the approved file reaches the delivery directory, the local workflow writes its filename to the same job’s `delivery.json`; the operator chooses **Deliver** on the task card, and the original conversation receives the filename and a **Copy path** control.
 
 ## Model Experience
 
