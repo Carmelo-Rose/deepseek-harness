@@ -1,0 +1,45 @@
+{
+  "version": "fairwhale-upward-earmuffs-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "2de4f611e20d852082c723efb91f4871d4758c1d7db139437f0588fc5c446152",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "38f84dafe72408d64da0bd122665be367cc576ef7b6650edd232da89ebe43bfa",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "e8683ea7670f302767dd4201cabeddf85901c07b5fad0565a14a8227fa7a4867",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "c4298ac90631a8436b612139651478957f5384243a32b5006b8e4f8489a68e18",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "88d636d0bdbb0adf074698d1d2ad0735eb82349f9bf8e6cc5a3d2756c619f146",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "883ce7732674ebd8b9ec782514558adafc1ff339164416a3badde21a512714be",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "18b6f2d97418baed02cab8e351017cc166662132e3ee284ab8908a7c166441ca",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "ff715e2b56073df8767d5c45dfb8a3df372153d046305f4f2039c8e3877d721b",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "09dfa2cce5adbd9398df57b8fcd9f50cb9003b258105b4b9acb7a78d674d171a",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "00fc451c7d1fc3516707c10256076e9f46105d708d1356aa17d132ef8b440aae",
+      "kind": "template"
+    }
+  }
+}

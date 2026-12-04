@@ -1,0 +1,53 @@
+{
+  "version": "fairwhale-glance-earmuffs-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "cb7b338349b0e2bf268e1db6ae6345373d2a0a254552733761f75af0c896a5d6",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "ba2f168564b19e52ee42811822afb99f415a565fef0a0db0639b730090eb1cbb",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "3bfbbfb095d58a462d1d6c86fcdcad3e6d96db5e49f6f2b3d57c451c4bdc2cd0",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "c868489afbb3a72b17f35ddd7a39bb198fb1e531815723370434898c0aee832c",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "05f12f9f4118d5485643af039e631ba7a3b0ed83f38c9ab29a99808e12979f8c",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "8f5dd5858853e106f286c5be16180107978d99f1f4ce0603c97609fe11da4b62",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "f1d18e737006b6034da5f3f3b8578001147f518ccca0a1dbb11a3c2b99ff5139",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "03fd28fded931dc5a8b16e7791cca0416d98b9712ac804e6ba30080ec6b5bd95",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "ae0b99253fd400350fe71f95d164e832973820a73634ebdb2767cdc1ce5ab926",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "44a2c21c026b9a85680906ce25fde2c0a62db4c9056936c33fc85f9cd9021297",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "b84e9a78cccd387a3bb72eca2ed406a36ba393a55aa5f5aceb53f149e425a2a6",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "9a48a0632deed1a37abe8b8ddd0ae383a74409f97b2587fdd018114d8ef2c083",
+      "kind": "template"
+    }
+  }
+}

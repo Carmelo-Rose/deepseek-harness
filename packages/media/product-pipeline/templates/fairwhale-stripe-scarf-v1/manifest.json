@@ -1,0 +1,25 @@
+{
+  "version": "fairwhale-stripe-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "416b29d29ac51901788b02c6d06eb09d76b1f6be734b1471d757c4cd831d121a",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "97a459f4eab6672597e21e5aa7a2ea11cc13b4e9ffa10c1c4fc5b3de7a982c59",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "bceae947de2da52cfca36e0bf56f18e92ebf7bde00c9dea6008bf26732299b61",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "d43d58c58fe8637120aafd4f1472c1efed00c653b51e302b6bd1c6411761d577",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "2be393cf7ae47b910e42201233f0fc010df73b7406e9d050dc7a5b97f2407a41",
+      "kind": "template"
+    }
+  }
+}

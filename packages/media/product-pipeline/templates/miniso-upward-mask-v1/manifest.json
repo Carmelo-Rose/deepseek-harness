@@ -1,0 +1,37 @@
+{
+  "version": "miniso-upward-mask-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "dc02eda16174f74f406d5bffd4de3c7e9a4cc74ce5fd9c426212e1aee61e7234",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "b8e6c5594c24b5d4db858ea02c6efccb6a143166d87c58826068cbc9baeecb91",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "5212c168803530cdb5c7ee95ce3af81425c619244312ed804440ae8b8506fe07",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "68ddef4aa8c04690c74c2af86bd94ee5b53e38f6369380f50a360bd1c6bc409b",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "bd446dd01a317f6832728a7de8ed554ecb8ba0e154e6e0a13b15d2eea49f0303",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "ed52c82d88b10f4f736d95210eb6c3afebc00333ae9af3986b69bf2080a9615f",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "fbe2993adaac36f41227123e9947e1e121a148c25712c6f7bac2caafdf94a99d",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "bd7e2681bb752dca06598e5a5df316e8f165e8cfb2c741602bf40b38f6da7577",
+      "kind": "template"
+    }
+  }
+}
