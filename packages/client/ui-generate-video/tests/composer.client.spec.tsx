@@ -73,32 +73,33 @@ function harness() {
 }
 
 describe('video composer', () => {
-  it('activates one video entry and releases focus without replacing the draft', () => {
+  it('opens the native composer and sends a new portrait video without the remake plugin', async () => {
     const h = harness()
     h.focus.set(null)
     render(<VideoChip {...h.seats} />)
     expect(screen.getByRole('button', { name: zh['composer.open'] }).textContent).toContain('视频生成')
     act(() => { h.activate() })
     expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
-    expect(h.store.getSnapshot().entryOnly).toBe(true)
-    expect(screen.queryByRole('button', { name: zh['models.label'] })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: zh['parameters.workflow'] })).toBeNull()
+    expect(screen.getByRole('button', { name: zh['models.label'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh.title }))
+    expect(screen.getByRole('combobox', { name: zh['parameters.workflow'] })).toBeTruthy()
+    expect(await h.submit()).toEqual({ kind: 'success' })
+    expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'minimax-h3', aspectRatio: '9:16' })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.focus.getSnapshot()).toBeNull()
-    expect(h.store.getSnapshot().entryOnly).toBe(false)
   })
 
-  it('shows the remake menu on the second click and does not submit direct generation', async () => {
+  it('keeps direct generation available alongside the optional remake menu', async () => {
     const h = harness()
     h.focus.set(null)
     render(<VideoChip {...h.seats} renderSlotChain={(_key, owner, options) => isVideoIdentityOwner(owner) && owner.expanded
       ? <div role="menu">视频复刻</div> : options?.fallback} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.open'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['chip.label'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh.title }))
     expect(screen.getByRole('menu').textContent).toBe('视频复刻')
-    expect(screen.queryByRole('button', { name: zh['composer.settings'] })).toBeNull()
-    expect(await h.submit()).toEqual({ kind: 'error', text: zh['submit.chooseRemake'] })
-    expect(h.send).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: zh['composer.settings'] })).toBeTruthy()
+    expect(await h.submit()).toEqual({ kind: 'success' })
+    expect(h.send).toHaveBeenCalledOnce()
     expect(h.remake).not.toHaveBeenCalled()
   })
 
@@ -108,7 +109,6 @@ describe('video composer', () => {
     render(<VideoChip {...h.seats} />)
     act(() => { h.activate() })
     act(() => { h.store.actions.restore(videoDraftOf('{"prompt":"video"}')!) })
-    expect(h.store.getSnapshot().entryOnly).toBe(false)
     expect(screen.getByRole('button', { name: zh['models.label'] })).toBeTruthy()
     expect(screen.getByRole('button', { name: zh['composer.settings'] }).textContent).toContain('16:9')
   })
@@ -237,8 +237,9 @@ describe('video composer', () => {
     expect(await h.submit({ text: '' })).toEqual({ kind: 'success' })
     expect(h.remake).toHaveBeenCalledOnce()
     expect(h.send).not.toHaveBeenCalled()
-    act(() => { h.store.actions.setWorkflow('standard') })
+    fireEvent.change(workflow, { target: { value: 'standard' } })
     expect(await h.submit()).toEqual({ kind: 'success' })
+    expect(h.send).toHaveBeenCalledOnce()
   })
 
   it('requires a model selection when restoring an unattributed historical record', async () => {
