@@ -40,6 +40,8 @@ Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos
 
 挂载 Session、Session Projection 与 Agent 服务时，此包还为 [Web 输入框](../../client/ui-generate-video/README.zh.md)提供生成的视频 Remote。直接请求使用同一份服务商配置，不创建 LLM Turn。运行与终态检查点保存提示词、输出参数、参考图和持久 MP4，供 Session 回放使用。服务商错误记录为失败检查点，本地取消记录为停止检查点。Host 重启后恢复 Session 时，将遗留任务标记为停止，不再次提交厂商请求。
 
+挂载 Session 标题服务时，未命名会话受理首个直接视频任务后，以 Host 本地日期命名为 `视频生成 - MMDD`。后续任务保留会话名。
+
 查询结果时遇到网络故障，或 GrsAI 返回结果不存在，生成器会在 `timeoutMs` 内继续查询原任务 ID。MP4 下载遇到连接失败时最多尝试三次，相邻两次间隔 `pollIntervalMs`。仅在发送前连接失败时自动重试一次；提交超时、中断或重定向时结果不确定，不会重新提交。请配置最终生成地址：提交不会跟随重定向。Host 在 `$DSH_HOME/storages/video_generation_diagnostics.jsonl` 追加任务 ID、可用的会话 ID、阶段、收到的厂商任务 ID、厂商状态及安全错误代码或类别，不记录提示词、素材、链接或凭据。
 
 | 键 | 默认值 | 含义 |

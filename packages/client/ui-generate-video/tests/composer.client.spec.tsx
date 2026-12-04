@@ -51,6 +51,8 @@ function harness() {
     useResource: (() => ({ status: 'live', value: catalog, failure: undefined })) as VideoChipProps['useResource'],
     reloadModels: vi.fn(), registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
     setFocus: (next) => { focus.set(next) }, setPlaceholder, send, remake, t,
+    renderSlot: {}, renderSlotChain: (_key, _owner, options) => options?.fallback,
+    SessionProvider: ({ children }) => children,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
@@ -98,12 +100,14 @@ describe('video composer', () => {
     expect(h.send.mock.calls[0]?.[1]).not.toHaveProperty('promptSkill')
   })
 
-  it('applies a portrait ratio and opens the attachment picker from the chip', async () => {
+  it.each(['minimax-h3', 'wan-3.0'] as const)('shows numeric ratios and opens the %s attachment picker from the chip', async (modelId) => {
     const h = harness()
+    h.store.actions.setModel(videoModel(modelId))
     render(<VideoChip {...h.seats} />)
     const settings = screen.getByRole('button', { name: zh['composer.settings'] })
     fireEvent.click(settings)
-    fireEvent.click(screen.getByRole('button', { name: /竖屏.*9:16/u }))
+    expect(screen.getByRole('button', { name: '16:9' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '9:16' }))
     expect(settings.textContent).toContain('9:16')
     fireEvent.click(screen.getByRole('button', { name: zh['materials.add'] }))
     expect(h.seats.pickAttachments).toHaveBeenCalledOnce()

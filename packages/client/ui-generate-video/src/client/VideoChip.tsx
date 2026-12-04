@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, IconPaperclipOutlineRegular, IconSlidersTwoOutlineRegular, IconSparkleRegular, IconVideoGenerateOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { VIDEO_TOOL_ID, VIDEO_TEMPLATE_IDS, audioReferences, type createVideoStore, type VideoSettings } from './settings.ts'
 import { VideoDock } from './VideoDock.tsx'
@@ -23,13 +23,15 @@ export interface VideoChipInjected extends ComposerToolChipInjected {
 /** Slot-derived video entry props. */
 export type VideoChipProps = PropsRuntime<'conversation.input.left'>
   & PropsStore<ReturnType<typeof createVideoStore>> & InjectFace<VideoChipInjected> & PropsLocale<'generateVideo'>
+  & PropsRenderSlots<'conversation.video-generation.identity'>
 
 /** Keep model-specific controls within one composer entry.
  * @param props - Session draft controls and provider catalog supplied by the composer.
  * @returns An idle or focused chip, or null while another mode is active.
  */
 export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceholder, registerSubmitInterceptor,
-  registerActivation, send, remake, reloadModels, t, useInput, inputActions, pickAttachments, useResource }: VideoChipProps) {
+  registerActivation, send, remake, reloadModels, t, useInput, inputActions, pickAttachments, useResource,
+  renderSlotChain }: VideoChipProps) {
   const focus = useToolFocus(value => value)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
@@ -44,6 +46,8 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const [open, setOpen] = useState<'mode' | 'model' | 'parameters' | null>(null)
   const workflowField = useRef<HTMLSelectElement>(null)
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
+  const toggleMode = useCallback(() => { setOpen(value => value === 'mode' ? null : 'mode') }, [])
+  const closeMenu = useCallback(() => { setOpen(null) }, [])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   useEffect(() => {
     if (active && open === 'mode') workflowField.current?.focus({ preventScroll: true })
@@ -85,9 +89,11 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const resolution = settings.resolution ?? model?.defaults.resolution
   return <div className={css.entry}>
     <ModeChip focused className={css.videoChip ?? ''}>
-      <Menu open={open === 'mode'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
+      {renderSlotChain('conversation.video-generation.identity', {
+        label: t('chip.label'), expanded: open === 'mode', onToggle: toggleMode, onClose: closeMenu,
+      }, { fallback: <Menu open={open === 'mode'} portal side="top" compact listClassName={css.parameterMenu} onClose={closeMenu}
         anchor={<ModeChip.Segment kind="identity" label={t('title')} expanded={open === 'mode'} icon={<IconVideoGenerateOutlineRegular size={14} />}
-          onClick={() => { setOpen(open === 'mode' ? null : 'mode') }}><span className={css.compactLabel}>{t('chip.label')}</span>
+          onClick={toggleMode}><span className={css.compactLabel}>{t('chip.label')}</span>
         </ModeChip.Segment>}>
         <section className={css.dock} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
           <label className={css.field}><span>{t('parameters.workflow')}</span><select ref={workflowField} value={settings.workflow}
@@ -106,7 +112,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
             </>}
           </>}
         </section>
-      </Menu>
+      </Menu> })}
       <Menu open={open === 'model'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
         anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} icon={<IconSparkleRegular className={css.compactGlyph} />}
           onClick={() => { setOpen(open === 'model' ? null : 'model') }}>
@@ -134,11 +140,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
               {model.aspectRatios.map(value => <button type="button" key={value} className={css.ratioChoice} aria-pressed={ratio === value}
                 onClick={() => { actions.setAspectRatio(value) }}>
                 <span className={css.ratioGlyph} aria-hidden="true"><span className={css.ratioFrame} data-ratio={value} style={{ aspectRatio: value.replace(':', ' / ') }} /></span>
-                <span className={css.ratioText}>
-                  {model.aspectRatios.length === 2 && value === '16:9' && t('composer.landscape')}
-                  {model.aspectRatios.length === 2 && value === '9:16' && t('composer.portrait')}
-                  <span>{value}</span>
-                </span>
+                <span>{value}</span>
               </button>)}
             </div>
             <div className={css.outputFields}>

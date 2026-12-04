@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
+import type {} from '@deepseek-ai/dsh-session-title'
 import { z } from 'zod'
 import { readRemakeRecord, remakeRecordType } from './record.ts'
 import type { RemakeRecord } from './record.ts'
@@ -84,6 +85,13 @@ export async function apply(ctx: Context): Promise<void> {
             if (existing === undefined) { reply(409, 'job not submitted'); return }
             if (existing.stage === 'delivered' && (existing.filename !== record.filename || existing.directory !== record.directory)) {
               reply(409, 'job already delivered'); return
+            }
+          }
+          if (record.stage === 'submitted' && existing === undefined) {
+            const titles = ctx.get('sessionTitle')
+            if (titles !== undefined && titles.get(session) === undefined) {
+              const date = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' }).replace('/', '')
+              titles.rename(session, `视频复刻 - ${date}`)
             }
           }
           if (existing === undefined || (existing.stage === 'submitted' && record.stage === 'delivered')) {

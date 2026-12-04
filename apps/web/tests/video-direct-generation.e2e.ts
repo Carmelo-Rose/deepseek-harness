@@ -100,7 +100,7 @@ describe('native video generation', () => {
     snapshots.push(await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd, { keepDurations: true }))
     const parameters = page.getByRole('button', { name: 'Video generation settings', exact: true })
     await parameters.click()
-    const horizontal = page.getByRole('button', { name: 'Landscape 16:9', exact: true })
+    const horizontal = page.getByRole('button', { name: '16:9', exact: true })
     await horizontal.click()
     expect(await horizontal.getAttribute('aria-pressed')).toBe('true')
     await expect.poll(async () => {

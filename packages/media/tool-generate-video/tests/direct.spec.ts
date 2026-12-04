@@ -14,6 +14,7 @@ import { createScope } from '@deepseek-ai/dsh-scope'
 import SessionStore, { type Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
+import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideo from '../src/index.ts'
@@ -148,6 +149,32 @@ describe('direct video jobs', () => {
     ctx.sessions.create(sid)
     await expect(ctx.get('videoGeneration')!.generate(request({ resolution: '1080p', duration: 15 }))).rejects.toThrow('1080p duration')
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('titles the first accepted video job and preserves earlier dates and user titles', async () => {
+    await ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 40, maxTitleBytes: 80 })
+    vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate' ? JSON_RESPONSE() : new Response(VIDEO)))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 8, 11, 12))
+      const session = ctx.sessions.create(sid)
+      await expect(ctx.get('videoGeneration')!.generate(request({ resolution: '1080p', duration: 15 }))).rejects.toThrow('1080p duration')
+      expect(ctx.sessionTitle.get(session)).toBeUndefined()
+      await ctx.get('videoGeneration')!.generate(request())
+      const first = ctx.sessionTitle.get(session)
+      expect(first).toMatchObject({ title: '视频生成 - 0911', source: { kind: 'user' } })
+
+      vi.setSystemTime(new Date(2026, 8, 12, 12))
+      await ctx.get('videoGeneration')!.generate(request())
+      expect(ctx.sessionTitle.get(session)).toEqual(first)
+
+      const named = ctx.sessions.create(SessionId('named-video-session'))
+      const custom = ctx.sessionTitle.rename(named, '已定标题')
+      await ctx.get('videoGeneration')!.generate(request({ sessionId: named.id }))
+      expect(ctx.sessionTitle.get(named)).toEqual(custom)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('fences cancellation by Session and records the stop after network work settles', async () => {

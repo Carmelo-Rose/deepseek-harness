@@ -40,6 +40,8 @@ Wan reference-video requests carry one MP4 encoded by the Host as a data URI in 
 
 With Session, Session Projection and Agent services mounted, the package also provides a generated video Remote for the [Web composer](../../client/ui-generate-video/README.md). Direct requests use the same provider configuration without an LLM Turn. Their running and terminal checkpoints retain the prompt, output settings, reference images, and durable MP4 for Session replay. Provider failures become failed checkpoints; local cancellation becomes a stopped checkpoint. Restoring a Session after a Host restart stops abandoned jobs without submitting another vendor request.
 
+When the Session title service is mounted, the first accepted direct video job in an untitled conversation sets its title to `视频生成 - MMDD`, using the Host's local date. Later jobs preserve the title.
+
 An accepted job keeps its GrsAI task ID when a result query hits a network failure or GrsAI returns its missing-result response. The generator polls that ID within `timeoutMs`. An MP4 download that fails to connect has up to three attempts spaced by `pollIntervalMs`. Submission retries once only when the connection fails before sending; a timed-out, interrupted, or redirected submission has an unknown outcome and is not resubmitted. Configure the final generation URL: submission does not follow redirects. The Host appends the job ID, session ID when available, stage, vendor task ID when received, provider status, and safe error codes or categories to `$DSH_HOME/storages/video_generation_diagnostics.jsonl` without prompts, media, URLs, or credentials.
 
 | Key | Default | Meaning |

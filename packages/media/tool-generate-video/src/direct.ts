@@ -9,9 +9,10 @@ import { configuredVideoModels, videoModel } from './models.ts'
 import type { VideoModelCatalog, VideoModelId } from './models.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
+import type {} from '@deepseek-ai/dsh-session-title'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Config, generateVideo, resolveRequest, videoConfigured } from './generation.ts'
 import type { VideoJobDataV2, SavedVideoInput } from './direct-types.ts'
@@ -107,6 +108,14 @@ export class VideoGenerationService extends TypertRemoteService {
 
   private assertAccepting(): void {
     if (!this.accepting) throw new Error('videoGeneration: service is disposing')
+  }
+
+  private titleSessionIfUntitled(session: Session): void {
+    const titles = this.ctx.get('sessionTitle')
+    if (titles !== undefined && titles.get(session) === undefined) {
+      const date = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' }).replace('/', '')
+      titles.rename(session, `视频生成 - ${date}`)
+    }
   }
 
   /**
@@ -214,6 +223,7 @@ export class VideoGenerationService extends TypertRemoteService {
     const done = new Promise<void>((resolve) => { complete = resolve })
     this.runs.set(jobId, { sessionId: request.sessionId, controller, done })
     try {
+      this.titleSessionIfUntitled(session)
       session.append('video/generation-v2', { ...settings, content, status: 'running' })
       let checkpoint: VideoJobDataV2
       try {
@@ -273,6 +283,7 @@ export class VideoGenerationService extends TypertRemoteService {
     const done = new Promise<void>((resolve) => { complete = resolve })
     this.runs.set(jobId, { sessionId: session.id, controller, done })
     try {
+      this.titleSessionIfUntitled(session)
       session.append('video/generation', { ...settings, content, remake, status: 'running' })
       let terminal: VideoJobData
       try {

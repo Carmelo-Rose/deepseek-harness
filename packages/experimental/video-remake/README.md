@@ -13,7 +13,7 @@ An optional Baoluo extension for coworkers to request a video remake and receive
 
 ## Use this package
 
-Load it in the Baoluo tenant Web composition with the Gateway's video remake feature enabled. The Gateway checks which accounts may submit or handle requests. In the composer, the submitter chooses **Replace product** or **Replace person and product**, selects the original video and the appropriate reference images, and can add processing notes. After submission the conversation shows **Processing**. An operator-authorized delivery adds a message containing the filename and a **Copy path** control.
+Load it in the Baoluo tenant Web composition with the Gateway's video remake feature enabled. The Gateway checks which accounts may submit or handle requests. In the composer, open the active video generation chip or the **Video remake** shortcut, then choose **Replace product** or **Replace person and product**. Add the original video and required reference images in the composer, optionally enter instructions, then use the composer’s **Send** button. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request. An operator-authorized delivery adds a message containing the filename and a **Copy path** control.
 
 ## Model Experience
 

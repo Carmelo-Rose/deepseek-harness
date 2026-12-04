@@ -55,7 +55,6 @@
 .ratioGlyph { display: grid; place-items: center; flex: none; width: 26px; height: 24px; }
 .ratioFrame { box-sizing: border-box; height: 20px; border: 1px solid currentColor; border-radius: var(--dsw-radius-xs); }
 .ratioFrame[data-ratio='16:9'], .ratioFrame[data-ratio='21:9'] { height: 11px; }
-.ratioText { display: grid; text-align: start; line-height: 1.4; }
 .ratioChoice[aria-pressed='true'] { color: var(--dsw-alias-state-business-primary); }
 .templateCard {
   display: flex;

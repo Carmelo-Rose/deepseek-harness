@@ -27,10 +27,22 @@ import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
 /** Services required by the browser plugin. */
 export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConversation', 'remote', 'remote.videoGeneration', 'resources']
 
+/** Controls for an alternate action menu on the active video chip. */
+export interface VideoGenerationIdentityOwner {
+  readonly label: string
+  readonly expanded: boolean
+  readonly onToggle: () => void
+  readonly onClose: () => void
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface ResourceProtocolMap {
     /** Enabled video model capabilities for this connection. */
     'video-models': VideoModelCatalog
+  }
+  interface SlotMap {
+    /** Optional action menu anchored to the active video generation identity chip. */
+    'conversation.video-generation.identity': { kind: 'chain'; scope: 'session'; owner: VideoGenerationIdentityOwner }
   }
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -78,6 +90,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.input.left', () => {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
+      children: { 'conversation.video-generation.identity': { kind: 'chain', scope: 'session' } },
       label: () => t('chip.label'),
       tag: () => t('composer.beta'),
       inject: (sessionId: SessionId) => ({

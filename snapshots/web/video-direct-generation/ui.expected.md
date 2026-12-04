@@ -57,8 +57,8 @@
 - button "Send message"
 - menu:
   - group "Aspect ratio":
-    - button "Landscape 16:9" [pressed]
-    - button "Portrait 9:16"
+    - button "16:9" [pressed]
+    - button "9:16"
   - text: Video resolution
   - combobox "Video resolution":
     - option "480p"
