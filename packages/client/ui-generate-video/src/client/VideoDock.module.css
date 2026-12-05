@@ -9,17 +9,13 @@
 }
 
 .entry { display: flex; flex-direction: column; gap: 8px; max-width: 100%; min-width: 0; }
-.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.field :is(select, input), .outputField select { min-width: 0; padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }
-.field :is(select, input) { max-width: 60%; }
+.outputField select { min-width: 0; padding: 6px 8px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }
 .outputFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .outputField { display: grid; min-width: 0; gap: 4px; }
 .catalogError { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--dsw-alias-state-error-primary); }
-.dock details > summary { cursor: pointer; }
-.dock details[open] > summary { margin-bottom: 12px; }
 .parameterMenu { width: 340px; max-width: calc(100vw - 32px); }
 @media (pointer: coarse) {
-  .field :is(select, input), .outputField select, .audio textarea { font-size: 16px; }
+  .outputField select { font-size: 16px; }
 }
 .videoChip { box-sizing: border-box; max-width: 100%; }
 .compactGlyph { display: none; }
@@ -30,7 +26,6 @@
   .compactGlyph { display: block; }
 }
 .sectionHeading { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.hint { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.6; font-weight: 400; }
 .ratioChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ratioChoices[data-wide] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ratioChoice {
@@ -60,24 +55,8 @@
   border-color: var(--dsw-alias-state-business-primary);
   background: var(--dsw-alias-state-business-tertiary);
 }
-.audio { border-top: 0.5px solid var(--dsw-alias-border-l2); padding-top: 12px; }
-.audio summary { width: fit-content; cursor: pointer; }
-.audio label { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.audio textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  resize: vertical;
-  padding: 8px 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
-}
-.audio textarea::placeholder { color: var(--dsw-alias-label-secondary); }
 .error { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 1.6; }
-.dock :is(button, input, select, textarea, summary):focus-visible {
+.dock :is(button, select):focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
   outline-offset: 2px;
 }

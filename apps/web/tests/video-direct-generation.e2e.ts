@@ -88,10 +88,6 @@ describe('native video generation', () => {
     expect(await page.getByRole('menu').count()).toBe(0)
   }
 
-  async function openMaterialSettings(): Promise<void> {
-    await page.getByRole('button', { name: 'Material settings', exact: true }).click()
-  }
-
   it('replays historical video and shows compact, viewport-fitting model and parameter menus', async () => {
     const snapshots = [await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)]
     await page.getByRole('button', { name: 'Edit again', exact: true }).click()
@@ -123,13 +119,11 @@ describe('native video generation', () => {
         && parameterBox !== null && attachmentBox !== null && Math.abs(parameterBox.y - attachmentBox.y) < 1
     }).toBe(true)
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: 'Generate video', exact: true }).click()
-    expect(await page.getByRole('menu').innerText()).toBe('Hat video remake')
-    await page.keyboard.press('Escape')
-    await openMaterialSettings()
-    snapshots.push(await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd))
-    await page.keyboard.press('Escape')
+    const identity = page.getByRole('button', { name: 'Generate video', exact: true })
+    expect(await identity.isDisabled()).toBe(true)
+    expect(await identity.getAttribute('aria-haspopup')).toBeNull()
     expect(await page.getByRole('menu').count()).toBe(0)
+    expect(await page.getByRole('button', { name: 'Material settings', exact: true }).count()).toBe(0)
     await compareOrRefreshGolden(EXPECTED, snapshots.join('\n').split(SID).join('{{seededId}}')
       .split(basename(scaffold.workspaceCwd)).join('{{workspace}}'), webSnapshotMode())
   })
@@ -160,12 +154,9 @@ describe('native video generation', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(VIDEO)
   })
 
-  it('uploads a Wan reference MP4 and keeps it distinct from generated output', async () => {
+  it('uploads a Wan reference MP4 from the paperclip and keeps it distinct from generated output', async () => {
     await page.getByRole('button', { name: 'Edit again', exact: true }).click()
     await chooseModel('Wan 3.0')
-    await openMaterialSettings()
-    await page.getByRole('combobox', { name: 'Material mode' }).selectOption('video-reference')
-    await page.keyboard.press('Escape')
     const chooser = page.waitForEvent('filechooser')
     await page.getByRole('button', { name: 'Add materials', exact: true }).click()
     await (await chooser).setFiles({ name: 'reference.mp4', mimeType: 'video/mp4', buffer: Buffer.from(VIDEO) })
