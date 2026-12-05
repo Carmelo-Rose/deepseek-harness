@@ -97,6 +97,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         } else await page.getByRole('menuitem', { name: 'Generate video', exact: true }).click()
         const generation = page.getByRole('button', { name: 'Generate video', exact: true })
         await generation.waitFor()
+        expect(await page.getByRole('button', { name: 'Material settings', exact: true }).count()).toBe(0)
         const output = page.getByRole('button', { name: 'Video generation settings', exact: true })
         const model = page.getByRole('button', { name: 'Video model', exact: true })
         const editor = page.locator('[data-composer-input][contenteditable="true"]').last()

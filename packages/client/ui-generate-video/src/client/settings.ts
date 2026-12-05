@@ -8,7 +8,6 @@ export const VIDEO_TOOL_ID = 'generate-video'
 export interface VideoSettings {
   model: VideoModelId | null
   requireModelSelection: boolean
-  workflow: 'standard' | 'hat-reference-v1'
   aspectRatio: VideoAspectRatio | null
   resolution: VideoResolution | null
   duration: number
@@ -38,7 +37,6 @@ export interface VideoDraft {
 
 type VideoActions = {
   setModel: (draft: VideoSettings, model: VideoModelDescriptor) => void
-  setWorkflow: (draft: VideoSettings, value: VideoSettings['workflow']) => void
   setAspectRatio: (draft: VideoSettings, value: VideoAspectRatio) => void
   setResolution: (draft: VideoSettings, value: VideoResolution) => void
   setDuration: (draft: VideoSettings, value: number) => void
@@ -59,7 +57,7 @@ type VideoActions = {
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({
     init: (): VideoSettings => ({
-      model: null, requireModelSelection: false, workflow: 'standard', aspectRatio: null, resolution: null,
+      model: null, requireModelSelection: false, aspectRatio: null, resolution: null,
       duration: 5, useImages: true, audioUrls: '', inputMode: 'references', firstFrameIndex: 0, lastFrameIndex: 1,
       startSeconds: 0, requireAudio: false, seed: undefined, promptSkill: true,
     }),
@@ -67,6 +65,11 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setModel: (draft, model) => {
         draft.model = model.id
         draft.requireModelSelection = false
+        if (!model.inputModes.includes(draft.inputMode) && model.inputModes.includes('references')) {
+          draft.inputMode = 'references'
+          draft.startSeconds = 0
+          draft.requireAudio = false
+        }
         if (draft.aspectRatio === null || !model.aspectRatios.includes(draft.aspectRatio)) draft.aspectRatio = model.defaults.aspectRatio
         const range = model.resolutions.find(value => value.id === draft.resolution)
           ?? model.resolutions.find(value => value.id === model.defaults.resolution)
@@ -74,7 +77,6 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
         draft.resolution = range.id
         draft.duration = Math.max(range.minSeconds, Math.min(draft.duration, range.maxSeconds))
       },
-      setWorkflow: (draft, value) => { draft.workflow = value },
       setAspectRatio: (draft, value) => { draft.aspectRatio = value },
       setResolution: (draft, value) => { draft.resolution = value },
       setDuration: (draft, value) => { draft.duration = value },
@@ -86,7 +88,7 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setStartSeconds: (draft, value) => { draft.startSeconds = value },
       setRequireAudio: (draft, value) => { draft.requireAudio = value },
       restore: (draft, value) => {
-        Object.assign(draft, value, { requireModelSelection: value.model === null, workflow: 'standard', useImages: true, audioUrls: '' })
+        Object.assign(draft, value, { requireModelSelection: value.model === null, useImages: true, audioUrls: '' })
       },
     },
   })

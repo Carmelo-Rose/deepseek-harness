@@ -8,7 +8,6 @@ import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { VideoGenerationIdentityOwner } from '../src/client/index.ts'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
-import { VideoDock } from '../src/client/VideoDock.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
 import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
 import { zh } from '../src/client/locales.ts'
@@ -47,7 +46,6 @@ function harness() {
   let interceptor: ComposerSubmitInterceptor | undefined
   const unregister = vi.fn()
   const send = vi.fn<VideoChipProps['send']>(async () => ({ kind: 'success' }))
-  const remake = vi.fn<VideoChipProps['remake']>(async () => ({ kind: 'success' }))
   const setPlaceholder = vi.fn()
   let activate: (() => void) | undefined
   const seats: VideoChipProps = {
@@ -56,13 +54,13 @@ function harness() {
     useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }])),
     useResource: (() => ({ status: 'live', value: catalog, failure: undefined })) as VideoChipProps['useResource'],
     reloadModels: vi.fn(), registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
-    setFocus: (next) => { focus.set(next) }, setPlaceholder, send, remake, t,
+    setFocus: (next) => { focus.set(next) }, setPlaceholder, send, t,
     renderSlot: {}, renderSlotChain: (_key, _owner, options) => options?.fallback,
     SessionProvider: ({ children }) => children,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
-    store, focus, seats, send, remake, setPlaceholder, unregister,
+    store, focus, seats, send, setPlaceholder, unregister,
     activate: () => { activate?.() },
     submit: (over: Partial<ComposerSubmitRequest> = {}) => {
       if (interceptor === undefined) throw new Error('input interceptor not mounted')
@@ -81,9 +79,11 @@ describe('video composer', () => {
     act(() => { h.activate() })
     expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
     expect(screen.getByRole('button', { name: zh['models.label'] })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: zh.title }))
-    const menu = screen.getByRole('menu')
-    expect(menu.textContent).toBe(zh['template.hat'])
+    const identity = screen.getByRole<HTMLButtonElement>('button', { name: zh.title })
+    expect(identity.disabled).toBe(true)
+    expect(identity.hasAttribute('aria-haspopup')).toBe(false)
+    fireEvent.click(identity)
+    expect(screen.queryByRole('menu')).toBeNull()
     expect(await h.submit()).toEqual({ kind: 'success' })
     expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'minimax-h3', aspectRatio: '9:16' })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
@@ -93,15 +93,15 @@ describe('video composer', () => {
   it('keeps direct generation available alongside the optional remake menu', async () => {
     const h = harness()
     h.focus.set(null)
-    render(<VideoChip {...h.seats} renderSlotChain={(_key, owner, options) => isVideoIdentityOwner(owner) && owner.expanded
-      ? <div role="menu">视频复刻</div> : options?.fallback} />)
+    render(<VideoChip {...h.seats} renderSlotChain={(_key, owner, options) => isVideoIdentityOwner(owner)
+      ? <><button type="button" onClick={owner.onToggle}>{zh.title}</button>{owner.expanded && <div role="menu">视频复刻</div>}</>
+      : options?.fallback} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.open'] }))
     fireEvent.click(screen.getByRole('button', { name: zh.title }))
     expect(screen.getByRole('menu').textContent).toBe('视频复刻')
     expect(screen.getByRole('button', { name: zh['composer.settings'] })).toBeTruthy()
     expect(await h.submit()).toEqual({ kind: 'success' })
     expect(h.send).toHaveBeenCalledOnce()
-    expect(h.remake).not.toHaveBeenCalled()
   })
 
   it('returns direct generation controls when a recorded video is restored', () => {
@@ -189,16 +189,15 @@ describe('video composer', () => {
     expect(await h.submit()).toEqual({ kind: 'success' })
   })
 
-  it('retains video materials when switching to an unsupported model', async () => {
+  it('returns a restored video-reference draft to ordinary input when switching to H3', async () => {
     const h = harness()
-    h.store.actions.setModel(videoModel('wan-3.0'))
-    h.store.actions.setInputMode('video-reference')
+    h.store.actions.restore(videoDraftOf('{"prompt":"video","model":"wan-3.0","inputMode":"video-reference","startSeconds":3,"requireAudio":true}')!)
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: /MiniMax H3/u }))
-    expect(h.store.getSnapshot().inputMode).toBe('video-reference')
-    expect(screen.getByRole('alert').textContent).toBe(zh['materials.unsupported'])
-    expect(await h.submit()).toEqual({ kind: 'error', text: zh['materials.unsupported'] })
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'minimax-h3', inputMode: 'references', startSeconds: 0, requireAudio: false })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(await h.submit()).toEqual({ kind: 'success' })
   })
 
   it('captures the model and material options before asynchronous sending', async () => {
@@ -225,20 +224,6 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('opens the fixed hat workflow and returns to direct generation', async () => {
-    const h = harness()
-    render(<VideoChip {...h.seats} />)
-    fireEvent.click(screen.getByRole('button', { name: zh.title }))
-    fireEvent.click(screen.getByRole('menuitem', { name: zh['template.hat'] }))
-    expect(await h.submit({ text: '' })).toEqual({ kind: 'success' })
-    expect(h.remake).toHaveBeenCalledOnce()
-    expect(h.send).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: zh.title }))
-    fireEvent.click(screen.getByRole('menuitem', { name: zh['composer.backToGeneration'] }))
-    expect(await h.submit()).toEqual({ kind: 'success' })
-    expect(h.send).toHaveBeenCalledOnce()
-  })
-
   it('requires a model selection when restoring an unattributed historical record', async () => {
     const h = harness()
     h.store.actions.restore(videoDraftOf('{"prompt":"video"}')!)
@@ -251,17 +236,6 @@ describe('video composer', () => {
     render(<VideoChip {...h.seats} useResource={() => ({ status: 'loading', value: undefined, failure: undefined })} />)
     expect(await h.submit()).toEqual({ kind: 'error', text: zh['models.unavailable'] })
     expect(h.send).not.toHaveBeenCalled()
-  })
-
-  it('shows audio validation and video controls only in their respective material modes', () => {
-    const h = harness()
-    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} model={videoModel('wan-3.0')} attachmentCount={0} />)
-    fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
-    expect(screen.getByRole('alert').textContent).toBe(t('materials.audioInvalid', { n: 5 }))
-    act(() => { h.store.actions.setAudioUrls(''); h.store.actions.setInputMode('video-reference') })
-    expect(screen.getByRole('checkbox', { name: zh['materials.sound'] })).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: zh['composer.audio'] })).toBeNull()
-    view.unmount()
   })
 
   it('stages a reverse prompt without generating and releases the interceptor on unmount', () => {
