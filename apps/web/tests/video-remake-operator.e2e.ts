@@ -54,7 +54,10 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
       expect((await notify(date, ready, authorization, 'missing-workspace')).status).toBe(404)
       expect((await notify(date, delivered)).status).toBe(409)
       const another = (id: string) => ({ ...ready, jobId: id, workDirectory: `${deliveryDirectory}\\work\\${id}` })
-      const sameDay = await Promise.all([notify(date, ready), notify(date, ready), notify(date, another(secondJobId))])
+      const tenantReady = { ...another(secondJobId), workDirectory: `${deliveryDirectory}\\work\\测试`,
+        tenantName: '测试', requestManifest: `${deliveryDirectory}\\work\\测试\\${secondJobId}-request.json`,
+        deliveryManifest: `${deliveryDirectory}\\work\\测试\\${secondJobId}-delivery.json`, deliveryDirectory: `${deliveryDirectory}\\测试` }
+      const sameDay = await Promise.all([notify(date, ready), notify(date, ready), notify(date, { ...tenantReady, stage: 'waiting' })])
       for (const response of sameDay) {
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({ ok: true, sessionId })
@@ -107,6 +110,20 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
             writeText: async (text: string) => { window.sessionStorage.setItem('test-remake-prompt', text) },
           } })
         })
+        const tenantTask = page.locator(`[data-video-remake-operator="${secondJobId}"]`)
+        await tenantTask.getByText('Preparing files').waitFor()
+        expect(await tenantTask.getByRole('link').count()).toBe(0)
+        expect(await tenantTask.getByRole('button', { name: 'Copy task prompt' }).isDisabled()).toBe(true)
+        expect((await notify(date, tenantReady)).status).toBe(200)
+        await tenantTask.getByText('Awaiting delivery').waitFor()
+        expect(await tenantTask.getByRole('link').count()).toBe(2)
+        await tenantTask.getByRole('button', { name: 'Copy task prompt' }).click()
+        const tenantPrompt = await page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))
+        expect(tenantPrompt).toContain('测试')
+        expect(tenantPrompt).toContain('--provider grsai')
+        expect(tenantPrompt).toContain(tenantReady.requestManifest)
+        expect(tenantPrompt).toContain(tenantReady.deliveryManifest)
+        expect(tenantPrompt).toContain(tenantReady.deliveryDirectory)
         await task.getByRole('button', { name: 'Copy task prompt' }).click()
         await task.getByText('Copied to clipboard').waitFor()
         const copied = await page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))
