@@ -89,7 +89,7 @@ Product-code matching ignores the `MINISO-` prefix on product and workbook value
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-Reports describe what needs changing, what needs confirmation and what could not be assessed separately from whether inspection finished. Excel retains the source evidence and existing columns; its unchecked count is the number of exported unchecked records, not a sum of image and section counts. Known historical wording uses short descriptions on display and export without changing the saved report. Retired checks stay excluded from report summaries, exports and follow-up answers.
+Reports describe what needs changing, what needs confirmation and what could not be assessed separately from whether inspection finished. Excel retains the source evidence and existing columns; its unchecked count is the number of exported unchecked records, not a sum of image and section counts. An unavailable product workbook counts as the three workbook groups and exports one explanation. Known historical wording uses short descriptions on display and export without changing the saved report. Retired checks stay excluded from report summaries, exports and follow-up answers.
 
 <details>
 <summary>Implementation internals — click to expand</summary>

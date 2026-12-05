@@ -151,8 +151,6 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
   ctx.slots.inject('conversation.input.left', () => {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left', id: 'product-compliance', order: 41, locale, label: () => t('title'),
-      // Menus that do not mount this entry (overflow, tool switch) read the tag from here.
-      tag: () => t('chip.beta'),
       inject: (sessionId: SessionId) => ({
         setFocus: (focused: string | null) => {
           ctx.conversation.toolFocus.set(sessionId, focused, { hidesModelSeat: focused === 'product-compliance' })

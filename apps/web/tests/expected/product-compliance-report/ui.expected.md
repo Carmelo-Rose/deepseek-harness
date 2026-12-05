@@ -15,6 +15,7 @@
   - heading "A" [level=3]
   - status: 检测完成
   - text: 4 处需修改 · 2 处待确认
+  - button "选择表格商品"
   - region "问题列表":
     - region "需修改":
       - heading "需修改 4" [level=4]
@@ -61,6 +62,7 @@
   - heading "A" [level=3]
   - status: 检测完成
   - text: 4 处需修改 · 2 处待确认
+  - button "选择表格商品"
   - region "问题列表":
     - region "需修改":
       - heading "需修改 4" [level=4]
@@ -121,24 +123,24 @@
   - group:
     - text: 13 类检查未发现问题查看检查项
     - list:
-      - listitem: 日文 未发现问题
-      - listitem: 低俗宣传 / 代言人 未发现问题
-      - listitem: 拉踩他牌 未发现问题
-      - listitem: 商品编码（对照名创货号） 未发现问题
-      - listitem: 运营上架确认 未发现问题
-      - listitem: 侵权 未发现问题
-      - listitem: 他牌信息 未发现问题
-      - listitem: Logo 版本与大小 未发现问题
-      - listitem: 第三方 IP 产品 Logo 未发现问题
-      - listitem: 商品成分与尺寸（对照表格） 未发现问题
-      - listitem: 夸张 / 绝对化用语 未发现问题
-      - listitem: 错别字 未发现问题
-      - listitem: 人物图（右下角 AI生成 水印） 未发现问题
+      - listitem: 日文 查标题、主图、SKU、详情里有没有日文假名 未发现问题
+      - listitem: 低俗宣传 / 代言人 查有没有明确的性暗示、露骨或粗俗的宣传内容 未发现问题
+      - listitem: 拉踩他牌 查有没有贬低、拉踩其他品牌的说法 未发现问题
+      - listitem: 商品编码（对照名创货号） 商品页上的编码，要能在商品表格里找到对应货号 未发现问题
+      - listitem: 运营上架确认 查商品表格里这件商品是否已勾选「运营可以上架」 未发现问题
+      - listitem: 侵权 出现商标、IP 形象或代言人时，提醒核对授权资料 未发现问题
+      - listitem: 他牌信息 查有没有其他品牌的文字或 Logo（名创、MINISO 不算） 未发现问题
+      - listitem: Logo 版本与大小 查有没有用旧版 Logo（带购物袋）、缺字、变形或大小不一 未发现问题
+      - listitem: 第三方 IP 产品 Logo 第三方 IP 商品的主图和详情里，不能出现名创信息 未发现问题
+      - listitem: 商品成分与尺寸（对照表格） 详情页写的成分和尺寸，要和商品表格一致 未发现问题
+      - listitem: 夸张 / 绝对化用语 按广告法查「最」「第一」「顶级」「全网最低」这类说法 未发现问题
+      - listitem: 错别字 查能确定写错的字，并给出正确写法 未发现问题
+      - listitem: 人物图（右下角 AI生成 水印） 每张人物照片的右下角都要有「AI生成」字样 未发现问题
   - group:
     - text: 检测范围
     - paragraph: 已读取 1/1 张图片
     - list:
-      - listitem: 主图 Logo（有 Logo、在左上角） 不适用：本次未提交主图
+      - listitem: 主图 Logo（有 Logo、在左上角） 每张主图都要有 Logo，而且放在左上角 不适用：本次未提交主图
   - group:
     - text: 表格核对依据
     - list:

@@ -123,6 +123,39 @@ export function isCurrentComplianceFinding(finding: Pick<ComplianceFinding, 'rul
   return !EXCLUDED_RULES.has(finding.ruleId)
 }
 
+/** One sentence for the three workbook groups when no sheet can be read. */
+export const WORKBOOK_UNBOUND_SUMMARY = '没有可用的商品表格，商品编码、运营上架确认、成分与尺寸 3 项未核对。需要核对请联系管理员配置商品表格。'
+
+/** Workbook checks that share one unavailable explanation. */
+export const WORKBOOK_CHECK_GROUPS = COMPLIANCE_CHECK_GROUPS.filter(group => group.requiresMaster === true).length
+
+const WORKBOOK_UNAVAILABLE_SUMMARIES = new Set([
+  '无法打开商品表格',
+  '商品表格还无法读取，这项暂时不能核对',
+  WORKBOOK_UNBOUND_SUMMARY,
+])
+
+/**
+ * Whether a saved finding is one of the workbook-unavailable rows.
+ * @param finding - retained finding.
+ * @returns true for the historical per-field rows and the current single row.
+ */
+export function isWorkbookUnavailableFinding(finding: Pick<ComplianceFinding, 'ruleId' | 'status' | 'summary'>): boolean {
+  return finding.status === 'unchecked' && finding.ruleId.startsWith('master-') && WORKBOOK_UNAVAILABLE_SUMMARIES.has(finding.summary)
+}
+
+/**
+ * Whether the saved workbook findings say the sheet could not be read.
+ * A product with no workbook findings keeps the existing row picker.
+ * @param product - saved product.
+ * @returns true when at least one workbook finding is present and every one of them is the unavailable row.
+ */
+export function isUnboundWorkbook(product: Pick<ComplianceProduct, 'masterRecord' | 'findings'>): boolean {
+  if (product.masterRecord !== undefined) return false
+  const workbook = product.findings.filter(finding => finding.ruleId.startsWith('master-'))
+  return workbook.length > 0 && workbook.every(isWorkbookUnavailableFinding)
+}
+
 /** Facts needed by each output's own language templates. */
 export type ComplianceFindingDescription =
   | { readonly kind: 'original'; readonly summary: string; readonly suggestion: string }
@@ -130,6 +163,7 @@ export type ComplianceFindingDescription =
   | { readonly kind: 'typo'; readonly text: string; readonly correction: string }
   | { readonly kind: 'watermark-unconfirmed' }
   | { readonly kind: 'retry-check'; readonly summary: string }
+  | { readonly kind: 'workbook-unbound' }
 
 /**
  * Recognize known wording while keeping unknown historical text unchanged.
@@ -143,6 +177,7 @@ export function describeComplianceFinding(finding: ComplianceFinding): Complianc
     const correction = /^核对并改为“(.+)”$/u.exec(finding.suggestion)?.[1]
     if (correction !== undefined) return { kind: 'typo', text: finding.evidence.quote, correction }
   }
+  if (isWorkbookUnavailableFinding(finding)) return { kind: 'workbook-unbound' }
   if (finding.ruleId === 'person-ai-watermark' && finding.status === 'unchecked') return { kind: 'watermark-unconfirmed' }
   if (finding.status === 'unchecked' && finding.suggestion === '补充清晰完整的素材或修复模型配置后补查') {
     return { kind: 'retry-check', summary: finding.summary }

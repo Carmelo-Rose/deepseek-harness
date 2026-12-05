@@ -222,6 +222,7 @@
 .rowMark { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-border-l2); }
 .sheet [data-row='ok'] .rowMark { background: var(--dsw-alias-state-success-primary); }
 .rowName { overflow-wrap: anywhere; }
+.rowHint { display: block; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.4; }
 .rowResult { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .sheet [data-row='ok'] .rowResult,
 .sheet [data-row='record'] .rowResult,

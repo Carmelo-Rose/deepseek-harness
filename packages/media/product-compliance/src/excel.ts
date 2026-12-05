@@ -2,7 +2,7 @@
 import ExcelJS from 'exceljs'
 import { COMPLIANCE_RULES } from './rules.ts'
 import { complianceFindingCopy, complianceProductConclusion } from './presentation-zh.ts'
-import { isCurrentComplianceFinding, isLegacyComplianceReport } from './presentation.ts'
+import { WORKBOOK_CHECK_GROUPS, WORKBOOK_UNBOUND_SUMMARY, isCurrentComplianceFinding, isLegacyComplianceReport, isWorkbookUnavailableFinding } from './presentation.ts'
 import type { ComplianceAsset, ComplianceCoverage, ComplianceFindingStatus, ComplianceProduct, ComplianceReport } from './types.ts'
 
 const STATUS: Record<ComplianceFindingStatus, string> = {
@@ -38,9 +38,10 @@ export async function exportComplianceExcel(report: ComplianceReport): Promise<U
   for (const product of report.products) {
     const findings = product.findings.filter(isCurrentComplianceFinding)
     const count = (status: ComplianceFindingStatus): number => findings.filter(item => item.status === status).length
+    const workbookUnavailable = findings.filter(isWorkbookUnavailableFinding).length
     const missingReference = !isLegacyComplianceReport(report.rulesVersion) && product.state === 'completed'
       && product.masterRecord === undefined && !findings.some(item => item.ruleId.startsWith('master-'))
-    const uncheckedCount = count('unchecked') + Number(missingReference)
+    const uncheckedCount = count('unchecked') - workbookUnavailable + ((workbookUnavailable > 0 || missingReference) ? WORKBOOK_CHECK_GROUPS : 0)
     const readImages = new Set((product.recognition ?? []).map(item => item.assetId))
     const unavailable = product.assets.filter(asset => asset.unavailableReason !== undefined || asset.kind === 'unsupported'
       || asset.kind === 'image' && !readImages.has(asset.id))
@@ -61,9 +62,15 @@ export async function exportComplianceExcel(report: ComplianceReport): Promise<U
       product.name, '', product.sourceUrl ?? '', STATUS.unchecked, '商品表格', '', '商品表格',
       '这份报告没有保存商品表格的核对结果', '重新检测后核对表格',
     ].map(bounded))
+    let wroteWorkbook = false
     for (const finding of findings) {
+      const workbook = isWorkbookUnavailableFinding(finding)
+      if (workbook && wroteWorkbook) continue
+      if (workbook) wroteWorkbook = true
       const asset = product.assets.find(item => item.id === finding.evidence.assetId)
-      const copy = complianceFindingCopy(finding)
+      const copy = workbook
+        ? { summary: WORKBOOK_UNBOUND_SUMMARY, suggestion: '' }
+        : complianceFindingCopy(finding)
       const rule = COMPLIANCE_RULES.find(rule => rule.id === finding.ruleId)?.label ?? WORKBOOK_RULE[finding.ruleId] ?? finding.ruleId
       const row = [product.name, asset === undefined ? '' : PART[asset.part], asset?.sourceUrl ?? asset?.relativePath ?? product.sourceUrl ?? '',
         STATUS[finding.status], rule,

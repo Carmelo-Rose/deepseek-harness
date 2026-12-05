@@ -314,7 +314,9 @@ function JobItem({ job, view, expanded, now, onToggle, kill, t }: {
 }
 
 /**
- * Session-header entry point for this session's background jobs. Mounting it
+ * Session-header entry point for this session's background jobs. A finished
+ * product-compliance job leaves this control; the inspection report is the
+ * result. Other settled jobs stay listed. Mounting it
  * keeps the session's roster stream open; it renders nothing at all until the
  * session can see at least one job. Expanding an observable row (a live job,
  * or a settled one with retained output) starts its observation stream, and
@@ -357,10 +359,14 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
   const rows = useMemo(() => ordered(jobs), [jobs])
   const liveRows = useMemo(() => rows.filter(isLive), [rows])
   const settledRows = useMemo(
-    () => rows.filter(job => !isLive(job) && !clearedKeys.has(String(job.id))),
+    () => rows.filter(job => !isLive(job) && job.kind !== 'product-compliance' && !clearedKeys.has(String(job.id))),
     [rows, clearedKeys],
   )
   const settledExpanded = settledOpen ?? liveRows.length === 0
+  const visibleRows = useMemo(
+    () => settledExpanded ? [...liveRows, ...settledRows] : liveRows,
+    [liveRows, settledRows, settledExpanded],
+  )
   const visibleCount = liveRows.length + settledRows.length
   const hasJobs = visibleCount > 0
   const open = hasJobs && menuState.sessionId === sessionId && menuState.mode !== 'closed'
@@ -436,7 +442,7 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
   // Observation follows visibility: the stream opens when an observable panel
   // expands and closes when it collapses, unmounts, or the popover closes.
   const expandedRow = open && expandedKey !== undefined
-    ? rows.find(job => String(job.id) === expandedKey)
+    ? visibleRows.find(job => String(job.id) === expandedKey)
     : undefined
   const activeJob = expandedRow !== undefined && isObservable(expandedRow) ? expandedRow.id : undefined
   useEffect(() => {
@@ -451,10 +457,10 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
 
   // An expanded row that left the list (owner disposal) folds its panel.
   useEffect(() => {
-    if (expandedKey !== undefined && !rows.some(job => String(job.id) === expandedKey)) {
+    if (expandedKey !== undefined && !visibleRows.some(job => String(job.id) === expandedKey)) {
       setExpandedKey(undefined)
     }
-  }, [rows, expandedKey])
+  }, [visibleRows, expandedKey])
 
   // An armed kill disarms on a timer, and a failed one clears its hint; the
   // pending phase instead waits for the RPC (or the row's own status flip).
