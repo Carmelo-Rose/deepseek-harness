@@ -2,7 +2,7 @@
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { operatorRecordSchema, operatorRecordType, type OperatorRecord } from '../operator-record.ts'
 
-type Ready = Extract<OperatorRecord, { stage: 'ready' }>
+type Ready = Exclude<OperatorRecord, { stage: 'delivered' }>
 type Delivered = Extract<OperatorRecord, { stage: 'delivered' }>
 type OperatorCard = { readonly task: Ready; readonly delivery?: Delivered }
 
@@ -23,16 +23,17 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCard> = {
   kind: 'video-remake-operator', target: 'chat',
   match(event) {
     const job = record(event)
-    return job === undefined ? null : { id: job.jobId, role: job.stage === 'ready' ? 'start' : 'update' }
+    return job === undefined ? null : { id: job.jobId, role: job.stage === 'delivered' ? 'update' : 'start' }
   },
   start(_context, match) {
     const job = record(match.event)
-    if (job?.stage !== 'ready') throw new Error('video-remake: missing operator task')
+    if (job === undefined || job.stage === 'delivered') throw new Error('video-remake: missing operator task')
     return { task: job }
   },
   update(context, match) {
     const job = record(match.event)
-    return job?.stage === 'delivered' ? { task: context.state.task, delivery: job } : context.state
+    if (job?.stage === 'delivered') return { task: context.state.task, delivery: job }
+    return job?.stage === 'ready' ? { task: job } : context.state
   },
   buildViewNode(context) {
     if (context.state === undefined || context.start === undefined) return null

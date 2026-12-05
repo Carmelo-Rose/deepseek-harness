@@ -94,7 +94,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
               reply(409, { error: 'operator task conflicts with recorded job' }); return
             }
             if (existing === undefined) {
-              if (record.stage === 'ready') {
+              if (record.stage !== 'delivered') {
                 const titles = ctx.get('sessionTitle')
                 if (titles !== undefined && titles.get(session) === undefined) titles.rename(session, date)
                 await ctx.workspaceRegistry.unarchiveSession(sessionId)
