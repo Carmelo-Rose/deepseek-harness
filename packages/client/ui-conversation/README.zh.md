@@ -132,7 +132,7 @@ Session 首次绑定或缓存的 Session 成为 current 时，shell 会在渲染
 
 引用 owner 可以提供一张取代领域图形的预览图片，并在引用目标不再存在时通过 `removeReferences` 删除自己的 chip。Send 拦截器会收到序列化文本、序列化前的剪贴板投影，以及每个 occurrence 的跨度和模型形态，因此 composer 模式无需反解已发送文本即可编译 occurrence。工具行的 `pickAttachments(onPicked)` owner prop 会打开 composer 的文件选择器；这次选择若新增了草稿附件，会回报这些附件的 id，并附带一个 `remove()`，经 composer 自己的移除路径（中止上传、释放预览）只撤回这几个附件。通过其他方式添加的附件不会被回报，因此模式可以撤销自己带入的附件而不碰用户的附件。
 
-Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命令裁决、引用编码、拦截器或附件编码前捕获该选择和焦点条目；切换焦点只影响后续提交。释放焦点或选择没有声明的条目会清除它。捕获的选择在提交身份之后传给 `Session.prompt`；功能不可用时显示本地化恢复指引，并保留失败草稿。
+Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命令裁决、引用编码、拦截器或附件编码前捕获该选择和焦点条目；切换焦点只影响后续提交。释放焦点或选择没有声明的条目会清除它。当普通非子代理发送启动时若没有聚焦条目（`composerFocus.id === null`），插件可通过 `registerPromptToolFeatureResolver` 按捕获的文本和草稿附件同步为该次发送选中一个宿主功能；多个命中的解析器结论冲突时回退普通工具。捕获或解析的选择在提交身份之后传给 `Session.prompt`；功能不可用时显示本地化恢复指引，并保留失败草稿。
 
 窄屏浏览器设置中，繁忙时 Enter 偏好的标签与控件间距缩小；Windows 和 macOS 桌面窗口保留标准间距。
 
