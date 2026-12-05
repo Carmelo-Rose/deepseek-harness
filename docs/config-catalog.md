@@ -1475,7 +1475,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:119`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:120`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
@@ -1494,6 +1494,8 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
+  /** Require the separately mounted tenant grant for recommendation operations. */
+  requirePicksAccess?: boolean
   /** Dedicated token file for direct buyer submissions. Empty disables writes. */
   buyerSubmissionTokenFile?: string
   /** Sources this tenant can read. Each may register its own write credential. */

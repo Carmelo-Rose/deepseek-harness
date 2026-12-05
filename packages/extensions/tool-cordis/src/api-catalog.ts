@@ -2422,6 +2422,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'luopanPicksAccess',
+    summary: 'A mounted grant permits the tenant to use published recommendations.',
+    description: 'A mounted grant permits the tenant to use published recommendations.',
+    methods: [],
+  },
+  {
     key: 'luopanReportAccess',
     summary: 'Host provider resolves reports only within the caller\'s Session.',
     description: 'Host provider resolves reports only within the caller\'s Session.',

@@ -1002,6 +1002,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Provider registration and selection plus normalized query execution over exactly four operations; the seam offers no protocol escape hatch, so a backend translates into the normalized request and result.',
   },
   {
+    key: 'luopanPicksAccess',
+    pkg: 'experimental-luopan-report',
+    title: 'Tenant recommendation access',
+    mode: 'service',
+    consumers: ['experimental-luopan-report'],
+    note: 'The separately mounted grant permits recommendation delivery and data access when the report plugin requires it.',
+  },
+  {
     key: 'luopanReportAccess',
     pkg: 'tool-luopan',
     title: 'Tenant-authorized luopan report resolution',
