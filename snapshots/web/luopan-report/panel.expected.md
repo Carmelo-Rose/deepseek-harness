@@ -25,7 +25,13 @@
 - article:
   - strong: 示例商品 3
   - strong: ¥99
-  - button "详情"
+  - button "详情" [expanded]
+  - term: 店铺
+  - definition: 示例店铺
+  - term: 支付金额
+  - definition: 2.5k–5k
+  - term: 类目
+  - definition: 配饰
   - strong: ↑50
   - text: "#53 → #3"
 - status: 已加载 1 / 1

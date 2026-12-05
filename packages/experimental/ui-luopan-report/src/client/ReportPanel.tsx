@@ -442,7 +442,7 @@ function factsOf(row: ReportRow) {
 /** Shop, payment band, and the board's extra counts, folded behind one control. */
 function ProductDetails(props: { row: ReportRow; t: Copy['t'] }) {
   const { row, t } = props
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   const category = row.leafCategory || row.category
   const extras: Array<[ReportKey, string]> = 'priceRange' in row
     ? [['detail.clicks', row.clicks], ['detail.orders', row.cardOrderCount]]
