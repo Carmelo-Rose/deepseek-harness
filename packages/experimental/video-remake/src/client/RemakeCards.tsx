@@ -1,8 +1,11 @@
 /** Session status and final path presentation for a video remake. */
-import { useState } from 'react'
-import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { useEffect, useRef, useState } from 'react'
+import { Button, IconCheckCircleOutlineRegular, IconPlayOutlineRegular, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from './definition.ts'
+import type { NoticesHook } from './DeliveryNotices.tsx'
+import { previewUrl } from './delivery-notices.ts'
 import css from './remake.module.css'
 
 /** Present one submitted task and its settled status.
@@ -17,16 +20,61 @@ export function RemakeStatus({ node, t }: PropsRuntime<'conversation.chat.node',
   </section>
 }
 
-/** Present the final filename and selectable delivery directory.
- * @param props - replayed delivery node and locale.
- * @returns the share-path notice at the point of delivery.
+/** Present the final video and keep the share path available if playback fails.
+ * @param props - replayed delivery node, read acknowledgement and locale.
+ * @returns the receipt at the point of delivery.
  */
-export function RemakeDelivery({ node, t }: PropsRuntime<'conversation.chat.node', 'video-remake-delivery'> & PropsLocale<'videoRemake'>) {
+export function RemakeDelivery({ node, t, sessionId, useDeliveries, seen, landed }:
+  PropsRuntime<'conversation.chat.node', 'video-remake-delivery'> & PropsLocale<'videoRemake'> & InjectFace<NoticesHook & {
+    sessionId: SessionId
+    seen: (sessionId: SessionId, jobId: string) => Promise<void>
+    landed: (jobId: string) => void
+  }>) {
   const [feedback, setFeedback] = useState<'copied' | 'copyFailed' | undefined>()
+  const [preview, setPreview] = useState<'closed' | 'playing' | 'unavailable'>('closed')
+  const header = useRef<HTMLElement>(null)
   const delivery = node.data
+  const jobId = delivery.jobId
+  const unread = useDeliveries(state => state.unread.find(job => job.sessionId === sessionId && job.jobId === jobId))
+  const requested = useDeliveries(state => state.reveal?.sessionId === sessionId && state.reveal.jobId === jobId)
+  useEffect(() => {
+    if (!requested || header.current === null) return
+    header.current.scrollIntoView({ block: 'nearest' })
+    landed(jobId)
+  }, [requested, landed, jobId])
+  useEffect(() => {
+    const target = header.current
+    if (unread === undefined || target === null) return
+    let visible = false
+    const acknowledge = (): void => {
+      if (visible && document.visibilityState !== 'hidden') void seen(sessionId, jobId)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry?.isIntersecting === true && entry.intersectionRatio >= 0.5
+      acknowledge()
+    }, { threshold: 0.5 })
+    observer.observe(target)
+    document.addEventListener('visibilitychange', acknowledge)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', acknowledge)
+    }
+  }, [unread, sessionId, jobId, seen])
   if (delivery.stage !== 'delivered') return null
-  return <section className={css.card} data-video-remake-delivery>
-    <header><strong>{delivery.filename}</strong><span>{t('processed')}</span></header>
+  return <section className={css.deliveryCard} data-video-remake-delivery>
+    <header ref={header} className={css.deliveryHeader}>
+      <strong><IconCheckCircleOutlineRegular size={18} />{t('delivered')}</strong>
+      <span>{delivery.filename}</span>
+    </header>
+    {preview === 'playing'
+      ? <video className={css.deliveryVideo} src={previewUrl(jobId)} aria-label={delivery.filename}
+          controls controlsList="nodownload" playsInline autoPlay onError={() => { setPreview('unavailable') }} />
+      : <div className={css.previewArea}>
+          {preview === 'unavailable' && <p role="status">{t('previewUnavailable')}</p>}
+          <Button size="sm" variant="primary" onClick={() => { setPreview('playing') }}>
+            <IconPlayOutlineRegular size={16} />{t(preview === 'unavailable' ? 'retryPreview' : 'playPreview')}
+          </Button>
+        </div>}
     <p><code>{delivery.directory}</code></p>
     <div className={css.actions}>
       {feedback !== undefined && <span role="status">{t(feedback)}</span>}

@@ -114,3 +114,39 @@
 .card strong { font-weight: 500; overflow-wrap: anywhere; }
 .card p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .card code { user-select: text; }
+.deliveryCard {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+  font-size: 13px;
+}
+.deliveryHeader { display: grid; gap: 4px; scroll-margin-block: 12px; }
+.deliveryHeader strong { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; }
+.deliveryHeader svg { flex: none; color: var(--dsw-alias-state-success-primary); }
+.deliveryHeader > span, .deliveryCard p { color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.deliveryCard p { margin: 0; }
+.deliveryCard code { user-select: text; }
+.previewArea {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  min-block-size: 96px;
+  padding: 12px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.deliveryVideo { inline-size: 100%; max-block-size: min(480px, 55vh); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
+.unreadDelivery {
+  inline-size: 6px;
+  block-size: 6px;
+  flex: none;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+}

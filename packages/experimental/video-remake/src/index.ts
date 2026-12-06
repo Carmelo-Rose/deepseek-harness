@@ -47,14 +47,15 @@ export async function apply(ctx: Context): Promise<void> {
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()
   await registerOperatorCallback(ctx, expected)
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeJobs', stateVersion: 1, stateSchema: z.array(statusSchema).readonly(),
-    init: (): readonly RemakeRecord[] => [],
+    key: 'videoRemakeJobs', stateVersion: 2,
+    stateSchema: z.array(z.object({ record: statusSchema, seq: z.number().int().nonnegative() })).readonly(),
+    init: (): readonly { record: RemakeRecord; seq: number }[] => [],
     apply(jobs, event) {
       const pluginRecord = pluginRecordOf(event)
       if (pluginRecord?.type !== remakeRecordType) return jobs
       const record = readRemakeRecord(pluginRecord.data)
       if (record === undefined) return jobs
-      return [...jobs.filter(job => job.jobId !== record.jobId), record]
+      return [...jobs.filter(job => job.record.jobId !== record.jobId), { record, seq: event.seq }]
     },
   })
   ctx.effect(() => {
@@ -62,9 +63,9 @@ export async function apply(ctx: Context): Promise<void> {
     const unregister = ctx.webServer.register({
       kind: 'exact', path: eventsPath,
       handler: async (req, res) => {
-        const reply = (status: number, error?: string): void => {
+        const reply = (status: number, error?: string, seq?: number): void => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-          res.end(JSON.stringify(error === undefined ? { ok: true } : { error }))
+          res.end(JSON.stringify(error === undefined ? { ok: true, seq } : { error }))
         }
         if (req.method !== 'POST') { res.setHeader('allow', 'POST'); reply(405, 'method not allowed'); return }
         const bearer = /^Bearer ([a-f\d]{64})$/iu.exec(req.headers.authorization ?? '')?.[1]
@@ -81,7 +82,8 @@ export async function apply(ctx: Context): Promise<void> {
           }
           lifetime.signal.throwIfAborted()
           const { session } = resolved.agent
-          const existing = projection.stateOf(session).find(job => job.jobId === record.jobId)
+          const accepted = projection.stateOf(session).find(job => job.record.jobId === record.jobId)
+          const existing = accepted?.record
           if (existing !== undefined && existing.mode !== record.mode) { reply(409, 'job mode differs'); return }
           if (record.stage === 'delivered') {
             if (existing === undefined) { reply(409, 'job not submitted'); return }
@@ -96,11 +98,11 @@ export async function apply(ctx: Context): Promise<void> {
               titles.rename(session, `视频复刻 - ${date}`)
             }
           }
-          if (existing === undefined || (existing.stage === 'submitted' && record.stage === 'delivered')) {
-            appendPluginRecord(session, remakeRecordType, record)
-          }
+          const seq = existing === undefined || (existing.stage === 'submitted' && record.stage === 'delivered')
+            ? appendPluginRecord(session, remakeRecordType, record)
+            : accepted?.seq
           if (!await ctx.sessions.flush(session)) { reply(503, 'session persistence unavailable'); return }
-          reply(200)
+          reply(200, undefined, record.stage === 'delivered' ? seq : undefined)
         } catch (error) {
           ctx.logger.warn(`video-remake callback failed: ${String(error)}`)
           if (!res.headersSent) reply(503, 'could not persist video remake record')
