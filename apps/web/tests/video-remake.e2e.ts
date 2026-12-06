@@ -59,7 +59,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           attempts.push(path)
           if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: unread === undefined ? [] : [unread] } }); return }
           if (path.endsWith('/seen')) {
-            expect(path).toBe('/api/video-remake/jobs/' + unread?.jobId + '/seen')
+            expect(path).toBe(`/api/video-remake/jobs/${unread?.jobId}/seen`)
             expect(route.request().method()).toBe('POST')
             unread = undefined
             watched++
@@ -207,7 +207,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const received = await notify('delivered')
         expect(received.status).toBe(200)
         const acknowledgement = await received.json() as { ok: true; seq: number }
-        expect(acknowledgement).toEqual({ ok: true, seq: expect.any(Number) })
+        expect(acknowledgement).toEqual({ ok: true, seq: expect.any(Number) as number })
         expect(await (await notify('delivered')).json()).toEqual(acknowledgement)
         unread = { jobId, sessionId, seq: acknowledgement.seq }
         page = await newEnglishPage(browser)

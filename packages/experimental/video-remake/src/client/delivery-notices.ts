@@ -7,7 +7,7 @@ import { z } from 'zod'
 const refreshMs = 4_000
 const deliveryPath = '/api/video-remake/jobs/'
 const receiptSchema = z.object({
-  jobId: z.string().uuid(),
+  jobId: z.uuid(),
   sessionId: z.string().regex(/^[a-z\d][a-z\d._-]{0,127}$/iu),
   seq: z.number().int().nonnegative().nullable(),
 })
@@ -25,11 +25,11 @@ export interface DeliveryNoticesSnapshot {
 
 interface DeliveryNotices {
   readonly state: SnapshotStore<DeliveryNoticesSnapshot>
-  dismiss(jobId: string): void
-  seen(sessionId: SessionId, jobId: string): Promise<void>
-  reveal(job: DeliveryReceipt): void
-  landed(jobId: string): void
-  start(): () => void
+  dismiss(this: void, jobId: string): void
+  seen(this: void, sessionId: SessionId, jobId: string): Promise<void>
+  reveal(this: void, job: DeliveryReceipt): void
+  landed(this: void, jobId: string): void
+  start(this: void): () => void
 }
 
 /** URL for the signed-in submitter's inline preview.
@@ -64,6 +64,7 @@ export function createDeliveryNotices(ctx: Context): DeliveryNotices {
       })
       if (!result.ok) return
       const next = inboxSchema.safeParse(await result.json())
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort while the read is in flight.
       if (!next.success || lifetime.signal.aborted || revision !== generation) return
       const previous = state.getSnapshot()
       const unread = next.data.jobs
@@ -75,6 +76,7 @@ export function createDeliveryNotices(ctx: Context): DeliveryNotices {
       state.set({ ...previous, unread, notices: [...previous.notices.filter(job => ids.has(job.jobId)), ...fresh] })
     } catch (error) {
       // Keep known unread receipts on temporary network failure; the next read retries.
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- the signal can abort during the awaited read.
       if (!lifetime.signal.aborted && !(error instanceof TypeError || error instanceof DOMException || error instanceof SyntaxError)) {
         throw error
       }
