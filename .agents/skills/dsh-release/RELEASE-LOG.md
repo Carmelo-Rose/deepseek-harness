@@ -17,6 +17,18 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-12-06（`6c86b9fff09`，06:32 PST 生效）
+
+- 产物：runtime `baoluo-dsh-runtime-20261206-dev6c86b9fff09-release`，沿用网关 `baoluo-gateway-1d0d9cf-video-delivery`，封印 `063e5c76`。网关 PID 18840 → 28612，9090 和 9091 共用该进程。
+- 相对上一版：合并 `544beef5161` 与远端 `d3bef075565`，保留线上视频交付预览、未读提醒和罗盘 AI 选款权限修复。已部署提交是合并提交的父提交。远端包含 #354、#356、#357，本次带入素材反推自动路由、罗盘报告默认展开商品详情和 Windows 终端清理。
+- 新入口、新上游或 key、新必填配置、新取值：无。生产网关已支持视频复刻角色和交付。Console 沿用当前策略目录，模型控制默认值保持原配置，租户部署 registry 不存在。
+- 更新日志：原样恢复 2026-12-02、2026-12-03 两条线上公告，已与线上 bundle 逐条比对。本次新增的两项用户可见变化写入台账。
+- 构建：本机和服务机构建均为 10 项通过。343 项定向测试、6 项 Windows 原生终端测试、6 项浏览器回放、Image2 快照回放和发布依赖补丁测试通过。服务机打包 429 个 tarball，安装后核对 236 个正式策略引用及 `exceljs`、`node-pty` 两个补丁。
+- 线上：页面冒烟通过，两个正式商品套图模板各 9 张预览可加载。封印通过，5 个活跃租户后端均已切到新版。租户扫描首次按默认模型规则报出已有的千问覆盖，带上先前发布记录里的精确预期后复验 40 个租户，0 失败、0 警告。
+- 功能探针：DeepSeek 对话、千问文字和图片请求、商品套图依赖均通过。分类探针 5/6 可解析，1 次因达到 token 限额返回空正文。Image2 付费探针 94 秒出图。商品套图近 24 小时内切换前后均为 0 单，真实任务分类记录 9 条、0 个坏 JSON。
+- 未验证：生产租户真实发起的视频复刻交付、罗盘写入、商品套图出图及视频反推的 `video_url` 请求。视频交付、罗盘选款和素材反推使用本机浏览器回放验证。
+- 回滚：备份 `D:\hyk_sort\backups\dsh-release-20261206-6c86b9fff09` 包含网关配置、Console 项目配置、模型控制配置、6 份违禁检测报告及视频复刻任务库。若回退 runtime，先用备份的 `gateway.config.yaml` 恢复 `repoRoot` 到 `D:\hyk_sort\releases\baoluo-dsh-runtime-544beef5-video-delivery`，再核对并重启 `run-gateway.cmd` 进程树。
+
 ## 2026-12-02（`35479fe52aa`，06:29 PST 生效）
 
 - 产物：runtime `baoluo-dsh-runtime-20261202-dev35479fe52aa-release`，封印 `1c00b533`，沿用 `apps\baoluo-console\gateway`。配置和六处违禁检测报告存储备份位于 `D:\hyk_sort\backups\dsh-release-20261202-35479fe5`。网关 PID 9860 → 13308，BC Model Control PID 1800 → 23580，端口 9092 和 `DSH_MODEL_DEFAULT_RELEASE=prod-35479fe5-release` 已核对。
