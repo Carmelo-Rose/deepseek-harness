@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt library",
+    "description": "Shows prompt ideas on a blank session and inserts one from the slash menu."
+  }
+}

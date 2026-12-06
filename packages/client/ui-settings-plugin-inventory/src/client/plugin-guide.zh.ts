@@ -197,6 +197,7 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   '@deepseek-ai/dsh-client-ui-input-trigger': g('ui', '输入 / 或 @ 时弹出候选菜单。', LEAVE),
   '@deepseek-ai/dsh-client-ui-reference': g('ui', '输入 @ 引用文件或其他会话。', '输入框输入 @。'),
   '@deepseek-ai/dsh-client-ui-skill': g('ui', '输入 / 选技能，以及技能调用卡片。', LEAVE),
+  '@deepseek-ai/dsh-client-ui-prompt-library': g('ui', '空白会话的灵感卡片，以及输入 / 时的常用提示词。', '在空白会话点卡片，或在输入框输入 / 后选择。'),
   '@deepseek-ai/dsh-client-ui-subagent': g('ui', '查看子助手的对话，会话头部显示子助手数量。', '会话头部点子助手数量查看。'),
   '@deepseek-ai/dsh-client-ui-jobs': g('ui', '会话头部的后台任务列表，可展开看实时输出。', '有后台任务时自动出现。'),
   '@deepseek-ai/dsh-client-ui-goal': g('ui', '输入框上方显示当前长期目标，可暂停/编辑。', LEAVE),

@@ -55,11 +55,19 @@ export interface CommandClaim {
   submit(args: string, actx: Context, attachments: readonly SubmitAttachment[]): Promise<SubmitOutcome>
 }
 
+/** Half-open range inside inserted plain text, counted in that text. */
+export interface InsertedTextSelection {
+  /** Inclusive offset in the inserted text. */
+  readonly start: number
+  /** Exclusive offset in the inserted text. */
+  readonly end: number
+}
+
 /** Result of trigger-source adjudication. */
 export type PickOutcome =
   | { readonly claim: CommandClaim }
   | { readonly insert: ReferenceInsert }
-  | { readonly text: string; readonly continue?: boolean }
+  | { readonly text: string; readonly continue?: boolean; readonly select?: InsertedTextSelection }
   | 'handled'
   | undefined
 
@@ -87,6 +95,8 @@ export interface InsertTextRequest {
   readonly text: string
   readonly span: TokenSpan
   readonly continue?: boolean
+  /** Range to select inside `text` after the insertion. Absent leaves the caret after the text. */
+  readonly select?: InsertedTextSelection
 }
 
 /** Trigger hit used to open one source programmatically. */
@@ -236,6 +246,13 @@ export interface SessionInput extends InputTarget {
    * callers that took focus away from it (an overlay that held its own).
    */
   focus(): void
+  /**
+   * Select a half-open range in the current draft's detect text.
+   * @param start - inclusive detect offset.
+   * @param end - exclusive detect offset.
+   * @returns whether both endpoints mapped.
+   */
+  selectSpan(start: number, end: number): boolean
   /** Input state store (InputZone currency + decorations read here). */
   readonly state: SnapshotStore<InputState>
 }
