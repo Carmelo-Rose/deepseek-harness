@@ -176,6 +176,8 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 - **回滚时 overlay 要先还原**：旧 release 的封印记录着旧 overlay 的哈希，真实网关目录的 overlay 改过之后，用旧封印校验会报 `file changed after export: bundle/product-pipeline.cordis.yml`，网关**拒绝启动**（2026-11-14 实测）。所以回滚顺序是：把备份目录里的 `product-pipeline.cordis.yml.before` 拷回 `apps\baoluo-console\gateway\bundle\` → `switch-repo-root.ps1 -To <旧 runtime>` → 重启网关。只改 `repoRoot` 不还原 overlay 会起不来。
 - **`cand-verify.mjs` 的「patch references … not installed」要先看是谁引用的**：它扫网关目录下所有 yml，2026-11-14 报出 3 个已被上游 rc.2 合并掉的包（`dsh-api-account-controller`、`dsh-deepseek-account-platform`、`dsh-office-to-pdf`），引用者全是 BC `gateway/tests/fixtures/*.yml` 的测试夹具，不是生产补丁（租户补丁 0 处、新 runtime 自带 base/web 补丁 0 处）。脚本已改成跳过 `tests` 目录，并改为直接检查新 runtime 自带的 `dsh-base`、`dsh-web-app` 两份补丁（233 个包全部在）。BC 的夹具本身还是旧的，BC 侧跑网关测试可能因此失败，记入 BC 跟进。
 - **`cand-build.ps1 -Sha` 要完整 40 位 sha**：短 sha 会在检出后被判不一致而中止（2026-11-18）；中止后先删掉半成品的 `dsh-cand-*` 克隆目录再重跑。
+- **选品授权检查插件子路径**：Console overlay 引用 `@deepseek-ai/dsh-experimental-luopan-report/picks-access` 时，候选包必须能通过 Node 导入该入口；分别核对有授权、无授权和撤销授权的组合。普通成员的页面核对不能覆盖该角色差异。与现用网关策略不匹配的旧封印也不能作为回退证据。
+- **构建前检查外置字标**：从生效的违禁检测配置和 `PRODUCT_COMPLIANCE_LOGO_REFERENCE` 确定文件路径，检查可读性。标准图位于 runtime 和策略封印之外（2026-12-02 缺文件时封印仍通过）。恢复时使用历史验收确认过的相同字节，再跑字标核对。
 - **删改已发布的更新日志条目**（用户单独同意时才做，如 2026-11-18 删掉 11-14 的一行）：`cand-install.ps1 -AllowChangedNotes <id>` 把该条目的 `CHANGED` 放过一次，其余条目照常拦；不要用它写新内容，新内容进新条目。
 - **提交被 rebase 之后，dsh-dev 要先复位**：`dev-apply.ps1` 只做 `--ff-only`。先送过一个本地提交（如更新日志）、后来它被 rebase 成新提交时，dsh-dev 的 main 上有旧提交，ff 会失败。确认 `status --porcelain --untracked-files=no` 为空后 `git reset --hard <共同祖先>` 再重新 bundle（用脚本做，不要在 ssh 里嵌套引号）。不再需要的候选目录 `D:\hyk_sort\apps\dsh-cand-<旧 sha>` 留着，由周清理任务或用户决定删。
 
@@ -191,11 +193,12 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 ## B. 核对（P4：网关已重启后，或随时只读检查）
 
-**全部由主会话顺序执行，不派子代理**（用户 2026-10-22 定的偏好；只有「编写探针」时可派只读调研）。**任一项 FAIL 立刻停止后续步骤并汇报，读取失败标为未验证，不当 PASS，也不启动付费生图。**
+**全部由主会话顺序执行，不派子代理**（用户 2026-10-22 定的偏好；只有「编写探针」时可派只读调研）。**任一项 FAIL 立刻停止后续步骤并汇报，读取失败标为未验证，不当 PASS，也不启动付费生图。** 冷启动时可向 `smoke-page.ps1` 传入 `-GatewayDir <已核实的实际网关目录>`，让探针在第一个租户后端拉起前就能找到网关入口。
 
 1. `release-check.ps1`：9090/9091 同一个进程在监听、封印校验通过、所有在跑的租户后端都在配置的 release 上、前端 bundle 含 `ModeChip`、近 20 分钟写过的租户日志里**最近一次启动之后**无模块/封印报错、HTTP 302/200。末行 `RESULT: PASS` 或 `FAIL (n)`。**网关刚重启、还没有任何租户后端在跑时它会报 FAIL(2)**（「no tenant dsh-web processes」，并且因为从租户命令行里取不到网关策略目录，封印那项也跟着找不到 `scripts\verify-management.mjs`），这是已知局限不是发布问题：先跑第 2 项 `smoke-page`（登录会按需拉起 smoke 租户），再跑 `release-check`。
 2. `smoke-page.ps1`：用专用账号 `smoke`（member 角色）的一次性登录链接，在服务机上用无头 Chrome（Playwright）登录，检查八个入口（生成图片、商品套图、商品违禁检测、1688 筛款、图片反推、视频反推、口播去停顿、批量去 logo）都在、没有未捕获异常、不是停在登录页；按 `smoke-expect.json` 的 `productSetFolders` 逐级进入商品套图目录，等待实际货号列表至少出现一项；再核对 `formalTemplates` 的正式模板及各九张预览、「提需求」表单（不提交 Issue）、库存核对样例表能算出结果卡、字标快照与标准图字节一致。入口折叠时从「更多」菜单进入；「得物」入口就是页面上的「1688 筛款」chip（`dewu-sourcing`）。截图在服务机 `dsh-tmp\smoke-out\`（`home.png`、`product-set.png`、`templates.png`、`feature-request.png`），需要时 scp 回来看。
 3. `node scan-tenants.mjs --since=<网关启动时间 ISO UTC>`：逐个租户（23 个真实租户 + `_template`）读 `profiles\web\cordis.patch.yml` 和 `.credentials.yaml`，按不变量判断：`agent-default-model.provider` 是 `deepseek-official`、反推工具 `baseUrl` 是 dashscope 且 `apiKeyEnv` 指向 `runtime.env` 里真实存在的变量名、全文无 `ark` / `volces`、`connection` 行若存在则注入 `webStartup` 而不是 `webRuntime`、`.credentials.yaml` 无过期的 Ark 引用；并检查最近一次启动之后的日志。`--since` 之后启动过的租户有错误行才算 FAIL，更早的只算 WARN。`firstChunkTimeoutMs` 只报告值不判错；`llm-deepseek: config: models: []` 在正常租户里也有，不是异常。
+   已有的租户默认模型覆盖须先核对配置来源、线上适配器和模型目录，再用 `--expect-default-model=<tenant>:<provider>:<model>` 核对精确值。其他租户仍按 `deepseek-official` 检查。扫描只确认配置，真实对话另行验证。
 4. `node smoke-func.mjs --only=deepseek,dashscope,product,classifier`，通过后再 `node smoke-func.mjs --only=image2 --paid`。**每次发布后两步都必跑**（用户 2026-10-20 已同意生图加入固定流程，约一张最小图的费用）。付费探针报 `reported failure`（厂商建单成功、轮询回报 `failed`）时，探针是直连厂商、不经过 runtime，多半是厂商偶发失败：照规则停下汇报，问用户要不要再花一张重跑（2026-11-23 重跑即 PASS）。
 5. `node scan-product-jobs.mjs --hours=24 --release=<网关启动时间>`：商品套图任务失败率，发布前后各一组；只汇报数字，不单独触发回滚。发布后至少 3 个任务且失败率比之前高 30 个百分点以上才报 WARN（经验阈值）。要中文失败原因时加 `--out=<文件>`，scp 回来看。
 6. `node scan-classifier.mjs --days=3`：整品识别的 `classified / unknown / badJson` 计数，**`badJson` > 0 就要汇报**。`scan-classifier` 会静默跳过读不到的文件，统计只说明实际读到的记录。

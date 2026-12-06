@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright'
+import { chromium, type Page } from 'playwright'
 import { expect, it, vi } from 'vitest'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -15,6 +15,7 @@ import { newEnglishPage } from './support.ts'
 const workspacePackage = fileURLToPath(new URL('../../../packages/experimental/video-remake/package.json', import.meta.url))
 const snapshot = fileURLToPath(new URL('../../../snapshots/web/video-remake/', import.meta.url))
 const imageFixture = fileURLToPath(new URL('../../../snapshots/session/read-image/workspace/red.png', import.meta.url))
+const videoFixture = fileURLToPath(new URL('./fixtures/video-remake-preview.mp4', import.meta.url))
 const fixtureSession = SessionId('baoluo-video-remake-test')
 const title = 'Remake request test'
 const filename = '07-换产品-15秒.mp4'
@@ -41,6 +42,10 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         let page = await newEnglishPage(browser)
         let jobId = ''
         let sessionId = fixtureSession
+        let unread: { jobId: string; sessionId: SessionId; seq: number } | undefined
+        let previewAvailable = false
+        let watched = 0
+        const clip = await readFile(videoFixture)
         const attempts: string[] = []
         const errors: string[] = []
         page.on('pageerror', (error) => { errors.push(error.message) })
@@ -49,9 +54,30 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
           body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
         })
-        await page.route('**/api/video-remake/**', async (route) => {
+        const routeGateway = (browserPage: Page) => browserPage.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           attempts.push(path)
+          if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: unread === undefined ? [] : [unread] } }); return }
+          if (path.endsWith('/seen')) {
+            expect(path).toBe('/api/video-remake/jobs/' + unread?.jobId + '/seen')
+            expect(route.request().method()).toBe('POST')
+            unread = undefined
+            watched++
+            await route.fulfill({ status: 204 })
+            return
+          }
+          if (path.endsWith('/preview')) {
+            if (!previewAvailable) { await route.fulfill({ status: 404 }); return }
+            const range = /^bytes=(\d+)-(\d*)$/u.exec(route.request().headers()['range'] ?? '')
+            const start = Number(range?.[1] ?? 0)
+            const end = range?.[2] ? Number(range[2]) : clip.length - 1
+            await route.fulfill({
+              status: range === null ? 200 : 206, contentType: 'video/mp4',
+              headers: { 'accept-ranges': 'bytes', ...(range === null ? {} : { 'content-range': `bytes ${start}-${end}/${clip.length}` }) },
+              body: clip.subarray(start, end + 1),
+            })
+            return
+          }
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
           if (path.endsWith('/jobs')) {
             const body = route.request().postDataJSON() as { jobId: string; sessionId: string }
@@ -68,19 +94,23 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           }
           await route.fulfill({ json: { id: jobId, stage: path.endsWith('/submit') ? 'pending' : 'staging' } })
         })
+        await routeGateway(page)
         const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video workspace')
         const expectListed = async (): Promise<void> => {
           const { items } = await scaffold.ctx.sessionController.list({}, new AbortController().signal)
           expect(items.find(item => item.sessionId === sessionId)).toMatchObject({ blank: false })
         }
-        const openOriginal = async (expectedTitle: string | RegExp): Promise<void> => {
+        const openOriginal = async (expectedTitle: string | RegExp, beforeOpen?: () => Promise<void>): Promise<void> => {
           await page.addInitScript((workspaceId) => {
             localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
               groupBy: 'workspace', orderBy: 'updated', groupExpansion: { [workspaceId]: true },
               sessionOrderByAccount: {}, archivedFilter: 'default',
             }))
           }, workspace.id)
+          const baseline = page.waitForResponse(response => response.url().endsWith('/api/video-remake/deliveries') && response.ok())
           await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+          await baseline
+          await beforeOpen?.()
           await page.getByRole('treeitem').filter({ has: page.getByText(expectedTitle, { exact: true }) }).click({ timeout: 15_000 })
         }
         await page.goto(scaffold.authenticatedUrl)
@@ -174,12 +204,24 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await page.getByRole('treeitem').filter({ has: page.getByText(remakeTitle) }).waitFor()
         await page.context().close()
         expect((await notify('delivered', 'Bearer invalid')).status).toBe(401)
-        expect((await notify('delivered')).status).toBe(200)
-        expect((await notify('delivered')).status).toBe(200)
+        const received = await notify('delivered')
+        expect(received.status).toBe(200)
+        const acknowledgement = await received.json() as { ok: true; seq: number }
+        expect(acknowledgement).toEqual({ ok: true, seq: expect.any(Number) })
+        expect(await (await notify('delivered')).json()).toEqual(acknowledgement)
+        unread = { jobId, sessionId, seq: acknowledgement.seq }
         page = await newEnglishPage(browser)
-        await openOriginal(remakeTitle)
+        await routeGateway(page)
+        const marker = page.locator('[data-video-remake-unread]')
+        const toast = page.getByRole('button', { name: 'View delivery', exact: true })
+        await openOriginal(remakeTitle, async () => {
+          await marker.waitFor()
+          expect(await toast.count()).toBe(0)
+        })
         await page.getByText(filename, { exact: true }).waitFor()
         expect(await page.getByText(filename, { exact: true }).count()).toBe(1)
+        await expect.poll(() => watched).toBe(1)
+        await marker.waitFor({ state: 'detached' })
         if (mode === 'replay') {
           sessionId = fixtureSession
           await seedSession(scaffold, await readFile(fixture, 'utf8'), sessionId)
@@ -198,6 +240,47 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         expect(await page.getByRole('button', { name: 'Copy path' }).count()).toBe(1)
         await compareOrRefreshGolden(join(snapshot, 'delivery.expected.md'),
           await captureStableAria(page, '[data-video-remake-delivery]', scaffold.workspaceCwd), mode)
+
+        const original = sessionId
+        const fixtureText = await readFile(fixture, 'utf8')
+        const other = await seedSession(scaffold, fixtureText, 'baoluo-video-remake-other')
+        await workspace.attachSession(other)
+        await scaffold.ctx.sessionController.rename({ sessionId: other, title: 'Other conversation' })
+        await openOriginal('Other conversation')
+        sessionId = original
+        jobId = 'a0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+        expect((await notify('submitted')).status).toBe(200)
+        const second = await notify('delivered')
+        expect(second.status).toBe(200)
+        const { seq } = await second.json() as { seq: number }
+        unread = { jobId, sessionId, seq }
+        await toast.waitFor()
+        await marker.waitFor()
+        await toast.click()
+        const card = page.locator('[data-video-remake-delivery]').last()
+        await card.getByText('Video remake delivered').waitFor()
+        await expect.poll(() => watched).toBe(2)
+        await card.getByRole('button', { name: 'Play preview' }).click()
+        await card.getByText('Preview is unavailable. Copy the path to open the finished video.').waitFor()
+        expect(await card.getByRole('button', { name: 'Copy path' }).isEnabled()).toBe(true)
+        previewAvailable = true
+        await card.getByRole('button', { name: 'Retry preview' }).click()
+        const player = card.locator('video')
+        await expect.poll(() => player.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
+        expect(await player.getAttribute('controlsList')).toBe('nodownload')
+        const seekTime = await player.evaluate(async (element) => {
+          const video = element as HTMLVideoElement
+          video.pause()
+          const sought = new Promise<void>((resolve) => { video.addEventListener('seeked', () => { resolve() }, { once: true }) })
+          video.currentTime = 2
+          await sought
+          return video.currentTime
+        }, undefined, { timeout: 5000 })
+        expect(seekTime).toBeCloseTo(2, 1)
+        await page.reload()
+        await page.locator('[data-video-remake-delivery]').last().waitFor()
+        expect(await marker.count()).toBe(0)
+        expect(await toast.count()).toBe(0)
       } finally {
         await browser.close()
       }

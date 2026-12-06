@@ -85,6 +85,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
+          if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: [] } }); return }
           actions.push(path)
           if (path.endsWith('/deliver')) {
             expect(route.request().postDataJSON()).toEqual({})

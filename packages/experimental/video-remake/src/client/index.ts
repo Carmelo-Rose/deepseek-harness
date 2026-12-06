@@ -5,10 +5,13 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-generate-video/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { definitionFor } from './definition.ts'
+import { createDeliveryNotices } from './delivery-notices.ts'
+import { DeliveryToast, DeliveryUnread } from './DeliveryNotices.tsx'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { OperatorCard } from './OperatorCard.tsx'
 import { operatorDefinition } from './operator-definition.ts'
@@ -31,9 +34,22 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-status')), 'video-remake: status node')
   ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-delivery')), 'video-remake: delivery node')
   ctx.effect(() => ctx.uiConversation.events.register(operatorDefinition), 'video-remake: operator node')
+  const notices = createDeliveryNotices(ctx)
+  ctx.effect(notices.start, 'video-remake: delivery notices')
+  const hooks = { deliveries: notices.state }
+  ctx.slots.inject('sidebar.session.row.trailing', () => ctx.slots.register({
+    name: 'sidebar.session.row.trailing', id: 'video-remake-unread', locale, inject: () => ({ hooks }),
+  }, DeliveryUnread))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'video-remake-delivery-toast', locale,
+    inject: () => ({ hooks, reveal: notices.reveal, dismiss: notices.dismiss }),
+  }, DeliveryToast))
   ctx.slots.inject('conversation.chat.node', function* () {
     yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-status', locale }, RemakeStatus)
-    yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-delivery', locale }, RemakeDelivery)
+    yield ctx.slots.register({
+      name: 'conversation.chat.node', key: 'video-remake-delivery', locale,
+      inject: (sessionId: SessionId) => ({ hooks, sessionId, seen: notices.seen, landed: notices.landed }),
+    }, RemakeDelivery)
     yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-operator', locale: 'videoRemakeOperator' }, OperatorCard)
   })
   const requested = new URLSearchParams(window.location.search).get('session')

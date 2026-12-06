@@ -53,6 +53,8 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 <a id="recommendation-cards"></a>
 ## 推荐卡片
 
+要按租户角色管理推荐选品权限，在 `luopan-report` 中设置 `requirePicksAccess: true`，并为获准的租户挂载 `@deepseek-ai/dsh-experimental-luopan-report/picks-access`。缺少授权时，推荐卡片数据、选品库操作、推荐投递、已通过凭证校验的买手及其他来源交件均返回 HTTP 403。配置的 Notion 交件同步在授权插件挂载期间运行。普通报告投递和候选接口继续执行各自的校验。
+
 `picks` 线路发布的是推荐表，而不是采集批次。`pnpm luopan:import-picks <csv> --category 围巾`（在存有 `picks.db` 的机器上运行）按表头名解析推荐表——只要求「商品」「结论」两列，列顺序和多出的列都不影响——并把一个固化批次写入 `picks.db`（`pick_batch` + `pick_item`；默认 `D:\hyk_sort\apps\luopan-picks\picks.db`，可用 `--db` 或 `LUOPAN_PICKS_DB_PATH` 覆盖）。批次 id 是来源、品类和文件字节的摘要，同一文件再次导入会复用原批次。导入时还会从采集端的 `compass.db`（`--compass`，默认 `LUOPAN_DB_PATH` 或服务机路径；先查快照，再查异动）把每个商品最新的主图和抖音商品链接复制进该行；商品未被采集过或 `compass.db` 不可读时留空，不会失败，再次导入同一文件会补上仍为空的值。随后 `--gateway <url>` 带共享 token 发送 `{ version: 1, lane: "picks", batchId }`，由 gateway 分发；`--backend <url>` 把完整信封直接发给一个后端，用于本地测试。
 
 `picks` 投递从 `picks.db` 而不是 `compass.db` 读批次，并跳过范围校验（推荐表不是榜单切片）。它折叠进 `luopan-picks-<日期>`（标题 `推荐 · <日期>`，日期取导入时的北京日期），成为一条只带计数的 `luopan/picks-published` 事件——品类、来源、榜单窗口、各结论行数，以及 `revision`（当天该品类已有几张表，改过的表因此显示为更新版）。host 侧 `luopanPicks` 投影让重复投递和 `luopanReports` 一样幂等，应答的 `url` 是 `/?session=<id>&picks=<n>`。
@@ -89,6 +91,7 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 | `busyTimeoutMs` | `10000` | 单条语句等待采集端写锁的毫秒数。 |
 | `defaultWorkspace` | `''` | 投递未指名 workspace 时使用的注册表 id 或路径；为空则任务不挂到任何 Workspace。 |
 | `picksDbPath` | `D:\hyk_sort\apps\luopan-picks\picks.db` | `picks` 线路读取的推荐库 `picks.db` 的绝对路径。 |
+| `requirePicksAccess` | `false` | 读取、写入或投递推荐选品时要求单独的租户授权。 |
 | `recommendationDbPath` | `''` | 算法打分用的只读 `compass.db` 副本。为空时，若设置了 `DSH_HOME`，则用 `$DSH_HOME/compass.db`，从不用 `dbPath`。 |
 | `buyerSnapshotPath` | `''` | 买手交件 CSV 文件或目录。为空时，若设置了 `DSH_HOME`，则用 `$DSH_HOME/buyer-picks`。 |
 | `buyerSubmissionTokenFile` | `''` | 买手提交接口专用的写入凭证文件。为空时关闭写入。相对路径按后端工作目录解析。 |
