@@ -67,6 +67,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
   private cleanup: Promise<void> | undefined
   private managedOwnerCleaned = false
   private exited = false
+  private windowsPtyClose: { error: unknown } | null | undefined
   private outputPaused = false
   private trackedDescendants: ProcessIdentity[] = []
   private activityRevision = 0
@@ -124,6 +125,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
         signal: signalName(exitSignal),
       }
       try {
+        if (this.platform === 'win32' && this.supportsWindowsPtyClose()) this.closeWindowsPty()
         this.outcome.resolve(this.resolveManagedOutcome?.(outcome) ?? outcome)
       } catch (error) {
         this.outcome.reject(error)
@@ -244,20 +246,35 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
   }
 
   private forceStopShell(): void {
-    if (this.exited) return
+    if (this.exited) {
+      this.closeWindowsPtyForHostExit()
+      return
+    }
     if (this.rootIdentity !== undefined) {
       try {
         this.inspector.signalProcess(this.rootIdentity, 'SIGKILL')
       } catch (_rootExitedDuringHostExit) {
         // Exact identity signalling contains both exit races and PID reuse.
       }
+      this.closeWindowsPtyForHostExit()
       return
     }
+    if (this.closeWindowsPtyForHostExit()) return
     try {
-      this.terminal.kill('SIGKILL')
+      if (this.platform === 'win32') this.terminal.kill()
+      else this.terminal.kill('SIGKILL')
     } catch (_unidentifiedShellExitedDuringHostExit) {
       // Without a captured identity, node-pty is the only root kill primitive.
     }
+  }
+
+  private closeWindowsPtyForHostExit(): boolean {
+    if (this.platform !== 'win32' || !this.supportsWindowsPtyClose()) return false
+    try { this.closeWindowsPty() }
+    catch (_conptyCloseFailedDuringHostExit) {
+      // Host exit cannot await or retry a close with unknown native state.
+    }
+    return true
   }
 
   private survivors(members: ProcessIdentity[], observed: ProcessSnapshot): ProcessIdentity[] {
@@ -393,6 +410,29 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
       await this.waitForWindowsShellExit()
     }
     if (!shellGone()) throw new Error(`terminal cleanup failed; surviving pid: ${this.pid}`)
+    const waitForClose = this.terminal.waitForConptyClose
+    if (this.terminal.closeConptyResources !== undefined && waitForClose !== undefined) {
+      this.closeWindowsPty()
+      await waitForClose.call(this.terminal)
+    }
+  }
+
+  private supportsWindowsPtyClose(): boolean {
+    return this.terminal.closeConptyResources !== undefined && this.terminal.waitForConptyClose !== undefined
+  }
+
+  private closeWindowsPty(): void {
+    if (this.windowsPtyClose !== undefined) {
+      if (this.windowsPtyClose !== null) throw this.windowsPtyClose.error
+      return
+    }
+    const close = this.terminal.closeConptyResources
+    if (close === undefined) throw new Error('ConPTY close operation unavailable')
+    // node-pty's bundled ConPTY owns an input pipe and output worker after shell exit.
+    // Set the state before closing: a synchronous exit callback may re-enter this method.
+    this.windowsPtyClose = null
+    try { close.call(this.terminal) }
+    catch (error) { this.windowsPtyClose = { error }; throw error }
   }
 
   private async waitForWindowsShellExit(): Promise<void> {
