@@ -759,6 +759,165 @@ describe('LocalTerminalHandle on Windows', () => {
     await expect(handle.terminate()).rejects.toThrow('process raced')
   })
 
+  it('waits for ConPTY resources after a native close failure', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    pty.closePromise = close.promise
+    pty.throwKill = true
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    const failedDone = expect(handle.done).rejects.toThrow('process raced')
+    pty.emitExit()
+    await failedDone
+
+    let settled = false
+    const stopping = handle.terminate()
+    const failed = expect(stopping).rejects.toThrow('process raced')
+    void stopping.finally(() => { settled = true }).catch(() => {})
+    await new Promise(resolve => setImmediate(resolve))
+    expect(settled).toBe(false)
+    close.resolve(undefined)
+    await failed
+    expect(settled).toBe(true)
+  })
+
+  it('waits for ConPTY resources when an unidentified shell exits during termination', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    pty.closePromise = close.promise
+    pty.closeConptyResources = () => { pty.emitExit(); throw new Error('native close failed') }
+    const inspector = new FakeInspector()
+    inspector.root = undefined
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+    const completedDone = expect(handle.done).resolves.toMatchObject({ exitCode: 0 })
+    const stopping = handle.terminate()
+    const failed = expect(stopping).rejects.toThrow('native close failed')
+    let settled = false
+    void stopping.finally(() => { settled = true }).catch(() => {})
+    await completedDone
+    await new Promise(resolve => setImmediate(resolve))
+    expect(settled).toBe(false)
+    close.resolve(undefined)
+    await failed
+  })
+
+  it('joins the worker before reporting an unidentified surviving shell and close failure', async () => {
+    vi.useFakeTimers()
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    pty.closePromise = close.promise
+    pty.closeConptyResources = () => { throw new Error('native close failed') }
+    pty.kill = () => { throw new Error('native close failed') }
+    const inspector = new FakeInspector()
+    inspector.root = undefined
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+    let settled = false
+    const stopping = handle.terminate()
+    const failed = expect(stopping).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'terminal cleanup failed; surviving pid: 123' }), expect.objectContaining({ message: 'native close failed' })],
+    })
+    void stopping.finally(() => { settled = true }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(25)
+    expect(settled).toBe(false)
+    close.resolve(undefined)
+    await failed
+  })
+
+  it('retains survivor, native close, and worker failures for an unidentified shell', async () => {
+    vi.useFakeTimers()
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    void close.promise.catch(() => {})
+    pty.closePromise = close.promise
+    pty.closeConptyResources = () => { throw new Error('native close failed') }
+    const inspector = new FakeInspector()
+    inspector.root = undefined
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+    const failed = expect(handle.terminate()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'terminal cleanup failed; surviving pid: 123' }), expect.objectContaining({ message: 'native close failed' }), expect.objectContaining({ message: 'worker failed' })],
+    })
+    await vi.advanceTimersByTimeAsync(25)
+    close.reject(new Error('worker failed'))
+    await failed
+  })
+
+  it('reports both native close and worker failures after cleanup', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    void close.promise.catch(() => {})
+    pty.closePromise = close.promise
+    pty.throwKill = true
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    const failedDone = expect(handle.done).rejects.toThrow('process raced')
+    pty.emitExit()
+    await failedDone
+
+    const failed = expect(handle.terminate()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'process raced' }), expect.objectContaining({ message: 'worker failed' })],
+    })
+    close.reject(new Error('worker failed'))
+    await failed
+  })
+
+  it('joins an already closing PTY even when process inspection fails', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    pty.closePromise = close.promise
+    const inspector = new FakeInspector()
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+    const snapshot = inspector.snapshot.bind(inspector)
+    pty.emitExit()
+    inspector.snapshot = () => { throw new Error('process table unavailable') }
+
+    let settled = false
+    const stopping = handle.terminate()
+    const failed = expect(stopping).rejects.toThrow('process table unavailable')
+    void stopping.finally(() => { settled = true }).catch(() => {})
+    await new Promise(resolve => setImmediate(resolve))
+    expect(settled).toBe(false)
+    close.resolve(undefined)
+    await failed
+    inspector.snapshot = snapshot
+    await expect(handle.terminate()).resolves.toBeUndefined()
+    expect(pty.kills).toEqual(['SIGHUP'])
+  })
+
+  it('reports inspection and worker failures together', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    void close.promise.catch(() => {})
+    pty.closePromise = close.promise
+    const inspector = new FakeInspector()
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+    pty.emitExit()
+    inspector.snapshot = () => { throw new Error('process table unavailable') }
+
+    const failed = expect(handle.terminate()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'process table unavailable' }), expect.objectContaining({ message: 'worker failed' })],
+    })
+    close.reject(new Error('worker failed'))
+    await failed
+  })
+
+  it('reports inspection, native close, and worker failures together', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    void close.promise.catch(() => {})
+    pty.closePromise = close.promise
+    pty.throwKill = true
+    const inspector = new FakeInspector()
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+    const failedDone = expect(handle.done).rejects.toThrow('process raced')
+    pty.emitExit()
+    await failedDone
+    inspector.snapshot = () => { throw new Error('process table unavailable') }
+
+    const failed = expect(handle.terminate()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'process table unavailable' }), expect.objectContaining({ message: 'process raced' }), expect.objectContaining({ message: 'worker failed' })],
+    })
+    close.reject(new Error('worker failed'))
+    await failed
+  })
+
   it('does not finish termination until the ConPTY worker has exited', async () => {
     const pty = new FakePty()
     const close = Promise.withResolvers<undefined>()
