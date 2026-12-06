@@ -18,9 +18,11 @@ class FakePty {
   readonly resize = vi.fn()
   readonly writes: string[] = []
   readonly kills: string[] = []
+  closePromise: Promise<void> = Promise.resolve()
   autoExitOnKill = true
   throwKill = false
   onKill?: () => void
+  private conptyCloseStarted = false
   private readonly dataListeners = new Set<(data: string) => void>()
   private readonly exitListeners = new Set<(event: { exitCode: number; signal?: number }) => void>()
 
@@ -44,8 +46,17 @@ class FakePty {
 
   write(data: string): void { this.writes.push(data) }
 
+  waitForConptyClose: (() => Promise<void>) | undefined = () => this.closePromise
+
+  closeConptyResources: (() => void) | undefined = () => {
+    if (this.conptyCloseStarted) return
+    this.conptyCloseStarted = true
+    this.kill()
+  }
+
   kill(signal?: string): void {
     if (this.throwKill) throw new Error('process raced')
+    if (signal === undefined) this.conptyCloseStarted = true
     this.kills.push(signal ?? 'SIGHUP')
     this.onKill?.()
     if (this.autoExitOnKill) this.emitExit(0, signal === 'SIGKILL' ? 9 : 15)
@@ -723,6 +734,122 @@ describe('LocalTerminalHandle', () => {
 describe('LocalTerminalHandle on Windows', () => {
   const win32 = 'win32' as NodeJS.Platform
 
+  it('closes the terminal once after natural exit and preserves its outcome and output', async () => {
+    const pty = new FakePty()
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    const output: Buffer[] = []
+    handle.output.on('data', (chunk: Buffer) => { output.push(chunk) })
+    pty.emitData('last output')
+    pty.emitExit(0)
+
+    await expect(handle.done).resolves.toEqual({ exitCode: 0, signal: null })
+    await handle.terminate()
+    await handle.terminate()
+    expect(Buffer.concat(output).toString()).toBe('last output')
+    expect(pty.kills).toEqual(['SIGHUP'])
+  })
+
+  it('reports a terminal close failure instead of claiming cleanup succeeded', async () => {
+    const pty = new FakePty()
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    const failed = expect(handle.done).rejects.toThrow('process raced')
+    pty.throwKill = true
+    pty.emitExit()
+    await failed
+    await expect(handle.terminate()).rejects.toThrow('process raced')
+  })
+
+  it('does not finish termination until the ConPTY worker has exited', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    pty.closePromise = close.promise
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    pty.emitExit()
+    let settled = false
+    const stopping = handle.terminate().then(() => { settled = true })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(settled).toBe(false)
+    close.resolve(undefined)
+    await stopping
+    expect(settled).toBe(true)
+  })
+
+  it('reports a failed ConPTY worker shutdown', async () => {
+    const pty = new FakePty()
+    const close = Promise.withResolvers<undefined>()
+    void close.promise.catch(() => {})
+    pty.closePromise = close.promise
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    pty.emitExit()
+    const failed = expect(handle.terminate()).rejects.toThrow('worker failed')
+    close.reject(new Error('worker failed'))
+    await failed
+  })
+
+  it('preserves existing behavior when the node-pty close method is unavailable', async () => {
+    const pty = new FakePty()
+    pty.waitForConptyClose = undefined
+    const handle = new LocalTerminalHandle(pty.asPty(), new FakeInspector(), 10, win32)
+    pty.emitExit()
+    await expect(handle.done).resolves.toEqual({ exitCode: 0, signal: null })
+    await expect(handle.terminate()).resolves.toBeUndefined()
+    expect(pty.kills).toEqual([])
+  })
+
+  it('closes the PTY only once when host exit triggers the exit callback synchronously', async () => {
+    const pty = new FakePty()
+    const inspector = new FakeInspector()
+    inspector.root = undefined
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+
+    handle.terminateForHostExit()
+    await handle.done
+    await handle.terminate()
+    expect(pty.kills).toEqual(['SIGHUP'])
+  })
+
+  it.each([false, true])('closes an unready Windows PTY on host exit with captured identity=%s', (hasIdentity) => {
+    const pty = new FakePty()
+    const inspector = new FakeInspector()
+    if (hasIdentity) inspector.alive.add(pty.pid)
+    else inspector.root = undefined
+    let deferred = 0
+    let closed = 0
+    pty.kill = () => { deferred++ }
+    pty.closeConptyResources = () => { closed++ }
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+
+    handle.terminateForHostExit()
+    handle.terminateForHostExit()
+    expect(deferred).toBe(0)
+    expect(closed).toBe(1)
+    expect(inspector.processes).toEqual(hasIdentity ? [[123, 'SIGKILL']] : [])
+  })
+
+  it('still closes the Windows PTY if identity-fenced host-exit signalling fails', () => {
+    const pty = new FakePty()
+    const inspector = new FakeInspector()
+    inspector.alive.add(pty.pid)
+    inspector.throwProcess = true
+    let closed = 0
+    pty.closeConptyResources = () => { closed++ }
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+
+    expect(() => { handle.terminateForHostExit() }).not.toThrow()
+    expect(closed).toBe(1)
+  })
+
+  it('retains the unpatched Windows host-exit fallback without a captured identity', () => {
+    const pty = new FakePty()
+    pty.waitForConptyClose = undefined
+    const inspector = new FakeInspector()
+    inspector.root = undefined
+    const handle = new LocalTerminalHandle(pty.asPty(), inspector, 10, win32)
+
+    handle.terminateForHostExit()
+    expect(pty.kills).toEqual(['SIGHUP'])
+  })
+
   it('delivers SIGINT as a Ctrl-C input write without inspector signalling', async () => {
     const pty = new FakePty()
     const inspector = new FakeInspector()
@@ -755,7 +882,7 @@ describe('LocalTerminalHandle on Windows', () => {
     await expect(handle.signalForeground('SIGKILL')).rejects.toThrow('terminate the terminal session')
   })
 
-  it('escalates the shell through taskkill tiers instead of node-pty signal kills', async () => {
+  it('uses taskkill to stop the shell and closes the PTY after the shell exits', async () => {
     vi.useFakeTimers()
     const pty = new FakePty()
     const inspector = new FakeInspector()
@@ -764,12 +891,12 @@ describe('LocalTerminalHandle on Windows', () => {
     const quiescent = handle.terminate()
     await vi.advanceTimersByTimeAsync(5)
     expect(inspector.processes).toEqual([[123, 'SIGTERM']])
-    expect(pty.kills).toEqual([])
+    expect(pty.kills).toEqual(['SIGHUP'])
 
     pty.emitExit()
     await quiescent
     expect(inspector.processes).toEqual([[123, 'SIGTERM']])
-    expect(pty.kills).toEqual([])
+    expect(pty.kills).toEqual(['SIGHUP'])
   })
 
   it('reports a shell that survives both taskkill tiers', async () => {
@@ -787,6 +914,7 @@ describe('LocalTerminalHandle on Windows', () => {
 
     pty.emitExit()
     await handle.terminate()
+    expect(pty.kills).toEqual(['SIGHUP'])
   })
 
   it('skips taskkill escalation entirely when the shell already exited', async () => {
@@ -797,7 +925,7 @@ describe('LocalTerminalHandle on Windows', () => {
     pty.emitExit()
     await handle.terminate()
     expect(inspector.processes).toEqual([])
-    expect(pty.kills).toEqual([])
+    expect(pty.kills).toEqual(['SIGHUP'])
   })
 
   it('falls back to the bare node-pty kill when the shell identity was never observable', async () => {
