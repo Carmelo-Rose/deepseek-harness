@@ -2,6 +2,7 @@
 // usage: node cand-verify.mjs <release dir> <built clone dir> <commit sha> <gateway release dir>
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { patchRuntimeDependencies } from './patch-runtime-dependencies.mjs'
 
 // The runtime layout names this file with a word the repository's verify-concrete-terms gate rejects in tracked
 // files, so the name is spelled in two parts.
@@ -95,6 +96,14 @@ const packedByName = new Map(pack.map(entry => [entry.name, entry.version]))
 const drift = Object.entries(versions).filter(([name, version]) => packedByName.has(name) && packedByName.get(name) !== version)
 check(drift.length === 0, `installed versions differ from packed: ${drift.slice(0, 10).map(([n, v]) => `${n}@${v}`).join(', ')}`)
 notes.push(`${String(Object.keys(versions).length)} @deepseek-ai packages installed`)
+
+// The workspace's third-party patches must survive npm installation.
+try {
+  const patched = patchRuntimeDependencies(rel, work, 'check')
+  notes.push(`${String(patched.length)} installed workspace-patched dependencies verified`)
+} catch (error) {
+  problems.push(`workspace dependency patches: ${error instanceof Error ? error.message : String(error)}`)
+}
 
 // 5. origin record
 const record = readJson(join(work, '.dsh-build', 'client-build-environment.json'))

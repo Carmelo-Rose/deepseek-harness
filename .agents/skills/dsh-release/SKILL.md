@@ -41,6 +41,8 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 | `scripts/release/examples/` | 热修、registry 切换、**改 overlay 的封印与切换**（`seal-temp-gateway`、`switch-with-overlay`，用法见「常规发布的坑」）的包装脚本模板；热修和 registry 的里面是 `<...>` 占位符，复制后改成本次的值，没改完脚本会拒绝运行 | 写操作 |
 | `scripts/real-run/` | 商品套图真实出图工具（`pset-*`），见「商品套图真实出图」 | **会发起真实任务、会生成一次性登录链接，只在用户点名时用** |
 
+`patch-runtime-dependencies.mjs` 使用候选源码的 `pnpm-workspace.yaml` 对 npm 安装后的精确包名和版本逐包应用补丁；`cand-verify.mjs` 检查已安装副本及消费者的精确依赖解析。中途中断可能留下部分补丁：未封印时可重新运行 apply 与 check，或按安装流程新建候选；校验失败就停止发布。现有封印不涵盖第三方 `node_modules` 文件，封印前必须完成补丁检查，封印后禁止再应用补丁。
+
 ## 硬规则
 
 1. 没有用户明确的正式命令（P0 里给出提交并选定执行方式），不碰 :9090、`D:\hyk_sort\releases\`、`D:\hyk_sort\dsh-lan`。**一条龙授权只对这一次发布、这一个提交有效**，不延续到下一次。
