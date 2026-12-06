@@ -124,7 +124,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 **P1 前置核对（只读，不需要放行）**
 
-1. **看线上现状**：`release-check.ps1` 的 `repoRoot` 如果不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。这种情况新 runtime 要对着 Console 里配的那个网关目录封印，并告诉用户这次重启会两套一起生效。
+1. **看线上现状**：`release-check.ps1` 从 `gateway.config.yaml` 的 YAML 或 JSON 内容读取 `harness.repoRoot`。如果 `repoRoot` 不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。这种情况新 runtime 要对着 Console 里配的那个网关目录封印，并告诉用户这次重启会两套一起生效。
 2. **查漏掉的热修**：`git cherry -v <新提交> <线上 release 的提交>`，标 `+` 的是「线上有、新提交没有」，直接从 main 打包会弄丢它们（2026-10-14 的 image2 回归）。
 3. **registry 是否存在**：`state/tenant-deployments.json` 在不在。**2026-11-06 15:41 已被退役**，此时租户按 `repoRoot` 启动，只切 `repoRoot` 就够；文件回来了就要走 registry 配方（见 P3）。
 4. **更新日志**：先读台账（有无 `待写`），再按上节决定处理方式并跑硬检查。**写草稿前先对一遍 PR 清单，不要只看 `git log --first-parent`**：`gh pr list -R Carmelo-Rose/deepseek-harness --state merged --limit 60 --json number,title,mergedAt`（取上次发布之后的）和 `--state open`。已合并的每个 PR 都要判断「用户在界面上看得到吗」，逐个读 PR 描述的 Behavior changes，别凭标题。**未合并但可合并的 PR 要在 P0 问用户带不带**（2026-11-14 用户问「图片生成编辑功能没有吗」，那是 #283，当时还是 open；漏看过 #269/#271/#273 三条）。要带就让用户授权后 `gh pr merge <n> --squash`，合并后本地 `git pull --rebase --autostash origin main`，再换提交重建——所以这一步必须在构建之前做完，更新日志是打进客户端包的，改了就得重建一次（约 8 分钟）。
@@ -148,7 +148,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 **P2 构建·安装·封印（从这里开始需要放行；都在 `C:\Users\AILAB\dsh-tmp\`）**
 
 1. 代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（`dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已有这个提交的候选目录（`baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用。
-2. `cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>` → `cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>` → `node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级，用后台执行。`cand-install` 已自动钉住线上 vitest 版本（原来每次都要手动续装）；安装被中断必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。
+2. `cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>` → `cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>` → `node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级，用后台执行。`cand-install` 已自动钉住线上 vitest 版本（原来每次都要手动续装）；安装被中断必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。如需把本次已打包但 bundle 未列出的依赖加入部署包，先在同一 PowerShell 会话将 `DSH_RELEASE_BUNDLE_EXTRA` 设为逗号分隔的包名（逗号间不留空格），再运行 `cand-install.ps1`；每个包必须出现在本次 `pack-manifest.json`，bundle 会固定到该包的本次打包版本。
 3. **封印（必做）**：网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
    - 构建克隆目录里：`node --import tsx/esm C:\Users\AILAB\dsh-tmp\seal-cand.mjs <克隆目录> <候选 release 目录> <网关策略目录>`，或包装脚本 `seal-run.ps1 -Src <克隆目录> -Rt <候选 release 目录> -Gw <网关策略目录> [-LiveRt <当前线上 release>]`（封印后顺带做两次只读校验）。
    - 网关策略目录取 `tenant-runner` 命令行里 `--patch <目录>\tenant.cordis.patch.yml` 的 `<目录>`，**不是** `dist\tenant-runner.js` 所在目录，否则误报 `file changed after export`。
@@ -248,7 +248,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 `tenants\<t>\gateway-backend.log` 跨多次启动一直追加，每次启动以一行 `=== <ISO时间> spawn on port N ===` 开头；空闲 30 分钟被网关停掉会写 `=== stopped by gateway: idle … ===`。`dsh web: http://…` 横幅每次启动出现两行，**不能**用来划分启动边界。
 
-- 判断「是不是这次发布的问题」只看最后一个 `spawn on port` 之后的内容（2026-10-20 旧版 `release-check` 对整个文件搜错误，误报过一次 FAIL）。
+- 判断「是不是这次发布的问题」只看最后一个 `spawn on port` 之后的内容（2026-10-20 旧版 `release-check` 对整个文件搜错误，误报过一次 FAIL）。当 9090 与 9091 共用进程时，`release-check.ps1` 还会跳过最后一段 `spawn` 时间可解析且早于该进程启动时间的日志。
 - `latest-spawn.mjs [--since=<ISO>]`：逐租户报最近一次启动是否干净，也列出 `did not activate` 警告。
 - 日志被租户后端占用，读它要用共享读取（`[IO.File]::Open(path,'Open','Read','ReadWrite')`），读取失败必须算 FAIL，不能吞掉。
 

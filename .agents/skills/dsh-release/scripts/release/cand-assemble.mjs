@@ -41,6 +41,11 @@ try {
     if (next === undefined) throw new Error(`bundle depends on ${name}, which this checkout does not pack`)
     manifest.dependencies[name] = next
   }
+  for (const name of (process.env.DSH_RELEASE_BUNDLE_EXTRA ?? '').split(',').filter(Boolean)) {
+    const next = versionOf.get(name)
+    if (next === undefined) throw new Error(`bundle extra ${name} is not packed`)
+    manifest.dependencies[name] = next
+  }
   manifest.version = BUNDLE_VERSION
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   const file = `baoluo-deployment-bundle-${BUNDLE_VERSION}.tgz`
