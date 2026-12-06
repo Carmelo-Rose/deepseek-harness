@@ -279,6 +279,11 @@ export interface ProductPipelineBrowseEntry {
   readonly name: string
   /** `directory` can be opened; `file` is a leaf of this listing. */
   readonly kind: 'directory' | 'file'
+  /**
+   * True when this product's mapped publish folder already exists.
+   * Present only on a directory listed directly under `【商品套图-原图-运营】`.
+   */
+  readonly hasPublishedOutput?: boolean
 }
 
 /** Request for one directory level under a configured absolute browse root. */

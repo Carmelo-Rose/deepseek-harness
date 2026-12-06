@@ -486,6 +486,40 @@ describe('productPipeline Remote', () => {
         workflowId: 'hat-62604171-v1',
         range: 'main',
       })).rejects.toThrow('原图 directory is missing')
+
+      mkdirSync(join(detailRoot, operations, 'PD62610294'), { recursive: true })
+      mkdirSync(join(browseRoot, 'EMPTY1'))
+      writeFileSync(join(browseRoot, 'readme.txt'), 'note')
+      writeFileSync(join(browseRoot, 'PD62610294', 'front.jpg'), 'a')
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label: operations, relativePath: '' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'EMPTY1', kind: 'directory', hasPublishedOutput: false },
+          { name: 'PD62610294', kind: 'directory', hasPublishedOutput: true },
+          { name: 'readme.txt', kind: 'file' },
+        ] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label: operations, relativePath: 'PD62610294' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [{ name: 'front.jpg', kind: 'file' }] },
+      })
+      await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toEqual({
+        ok: true,
+        value: {
+          browseFolders,
+          browseRootLabels: [operations],
+          candidates: [],
+        },
+      })
+      const flatListed = await flat.ctx.productPipeline.listBrowseRoot({ label: operations, relativePath: '' })
+      expect(flatListed).toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'EMPTY1', kind: 'directory', hasPublishedOutput: false },
+          { name: 'PD62610294', kind: 'directory', hasPublishedOutput: true },
+          { name: 'readme.txt', kind: 'file' },
+        ] },
+      })
     } finally {
       rmSync(parent, { recursive: true, force: true })
     }

@@ -716,6 +716,7 @@ downloadHref(relativePath: string): string
  * A listed file is not a product-folder run. A directory under
  * `【商品套图-原图-运营】` is a product folder for {@link run}; other
  * browse-root directories are only another level to list.
+ * A directory at that operations root includes `hasPublishedOutput`.
  * @param request - root label and path below that root. An empty path lists the root.
  * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
  * `root-unavailable` when that directory cannot be read.
