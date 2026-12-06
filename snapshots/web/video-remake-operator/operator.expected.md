@@ -8,11 +8,11 @@
     - listitem:
       - text: Original video
       - link "original.mp4":
-        - /url: /api/video-remake/jobs/{{uuid}}/files/0?inline=1
+        - /url: api/video-remake/jobs/{{uuid}}/files/0?inline=1
     - listitem:
       - text: Product image
       - link "product.png":
-        - /url: /api/video-remake/jobs/{{uuid}}/files/1?inline=1
+        - /url: api/video-remake/jobs/{{uuid}}/files/1?inline=1
   - paragraph: Keep the original framing.
   - text: Materials folder
   - code: P:\Baoluo\Remakes\work\{{uuid}}

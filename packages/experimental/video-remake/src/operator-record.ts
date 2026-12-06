@@ -12,16 +12,16 @@ const directory = z.string().max(512).regex(/^[a-z]:\\[^\\\u0000-\u001f]+[^\u000
 const basename = z.string().min(1).max(255).regex(/^[^\\/:*?"<>|\u0000-\u001f]+$/u)
 
 const taskFields = {
-    ...job,
-    workDirectory: directory,
-    deliveryDirectory: directory,
-    tenantName: z.string().min(1).max(128).optional(),
-    requestManifest: directory.optional(),
-    deliveryManifest: directory.optional(),
-    submittedAt: z.iso.datetime({ offset: true }),
-    submitter: z.string().min(1).max(128),
-    notes: z.string().max(4000),
-    files: z.array(z.object({ role: z.enum(['source', 'product', 'person']), name: basename })).min(2).max(16),
+  ...job,
+  workDirectory: directory,
+  deliveryDirectory: directory,
+  tenantName: z.string().min(1).max(128).optional(),
+  requestManifest: directory.optional(),
+  deliveryManifest: directory.optional(),
+  submittedAt: z.iso.datetime({ offset: true }),
+  submitter: z.string().min(1).max(128),
+  notes: z.string().max(4000),
+  files: z.array(z.object({ role: z.enum(['source', 'product', 'person']), name: basename })).min(2).max(16),
 }
 
 /** Accepted callback and replay payloads for operator task cards. */

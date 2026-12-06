@@ -3660,7 +3660,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:152`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:153`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -6463,6 +6463,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-ui-script-cut` | — | [`packages/media/ui-script-cut/src/index.ts`](../packages/media/ui-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | — | [`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
+| `@deepseek-ai/dsh-video-remake` | `webServer` · `sessions` · `sessionController` · `sessionProjections` · `sessionPersistence` · `workspaceRegistry` | [`packages/experimental/video-remake/src/index.ts`](../packages/experimental/video-remake/src/index.ts) |
 | `@deepseek-ai/dsh-video-resolve` | — | [`packages/media/video-resolve/src/index.ts`](../packages/media/video-resolve/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
 | `@deepseek-ai/dsh-workspace` | `storageDomain` · `sessionPersistence` | [`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts) |

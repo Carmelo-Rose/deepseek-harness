@@ -18,7 +18,7 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
   const pending = useRef<AbortController>()
   useEffect(() => () => { pending.current?.abort() }, [])
-  const endpoint = `/api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
+  const endpoint = `api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
   const submitDelivery = async (): Promise<void> => {
     if (pending.current !== undefined || delivery !== undefined) return
     const request = new AbortController()

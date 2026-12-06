@@ -9,10 +9,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { definitionFor } from './definition.ts'
-import { en, zh } from './locales.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { OperatorCard } from './OperatorCard.tsx'
 import { operatorDefinition } from './operator-definition.ts'
-import { en as operatorEn, zh as operatorZh } from './operator-locales.ts'
+import { de as operatorDe, en as operatorEn, es as operatorEs, fr as operatorFr, ja as operatorJa, pt as operatorPt, ru as operatorRu, zh as operatorZh } from './operator-locales.ts'
 import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { createRemakeDraft, remakeTool } from './draft.ts'
@@ -26,8 +26,8 @@ export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'convers
 export function apply(ctx: Context): void {
   const locale = 'videoRemake'
   const t = ctx.locale.bind(locale)
-  ctx.effect(() => ctx.locale.register(locale, { en, zh }), 'video-remake: locale')
-  ctx.effect(() => ctx.locale.register('videoRemakeOperator', { en: operatorEn, zh: operatorZh }), 'video-remake: operator locale')
+  ctx.effect(() => ctx.locale.register(locale, { en, zh, ja, es, fr, de, ru, pt }), 'video-remake: locale')
+  ctx.effect(() => ctx.locale.register('videoRemakeOperator', { en: operatorEn, zh: operatorZh, ja: operatorJa, es: operatorEs, fr: operatorFr, de: operatorDe, ru: operatorRu, pt: operatorPt }), 'video-remake: operator locale')
   ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-status')), 'video-remake: status node')
   ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-delivery')), 'video-remake: delivery node')
   ctx.effect(() => ctx.uiConversation.events.register(operatorDefinition), 'video-remake: operator node')

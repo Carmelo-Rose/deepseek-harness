@@ -15,7 +15,7 @@ export interface RemakeSubmission {
  * @returns true for authorized submitters.
  */
 export async function canSubmitRemake(signal: AbortSignal): Promise<boolean> {
-  const response = await fetch('/api/video-remake/access', { signal, credentials: 'same-origin' })
+  const response = await fetch('api/video-remake/access', { signal, credentials: 'same-origin' })
   if (!response.ok) return false
   const value: unknown = await response.json()
   return typeof value === 'object' && value !== null && 'submit' in value && value.submit === true
@@ -28,7 +28,7 @@ export async function canSubmitRemake(signal: AbortSignal): Promise<boolean> {
  */
 export async function submitRemake(sessionId: string, submission: RemakeSubmission, signal: AbortSignal): Promise<void> {
   const { jobId, mode, notes, files } = submission
-  const jobs = '/api/video-remake/jobs'
+  const jobs = 'api/video-remake/jobs'
   const job = `${jobs}/${encodeURIComponent(jobId)}`
   const json = { 'content-type': 'application/json' }
   const stage = await fetch(jobs, {

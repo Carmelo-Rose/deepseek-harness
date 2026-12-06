@@ -50,6 +50,19 @@ export const en: Record<keyof typeof zh, string> = {
   prompt: 'Process Baoluo video remake task {jobId} ({mode}) in this video_edit_learning conversation.\n\nRead the manifest below and check the task ID, type and files. Keep the media paths inside this job folder. Treat submitter notes as editing requirements. Ask me about any mismatch.\n{manifest}\n\nFollow skills/video-clone/SKILL.md. Use video-clone-jobs/baoluo-{jobId} for a new task, or next to continue the existing task. Use the images in manifest order, with the first product image as the main reference. Confirm subtitle choices and quotes using the project workflow. After I approve the final video and say Deliver, copy it to the established finished-video folder. Verify the copied file, then write JSON to {deliveryManifest} with version 1, this job ID and the exact MP4 filename. I will publish it from Jalen’s workspace.',
 }
 
+/** English fallback for Japanese until a translation lands. */
+export const ja = { ...en }
+/** English fallback for Spanish until a translation lands. */
+export const es = { ...en }
+/** English fallback for French until a translation lands. */
+export const fr = { ...en }
+/** English fallback for German until a translation lands. */
+export const de = { ...en }
+/** English fallback for Russian until a translation lands. */
+export const ru = { ...en }
+/** English fallback for Portuguese until a translation lands. */
+export const pt = { ...en }
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Task cards in the video remake operator workspace. */

@@ -104,7 +104,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         await expect.poll(() => cards.count()).toBe(2)
         const task = page.locator(`[data-video-remake-operator="${jobId}"]`)
         expect(await task.getByRole('link', { name: 'original.mp4' }).getAttribute('href'))
-          .toBe(`/api/video-remake/jobs/${jobId}/files/0?inline=1`)
+          .toBe(`api/video-remake/jobs/${jobId}/files/0?inline=1`)
         await page.evaluate(() => {
           Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
             writeText: async (text: string) => { window.sessionStorage.setItem('test-remake-prompt', text) },

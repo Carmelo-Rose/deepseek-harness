@@ -1429,20 +1429,31 @@ export class ProductPipeline extends Service {
       }
       return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, candidates))
     } catch (error: unknown) {
-      if (error instanceof ProductRootFailureError) {
-        // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
-        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
-        return rejected<ProductPipelineRootUnavailable>({
-          code: 'root-unavailable',
-          reason: error.reason,
-          message: productRootFailureText(error),
-        })
-      }
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: asError(error).message,
+      return this.rejectBrowseFailure(error)
+    }
+  }
+
+  /**
+   * Map one browse-operation failure to its Remote result rejection.
+   * @param error - the caught failure; `ProductRootFailureError` carries its absolute Host path.
+   * @returns the matching rejected result union member.
+   */
+  private rejectBrowseFailure(
+    error: unknown,
+  ): ProductPipelineRejected<ProductPipelineRootUnavailable> | ProductPipelineRejected<ProductPipelineInvalidRequest> {
+    if (error instanceof ProductRootFailureError) {
+      // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
+      this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
+      return rejected<ProductPipelineRootUnavailable>({
+        code: 'root-unavailable',
+        reason: error.reason,
+        message: productRootFailureText(error),
       })
     }
+    return rejected<ProductPipelineInvalidRequest>({
+      code: 'invalid-request',
+      message: asError(error).message,
+    })
   }
 
   /**
@@ -1469,18 +1480,7 @@ export class ProductPipeline extends Service {
         entries: Object.freeze(entries.map(entry => Object.freeze({ ...entry }))),
       })
     } catch (error: unknown) {
-      if (error instanceof ProductRootFailureError) {
-        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
-        return rejected<ProductPipelineRootUnavailable>({
-          code: 'root-unavailable',
-          reason: error.reason,
-          message: productRootFailureText(error),
-        })
-      }
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: asError(error).message,
-      })
+      return this.rejectBrowseFailure(error)
     }
   }
 

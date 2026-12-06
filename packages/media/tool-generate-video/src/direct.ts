@@ -84,6 +84,18 @@ export function foldOpenVideoJobs(state: OpenVideoJobs, event: SessionEvent): Op
     ...(remake === undefined ? {} : { remake }) }] }
 }
 
+/** Whether the provider failure is one of the recoverable timeout codes. */
+function providerTimedOut(error: unknown): boolean {
+  return error instanceof HarnessError
+    && ['VIDEO_SUBMISSION_TIMEOUT', 'VIDEO_RESULT_TIMEOUT', 'VIDEO_RESULT_UNAVAILABLE'].includes(error.code)
+}
+
+/** Map a generation failure and the abort sources to the diagnostics disposition. */
+function failureDisposition(timedOut: boolean, timeout: AbortSignal, controller: AbortController): 'timeout' | 'dispose' | 'cancelled' | 'failed' {
+  return timeout.aborted || timedOut ? 'timeout'
+    : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed'
+}
+
 /** Open direct-video jobs projection used by restart recovery and tests. */
 export const openVideoJobsProjection = {
   key: 'openVideoJobs',
@@ -230,12 +242,10 @@ export class VideoGenerationService extends TypertRemoteService {
         const result = await generateVideo(this.ctx, this.config, args, refs, signal, sourceVideo, diagnostics.trace)
         checkpoint = { ...settings, status: 'succeeded', output: result.video, content: [...content, { type: 'file', attachment: result.video }] }
       } catch (error) {
-        const providerTimedOut = error instanceof HarnessError
-          && ['VIDEO_SUBMISSION_TIMEOUT', 'VIDEO_RESULT_TIMEOUT', 'VIDEO_RESULT_UNAVAILABLE'].includes(error.code)
-        await diagnostics.fail(error, timeout.aborted || providerTimedOut ? 'timeout'
-          : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed')
-        checkpoint = signal.aborted || providerTimedOut
-          ? { ...settings, content, status: 'stopped', reason: timeout.aborted || providerTimedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
+        const timedOut = providerTimedOut(error)
+        await diagnostics.fail(error, failureDisposition(timedOut, timeout, controller))
+        checkpoint = signal.aborted || timedOut
+          ? { ...settings, content, status: 'stopped', reason: timeout.aborted || timedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
           : { ...settings, content, status: 'failed', error: error instanceof Error ? error.message : String(error) }
       }
       session.append('video/generation-v2', checkpoint)
@@ -297,12 +307,10 @@ export class VideoGenerationService extends TypertRemoteService {
           }, diagnostics.trace)
         terminal = { ...settings, content: [...content, { type: 'file', attachment: video }], remake, status: 'succeeded' }
       } catch (error) {
-        const providerTimedOut = error instanceof HarnessError
-          && ['VIDEO_SUBMISSION_TIMEOUT', 'VIDEO_RESULT_TIMEOUT', 'VIDEO_RESULT_UNAVAILABLE'].includes(error.code)
-        await diagnostics.fail(error, timeout.aborted || providerTimedOut ? 'timeout'
-          : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed')
-        terminal = signal.aborted || providerTimedOut
-          ? { ...settings, content, remake, status: 'stopped', reason: timeout.aborted || providerTimedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
+        const timedOut = providerTimedOut(error)
+        await diagnostics.fail(error, failureDisposition(timedOut, timeout, controller))
+        terminal = signal.aborted || timedOut
+          ? { ...settings, content, remake, status: 'stopped', reason: timeout.aborted || timedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
           : { ...settings, content, remake, status: 'failed', error: error instanceof Error ? error.message : String(error) }
       }
       session.append('video/generation', terminal)

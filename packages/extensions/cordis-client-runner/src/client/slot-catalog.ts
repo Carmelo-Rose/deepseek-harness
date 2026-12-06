@@ -2811,7 +2811,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.video-generation.identity\', () => ctx.slots.register(\n      { name: \'conversation.video-generation.identity\', select: owner => null },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-generate-video/src/client/index.ts:47',
+    source: 'packages/client/ui-generate-video/src/client/index.ts:46',
   },
   {
     key: 'conversation.view',
