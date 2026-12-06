@@ -32,7 +32,7 @@ kind: "package-reference"
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录以 `invalid-request` 失败；`sourceRoot`、所选目录或输出根读不到时以 `root-unavailable` 失败，`reason` 区分 `missing`／`denied`／`unavailable`，消息只说明失败种类，不带 Host 绝对路径。`browseRoots` 不在这次扫描里。 |
 | `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件不能作为一次商品目录运行。`【商品套图-原图-运营】` 下的目录是货号文件夹；其他浏览根里的目录只是再列一层。该运营根下直接列出的目录带 `hasPublishedOutput`，对应成品目录已存在时为真。文件和其他列表都不带这个字段。 |
-| `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供缩略图和原图；URL 标识已校验的文件版本。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
+| `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供 240 像素 WebP 缩略图（`thumb=1`）、长边不超过 1600 像素的显示图（`w=1600`），或已校验的原文件。成功响应允许浏览器私有缓存，编码结果由 Host 预览缓存复用。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
 | `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由、配置源根目录时可用的原图预览路由，以及已配置的上传控件和上限。 |
 | `commitUpload(request)` | 把一批已上传文件整体替换为 `<uploadFolder>/<货号>/原图/`，返回可直接选中的商品路径。批次为空、超限、有重名 stem，或该货号正在本 Host 生成时拒绝，且不动现有原图。 |
@@ -55,7 +55,7 @@ kind: "package-reference"
 
 Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及可选上传路由。`GET|HEAD /api/product-pipeline/preview?relativePath=` 返回当前成品目录和位图条目；添加 `&file=` 可读取列表中的一张 JPG/JPEG/PNG/WebP 图片。预览排除私有文件和越界链接。Windows 上同一卷的盘符、UNC 和 `\\?\` 前缀仍返回该图片。`realpath` 无法解析该卷时，仅当列出的路径是普通文件且路径中没有 junction 才返回。预览禁用缓存与内容嗅探，不启动生成。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
 
-原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。路径 `【商品套图-原图-运营】/<货号>` 改为列出该浏览根子目录自己的 JPG、JPEG 和 PNG，不读取 `原图/`；品牌路径仍读取 `原图/`。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名。目录内没有支持的图片时返回空清单。添加 `file=` 可读取一张完整图片，再添加 `thumb=1` 可获取保持原比例的 WebP 缩略图。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
+原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。路径 `【商品套图-原图-运营】/<货号>` 改为列出该浏览根子目录自己的 JPG、JPEG 和 PNG，不读取 `原图/`；品牌路径仍读取 `原图/`。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名，并附带 `versions`：每个文件名对应 `mtimeMs-size`。目录内没有支持的图片时返回空清单。`file=` 读取一张图片。`thumb=1` 返回长边不超过 240 像素、保持原比例的 WebP 缩略图。`w=1600` 返回长边不超过 1600 像素的显示图：文件大于 128KiB 或任一边超过 1600 时为 WebP，否则返回原始字节。`v` 与该文件版本一致时，浏览器可以私有缓存这次响应。文件名清单和其他响应使用 `private, no-store`。版本相符的缩略图和显示图从 Host 预览缓存复用，不再重新编码。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
 
 主图、SKU 与详情成品右下角带低对比度、柔化边缘的「AI 生成」水印（12% 白色填充，搭配低透明度描边和阴影），`原图/` 保持无水印。水印在发布时只加一层；加不上水印的成品不会发布。
 
@@ -77,9 +77,9 @@ SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 
 
 `hat-it-street-style-v1` 支持详情图和整套，依工作簿详情顺序生成三张女性、三张男性独立人像。第 01–03、06 页为 1086×1448，第 04–05 页为 1254×1254。第 09 页以既有 790×688 洗护素材加当前商品配色平铺 610 像素组成；第 10 页用当前商品细节实拍或现有回退素材拼成 790×1026。六页取景正文与工作簿及 `source-map.json` 逐字一致，包含占位符；提示词组装器在正文之外添加商品参考图约束。六张未改动的源图仅作风格记录，不作为生图参考。帽子颜色、文字、刺绣、版型和材质只由当前商品实拍决定；商品本体的 logo 与织唛不是页面文字或水印，须保留。实际生成保真度仍需视觉验收。
 
-名创货架（`miniso`，order 3）列出六套纯提示词正式模板，仅支持 `images`：`miniso-winter-hat-v1`（冬帽）、`miniso-three-piece-set-v1`（三合一），共享手套品类的 `miniso-touchscreen-gloves-v1`、`miniso-antler-gloves-v1`（九页）和 `miniso-rabbit-gloves-v1`，以及 `miniso-earmuffs-v1`（耳罩）。每页都是 `model` 槽，没有母版、overlay、固定信息页或参数卡。`source-map.json` 保留原始提示词、图片锚点、JPEG 与尺寸：前五套来自工作簿 sheet `周强` 第 2–6 行，耳罩来自企微智能表 `11.28同步模板` 第 26 行。运行时取景保留场景、动作、构图和光线，但移除示例商品的配色、材质、装饰与结构描述。当前商品实拍是唯一外观参考；动作不得导致新增缺失部件或改变商品结构。保留源图仅作风格记录，不作为生图参考。预留排版区与注明后期处理的文字保持留白；只渲染页面明确印出的引号内文案。禁止擅加角落商品缩略图；冬帽海报保留底部横排小图，采用与中央商品相同的参考色位。人像页添加皮肤质感指令；静物与面料微距页用 `color: hero`。提示词约束不保证商品保真，每张生成图须与上传原图逐页对照后才能验收。[冬帽评审 overlay](../../../examples/web-cordis/product-pipeline-miniso-winter-hat.cordis.yml) 与[评审记录](../../../examples/product-template-review/miniso-winter-hat-review.json) 记录实际采样证据和未解决的偏差。
+名创货架（`miniso`，order 3）包含六套纯提示词正式模板，仅支持 `images`：`miniso-winter-hat-v1`（冬帽）、`miniso-three-piece-set-v1`（三合一），共享手套品类的 `miniso-touchscreen-gloves-v1`、`miniso-antler-gloves-v1`（九页）和 `miniso-rabbit-gloves-v1`，以及 `miniso-earmuffs-v1`（耳罩）。每页都是 `model` 槽，没有母版、overlay、固定信息页或参数卡。`source-map.json` 保留原始提示词、图片锚点、JPEG 与尺寸：前五套来自工作簿 sheet `周强` 第 2–6 行，耳罩来自企微智能表 `11.28同步模板` 第 26 行。运行时取景保留场景、动作、构图和光线，但移除示例商品的配色、材质、装饰与结构描述。当前商品实拍是唯一外观参考；动作不得导致新增缺失部件或改变商品结构。保留源图仅作风格记录，不作为生图参考。预留排版区与注明后期处理的文字保持留白；只渲染页面明确印出的引号内文案。禁止擅加角落商品缩略图；冬帽海报保留底部横排小图，采用与中央商品相同的参考色位。人像页添加皮肤质感指令；静物与面料微距页用 `color: hero`。提示词约束不保证商品保真，每张生成图须与上传原图逐页对照后才能验收。[冬帽评审 overlay](../../../examples/web-cordis/product-pipeline-miniso-winter-hat.cordis.yml) 与[评审记录](../../../examples/product-template-review/miniso-winter-hat-review.json) 记录实际采样证据和未解决的偏差。
 
-同一份企微智能表再增加九套正式纯提示词模板，每个剩余品牌-项目取提示词最完整的一条：`miniso-scarf-v1`、`miniso-baseball-cap-v1`（九页）、`miniso-two-piece-hat-v1`、`miniso-warm-mask-v1`、`fairwhale-winter-hat-v1`（九页）、`fairwhale-plaid-scarf-v1`（八页）、`fairwhale-baseball-cap-v1`（九页）、`fairwhale-earmuffs-v1`（九页）和 `fairwhale-warm-mask-v1`（九页）。规则与其余名创纯提示词模板相同。各 `source-map.json` 记录智能表记录 id、原始提示词和保留的 JPEG。提示词约束不保证商品保真，每张生成图仍须与上传原图对照后才能验收。
+同一份企微智能表再增加九套正式纯提示词模板，每个剩余品牌-项目取提示词最完整的一条：`miniso-scarf-v1`、`miniso-baseball-cap-v1`（九页）、`miniso-two-piece-hat-v1`、`miniso-warm-mask-v1`、`fairwhale-winter-hat-v1`（九页）、`fairwhale-plaid-scarf-v1`（八页）、`fairwhale-baseball-cap-v1`（九页）、`fairwhale-earmuffs-v1`（九页）和 `fairwhale-warm-mask-v1`（九页）。规则与其余名创纯提示词模板相同。各 `source-map.json` 记录智能表记录 id、原始提示词和保留的 JPEG。同一分类里其余带提示词的行也各自成为一套正式模板，一行一套。两条没有提示词的记录没有入库，围巾-通用仍是已有的 `scarf-universal-v1`。提示词约束不保证商品保真，每张生成图仍须与上传原图对照后才能验收。
 
 `scarf-universal-v1`（围巾·通用）在通用／围巾货架作为正式模板展示，仅支持 `images`。十页依次包含四张冬日木屋／雪景人像、一张静物、四张面料／流苏细节，以及本地绘制的 790×730 参数卡。`source-map.json` 固定工作表单元格、页号与 JPEG 后缀的映射；第 10 页来自 `_08` 后缀，不按文件排序。裁切的造型参考只提供人物、构图、场景与光线；颜色、织纹、流苏与织唛仅以当前商品实拍为准。固定叠图提供标题、边框和第 09 页白色分隔带。生成照片保留当前商品实拍中可见的 logo、品牌文字和织唛；禁止添加页面文字和水印的要求不适用于这些商品本体细节。输出文案不包含样例品牌、货号、材质与性能声称。`detail.parameterPage.alwaysPresent` 保留第 10 页和五个字段标签，缺失值留空；选择器不提供关闭选项。参数底图保留原始背景、标题、标签和备注，仅填充五项参数值区域。每项参数须容纳于固定行，多行或过长文本在生成前拒绝。参数在本地绘制，不发送给生图模型。正式使用前须经授权完成视觉验收，核对参考风格与实际商品细节。
 
@@ -211,6 +211,7 @@ SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体�
 - **无主体库** — 付费槽不传 `modelPairId`。逐页人物母版，或被 `identityFrom` 指定的付费人物页，都可以提供身份参考，但不保证各槽模特一致。
 - **不装历史阴影预设** — 内核只加载 `hat-ps-shadow-v2.5`。旧包、候选加载器和 `PRODUCT_MAIN_V2_ENABLED` 留在 Workbench。
 - **进程内调度** — 货号与 GPU 上限协调单个 Host。持久任务状态属于商品提供者；多个 Host 不得同时打开同一个商品任务存储。
+- **预览图缓存在单个 Host** — 编码后的 240 像素缩略图和 1600 像素显示图保存在内存和操作系统临时目录中复用。只有 URL 中的版本与文件一致时，浏览器才可以私有缓存该响应。文件名清单和未带版本的原图响应保持 `private, no-store`。另一台机器看不到这份缓存。大小和 mtime 都没变的替换文件可能复用上一份结果。
 - **阶段耗时走结构化日志** — 每次 `run` 向 `console.info` 写一行 JSON（`kind: product-pipeline.timing`），覆盖预处理、抠图、Comfy 上传/提交/轮询（含 `queueMs`/`runMs`）/下载、白场主图与 SKU、独占锁等待/占用、发布。不进入会话事件或 `job_output`；测试可替换 sink。
 
 <a id="dev-note"></a>

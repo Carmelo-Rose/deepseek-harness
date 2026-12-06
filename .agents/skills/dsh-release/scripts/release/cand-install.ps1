@@ -48,4 +48,5 @@ try {
     npm install --no-audit --no-fund --prefer-online --loglevel=http
   }
 } finally { Pop-Location }
+Step 'apply source workspace dependency patches' { node "$tmp\patch-runtime-dependencies.mjs" apply $Rel $Work }
 "INSTALL OK: $Rel"

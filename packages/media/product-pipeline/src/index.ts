@@ -34,6 +34,7 @@ import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { listProductTemplates } from './template.ts'
+import { PreviewRenditionCache } from './preview-cache.ts'
 import { PRODUCT_TEMPLATE_PREVIEW_PATH, TemplatePreviewStore } from './template-preview.ts'
 import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
@@ -923,7 +924,8 @@ export class ProductPipeline extends Service {
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
-  private readonly templatePreviews = new TemplatePreviewStore()
+  private readonly previewCache = new PreviewRenditionCache()
+  private readonly templatePreviews = new TemplatePreviewStore(this.previewCache)
   private templatePreviewInitialization: Promise<boolean> | undefined
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
@@ -1123,7 +1125,7 @@ export class ProductPipeline extends Service {
           path: PRODUCT_ORIGINAL_PREVIEW_PATH,
           methods: ['GET', 'HEAD'],
           requestBody: 'buffered',
-          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, this.operationsRoot()),
+          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, { cache: this.previewCache, operationsRoot: this.operationsRoot() }),
         }), 'productPipeline.originalPreviewRoute')
       }
       scope.effect(() => connection.fetch.register({

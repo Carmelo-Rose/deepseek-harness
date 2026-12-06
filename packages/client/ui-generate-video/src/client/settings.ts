@@ -4,18 +4,10 @@ import type { VideoAspectRatio, VideoInputMode, VideoModelDescriptor, VideoModel
 
 /** Shared composer entry identity. */
 export const VIDEO_TOOL_ID = 'generate-video'
-/** Prompt starters independent of the selected generation workflow. */
-export const PROMPT_TEMPLATE_IDS = ['product', 'lifestyle', 'cinematic'] as const
-/** Workflows selectable in the parameters panel. */
-export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1'] as const
-/** Editable prompt starter. */
-export type VideoTemplateId = 'standard' | typeof PROMPT_TEMPLATE_IDS[number]
 /** User choices retained for one Session. */
 export interface VideoSettings {
   model: VideoModelId | null
   requireModelSelection: boolean
-  template: VideoTemplateId
-  workflow: typeof VIDEO_TEMPLATE_IDS[number]
   aspectRatio: VideoAspectRatio | null
   resolution: VideoResolution | null
   duration: number
@@ -26,7 +18,7 @@ export interface VideoSettings {
   lastFrameIndex: number
   startSeconds: number
   requireAudio: boolean
-  seed: string
+  seed: number | undefined
   promptSkill: boolean
 }
 /** Parameters recoverable from a generated video record. */
@@ -37,7 +29,7 @@ export interface VideoDraft {
   resolution: VideoResolution
   duration: number
   inputMode: VideoInputMode
-  seed: string
+  seed: number | undefined
   promptSkill: boolean
   startSeconds: number
   requireAudio: boolean
@@ -45,8 +37,6 @@ export interface VideoDraft {
 
 type VideoActions = {
   setModel: (draft: VideoSettings, model: VideoModelDescriptor) => void
-  setTemplate: (draft: VideoSettings, value: VideoTemplateId) => void
-  setWorkflow: (draft: VideoSettings, value: VideoSettings['workflow']) => void
   setAspectRatio: (draft: VideoSettings, value: VideoAspectRatio) => void
   setResolution: (draft: VideoSettings, value: VideoResolution) => void
   setDuration: (draft: VideoSettings, value: number) => void
@@ -57,8 +47,6 @@ type VideoActions = {
   setLastFrameIndex: (draft: VideoSettings, value: number) => void
   setStartSeconds: (draft: VideoSettings, value: number) => void
   setRequireAudio: (draft: VideoSettings, value: boolean) => void
-  setSeed: (draft: VideoSettings, value: string) => void
-  setPromptSkill: (draft: VideoSettings, value: boolean) => void
   restore: (draft: VideoSettings, value: VideoDraft) => void
 }
 
@@ -69,14 +57,19 @@ type VideoActions = {
 export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoActions> {
   return defineStore({
     init: (): VideoSettings => ({
-      model: null, requireModelSelection: false, template: 'standard', workflow: 'standard', aspectRatio: null, resolution: null,
+      model: null, requireModelSelection: false, aspectRatio: null, resolution: null,
       duration: 5, useImages: true, audioUrls: '', inputMode: 'references', firstFrameIndex: 0, lastFrameIndex: 1,
-      startSeconds: 0, requireAudio: false, seed: '', promptSkill: true,
+      startSeconds: 0, requireAudio: false, seed: undefined, promptSkill: true,
     }),
     actions: {
       setModel: (draft, model) => {
         draft.model = model.id
         draft.requireModelSelection = false
+        if (!model.inputModes.includes(draft.inputMode) && model.inputModes.includes('references')) {
+          draft.inputMode = 'references'
+          draft.startSeconds = 0
+          draft.requireAudio = false
+        }
         if (draft.aspectRatio === null || !model.aspectRatios.includes(draft.aspectRatio)) draft.aspectRatio = model.defaults.aspectRatio
         const range = model.resolutions.find(value => value.id === draft.resolution)
           ?? model.resolutions.find(value => value.id === model.defaults.resolution)
@@ -84,8 +77,6 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
         draft.resolution = range.id
         draft.duration = Math.max(range.minSeconds, Math.min(draft.duration, range.maxSeconds))
       },
-      setTemplate: (draft, value) => { draft.template = value },
-      setWorkflow: (draft, value) => { draft.workflow = value },
       setAspectRatio: (draft, value) => { draft.aspectRatio = value },
       setResolution: (draft, value) => { draft.resolution = value },
       setDuration: (draft, value) => { draft.duration = value },
@@ -96,10 +87,8 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setLastFrameIndex: (draft, value) => { draft.lastFrameIndex = value },
       setStartSeconds: (draft, value) => { draft.startSeconds = value },
       setRequireAudio: (draft, value) => { draft.requireAudio = value },
-      setSeed: (draft, value) => { draft.seed = value },
-      setPromptSkill: (draft, value) => { draft.promptSkill = value },
       restore: (draft, value) => {
-        Object.assign(draft, value, { requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '' })
+        Object.assign(draft, value, { requireModelSelection: value.model === null, useImages: true, audioUrls: '' })
       },
     },
   })
@@ -152,7 +141,7 @@ export function videoDraftOf(argsRaw: string): VideoDraft | null {
   return {
     prompt: value.prompt, model: 'model' in value && typeof value.model === 'string' ? value.model as VideoModelId : null,
     aspectRatio, resolution, duration, inputMode: mode,
-    seed: 'seed' in value && typeof value.seed === 'number' ? String(value.seed) : '',
+    seed: 'seed' in value && typeof value.seed === 'number' && Number.isSafeInteger(value.seed) ? value.seed : undefined,
     promptSkill: !('promptSkill' in value) || value.promptSkill !== false,
     startSeconds: 'startSeconds' in value && typeof value.startSeconds === 'number' && Number.isFinite(value.startSeconds) && value.startSeconds >= 0 ? value.startSeconds : 0,
     requireAudio: 'requireAudio' in value && value.requireAudio === true,

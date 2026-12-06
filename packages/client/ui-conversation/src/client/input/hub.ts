@@ -25,6 +25,8 @@ import type { ComposerBlocks } from '../contract/composer-blocks.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import type { PopupDismissFace, SinkProjection } from './facade.ts'
 import type { ComposerSubmitRequest } from './submit-interceptors.ts'
+import type { PromptToolFeatureResolveInput } from './prompt-feature-resolvers.ts'
+import type { ComposerAttachment } from '../contract/slots.ts'
 import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
 import { readConversationDraft } from '../stores.ts'
@@ -55,8 +57,10 @@ interface ConversationAttachmentFace {
     accept?: () => void,
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
+  resolveDraftAttachments(ids: readonly DraftAttachmentId[]): readonly ComposerAttachment[]
   releaseDraftAttachment(id: DraftAttachmentId): void
   dispatchSubmitInterceptors(request: ComposerSubmitRequest): Promise<SubmitOutcome | null>
+  resolvePromptToolFeature(input: PromptToolFeatureResolveInput): string | undefined
 }
 
 /** Session-addressed input facade registry (SessionInputResolver face + composer-layer extras). */
@@ -113,6 +117,7 @@ export class InputHub implements SessionInputResolver {
         return {
           id: focus.storeFor(binding.sessionId).getSnapshot(),
           direct: focus.submitInterceptorRequiredFor(binding.sessionId).getSnapshot(),
+          ...(focus.literalInputFor(binding.sessionId) ? { literal: true as const } : {}),
         }
       },
       submissionState: () => {
@@ -170,7 +175,11 @@ export class InputHub implements SessionInputResolver {
     // The one teardown axis: listeners, shell, and map entries all ride the
     // scope fiber (nothing here outlives the scope).
     actx.effect(() => {
+      const focus = this.conversation().toolFocus
       const offs = [
+        focus.storeFor(binding.sessionId).subscribe(() => {
+          if (focus.literalInputFor(binding.sessionId)) shell.dismissTriggerMenus()
+        }),
         actx.on('slash/input-begin-command', req =>
           shell.beginCommand(req.claim, req.span) ? true : undefined),
         actx.on('slash/input-insert-reference', req =>
@@ -312,7 +321,16 @@ export class InputHub implements SessionInputResolver {
     if (projection?.composerFocus?.direct === true) {
       return { kind: 'error', text: this.t('error.composerToolChanged') }
     }
-    return conversation.sendSession(session, text, attachmentIds, mode, signal, promptToolFeature, accept)
+    const resolvedPromptToolFeature = promptToolFeature
+      ?? (projection?.composerFocus?.id === null && session.getSnapshot().subagent === null
+        ? conversation.resolvePromptToolFeature({
+          sessionId,
+          text,
+          draftText: projection.draftText,
+          attachments: conversation.resolveDraftAttachments(attachmentIds),
+        })
+        : undefined)
+    return conversation.sendSession(session, text, attachmentIds, mode, signal, resolvedPromptToolFeature, accept)
   }
 
   /**

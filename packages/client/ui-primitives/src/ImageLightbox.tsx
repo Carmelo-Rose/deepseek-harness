@@ -1,5 +1,5 @@
 import type { HTMLAttributes } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
@@ -32,27 +32,79 @@ export interface ImageLightboxThumbnail {
 
 type ImageLightboxGestures = Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
 
-function LightboxImage({ src, alt, failedLabel, contextMenuProps }: {
+function StripFrame({ src, label, current, onSelect }: {
+  src: string
+  label: string
+  current: boolean
+  onSelect: () => void
+}) {
+  const ref = useRef<HTMLButtonElement | null>(null)
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const button = ref.current
+    const root = button?.parentElement ?? null
+    if (near || button === null || root === null || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) setNear(true)
+    }, { root, rootMargin: '64px' })
+    observer.observe(button)
+    return () => { observer.disconnect() }
+  }, [near])
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={css.thumb}
+      aria-label={label}
+      aria-current={current ? 'true' : undefined}
+      onClick={onSelect}
+    >
+      {near && <img src={src} alt="" />}
+    </button>
+  )
+}
+
+function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef }: {
   src: string
   alt: string
   failedLabel: string
   contextMenuProps: ImageLightboxGestures | undefined
+  imageRef: (node: HTMLImageElement | null) => void
 }) {
   const [failed, setFailed] = useState(false)
   if (failed) return <p className={css.failure} role="alert">{failedLabel}</p>
-  return <img className={css.image} src={src} alt={alt} {...contextMenuProps}
+  return <img ref={imageRef} className={css.image} src={src} alt={alt} {...contextMenuProps}
     onError={() => { setFailed(true) }} />
+}
+
+/** Drop a measured frame so the strip cannot stay wider than a missing image. */
+function releaseFrame(frame: HTMLDivElement | null): void {
+  if (frame === null) return
+  frame.style.width = ''
+  frame.removeAttribute('data-frame')
+}
+
+/** A press on the image, a control, or an open image menu stays in the preview. */
+function keepsPreviewOpen(target: EventTarget): boolean {
+  /* v8 ignore next -- pointer hit testing reports an Element, not a text node or window. */
+  if (!(target instanceof Element)) return false
+  return target.closest('img, button, [role="menu"]') !== null
 }
 
 /**
  * Document-level original-image preview opened by clicking a thumbnail.
- * Closes on Escape, backdrop press, or the close control, and restores focus
- * to the opener on unmount. Rendered through a body portal: an opener inside
- * a transformed or filtered ancestor would otherwise trap the fixed backdrop
- * in that ancestor's box instead of covering the viewport.
+ * Closes on Escape, the close control, or a press outside the image, and
+ * restores focus to the opener on unmount. A press on the image, a control,
+ * or an open image menu stays in the preview. The frame matches the rendered
+ * image. The thumbnail strip centers frames that fit and scrolls the rest
+ * inside that width, so the strip does not extend the area that stays open.
+ * Rendered through a body portal: an opener inside a transformed or filtered
+ * ancestor would otherwise trap the fixed backdrop in that ancestor's box
+ * instead of covering the viewport.
  *
  * Optional `onPrev` / `onNext` add arrow-key and on-screen gallery navigation.
  * More than one thumbnail also shows `labels.position` and a selectable strip.
+ * Strip images load as each frame nears the strip; the buttons stay mounted.
  *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
@@ -85,15 +137,96 @@ export function ImageLightbox({
   const restoreRef = useRef<HTMLElement | null>(null)
   const onPrevRef = useRef(onPrev)
   const onNextRef = useRef(onNext)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const galleryRef = useRef<HTMLDivElement | null>(null)
+  const imageRef = useRef<HTMLImageElement | null>(null)
+  const [imageNode, setImageNode] = useState<HTMLImageElement | null>(null)
+  const bindImage = useCallback((node: HTMLImageElement | null) => {
+    imageRef.current = node
+    setImageNode(node)
+    if (node !== null) return
+    releaseFrame(galleryRef.current)
+  }, [])
   onPrevRef.current = onPrev
   onNextRef.current = onNext
   const gallery = thumbnails !== undefined && thumbnails.length > 1
     && onSelectThumbnail !== undefined && labels.position !== undefined
     ? { frames: thumbnails, select: onSelectThumbnail, position: labels.position }
     : undefined
+  const showStrip = gallery !== undefined
   const image = labels.failed === undefined
-    ? <img className={css.image} src={src} alt={alt} {...contextMenuProps} />
-    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} />
+    ? <img ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} />
+    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} imageRef={bindImage} />
+
+  useLayoutEffect(() => {
+    const frame = galleryRef.current
+    if (frame === null) return
+    const stage = stageRef.current
+    /* v8 ignore next -- gallery layout runs only after the stage ref is set. */
+    if (stage === null) return
+    // max-content follows the intrinsic width, not the height-limited rendered width.
+    let probing = false
+    const probe = (): void => {
+      if (probing) return
+      const current = imageRef.current
+      if (current === null) {
+        releaseFrame(frame)
+        return
+      }
+      probing = true
+      try {
+        const previous = frame.style.width
+        const framed = frame.hasAttribute('data-frame')
+        frame.style.width = ''
+        frame.removeAttribute('data-frame')
+        const natural = current.getBoundingClientRect().width
+        if (!(natural > 0)) {
+          if (framed) frame.setAttribute('data-frame', '')
+          frame.style.width = previous
+          return
+        }
+        frame.setAttribute('data-frame', '')
+        frame.style.width = `${natural}px`
+        const locked = current.getBoundingClientRect().width
+        if (locked > 0 && Math.abs(locked - natural) >= 0.5) frame.style.width = `${locked}px`
+      } finally {
+        probing = false
+      }
+    }
+    const shrink = (): void => {
+      if (probing) return
+      const current = imageRef.current
+      if (current === null) return
+      if (!frame.hasAttribute('data-frame')) {
+        probe()
+        return
+      }
+      const rendered = current.getBoundingClientRect().width
+      const styled = Number.parseFloat(frame.style.width)
+      if (rendered > 0 && rendered + 0.5 < styled) frame.style.width = `${rendered}px`
+    }
+    const current = imageRef.current
+    current?.addEventListener('load', probe)
+    let observer: ResizeObserver | undefined
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.target === stage) probe()
+          else shrink()
+        }
+      })
+      observer.observe(stage)
+      if (current !== null) observer.observe(current)
+    } else {
+      window.addEventListener('resize', probe)
+    }
+    probe()
+    return () => {
+      current?.removeEventListener('load', probe)
+      observer?.disconnect()
+      window.removeEventListener('resize', probe)
+    }
+  }, [src, showStrip, imageNode])
 
   useEffect(() => {
     const current = dialogRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
@@ -146,9 +279,10 @@ export function ImageLightbox({
       role="dialog"
       aria-modal="true"
       aria-label={labels.dialog}
+      onMouseDown={(event) => { if (!keepsPreviewOpen(event.target)) onClose() }}
     >
-      <div className={css.stage} data-title={labels.title !== undefined || undefined}>
-        <div className={css.mask} aria-hidden="true" onMouseDown={onClose} />
+      <div ref={stageRef} className={css.stage} data-title={labels.title !== undefined || undefined}>
+        <div className={css.mask} aria-hidden="true" />
         {labels.title !== undefined && <p className={css.title} aria-hidden="true">{labels.title}</p>}
         {onPrev !== undefined && labels.prev !== undefined && (
           <button type="button" className={css.prev} aria-label={labels.prev} onClick={onPrev}>
@@ -156,21 +290,18 @@ export function ImageLightbox({
           </button>
         )}
         {gallery === undefined ? image : (
-          <div className={css.gallery}>
+          <div ref={galleryRef} className={css.gallery}>
             {image}
             <p className={css.position} aria-live="polite">{gallery.position}</p>
             <div className={css.thumbs}>
               {gallery.frames.map((frame, index) => (
-                <button
+                <StripFrame
                   key={frame.src}
-                  type="button"
-                  className={css.thumb}
-                  aria-label={frame.label}
-                  aria-current={index === thumbnailIndex ? 'true' : undefined}
-                  onClick={() => { gallery.select(index) }}
-                >
-                  <img src={frame.src} alt="" />
-                </button>
+                  src={frame.src}
+                  label={frame.label}
+                  current={index === thumbnailIndex}
+                  onSelect={() => { gallery.select(index) }}
+                />
               ))}
             </div>
           </div>

@@ -93,7 +93,7 @@ describe('generate_video', () => {
     if (result.isError) throw new Error('expected success')
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
       prompt: '一只纸飞机穿过云层',
-      aspectRatio: 'landscape',
+      aspectRatio: 'portrait',
       resolution: '768p',
       duration: 5,
       model: 'minimax-h3',
@@ -105,14 +105,14 @@ describe('generate_video', () => {
     expect(result.value).toMatchObject({
       prompt: '一只纸飞机穿过云层',
       model: 'minimax-h3', inputMode: 'references', promptSkill: true,
-      aspectRatio: '16:9',
+      aspectRatio: '9:16',
       resolution: '768p',
       duration: 5,
       video: { attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength },
     })
     expect(result.meta).toEqual({
       model: 'minimax-h3', prompt: '一只纸飞机穿过云层', inputMode: 'references', promptSkill: true,
-      aspectRatio: '16:9',
+      aspectRatio: '9:16',
       resolution: '768p',
       duration: 5,
       files: [{ attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength }],

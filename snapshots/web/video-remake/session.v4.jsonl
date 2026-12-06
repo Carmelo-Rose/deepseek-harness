@@ -1,0 +1,7 @@
+{"type":"session","version":4,"id":"{{session:1}}","createdAt":1796361936871,"cwd":"{{cwd}}","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","data":{"preset":"danger-full-access"}}
+{"type":"sandbox/mode","data":{"mode":"danger-full-access"}}
+{"type":"approval/policy","data":{"policy":"never"}}
+{"type":"plugin:video-remake/status-v1","data":{"jobId":"{{id:1}}","mode":"product","stage":"submitted"},"ignorable":true}
+{"type":"session/title","data":{"title":"Remake request test","messageSeqs":[],"source":{"kind":"user"}}}
+{"type":"plugin:video-remake/status-v1","data":{"jobId":"{{id:1}}","mode":"product","stage":"delivered","filename":"07-换产品-15秒.mp4","directory":"P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻"},"ignorable":true}

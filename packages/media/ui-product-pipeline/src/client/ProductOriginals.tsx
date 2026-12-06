@@ -12,6 +12,8 @@ export interface ProductOriginalGallery {
   relativePath: string
   code: string
   files: readonly [string, ...string[]]
+  /** `mtimeMs-size` for each file. An empty map means the listing had no versions. */
+  versions: Readonly<Record<string, string>>
   initialIndex: number
 }
 
@@ -49,15 +51,35 @@ export function useProductOriginalVisibility(root: RefObject<HTMLDivElement>, en
   }, [])
 }
 
-function photoHref(route: string, relativePath: string, file: string, thumbnail: boolean): string {
+function photoHref(route: string, relativePath: string, file: string, rendition: 'thumb' | 'display', version: string | undefined): string {
   const params = new URLSearchParams({ relativePath, file })
-  if (thumbnail) params.set('thumb', '1')
+  if (rendition === 'thumb') params.set('thumb', '1')
+  else params.set('w', '1600')
+  if (version !== undefined && version !== '') params.set('v', version)
   return `${route}?${params}`
 }
 
-type Manifest = readonly string[] | 'failed' | null
+interface OriginalManifest { readonly files: readonly string[]; readonly versions: Readonly<Record<string, string>> }
 
-async function readOriginals(route: string, relativePath: string, signal: AbortSignal): Promise<readonly string[]> {
+type Manifest = OriginalManifest | 'failed' | null
+
+function readVersions(value: object): Readonly<Record<string, string>> {
+  if (!('versions' in value) || value.versions === undefined) return {}
+  const versions: unknown = value.versions
+  if (typeof versions !== 'object' || versions === null || Array.isArray(versions)) {
+    throw new Error('product-pipeline: invalid original preview response')
+  }
+  const record: Record<string, string> = {}
+  for (const [name, version] of Object.entries(versions)) {
+    if (typeof version !== 'string' || version === '') {
+      throw new Error('product-pipeline: invalid original preview response')
+    }
+    record[name] = version
+  }
+  return record
+}
+
+async function readOriginals(route: string, relativePath: string, signal: AbortSignal): Promise<OriginalManifest> {
   const response = await fetch(`${route}?${new URLSearchParams({ relativePath })}`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`product-pipeline: original preview HTTP ${response.status}`)
   const value: unknown = await response.json()
@@ -68,7 +90,7 @@ async function readOriginals(route: string, relativePath: string, signal: AbortS
   if (!Array.isArray(files) || !files.every((file): file is string => typeof file === 'string' && file !== '')) {
     throw new Error('product-pipeline: invalid original preview response')
   }
-  return files
+  return { files, versions: readVersions(value) }
 }
 
 /**
@@ -106,7 +128,8 @@ export function ProductOriginalThumbnail({ route, relativePath, code, watch, dis
     return () => { request.abort() }
   }, [manifest, near, relativePath, route])
 
-  const files = manifest === 'failed' ? null : manifest
+  const files = manifest === 'failed' || manifest === null ? null : manifest.files
+  const versions = manifest === 'failed' || manifest === null ? {} : manifest.versions
   const first = files?.[0]
   const cover = files?.[coverIndex]
   const failed = manifest === 'failed' || imageStatus === 'failed'
@@ -133,14 +156,14 @@ export function ProductOriginalThumbnail({ route, relativePath, code, watch, dis
             setManifest(null)
           } else if (ready && first !== undefined && files !== null) {
             event.currentTarget.focus({ preventScroll: true })
-            onOpen({ route, relativePath, code, files: [first, ...files.slice(1)], initialIndex: coverIndex })
+            onOpen({ route, relativePath, code, files: [first, ...files.slice(1)], versions, initialIndex: coverIndex })
           }
         }}
       >
         {!failed && cover !== undefined && (near || imageStatus === 'ready') && (
           <img
             key={coverIndex}
-            src={photoHref(route, relativePath, cover, true)}
+            src={photoHref(route, relativePath, cover, 'thumb', versions[cover])}
             alt=""
             decoding="async"
             className={css.originalImage}
@@ -176,14 +199,14 @@ export function ProductOriginalLightbox({ gallery, t, onClose }: {
   onClose: () => void
 }) {
   const [index, setIndex] = useState(gallery.initialIndex)
-  const { code, files, relativePath, route } = gallery
+  const { code, files, relativePath, route, versions } = gallery
   /* v8 ignore next -- the index stays within the nonempty gallery pinned at open. */
   const currentFile = files[index] ?? files[0]
   const multiple = files.length > 1
   const dialog = t('original.dialog', { code })
   return (
     <ImageLightbox
-      src={photoHref(route, relativePath, currentFile, false)}
+      src={photoHref(route, relativePath, currentFile, 'display', versions[currentFile])}
       alt={dialog}
       labels={{
         dialog,
@@ -201,7 +224,7 @@ export function ProductOriginalLightbox({ gallery, t, onClose }: {
         onPrev: () => { setIndex(current => (current - 1 + files.length) % files.length) },
         onNext: () => { setIndex(current => (current + 1) % files.length) },
         thumbnails: files.map((file, n) => ({
-          src: photoHref(route, relativePath, file, true),
+          src: photoHref(route, relativePath, file, 'thumb', versions[file]),
           label: t('template.preview.thumb', { n: n + 1 }),
         })),
         thumbnailIndex: index,

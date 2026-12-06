@@ -1,0 +1,41 @@
+{
+  "version": "miniso-outdoor-knit-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "441ecad802bacaafd9a2e7f31724a94c25f6d49aec944da15c3d0a27d7c8de5a",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "ed18020da4a45bf077c2e52105c4dd967ed190c84a86438c604fc3364189efbd",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "e681b3d29c5aa6c6630985e2d3b3e32ceffbd2522c6ca0f093e360e9b7a45b6a",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "d2959fd4db6e722a982de3e391b66ae5fce31ff8d981bcd53f135b65ad864443",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "8a85178133e9d33b247d25973b7462b2fe592bf437cf916acb259ee49971b4ca",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "a2fa99e373fe7a38bc193cac020529467f15e5d1db1a59409b9196f04cb88de3",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "033c38b7ad2a946e299db8977dd05a914558e0abefb54283c28de6dc37a47307",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "1d0df53fdadacf61d4614ef744e02a36c58e25ca0ca187f9ef379878856dac76",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "10f2cebce00b51fde9d19ea826cf98a3042a808b476e2e00832718e1babf4c49",
+      "kind": "template"
+    }
+  }
+}

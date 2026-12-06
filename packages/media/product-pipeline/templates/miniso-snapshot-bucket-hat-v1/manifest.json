@@ -1,0 +1,33 @@
+{
+  "version": "miniso-snapshot-bucket-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "38d83b5ae6d4e53c7a7992bc6db8ac9470cf6561f545ba2769ff9551a2f23489",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "564be2caac3eaa1c1eb94298f6681fc6444589b78d92f655aed70fc95aa57d8b",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "41b0fbd20d1f699b7dff9d519627fed863231524b40c1f70b00738924d2ce3b8",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "f35ed4e8fe260d5f30bcbc53fdadb33df126b594f4cf48b7d16141fa99953b8a",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "d2a1b9d0ed5f0f2989c46bbc09220e7fa260887191a0a599f9784ee4181ef8c5",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "cd7f32e49e47e63edb9ea89d983aaa75f383449ca90d75c3439f42a39c924c10",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "dbeb5e7584f5ab20a0bb44ac5684a7d52e5d4726a850c4d10f31237f946aaf0b",
+      "kind": "template"
+    }
+  }
+}

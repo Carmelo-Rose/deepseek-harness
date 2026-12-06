@@ -12,6 +12,16 @@ afterEach(() => { vi.restoreAllMocks() })
 const business = '品牌/业务'
 const relativePath = `${business}/货号`
 
+async function listed(response: Response): Promise<{ files: string[]; versions: Record<string, string> }> {
+  const body: unknown = await response.json()
+  if (typeof body !== 'object' || body === null || !('files' in body) || !('versions' in body)) {
+    throw new Error('expected an original listing')
+  }
+  const { files, versions } = body as { files: string[]; versions: Record<string, string> }
+  expect(Object.keys(versions).sort()).toEqual([...files].sort())
+  return { files, versions }
+}
+
 async function fixture() {
   const workspace = await mkdtemp(join(tmpdir(), 'dsh-original-preview-'))
   onTestFinished(() => rm(workspace, { recursive: true, force: true }))
@@ -30,7 +40,7 @@ it('lists direct original files in filename order and reports an empty originals
   const { directory, read } = await fixture()
   const empty = await read()
   expect(empty.status).toBe(200)
-  expect(await empty.json()).toEqual({ files: [] })
+  expect(await listed(empty)).toEqual({ files: [], versions: {} })
 
   for (const name of ['照片10.PNG', '照片2.jpeg', '照片1.jpg', '照片01.jpg', '.private.jpg', 'draft.svg']) {
     await writeFile(join(directory, name), '')
@@ -40,11 +50,11 @@ it('lists direct original files in filename order and reports an empty originals
   const manifest = await read()
   expect(manifest.status).toBe(200)
   expect(manifest.headers.get('cache-control')).toBe('private, no-store')
-  const sorted = { files: ['照片01.jpg', '照片1.jpg', '照片2.jpeg', '照片10.PNG'] }
-  expect(await manifest.json()).toEqual(sorted)
+  const sorted = ['照片01.jpg', '照片1.jpg', '照片2.jpeg', '照片10.PNG']
+  expect((await listed(manifest)).files).toEqual(sorted)
   const readEntries = fs.readdir
   vi.spyOn(fs, 'readdir').mockImplementationOnce(async (...args) => (await readEntries(...args)).reverse())
-  expect(await (await read()).json()).toEqual(sorted)
+  expect((await listed(await read())).files).toEqual(sorted)
   expect((await read({}, { method: 'HEAD' })).body).toBeNull()
   expect((await read({ file: 'draft.svg' })).status).toBe(404)
   expect((await read({ file: '.private.jpg' })).status).toBe(404)
@@ -100,7 +110,7 @@ it('lists and serves originals when realpath cannot resolve the source volume', 
   const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#819b78' } }).png().toBuffer()
   await writeFile(join(directory, file), bytes)
   vi.spyOn(fs, 'realpath').mockRejectedValue(Object.assign(new Error('mapped volume'), { code: 'EINVAL' }))
-  expect(await (await read()).json()).toEqual({ files: [file] })
+  expect((await listed(await read())).files).toEqual([file])
   const original = await read({ file })
   expect(original.status).toBe(200)
   expect(Buffer.from(await original.arrayBuffer())).toEqual(bytes)
@@ -201,7 +211,7 @@ it.skipIf(process.platform === 'win32')('excludes symlink files from the gallery
   const external = join(workspace, 'outside.JPG')
   await writeFile(external, 'outside')
   await symlink(external, join(directory, 'linked.jpg'), 'file')
-  expect(await (await read()).json()).toEqual({ files: [] })
+  expect(await listed(await read())).toEqual({ files: [], versions: {} })
   expect((await read({ file: 'linked.jpg' })).status).toBe(404)
 })
 
@@ -253,15 +263,14 @@ it('lists direct images in an operations product folder and still reads 原图 f
   const preview = (relativePath: string, root?: string): Promise<Response> => {
     const params = new URLSearchParams({ relativePath })
     const request = new Request(`http://localhost${PRODUCT_ORIGINAL_PREVIEW_PATH}?${params}`)
-    return handleProductOriginalPreviewHttp(request, source, [business], root)
+    return handleProductOriginalPreviewHttp(request, source, [business], { operationsRoot: root })
   }
   expect((await preview(`${operations}/${code}`)).status).toBe(404)
-  expect(await (await preview(`${operations}/${code}`, operationsRoot)).json()).toEqual({
-    files: ['照片1.jpg', '照片2.jpeg', '照片10.PNG'],
-  })
-  expect(await (await preview(`${operations}/EMPTY1`, operationsRoot)).json()).toEqual({ files: [] })
+  expect((await listed(await preview(`${operations}/${code}`, operationsRoot))).files)
+    .toEqual(['照片1.jpg', '照片2.jpeg', '照片10.PNG'])
+  expect(await listed(await preview(`${operations}/EMPTY1`, operationsRoot))).toEqual({ files: [], versions: {} })
   expect((await preview(`${operations}/${code}/原图`, operationsRoot)).status).toBe(404)
   await writeFile(join(source, ...relativePath.split('/'), '原图', 'brand.jpg'), '')
-  expect(await (await preview(relativePath, operationsRoot)).json()).toEqual({ files: ['brand.jpg'] })
-  expect(await (await read()).json()).toEqual({ files: ['brand.jpg'] })
+  expect((await listed(await preview(relativePath, operationsRoot))).files).toEqual(['brand.jpg'])
+  expect((await listed(await read())).files).toEqual(['brand.jpg'])
 })

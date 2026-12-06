@@ -678,7 +678,7 @@ describe('productPipeline uploads', () => {
     if (route === undefined) throw new Error('expected original preview route')
     const response = await route(new Request(`http://localhost/${advertised}?${new URLSearchParams({ relativePath: '货号' })}`))
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ files: [] })
+    expect(await response.json()).toEqual({ files: [], versions: {} })
     await mounted.fiber.dispose()
     expect(routes.has(PRODUCT_ORIGINAL_PREVIEW_PATH)).toBe(false)
 

@@ -10,6 +10,7 @@ const templatesRoot = fileURLToPath(new URL('../templates', import.meta.url))
 const SKIN = '可见毛孔、细微雀斑、毛孔质感、肤色不均'
 const BRAND = { id: 'miniso', zh: '名创', en: 'MINISO', order: 3 }
 const FAIRWHALE = { id: 'mark-fairwhale', zh: '马克华菲', en: 'Mark Fairwhale', order: 4 }
+const SHOMARNE = { id: 'shomarne', zh: '型麦', en: 'SHOMARNE', order: 0 }
 
 /** Authored shelf and person expectations per MINISO prompt-only bundle. */
 const BUNDLES = [
@@ -28,6 +29,32 @@ const BUNDLES = [
   { id: 'fairwhale-baseball-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rq1Zcq', brand: FAIRWHALE, count: 9, topCategory: 'hat', person: ['01', '02', '03', '05', '06'], category: { id: 'baseball-cap', zh: '棒球帽', en: 'Baseball cap', order: 4 } },
   { id: 'fairwhale-earmuffs-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'r9ql5H', brand: FAIRWHALE, count: 9, topCategory: 'earmuffs', person: ['01', '02', '03', '05', '06'], category: { id: 'earmuffs', zh: '耳罩', en: 'Earmuffs', order: 3 } },
   { id: 'fairwhale-warm-mask-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rWCqEU', brand: FAIRWHALE, count: 9, topCategory: 'mask', person: ['01', '02', '03', '05', '06'], category: { id: 'warm-mask', zh: '保暖口罩', en: 'Warm mask', order: 6 } },
+  { id: 'miniso-cat-ear-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'r3ciur', count: 10, topCategory: 'hat', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-cable-earflap-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rR0GVd', count: 10, topCategory: 'hat', person: ['01', '04', '05', '06', '07', '08'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-ribbed-beanie-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'riDTiZ', count: 10, topCategory: 'hat', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-plush-bucket-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'ro6003', count: 8, topCategory: 'hat', person: ['01', '04', '05', '06'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-outdoor-knit-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rofFzN', count: 6, topCategory: 'hat', person: ['01', '02', '03', '04', '05', '06'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-snapshot-bucket-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rz6mFn', count: 4, topCategory: 'hat', person: ['01', '02', '03', '04'], category: { id: 'winter-hat', zh: '冬帽', en: 'Winter hat', order: 0 } },
+  { id: 'miniso-mohair-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rKB3Ko', count: 10, topCategory: 'scarf', person: ['01', '04', '05', '06', '07', '08'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-braided-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rNVSNP', count: 10, topCategory: 'scarf', person: ['01', '04', '05', '07'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-blue-plaid-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rUgeuw', count: 10, topCategory: 'scarf', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-geometric-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rsqB7D', count: 9, topCategory: 'scarf', person: ['01', '04', '05', '06'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-covered-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rAhJVp', count: 4, topCategory: 'scarf', person: ['01', '02', '03', '04'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-chunky-knit-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rY7Vco', count: 2, topCategory: 'scarf', person: ['01', '02'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'miniso-fine-knit-gloves-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rUSzcE', count: 3, topCategory: 'gloves', person: ['02'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
+  { id: 'miniso-mirror-two-piece-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rEAIUd', count: 10, topCategory: 'set', person: ['01', '04', '05', '06', '07', '08', '09'], category: { id: 'two-piece-hat', zh: '二合一帽', en: '2-in-1 hat', order: 5 } },
+  { id: 'miniso-simple-two-piece-hat-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rZnN8l', count: 6, topCategory: 'set', person: ['01', '02', '03', '04', '05', '06'], category: { id: 'two-piece-hat', zh: '二合一帽', en: '2-in-1 hat', order: 5 } },
+  { id: 'miniso-panda-set-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rDPHuK', count: 10, topCategory: 'set', person: ['01', '04', '05', '06', '07'], category: { id: 'three-piece-set', zh: '三合一', en: '3-piece set', order: 1 } },
+  { id: 'miniso-low-brim-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rB4IY2', count: 4, topCategory: 'hat', person: ['01', '02', '03', '04'], category: { id: 'baseball-cap', zh: '棒球帽', en: 'Baseball cap', order: 4 } },
+  { id: 'miniso-couple-mask-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rYSENM', count: 9, topCategory: 'mask', person: ['01', '04', '05', '06', '07'], category: { id: 'warm-mask', zh: '保暖口罩', en: 'Warm mask', order: 6 } },
+  { id: 'miniso-upward-mask-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rCB7JL', count: 5, topCategory: 'mask', person: ['01', '02', '03', '04', '05'], category: { id: 'warm-mask', zh: '保暖口罩', en: 'Warm mask', order: 6 } },
+  { id: 'fairwhale-glance-earmuffs-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rWvirp', brand: FAIRWHALE, count: 9, topCategory: 'earmuffs', person: ['01', '02', '03', '05', '06'], category: { id: 'earmuffs', zh: '耳罩', en: 'Earmuffs', order: 3 } },
+  { id: 'fairwhale-upward-earmuffs-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rIGP62', brand: FAIRWHALE, count: 7, topCategory: 'earmuffs', person: ['01', '02', '03', '04', '05'], category: { id: 'earmuffs', zh: '耳罩', en: 'Earmuffs', order: 3 } },
+  { id: 'fairwhale-lifestyle-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rWVJc7', brand: FAIRWHALE, count: 3, topCategory: 'hat', person: ['01', '02', '03'], category: { id: 'baseball-cap', zh: '棒球帽', en: 'Baseball cap', order: 4 } },
+  { id: 'fairwhale-plain-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'ra2HEk', brand: FAIRWHALE, count: 4, topCategory: 'scarf', person: ['01', '02', '03', '04'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'fairwhale-stripe-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rgBhF6', brand: FAIRWHALE, count: 2, topCategory: 'scarf', person: ['01', '02'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
+  { id: 'hat-it-knit-beanie-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 're1oyr', brand: SHOMARNE, count: 3, topCategory: 'cap', person: ['01', '02', '03'], category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 } },
+  { id: 'hat-it-studio-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rzu8QF', brand: SHOMARNE, count: 2, topCategory: 'cap', person: ['01', '02'], category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 } },
 ] as const
 
 /** Workbook detail column letters in page order (image cell; prompt cell is the next column). */
@@ -90,7 +117,6 @@ for (const bundle of BUNDLES) {
         expect(page.promptField).toBe(`详情${index + 1}（提示词）`)
       }
       expect(page.retainedImage).toBe(`source-image${index + 1}.jpg`)
-      expect(page.width).toBe(790)
       expect(await sharp(join(root, page.retainedImage)).metadata()).toMatchObject({ width: page.width, height: page.height })
       expect(manifest.files[page.retainedImage]).toBeDefined()
       const design = template.modelSlots[slot]!

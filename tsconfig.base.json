@@ -688,6 +688,7 @@
       "@deepseek-ai/dsh-ui-video-to-prompt": ["./packages/media/ui-video-to-prompt/src"],
       "@deepseek-ai/dsh-user-approval": ["./packages/interaction/user-approval/src"],
       "@deepseek-ai/dsh-user-questions": ["./packages/interaction/user-questions/src"],
+      "@deepseek-ai/dsh-video-remake": ["./packages/experimental/video-remake/src"],
       "@deepseek-ai/dsh-video-resolve": ["./packages/media/video-resolve/src"],
       "@deepseek-ai/dsh-video-resolve-douyin": ["./packages/media/video-resolve-douyin/src"],
       "@deepseek-ai/dsh-web": ["./packages/web/web/src"],

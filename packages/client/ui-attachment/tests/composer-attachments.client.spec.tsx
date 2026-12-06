@@ -88,6 +88,7 @@ function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Props {
     uploads: {},
     onRetryFile: () => {},
     usePresentation: ((select: (presentation: { kind: string }) => unknown) => select({ kind: 'rail' })),
+    useAttachmentTool: select => select(null),
     renderSlot: () => null,
     renderSlotChain: (_name: string, _owner: ComposerAttachmentsOwnerProps, options: { fallback: ReactNode }) => options.fallback,
     renderFactorySlot: (_name: string, owner: ComposerAttachmentsOwnerProps) => <ComposerAttachmentRail {...owner} t={t} />,

@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/video-remake/README.md
+/:
+  en: a532da979c7d9d4a
+  zh: b51beb6fdc03137d
+/deepseek-ai-dsh-video-remake:
+  en: b10086fa762b3ef3
+  zh: c6422cb54285e9c0
+/deepseek-ai-dsh-video-remake/summary:
+  en: 98c662e5bbdb5830
+  zh: dc393f4864e1ff7d
+/deepseek-ai-dsh-video-remake/table-of-contents:
+  en: 134c9b5c374e0e8e
+  zh: a121cc7bde9e70c5
+/deepseek-ai-dsh-video-remake/use-this-package:
+  en: f3bc2737f76da3b7
+  zh: d8f3e8cb8c17d94e
+/deepseek-ai-dsh-video-remake/dev-note:
+  en: 8762bbfb4f7e05e7
+  zh: ca72ec2d931c459e
+/deepseek-ai-dsh-video-remake/model-experience:
+  en: 2bac7c603f5e7718
+  zh: 9ef2f6e8647286f1
+/deepseek-ai-dsh-video-remake/model-experience/kv-cache-effect:
+  en: c21e65c2a57c6950
+  zh: 6befe3649dde2a70
+/deepseek-ai-dsh-video-remake/known-limitations-and-deferred-work:
+  en: 09c71c4f9d97f4d5
+  zh: d87ea247ffee1c7c

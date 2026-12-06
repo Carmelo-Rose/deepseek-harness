@@ -43,6 +43,10 @@ Pop-Location
 "npm exit $npmExit"
 if ($npmExit -ne 0) { throw 'npm install failed' }
 
+Step 'apply workspace dependency patches'
+node "$t\patch-runtime-dependencies.mjs" apply $rel $work
+if ($LASTEXITCODE -ne 0) { throw 'workspace dependency patch failed' }
+
 Step 'verify'
 & node "$t\cand-verify.mjs" $rel $work $sha $gw 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw 'verify failed' }
