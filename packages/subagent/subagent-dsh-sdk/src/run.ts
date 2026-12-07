@@ -181,10 +181,7 @@ export function sdkChildOutcome(
 
 /** Normalize an unknown thrown value to an Error (the catch binding is `unknown`). */
 function toError(value: unknown): Error {
-  // The catch only sees rejections from the SDK client, which are always
-  // `Error`s; the `String(value)` arm is a defensive fallback for a non-Error
-  // throw that the typed surfaces cannot produce.
-  /* v8 ignore next */
+  /* v8 ignore next -- SDK client rejections are Errors; String() covers a non-Error throw the SDK client cannot produce. */
   return value instanceof Error ? value : new Error(String(value))
 }
 
@@ -271,10 +268,7 @@ export async function startSdkRun(request: SubagentStartRequest, spec: SdkRunSpe
       harness.start(),
       cancelSettled.then((): never => { throw cancelledStartup }),
     ])
-    // Defensive: an abort() is a macrotask and no user callback runs inside
-    // the microtask drain between handshake fulfillment and this continuation,
-    // so current callback ordering cannot schedule the recheck; it guards future reentrancy.
-    /* v8 ignore next */
+    /* v8 ignore next -- abort() is a macrotask, so no callback runs between handshake fulfillment and this check. */
     if (flags.cancelled) throw cancelledStartup
   } catch (error: unknown) {
     request.signal.removeEventListener('abort', onAbort)

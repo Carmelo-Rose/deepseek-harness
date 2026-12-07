@@ -134,10 +134,8 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
   const images = image2HistoryImages(item)
-  // `split` always yields a first element, so the fallback is unreachable; it
-  // exists because the index read is typed as possibly absent.
-  /* v8 ignore next */
-  const title = item.prompt.split('\n')[0] ?? item.prompt
+  const lineEnd = item.prompt.indexOf('\n')
+  const title = lineEnd < 0 ? item.prompt : item.prompt.slice(0, lineEnd)
 
   const copyPrompt = useCallback(() => {
     void writeClipboard(item.prompt).then((ok) => {
