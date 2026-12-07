@@ -233,7 +233,8 @@ export class HarnessClient {
       this.transport?.close()
       this.failSubscriptions(this.closedError('DeepSeek Harness runtime failed to start'))
     })
-    /* v8 ignore next -- A write can race runtime death and EPIPE on stdin. The exit edge reports it, and the race has no deterministic test. */
+    /* v8 ignore next -- A write can race runtime death and EPIPE on stdin. The exit edge reports it,
+       and the race has no deterministic test. */
     child.stdin.on('error', () => {})
     let stderrBuffer = ''
     child.stderr.setEncoding('utf8')
