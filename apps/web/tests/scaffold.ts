@@ -322,7 +322,7 @@ export interface LaunchOptions {
   developerTools?: boolean
   /** Enable the real Open In rows with deterministic launch-environment facts. */
   openInAppEnvironment?: LaunchEnvironmentSnapshot
-  /** Compare the replayed root Session; `read-only` also forbids refresh writes to a borrowed fixture. */
+  /** Compare the root Session when explicitly requested, including provider-only fixtures; `read-only` forbids refresh writes. */
   compareReplaySession?: boolean | 'read-only'
   /** Fixed JSON-quoted workspace path length for compaction estimates; omitted values use the ordinary prefix. */
   workspacePathLength?: number
@@ -1027,7 +1027,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       const failures: unknown[] = []
       if (mode !== 'record'
         && replayFixture !== undefined
-        && options.replayProvidersOnly !== true
+        && (options.replayProvidersOnly !== true || options.compareReplaySession === true || options.compareReplaySession === 'read-only')
         && compareReplaySession) {
         try {
           await assertReplaySession(

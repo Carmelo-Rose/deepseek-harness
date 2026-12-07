@@ -1,5 +1,5 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { IMAGE2_EDGE_STYLES, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
@@ -16,6 +16,7 @@ import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
 /** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
 export const IMAGE2_TEMPLATE_IDS = [
+  IMAGE2_MINISO_LOGO_TEMPLATE_ID,
   'tpl-ecommerce',
   'tpl-transparent',
   'tpl-replace-product',
@@ -107,6 +108,14 @@ const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
  * with base images prepend them to the user-attached product references.
  */
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
+  {
+    id: IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+    titleKey: 'template.tpl-miniso-logo.title',
+    descriptionKey: 'template.tpl-miniso-logo.description',
+    thumbnail: IMAGE2_MINISO_LOGO_DATA_URL,
+    prompt: '添加Logo',
+    minImages: 1,
+  },
   {
     id: 'tpl-ecommerce',
     titleKey: 'template.tpl-ecommerce.title',

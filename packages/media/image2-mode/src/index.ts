@@ -28,8 +28,10 @@ import { backfillInspirationTemplateUsage, inspirationDispatchUse, jsonStorageRo
 import { image2HistoryDomainSpec, image2TemplatesDomainSpec, parseImage2InspirationUse } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
+import { addMinisoLogo } from './miniso-logo.ts'
 import {
-  IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
   image2SlotReferences, image2SelectionForNewRun, isImage2ModelSelection, isImage2StoredModelSelection,
@@ -901,7 +903,9 @@ export class Image2ModeService extends TypertRemoteService {
 
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
-    const dispatch = resolveImageReferenceDispatch({
+    const logoTemplate = request.inspiration?.origin === 'builtin'
+      && request.inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID
+    const dispatch = logoTemplate ? { kind: 'each' as const } : resolveImageReferenceDispatch({
       prompt: request.generationPrompt ?? request.prompt,
       imageCount: request.images?.length ?? 0,
       // A built-in template's prompt and base images were written for one joint
@@ -925,7 +929,9 @@ export class Image2ModeService extends TypertRemoteService {
       startedJob = value.jobId
       if (request.returnOnStart === true) receipt.resolve(success(value))
     }
-    const pending = this.generateJob(request, dispatch.kind === 'each', onStart, controller.signal)
+    const pending = logoTemplate
+      ? this.generateLogoJobs(request, onStart, controller.signal)
+      : this.generateJob(request, dispatch.kind === 'each', onStart, controller.signal)
     let retained = false
     const owned = pending.then(
       (result) => { receipt.resolve(result) },
@@ -942,6 +948,107 @@ export class Image2ModeService extends TypertRemoteService {
     this.backgroundRuns.set(owned, state)
     void owned.then(() => { this.backgroundRuns.delete(owned) })
     return receipt.promise
+  }
+
+  /** Admit and process the source images for the fixed-logo template. */
+  private async generateLogoJobs(
+    request: Image2GenerateRequest,
+    onStart: (value: Image2GenerateValue) => void,
+    signal: AbortSignal,
+  ): Promise<Image2GenerateResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    if (request.images === undefined || request.images.length === 0) throw new Error('image2: the logo template needs an image')
+    const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
+    const parts = request.images.map(image => isAttachmentRef(image)
+      ? { type: 'image' as const, attachment: image, encodedBytes: image.bytes }
+      : { type: 'image' as const, ...image })
+    const admitted = await this.ctx.attachments.admitPromptContent(parts)
+    const references = admitted.map((part) => {
+      if (part.type !== 'image') throw new Error('image2: expected an image attachment')
+      return part.attachment
+    })
+    await this.recordInspiration(inspiration)
+    // Each stored Image2 job has at most eight slots. Several jobs still come
+    // from one submit, and the shared gallery can select across their cards.
+    const width = Math.max(...IMAGE2_VARIANT_COUNTS)
+    const jobs: Array<Promise<Image2Success<Image2GenerateValue>>> = []
+    for (let start = 0; start < references.length; start += width) {
+      jobs.push(this.startLogoJob({
+        session, sessionId: request.sessionId, prompt: request.prompt,
+        aspectRatio: request.aspectRatio, references: references.slice(start, start + width),
+        ...inspiration === undefined ? {} : { inspiration },
+      }, onStart, signal))
+    }
+    const results = await Promise.allSettled(jobs)
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure?.status === 'rejected') throw failure.reason
+    const first = results[0]
+    if (first?.status !== 'fulfilled') throw new Error('image2: no logo job started')
+    return first.value
+  }
+
+  /** Publish one bounded set of logo results through ordinary Image2 jobs. */
+  private async startLogoJob(input: {
+    session: Session
+    sessionId: SessionId
+    prompt: string
+    aspectRatio: Image2AspectRatio
+    references: readonly ImageAttachmentRef[]
+    inspiration?: Image2InspirationUse
+  }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
+    const { session, references } = input
+    const variants = references.length as Image2SlotCount
+    const jobId = randomUUID() as Image2JobId
+    const createdAt = Date.now()
+    const slots: Image2JobSlot[] = references.map((_image, index) => ({ index, status: 'generating', attempt: 0 }))
+    const control = { stopped: false }
+    const checkpoint = (): Image2JobSnapshot => Object.freeze({
+      slots: Object.freeze([...slots]),
+      succeeded: slots.filter(slot => slot.status === 'succeeded').length,
+      failed: slots.filter(slot => slot.status === 'failed').length,
+      stopped: control.stopped,
+      model: IMAGE2_MINISO_LOGO_OPERATION,
+    })
+    const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
+      jobId, prompt: input.prompt, aspectRatio: input.aspectRatio, variants, eachImage: true, snapshot,
+    })
+    const row = {
+      ...input, generationPrompt: input.prompt, selection: IMAGE2_DEFAULT_MODEL, variants, eachImage: true as const,
+    }
+    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(row, jobId, createdAt, snapshot, false)
+    const opening = checkpoint()
+    session.append('image2/job-start', payload(opening))
+    this.titleSessionIfUntitled(session)
+    const opened = this.openRow(jobId, record(opening))
+    this.liveJobs.set(jobId, { cancel: () => { control.stopped = true } })
+    onStart?.(Object.freeze({ jobId, snapshot: opening }))
+    try {
+      for (const [index, reference] of references.entries()) {
+        try {
+          signal?.throwIfAborted()
+          if (control.stopped) throw new Error('Logo processing stopped')
+          const stored = await this.ctx.attachments.readImage(reference, signal)
+          const data = await addMinisoLogo(stored.data, stored.ref.width, stored.ref.height)
+          const name = stored.ref.name?.replace(/\.[^.]+$/, '') ?? `image-${String(index + 1)}`
+          const images = await this.ctx.attachments.saveImages([{ data, mediaType: 'image/png', name: `${name}-miniso.png` }])
+          const image = images.at(0)
+          if (image === undefined) throw new Error('image2: logo output could not be saved')
+          slots[index] = { index, status: 'succeeded', attempt: 1, image }
+        } catch (error: unknown) {
+          slots[index] = { index, status: 'failed', attempt: 1, errorSource: 'local', error: error instanceof Error ? error.message : String(error) }
+        }
+        session.append('image2/job-progress', payload(checkpoint()))
+      }
+      const terminal = checkpoint()
+      session.append('image2/job-end', payload(terminal))
+      await opened
+      await record(terminal)
+      return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
+    } finally {
+      await opened
+      this.liveJobs.delete(jobId)
+    }
   }
 
   /** Admit a request and run its job to completion; `eachImage` gives every source image its own slot. */
@@ -998,6 +1105,13 @@ export class Image2ModeService extends TypertRemoteService {
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const row = this.requireTable().get(request.jobId)
     if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
+    const inspiration = row.inspiration
+    if (inspiration?.origin === 'builtin' && inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID) {
+      return this.trackOperation(session, signal => this.startLogoJob({
+        session, sessionId: request.sessionId, prompt: row.prompt, aspectRatio: row.aspectRatio,
+        references: row.references, inspiration,
+      }, undefined, signal))
+    }
     return this.trackOperation(session, signal => this.startJob({
       session,
       sessionId: request.sessionId,
@@ -1316,6 +1430,9 @@ export class Image2ModeService extends TypertRemoteService {
       const table = this.requireTable()
       const row = table.get(request.jobId)
       if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
+      if (row.snapshot.model === IMAGE2_MINISO_LOGO_OPERATION) {
+        throw new Error('image2: use the logo template to process the image again')
+      }
       if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
         return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
       }

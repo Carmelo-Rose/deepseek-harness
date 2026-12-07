@@ -123,6 +123,33 @@ afterEach(async () => {
 })
 
 describe('Image2ModeService', () => {
+  it('keeps successful logo images when another source fails', async () => {
+    const session = ctx.sessions.create(SessionId('logo-partial-failure'))
+    storedBytes = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const encoded = Buffer.from(storedBytes).toString('base64')
+    vi.spyOn(ctx.attachments, 'readImage').mockImplementation(async (ref) => {
+      if (ref.name === 'broken.png') throw new Error('source unavailable')
+      return { ref, data: storedBytes }
+    })
+    const vendor = vi.spyOn(ctx.imageGeneration, 'generate')
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '添加Logo', aspectRatio: '1:1', variants: 8,
+      images: [
+        { mediaType: 'image/png', name: 'good.png', data: encoded },
+        { mediaType: 'image/png', name: 'broken.png', data: encoded },
+      ],
+      inspiration: { id: 'tpl-miniso-logo', origin: 'builtin' },
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('logo job was refused')
+    expect(result.value.snapshot.slots.map(slot => slot.status)).toEqual(['succeeded', 'failed'])
+    expect(result.value.snapshot.slots[1]?.error).toContain('source unavailable')
+    expect(vendor).not.toHaveBeenCalled()
+    const history = await ctx.image2.list({})
+    expect(history.ok && history.value.items[0]?.snapshot.succeeded).toBe(1)
+    expect(history.ok && history.value.items[0]?.snapshot.failed).toBe(1)
+  })
+
   it('keeps Nano Banana 2.1 in active references and excludes retired Nano Banana 2', () => {
     expect(image2ReferenceChoices('gpt-image-2')).toEqual([
       'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2.1',
@@ -2550,7 +2577,7 @@ describe('inspiration template usage', () => {
     const history = ctx.storageDomain.get('image2_history')
     const templates = ctx.storageDomain.get('image2_templates')
     if (history === undefined || templates === undefined) throw new Error('Image2 domains not open')
-    const prompt = IMAGE2_BUILTIN_INSPIRATION[0]?.prompt
+    const prompt = IMAGE2_BUILTIN_INSPIRATION.find(item => item.id === 'tpl-ecommerce')?.prompt
     if (prompt === undefined) throw new Error('missing built-in prompt')
     const dispatched = image2HistoryItemSchema.parse({
       jobId: '00000000-0000-4000-8000-000000000091', createdAt: 1, sessionId: session.id,
