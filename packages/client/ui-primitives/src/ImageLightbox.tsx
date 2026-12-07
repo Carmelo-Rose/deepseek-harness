@@ -153,7 +153,7 @@ export function ImageLightbox({
     const previous = imageRef.current
     const frame = galleryRef.current
     if (node === null && previous !== null && frame?.hasAttribute('data-frame')) {
-      frame.style.minHeight = `${frame.getBoundingClientRect().height}px`
+      frame.style.minHeight = `min(${frame.getBoundingClientRect().height}px, 100%)`
     }
     imageRef.current = node
     setImageNode(node)
