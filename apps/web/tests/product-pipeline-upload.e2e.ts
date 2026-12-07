@@ -162,7 +162,7 @@ it('uploads and previews originals, selects a product, and downloads a published
   expect(await fullImage.getAttribute('src')).not.toContain('thumb=1')
   expect(await uploadedCode.isChecked()).toBe(true)
   let releaseImage = (): void => {}
-  const imageGate = new Promise<void>(resolve => { releaseImage = resolve })
+  const imageGate = new Promise<void>((resolve) => { releaseImage = resolve })
   onTestFinished(() => { releaseImage() })
   const displayRoute = '**/api/product-pipeline/original-preview?*'
   await page.route(displayRoute, async (route) => {
@@ -174,13 +174,19 @@ it('uploads and previews originals, selects a product, and downloads a published
     await imageGate
     await route.continue()
   })
-  const imageRequested = page.waitForRequest(request => {
+  const imageRequested = page.waitForRequest((request) => {
     const url = new URL(request.url())
     return url.pathname.endsWith('/original-preview') && url.searchParams.get('file') === '02.png' && !url.searchParams.has('thumb')
   }, { timeout: 15_000 })
   await preview.getByRole('button', { name: 'Image 2', exact: true }).click()
   await imageRequested
-  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve()
+      })
+    })
+  }))
   const pendingFrame = await fullImage.evaluate(image => image.parentElement?.getBoundingClientRect().width)
   await page.setViewportSize({ width: 1280, height: 400 })
   const pendingThumb = await preview.getByRole('button', { name: 'Image 2', exact: true }).boundingBox()

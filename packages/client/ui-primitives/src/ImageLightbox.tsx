@@ -168,7 +168,17 @@ export function ImageLightbox({
   const showStrip = gallery !== undefined
   const image = labels.failed === undefined
     ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} onError={onFailure} />
-    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} imageRef={bindImage} onFailure={onFailure} />
+    : (
+      <LightboxImage
+        key={src}
+        src={src}
+        alt={alt}
+        failedLabel={labels.failed}
+        contextMenuProps={contextMenuProps}
+        imageRef={bindImage}
+        onFailure={onFailure}
+      />
+    )
 
   useLayoutEffect(() => {
     const frame = galleryRef.current
