@@ -1,7 +1,7 @@
 import type { HTMLAttributes } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconLoadingOutlineRegular } from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -64,23 +64,29 @@ function StripFrame({ src, label, current, onSelect }: {
   )
 }
 
-function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef }: {
+function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef, onFailure }: {
   src: string
   alt: string
   failedLabel: string
   contextMenuProps: ImageLightboxGestures | undefined
   imageRef: (node: HTMLImageElement | null) => void
+  onFailure: () => void
 }) {
   const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   if (failed) return <p className={css.failure} role="alert">{failedLabel}</p>
-  return <img ref={imageRef} className={css.image} src={src} alt={alt} {...contextMenuProps}
-    onError={() => { setFailed(true) }} />
+  return <>
+    <img ref={imageRef} className={css.image} src={src} alt={alt} {...contextMenuProps}
+      onLoad={() => { setLoaded(true) }} onError={() => { onFailure(); setFailed(true) }} />
+    {!loaded && <span className={css.loading} aria-hidden="true"><IconLoadingOutlineRegular size={24} /></span>}
+  </>
 }
 
 /** Drop a measured frame so the strip cannot stay wider than a missing image. */
 function releaseFrame(frame: HTMLDivElement | null): void {
   if (frame === null) return
   frame.style.width = ''
+  frame.style.minHeight = ''
   frame.removeAttribute('data-frame')
 }
 
@@ -105,6 +111,8 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * Optional `onPrev` / `onNext` add arrow-key and on-screen gallery navigation.
  * More than one thumbnail also shows `labels.position` and a selectable strip.
  * Strip images load as each frame nears the strip; the buttons stay mounted.
+ * With a failure label, an image loading indicator replaces the main image;
+ * a gallery retains its previous dimensions until the next image loads.
  *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
@@ -142,11 +150,15 @@ export function ImageLightbox({
   const imageRef = useRef<HTMLImageElement | null>(null)
   const [imageNode, setImageNode] = useState<HTMLImageElement | null>(null)
   const bindImage = useCallback((node: HTMLImageElement | null) => {
+    const previous = imageRef.current
+    const frame = galleryRef.current
+    if (node === null && previous !== null && frame?.hasAttribute('data-frame')) {
+      frame.style.minHeight = `min(${frame.getBoundingClientRect().height}px, 100%)`
+    }
     imageRef.current = node
     setImageNode(node)
-    if (node !== null) return
-    releaseFrame(galleryRef.current)
   }, [])
+  const onFailure = useCallback(() => { releaseFrame(galleryRef.current) }, [])
   onPrevRef.current = onPrev
   onNextRef.current = onNext
   const gallery = thumbnails !== undefined && thumbnails.length > 1
@@ -155,8 +167,18 @@ export function ImageLightbox({
     : undefined
   const showStrip = gallery !== undefined
   const image = labels.failed === undefined
-    ? <img ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} />
-    : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps} imageRef={bindImage} />
+    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} onError={onFailure} />
+    : (
+      <LightboxImage
+        key={src}
+        src={src}
+        alt={alt}
+        failedLabel={labels.failed}
+        contextMenuProps={contextMenuProps}
+        imageRef={bindImage}
+        onFailure={onFailure}
+      />
+    )
 
   useLayoutEffect(() => {
     const frame = galleryRef.current
@@ -170,9 +192,10 @@ export function ImageLightbox({
       if (probing) return
       const current = imageRef.current
       if (current === null) {
-        releaseFrame(frame)
         return
       }
+      if (frame.style.minHeight !== '' && !current.complete) return
+      frame.style.minHeight = ''
       probing = true
       try {
         const previous = frame.style.width
@@ -197,6 +220,7 @@ export function ImageLightbox({
       if (probing) return
       const current = imageRef.current
       if (current === null) return
+      if (frame.style.minHeight !== '' && !current.complete) return
       if (!frame.hasAttribute('data-frame')) {
         probe()
         return
