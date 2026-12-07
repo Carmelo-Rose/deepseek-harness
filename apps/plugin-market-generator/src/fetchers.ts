@@ -153,7 +153,8 @@ function git(
     ...transports.map(transport => `protocol.${transport}.allow=always`),
   ].flatMap(setting => ['-c', setting])
   const command = run('git', [...safety, ...args], { cwd, env: gitEnv(), timeout: limits.timeoutMs, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 })
-  /* v8 ignore next -- Git may exit before reading stdin; the exit status reports that, and the broken-pipe race has no deterministic test. */
+  /* v8 ignore next -- Git may exit before reading stdin; the exit status reports that, and the
+     broken-pipe race has no deterministic test. */
   command.child.stdin?.on('error', () => {})
   command.child.stdin?.end(input ?? '')
   return command
