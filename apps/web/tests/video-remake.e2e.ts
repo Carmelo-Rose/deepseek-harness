@@ -44,12 +44,21 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         let sessionId = fixtureSession
         let unread: { jobId: string; sessionId: SessionId; seq: number } | undefined
         let previewAvailable = false
+        let classificationFails = false
+        let holdClassification = false
+        let classificationHeld = false
+        let releaseClassification = (): void => {}
         let watched = 0
         const clip = await readFile(videoFixture)
         const attempts: string[] = []
         const errors: string[] = []
         page.on('pageerror', (error) => { errors.push(error.message) })
         page.on('console', (line) => { if (line.type() === 'error') errors.push(line.text()) })
+        await page.route('**/api/remake-image-classification', async (route) => {
+          if (holdClassification) await new Promise<void>((resolve) => { classificationHeld = true; releaseClassification = resolve })
+          if (classificationFails) await route.fulfill({ status: 503, json: { error: 'unavailable' } })
+          else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
+        })
         const notify = (stage: 'submitted' | 'delivered', authorization = bearer) => scaffold.hostFetch('/api/internal/video-remake/events', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
           body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
@@ -168,6 +177,65 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await menu.getByRole('menuitem', { name: 'Replace person and product', exact: true }).click()
         const materials = page.locator('[data-composer-card]').getByRole('group', { name: 'Remake materials' })
         await materials.getByRole('button', { name: 'Person photos', exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Add', exact: true }).click()
+        const loosePicker = page.waitForEvent('filechooser')
+        await menu.getByRole('menuitem', { name: 'Upload attachment', exact: true }).click()
+        await (await loosePicker).setFiles({ name: 'picked-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+        await materials.getByText('picked-video.mp4', { exact: true }).waitFor({ timeout: 3000 })
+        await page.getByRole('button', { name: 'Add', exact: true }).click()
+        const imagePicker = page.waitForEvent('filechooser')
+        await menu.getByRole('menuitem', { name: 'Upload attachment', exact: true }).click()
+        await (await imagePicker).setFiles({ name: 'picked-person.png', mimeType: 'image/png', buffer: pixel })
+        await materials.getByText('picked-person.png', { exact: true }).waitFor()
+        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
+        await materials.getByRole('button', { name: 'Remove Person photos' }).click()
+        await writeFile(join(scaffold.workspaceCwd, 'internal.png'), pixel)
+        await page.locator('[data-sidebar-right-expand]').click()
+        const column = page.locator('[data-rightbar-col]')
+        await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+        await column.locator('[data-files-state="tree"]').waitFor({ state: 'visible' })
+        await column.locator('[data-files-reload]').click()
+        await column.locator('[data-files-entry="file"]').getByRole('button', { name: 'internal.png', exact: true }).click()
+        const internalImage = column.getByRole('img', { name: 'Image preview: internal.png', exact: true })
+        await internalImage.waitFor({ state: 'visible' })
+        await internalImage.dragTo(materials.locator('[data-remake-role="product"]'))
+        await materials.getByText('internal.png', { exact: true }).waitFor()
+        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
+        await materials.getByRole('button', { name: 'Remove Product images' }).click()
+        await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+        const dropFile = async (target: ReturnType<Page['locator']>, name: string, type: string): Promise<void> => {
+          await target.evaluate((element, file) => {
+            const transfer = new DataTransfer()
+            transfer.items.add(new File(['file'], file.name, { type: file.type }))
+            for (const event of ['dragenter', 'dragover', 'drop']) {
+              element.dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer: transfer }))
+            }
+          }, { name, type })
+        }
+        await dropFile(materials.locator('[data-remake-role="product"]'), 'drop-product.png', 'image/png')
+        await materials.getByText('drop-product.png', { exact: true }).waitFor()
+        await dropFile(page.locator('body'), 'drop-video.mp4', 'video/mp4')
+        await materials.getByText('drop-video.mp4', { exact: true }).waitFor()
+        classificationFails = true
+        await dropFile(editor, 'drop-person.png', 'image/png')
+        await page.getByText('drop-person.png: Identification failed. Retry or choose a slot.', { exact: true }).waitFor()
+        classificationFails = false
+        await page.getByRole('button', { name: 'Retry identification' }).click()
+        await materials.getByText('drop-person.png', { exact: true }).waitFor()
+        await compareOrRefreshGolden(fileURLToPath(new URL('./expected/video-remake-drop.expected.md', import.meta.url)),
+          await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), mode)
+        await materials.getByRole('button', { name: 'Move to product images' }).click()
+        expect(await materials.locator('[data-remake-role="product"]').innerText()).toContain('drop-product.png')
+        await materials.getByRole('button', { name: 'Move to person photos' }).click()
+        holdClassification = true
+        await dropFile(editor, 'cancelled.png', 'image/png')
+        await page.getByText('cancelled.png: Identifying image', { exact: true }).waitFor()
+        await expect.poll(() => classificationHeld).toBe(true)
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+        releaseClassification()
+        holdClassification = false
+        expect(await materials.getByText('cancelled.png', { exact: true }).count()).toBe(0)
+        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
         expect((await editor.innerText()).trim()).toBe('')
         expect(await generationImage.count()).toBe(0)
         await page.setViewportSize({ width: 390, height: 681 })

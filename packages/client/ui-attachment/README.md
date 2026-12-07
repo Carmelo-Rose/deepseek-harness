@@ -35,6 +35,8 @@ Images and generic files retain pick order in one non-wrapping horizontal rail. 
 
 A composer mode can elect `conversation.input.attachments.presentation` to group its own materials. The reusable `conversation.attachments.rail` Factory renders any remaining drafts without installing another document drop handler. Image2's structured attachment presentation retains precedence.
 
+A mode with its own composer drop target marks it with `data-composer-file-drop`. While mounted, the full-page invitation stays hidden so the target remains visible; a drop already handled with `preventDefault()` is not added again by the document listener.
+
 ### Message images and the lightbox
 
 In Chat, one user message presents files and images in a right-aligned wrapping flow that preserves source order. A lone image without another attachment renders at 240px on its longer edge (aspect clamped to [0.25, 4], never upscaled); when the message has more than one attachment, each image is a fixed 64px square beside 240×64px file cards. A loaded image opens the document-level lightbox on click; a failed load shows a retry control instead. The lightbox closes on Escape, a mask press, or its close control, and restores focus to its opener.

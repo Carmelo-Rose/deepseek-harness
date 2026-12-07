@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-attachment'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
@@ -10,10 +12,13 @@ import type {} from '@deepseek-ai/dsh-session-title'
 import { z } from 'zod'
 import { registerOperatorCallback } from './operator.ts'
 import { readRemakeRecord, remakeRecordType } from './record.ts'
+import { Config, registerImageClassification } from './image-classification.ts'
 import type { RemakeRecord } from './record.ts'
 
+export { Config } from './image-classification.ts'
+
 /** Dependencies available in the tenant web Host. */
-export const inject = ['webServer', 'sessions', 'sessionController', 'sessionProjections', 'sessionPersistence', 'workspaceRegistry']
+export const inject = ['webServer', 'connection', 'attachments', 'sessions', 'sessionController', 'sessionProjections', 'sessionPersistence', 'workspaceRegistry']
 
 const eventsPath = '/api/internal/video-remake/events'
 const statusSchema = z.discriminatedUnion('stage', [
@@ -41,7 +46,8 @@ async function receiveCallback(req: IncomingMessage): Promise<{ sessionId: Sessi
 /** Install the gateway callback when running in a Baoluo tenant process.
  * @param ctx - route, session and projection owners.
  */
-export async function apply(ctx: Context): Promise<void> {
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  registerImageClassification(ctx, config)
   const tenantToken = process.env.DSH_GATEWAY_SHARE_TOKEN
   if (!tenantToken) return
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()

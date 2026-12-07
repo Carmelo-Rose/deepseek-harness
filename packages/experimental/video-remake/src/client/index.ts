@@ -4,6 +4,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type {} from '@deepseek-ai/dsh-client-ui-generate-video/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -21,7 +22,7 @@ import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.t
 import { createRemakeDraft, remakeTool } from './draft.ts'
 
 /** Browser services supplying composers and durable conversation nodes. */
-export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'uiWorkspace']
+export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'uiWorkspace', 'fileDrag']
 
 /** Register replay, delivery cards, and the video-entry remake menu.
  * @param ctx - scoped Client services.
@@ -106,8 +107,9 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
     name: 'conversation.input.attachments.presentation', locale,
     select: owner => owner.composerTool === remakeTool ? true as const : null,
     inject: (sessionId: SessionId) => {
-      const { replace, state } = draftFor(sessionId)
-      return { replace, hooks: { remake: state } }
+      const { replace, addImages, retryImage, assignImage, removePendingImage, moveImage, state } = draftFor(sessionId)
+      return { replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
+        readFileDrag: ctx.fileDrag.read, hooks: { remake: state } }
     },
   }, RemakeAttachments))
 }

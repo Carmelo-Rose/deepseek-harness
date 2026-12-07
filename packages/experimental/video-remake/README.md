@@ -25,6 +25,8 @@ An optional Baoluo extension for coworkers to request a video remake and receive
 
 Load the package in the Baoluo tenant Web composition with video remake enabled. In the composer, open the active **Generate video** chip and choose **Video remake** to select **Replace product** or **Replace person and product**. Add the original video and required reference images, optionally enter instructions, and choose **Send**. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request.
 
+Files can be added through the Add menu or dropped on their material slot, into the composer, or on the surrounding page. Videos fill the original-video slot. In person-and-product mode, image recognition places images containing a person in person photos and other images in product images. A slot drop uses that slot directly. Images can be moved between image slots; failed recognition retains the image for retry or manual assignment.
+
 New requests reach the assigned operator’s workspace in a `YYYY-MM-DD` conversation. The operator reviews the materials, copies the task prompt, and starts the local `video_edit_learning` workflow manually. A tenant request identifies its shared work and delivery folders and the Grsai key label without including the key. If the work share is unavailable, the card shows that files are being prepared and the Gateway retries. After the approved file reaches the delivery directory, the local workflow records its filename and the operator chooses **Deliver**.
 
 The original conversation shows **Video remake delivered** with **Play preview** and **Copy path**. A short notice links to the receipt while the page is open. The conversation remains unread until the receipt comes into view, including when delivery arrives while the page is closed. If the preview is unavailable, the receipt still offers the path.
@@ -36,10 +38,12 @@ The Gateway calls `POST /api/internal/video-remake/events` on the originating Ho
 
 The originating Host returns the delivered record’s sequence after flushing the log. The Gateway stores unread receipts only after this acknowledgement. The Web client uses the sequence to load and locate the receipt, and acknowledges viewing through the Gateway under the submitter’s login.
 
+Image classification uses the owner-authenticated Host route `/api/remake-image-classification`. The Host stores the original image as an attachment and flushes a Session record with the reconstructable model input before sending the image to the vision provider. It uses product-pipeline's `PRODUCT_ANGLE_VISION_BASE_URL`, `PRODUCT_ANGLE_VISION_MODEL`, and `DEEPSEEK_API_KEY`, with `https://api.deepseek.com` and `deepseek-flash` as endpoint and model defaults. A gateway `productAngle` model assignment overrides these settings and supplies its own credential. `visionBaseUrl`, `visionModel`, `visionApiKeyEnv`, `visionTimeoutMs`, and `visionMaxImageBytes` configure the endpoint, model, environment credential reference, deadline, and image limit; the deadline and size limit default to 30 seconds and 10 MiB. The provider receives the image before Send; credentials are excluded from the Session record. Missing credentials or provider failures retain the image for retry or manual assignment.
+
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as tenant status and operator cards are ignorable display records, and delivery writes no model input or turn.
+Image classification sends the original image and a fixed person-presence instruction to the configured vision model. The Session records the model, endpoint, instruction, generation settings and durable original attachment before the request. Tenant status and operator cards do not enter the model input.
 
 #### KV Cache effect
 

@@ -60,6 +60,7 @@
     "apps/web/tests/media-tool-feature-composer.e2e.ts",
     "apps/web/tests/luopan-report.e2e.ts",
     "apps/web/tests/video-remake.e2e.ts",
+    "apps/web/tests/video-remake-classification.e2e.ts",
     "apps/web/tests/video-remake-operator.e2e.ts",
     "apps/web/tests/image2-design-to-photo-live.e2e.ts",
     "apps/web/tests/image2-design-to-photo.e2e.ts",

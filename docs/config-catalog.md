@@ -6034,6 +6034,31 @@ export type ApprovalPolicy = 'ask' | 'never'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-video-remake -->
+<a id="deepseek-aidsh-video-remake"></a>
+
+## `@deepseek-ai/dsh-video-remake`
+
+- `inject`: `webServer` · `connection` · `attachments` · `sessions` · `sessionController` · `sessionProjections` · `sessionPersistence` · `workspaceRegistry`
+- `source`: [`packages/experimental/video-remake/src/image-classification.ts:11`](../packages/experimental/video-remake/src/image-classification.ts)
+
+```ts config-catalog
+/** Deployment settings for image classification. */
+export interface Config {
+  /** OpenAI-compatible vision API base URL. */
+  visionBaseUrl?: string
+  /** Image-capable model identifier. */
+  visionModel?: string
+  /** Environment variable containing the vision API credential. */
+  visionApiKeyEnv: string
+  /** Deadline for one classification request. */
+  visionTimeoutMs: number
+  /** Maximum bytes accepted for an image. */
+  visionMaxImageBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-video-remake -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-video-resolve-douyin -->
 <a id="deepseek-aidsh-video-resolve-douyin"></a>
 
@@ -6465,7 +6490,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-ui-script-cut` | — | [`packages/media/ui-script-cut/src/index.ts`](../packages/media/ui-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-ui-video-to-prompt` | — | [`packages/media/ui-video-to-prompt/src/index.ts`](../packages/media/ui-video-to-prompt/src/index.ts) |
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
-| `@deepseek-ai/dsh-video-remake` | `webServer` · `sessions` · `sessionController` · `sessionProjections` · `sessionPersistence` · `workspaceRegistry` | [`packages/experimental/video-remake/src/index.ts`](../packages/experimental/video-remake/src/index.ts) |
 | `@deepseek-ai/dsh-video-resolve` | — | [`packages/media/video-resolve/src/index.ts`](../packages/media/video-resolve/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
 | `@deepseek-ai/dsh-workspace` | `storageDomain` · `sessionPersistence` | [`packages/workspace/workspace/src/index.ts`](../packages/workspace/workspace/src/index.ts) |
