@@ -135,6 +135,9 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         expect(actions).toHaveLength(0)
         await task.getByRole('button', { name: 'Deliver', exact: true }).click()
         await task.getByText('Delivered', { exact: true }).waitFor()
+        expect(await task.locator('details').getAttribute('open')).toBeNull()
+        await task.locator('summary').click()
+        await task.getByText(filename, { exact: true }).waitFor()
         expect(actions).toEqual([`/api/video-remake/jobs/${jobId}/claim`, `/api/video-remake/jobs/${jobId}/deliver`])
         expect((await notify(date, delivered)).status).toBe(200)
         expect((await notify(date, { ...delivered, filename: 'different.mp4' })).status).toBe(409)
@@ -149,6 +152,8 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
           await open(sessionId)
         }
         const settled = '[data-video-remake-operator]:has([data-stage="delivered"])'
+        expect(await page.locator(settled).locator('details').getAttribute('open')).toBeNull()
+        await page.locator(settled).locator('summary').click()
         await page.locator(settled).getByText(filename, { exact: true }).waitFor()
         expect(await page.locator(settled).count()).toBe(1)
         await compareOrRefreshGolden(join(snapshot, 'operator.expected.md'),

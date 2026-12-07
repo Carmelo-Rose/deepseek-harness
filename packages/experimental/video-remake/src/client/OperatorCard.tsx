@@ -50,10 +50,12 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
   const busy = deliveryFeedback === 'delivering'
   const status = delivery === undefined ? task.stage : 'delivered'
   return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId}>
-    <header className={css.header}>
-      <strong>{t(task.mode)}</strong><span className={css.status} data-stage={status}>{t(status)}</span>
-    </header>
-    <p className={css.meta}>{task.submitter} · <time dateTime={task.submittedAt}>{new Date(task.submittedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time></p>
+    <details key={delivery === undefined ? 'active' : 'delivered'} open={delivery === undefined ? true : undefined}>
+    <summary className={css.summary}>
+      <span className={css.heading}><strong>{t(task.mode)}</strong><span className={css.meta}>{task.submitter} · <time dateTime={task.submittedAt}>{new Date(task.submittedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time></span></span>
+      <span className={css.status} data-stage={status}>{t(status)}</span>
+    </summary>
+    <div className={css.content}>
     <ul className={css.files}>
       {task.files.map((file, index) => <li key={`${file.role}/${index}`}>
         <span>{t(roleLabel[file.role])}</span>
@@ -79,5 +81,7 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
     </div> : <div className={css.delivery}>
       <strong>{delivery.filename}</strong><code>{delivery.directory}</code>
     </div>}
+    </div>
+    </details>
   </section>
 }
