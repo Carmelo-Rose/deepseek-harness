@@ -650,7 +650,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /电商详情页/ }))
     expect(store.getState().templateId).toBe('tpl-ecommerce')
-    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    expect(setDraft).toHaveBeenCalledWith('用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。')
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '历史' }))
     expect(store.getState().historyOpen).toBe(true)
@@ -801,7 +801,7 @@ describe('Image2Dock', () => {
       reedit,
     })} />)
     fireEvent.click(screen.getByRole('button', { name: '电商详情页' }))
-    expect(setDraft).toHaveBeenCalledWith('生成这个产品的电商详情页')
+    expect(setDraft).toHaveBeenCalledWith('用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。')
     await waitFor(() => { expect(screen.getByText('历史提示')).toBeTruthy() })
     const referenceRegions = document.querySelectorAll('[data-image2-reference-models]')
     expect(referenceRegions).toHaveLength(1)
