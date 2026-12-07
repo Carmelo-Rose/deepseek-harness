@@ -265,10 +265,7 @@ export function toAcpPrompt(prompt: ContentBlock[]): AcpContentBlock[] {
 
 /** Normalize an unknown thrown value to an Error (the catch binding is `unknown`). */
 function toError(value: unknown): Error {
-  // The catch only sees rejections from the ACP SDK RPCs and the spawn `error`
-  // event, which are always `Error`s; the `String(value)` arm is a defensive
-  // fallback for a non-Error throw that the typed APIs cannot produce.
-  /* v8 ignore next */
+  /* v8 ignore next -- ACP SDK and spawn rejections are Errors; String() covers a non-Error throw those APIs cannot produce. */
   return value instanceof Error ? value : new Error(String(value))
 }
 
@@ -465,8 +462,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     if (flags.cancelled) return
     flags.cancelled = true
     signalCancelSettled()
-    // Best-effort ACP cancel; process teardown remains authoritative.
-    /* v8 ignore next */
+    /* v8 ignore next -- Best-effort ACP cancel; process teardown remains authoritative when no session id exists yet. */
     if (sessionId !== undefined) {
       void agent.notify(methods.agent.session.cancel, { sessionId }).catch(() => { /* child gone / no session */ })
     }
@@ -551,9 +547,7 @@ export async function startAcpRun(request: SubagentStartRequest, spec: AcpRunSpe
     }
     throw startup.failure
   }
-  // The startup transaction validates the returned id before it can fulfill.
-  // This assertion carries that cross-closure invariant into TypeScript.
-  /* v8 ignore next */
+  /* v8 ignore next -- Startup validates the returned id before fulfillment, so a fulfilled startup always has a session id. */
   if (sessionId === undefined) throw new Error('unreachable: ACP startup fulfilled without a session id')
   const remoteSessionId = sessionId
 

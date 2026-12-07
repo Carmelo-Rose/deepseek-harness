@@ -233,10 +233,7 @@ export class HarnessClient {
       this.transport?.close()
       this.failSubscriptions(this.closedError('DeepSeek Harness runtime failed to start'))
     })
-    // Writes racing the runtime's death EPIPE on stdin; the exit edge below is
-    // the real signal, so the stream-level error only needs to be non-fatal.
-    // The timing of that race is not deterministically reproducible.
-    /* v8 ignore next */
+    /* v8 ignore next -- A write can race runtime death and EPIPE on stdin. The exit edge reports it, and the race has no deterministic test. */
     child.stdin.on('error', () => {})
     let stderrBuffer = ''
     child.stderr.setEncoding('utf8')
@@ -533,8 +530,6 @@ export class HarnessClient {
       if (parent === undefined) return false
       current = parent
     }
-    // The parent map only ever extends chains upward, so a cycle cannot form.
-    /* v8 ignore next */
     return false
   }
 
