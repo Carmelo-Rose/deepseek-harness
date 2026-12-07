@@ -2,6 +2,13 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'template.tpl-miniso-logo.title': '添加Logo',
+  'template.tpl-miniso-logo.description': '为每张上传图片添加固定红色 Logo',
+  'logoTemplate.count': '已选 {count} 张，将处理 {count} 张',
+  'logoTemplate.done': '已处理 {count} 张',
+  'logoTemplate.history': '{time} · 添加Logo · {count} 张',
+  'gallery.downloadZip': '打包下载',
+  'gallery.downloadZipFailed': '打包下载失败，请重试',
   'submit.error.modeChanged': '所选工具已切换，请重新选择后发送',
   'status.maintenance': '🔧 维护中',
   'status.unknown': '状态未知',
@@ -253,6 +260,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'template.tpl-miniso-logo.title': 'Add logo',
+  'template.tpl-miniso-logo.description': 'Add the fixed red logo to each uploaded image',
+  'logoTemplate.count': '{count} selected, {count} to process',
+  'logoTemplate.done': '{count} processed',
+  'logoTemplate.history': '{time} · Add logo · {count} images',
+  'gallery.downloadZip': 'Download ZIP',
+  'gallery.downloadZipFailed': 'Could not download the ZIP. Try again.',
   'submit.error.modeChanged': 'The selected tool changed. Select it again and resend.',
   'status.maintenance': '🔧 Under maintenance',
   'status.unknown': 'Status unknown',

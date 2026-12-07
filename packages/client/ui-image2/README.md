@@ -8,7 +8,6 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-
 Image2 browser surface: keyed `generate_image` toolview (prompt-titled batch row, selectable gallery, overlay continue and download, lightbox), plus, when the Host mounts `image2`, the composer tool chip, the inspiration-template track (bundled and reader templates grouped by author), model and per-model-quality selector, `@subject` reference library, structured dual slots, Send interceptor, job Conversation Node with batch re-roll and per-image re-run, panel-split confirmation and committed-split Node, history dialog, and reverse-prompt handoff. It reads durable tool-result metadata or Image2 job snapshots the Host owns, never guessing an attachment id. Its model menu lets each session choose and remember permitted parallel reference models.
 
 ## Table of Contents
@@ -24,6 +23,8 @@ Image2 browser surface: keyed `generate_image` toolview (prompt-titled batch row
 
 <a id="use-this-package"></a>
 ## Use this package
+
+The **Add logo** inspiration template adds the fixed red MINISO wordmark to every uploaded image. Its top-left position and size scale with image width; the result count follows the uploaded images, subject to the deployment’s attachment limits. The Host composites PNG results without calling a model, stores them in Image2 history, and displays each at its original ratio for individual or ZIP download.
 
 When the Host mounts [`grsai-model-status`](../../media/grsai-model-status/README.md), the model picker marks fresh maintenance beside the model name with a wrench emoji and disables that quality route. Normal models show only their names. Failed or expired observations show unknown status and allow selection. The first mounted chip seat reads the observation, and a forwarded catalog change republishes it.
 

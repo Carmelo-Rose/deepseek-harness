@@ -16,6 +16,7 @@ export interface Image2BuiltinInspiration {
 
 /** Built-in inspiration templates in client catalog order. */
 export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
+  { id: 'tpl-miniso-logo', name: '添加Logo', prompt: '添加Logo' },
   {
     id: 'tpl-ecommerce',
     name: '电商详情页',

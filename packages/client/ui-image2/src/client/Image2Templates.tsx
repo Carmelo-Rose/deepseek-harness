@@ -5,6 +5,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { IMAGE2_MINISO_LOGO_TEMPLATE_ID } from '@deepseek-ai/dsh-image2-mode/types'
 import type { Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TEMPLATE_TITLE_MAX } from './constants.ts'
 import { Image2DeleteConfirmation } from './Image2DeleteConfirmation.tsx'
@@ -247,7 +248,8 @@ export function TemplateCardThumb({ card, loadImage, className }: {
   }, [ref, loadImage])
 
   if (src === null) return <span className={className} aria-hidden />
-  return <img src={src} alt="" className={className} draggable={false} />
+  const imageClass = card.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? `${className ?? ''} ${css.logoThumb}` : className
+  return <img src={src} alt="" className={imageClass} draggable={false} />
 }
 
 /**
