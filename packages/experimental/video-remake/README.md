@@ -43,11 +43,25 @@ Image classification uses the owner-authenticated Host route `/api/remake-image-
 <a id="model-experience"></a>
 ## Model Experience
 
-Image classification sends the original image and a fixed person-presence instruction to the configured vision model. The Session records the model, endpoint, instruction, generation settings and durable original attachment before the request. Tenant status and operator cards do not enter the model input.
+### Image classification request
+
+#### What the model sees
+
+Each classification call sends the original image and this fixed instruction to the configured vision model. Before the request, the Session records the model, endpoint, instruction, `temperature` `0`, `maxTokens` `64`, the thinking-disabled setting, media type, and durable original attachment. Credentials, tenant status, and operator cards do not enter the model input.
+
+##### Person-or-product instruction
+
+```markdown
+Is any human person visible in this image? Reply with only PERSON or PRODUCT. If any person is visible, choose PERSON; otherwise choose PRODUCT.
+```
+
+#### Token effect
+
+Each accepted image starts one request with a fixed instruction and one image. The reconstructable input stays in the Session log; it does not join the conversation model's context.
 
 #### KV Cache effect
 
-None; those records stay out of the model request, and delivery does not append model input.
+Independent model request. Classification does not share or invalidate the conversation request prefix. Delivery does not append model input.
 
 ## Known Limitations and Deferred Work
 

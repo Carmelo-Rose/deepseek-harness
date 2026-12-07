@@ -43,11 +43,25 @@ Gateway 调用原租户 Host 的 `POST /api/internal/video-remake/events`，并�
 <a id="model-experience"></a>
 ## 模型体验
 
-图片分类将原图和固定的人物识别指令发送给配置的视觉模型。请求前，Session 记录模型、服务地址、指令、生成设置和原图附件。租户状态和负责人卡片不进入模型输入。
+### 图片分类请求
 
-#### KV 缓存影响
+#### 模型看到的内容
 
-无；这些记录不进入模型请求，交付也不会追加模型输入。
+每次分类请求把原图和这条固定指令发送给配置的视觉模型。请求前，Session 记录模型、服务地址、指令、`temperature` `0`、`maxTokens` `64`、关闭思考的设置、媒体类型和原图附件。凭据、租户状态和负责人卡片不进入模型输入。
+
+##### 人物或产品指令
+
+```markdown
+Is any human person visible in this image? Reply with only PERSON or PRODUCT. If any person is visible, choose PERSON; otherwise choose PRODUCT.
+```
+
+#### Token 影响
+
+每张获准的图片发起一次请求，包含固定指令和一张图。可重建的输入保留在 Session 日志中，不进入会话模型的上下文。
+
+#### KV Cache 影响
+
+独立的模型请求。分类不共享、也不使会话请求前缀失效。交付不会追加模型输入。
 
 ## 已知限制与后续工作
 
