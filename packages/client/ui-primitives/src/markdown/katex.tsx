@@ -71,7 +71,8 @@ export function renderTexToReact(value: string, displayMode: boolean): ReactNode
     try {
       html = katex.renderToString(value, { displayMode, strict: 'ignore', throwOnError: false })
     } catch {
-      /* v8 ignore next 8 -- KaTeX renders ParseErrors when throwOnError is false; only an internal error reaches this span, matching rehype-katex. */
+      /* v8 ignore next 8 -- KaTeX renders ParseErrors when throwOnError is false; only an internal
+         error reaches this span, matching rehype-katex. */
       return (
         <span
           className="katex-error"
