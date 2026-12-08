@@ -59,9 +59,17 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           if (classificationFails) await route.fulfill({ status: 503, json: { error: 'unavailable' } })
           else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
         })
-        const notify = (stage: 'submitted' | 'delivered', authorization = bearer) => scaffold.hostFetch('/api/internal/video-remake/events', {
+        const notify = (
+          stage: 'submitted' | 'delivered' | 'reply',
+          authorization = bearer,
+          extra: Record<string, string> = {},
+        ) => scaffold.hostFetch('/api/internal/video-remake/events', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
-          body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
+          body: JSON.stringify({
+            jobId, sessionId, mode: 'product', stage,
+            ...(stage === 'delivered' ? { filename, directory } : {}),
+            ...extra,
+          }),
         })
         const routeGateway = (browserPage: Page) => browserPage.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
@@ -263,7 +271,25 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const send = page.getByRole('button', { name: 'Send message', exact: true })
         expect(await send.count()).toBe(1)
         await send.click()
-        await page.getByText('Processing', { exact: true }).waitFor()
+        const statusCard = page.locator('[data-video-remake-status]')
+        await statusCard.getByText('Processing', { exact: true }).waitFor()
+        await statusCard.getByText('Submitted', { exact: true }).waitFor()
+        await statusCard.getByText('In progress', { exact: true }).waitFor()
+        expect((await notify('reply', bearer, {
+          jobId: 'bbbbbbbb-2222-4333-8444-555555555555',
+          replyId: 'r-pre', message: 'Too early', repliedAt: '2026-12-08T12:00:00.000Z',
+        })).status).toBe(409)
+        const replyPayload = {
+          replyId: 'r-tenant-1', message: 'Matching lighting now',
+          repliedAt: '2026-12-08T12:05:00.000Z', sender: 'jalen',
+        }
+        const replyResponse = await notify('reply', bearer, replyPayload)
+        expect(replyResponse.status).toBe(200)
+        const replyBody = await replyResponse.json() as { ok: true; seq: number }
+        expect(await (await notify('reply', bearer, replyPayload)).json()).toEqual(replyBody)
+        expect((await notify('reply', bearer, { ...replyPayload, message: 'Different' })).status).toBe(409)
+        await statusCard.getByText('Matching lighting now', { exact: true }).waitFor()
+        await statusCard.getByText('jalen', { exact: true }).waitFor()
         await expect.poll(() => editor.innerText()).toBe(generationPrompt)
         await generationImage.waitFor()
         expect(attempts.filter(path => path.includes('/files/'))).toHaveLength(2)
