@@ -147,38 +147,22 @@ export function ComposerAttachmentRail({
               const attachment = item.attachment
               if (attachment.kind === 'file') {
                 const upload = uploads[attachment.id]
-                const state = upload === undefined && attachment.uploadPolicy === 'manual'
+                const state: FileCardState = upload === undefined && attachment.uploadPolicy === 'manual'
                   ? 'ready'
                   : upload === undefined || upload.status === 'uploading'
                     ? 'uploading'
                     : upload.status === 'ready' ? 'ready' : 'error'
-                if (compact) {
-                  return (
-                    <LeadingFileTile
-                      file={attachment.file}
-                      state={state}
-                      {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
-                        ? { progress: upload.loaded / upload.total }
-                        : {}}
-                      labels={fileCardLabels(t, attachment.file.name)}
-                      onRemove={() => { onRemoveAttachment(attachment.id) }}
-                      onRetry={() => { onRetryFile(attachment.id) }}
-                    />
-                  )
+                const fileProps = {
+                  state,
+                  ...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
+                    ? { progress: upload.loaded / upload.total }
+                    : {},
+                  labels: fileCardLabels(t, attachment.file.name),
+                  onRemove: () => { onRemoveAttachment(attachment.id) },
+                  onRetry: () => { onRetryFile(attachment.id) },
                 }
-                return (
-                  <FileCard
-                    name={attachment.file.name || t('file.label')}
-                    bytes={attachment.file.size}
-                    state={state}
-                    {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
-                      ? { progress: upload.loaded / upload.total }
-                      : {}}
-                    labels={fileCardLabels(t, attachment.file.name)}
-                    onRemove={() => { onRemoveAttachment(attachment.id) }}
-                    onRetry={() => { onRetryFile(attachment.id) }}
-                  />
-                )
+                if (compact) return <LeadingFileTile file={attachment.file} {...fileProps} />
+                return <FileCard name={attachment.file.name || t('file.label')} bytes={attachment.file.size} {...fileProps} />
               }
               // An uploading image shows its progress; a failed upload turns the thumbnail into its retry
               // control, except one the Host refused, which explains why and leaves removal as the way out.

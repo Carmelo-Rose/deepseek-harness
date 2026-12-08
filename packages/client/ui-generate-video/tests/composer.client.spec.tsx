@@ -370,8 +370,9 @@ describe('video composer', () => {
   })
 
   it('writes the leading presentation from the registered composer entry', () => {
+    type Entry = { id?: string; inject?: (sessionId: SessionId) => { setPresentation: (presentation: { kind: string }) => void } }
     const set = vi.fn()
-    const register = vi.fn(() => () => undefined)
+    const register = vi.fn((_options: Entry) => () => undefined)
     apply({
       effect: (fn: () => unknown) => { fn(); return () => undefined },
       on: vi.fn(),
@@ -388,8 +389,7 @@ describe('video composer', () => {
         composerToolChip: () => ({}),
       },
     } as never)
-    type Entry = { id?: string; inject?: (sessionId: SessionId) => { setPresentation: (presentation: { kind: string }) => void } }
-    const entry = (register.mock.calls as unknown as readonly [Entry][])
+    const entry = register.mock.calls
       .map(([options]) => options)
       .find(options => options.id === VIDEO_TOOL_ID)
     expect(entry?.inject).toEqual(expect.any(Function))

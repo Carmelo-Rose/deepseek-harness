@@ -32,8 +32,10 @@
   padding-top: 8px;
 }
 
-.itemRoom:hover {
-  z-index: 1;
+@media (hover: hover) {
+  .itemRoom:hover {
+    z-index: 1;
+  }
 }
 
 .thumbnail {
