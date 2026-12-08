@@ -125,14 +125,6 @@ describe('video composer', () => {
     fireEvent.click(screen.getByRole('button', { name: zh['template.use'] }))
     expect(inputActions.setDraft).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
-    fireEvent.change(screen.getByRole('combobox', { name: zh['parameters.workflow'] }), { target: { value: 'hat-reference-v1' } })
-    expect(screen.getByText(zh['template.hat.output'])).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.getAllByText(zh['template.hat.output']).length).toBeGreaterThan(0)
-    expect(screen.queryByRole('spinbutton', { name: zh['duration.custom'] })).toBeNull()
-    fireEvent.keyDown(screen.getByText(zh['template.hat.output']), { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
-    fireEvent.keyDown(screen.getByText(zh['template.hat.output']), { key: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.setPresentation).toHaveBeenLastCalledWith({ kind: 'rail' })
   })
@@ -282,17 +274,6 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('keeps the fixed hat workflow separate from prompt templates', async () => {
-    const h = harness()
-    h.store.actions.setWorkflow('hat-reference-v1')
-    h.store.actions.setTemplate('lifestyle')
-    render(<VideoChip {...h.seats} />)
-    expect(await h.submit({ text: '' })).toEqual({ kind: 'success' })
-    expect(h.remake).toHaveBeenCalledOnce()
-    expect(h.send).not.toHaveBeenCalled()
-    act(() => { h.store.actions.setWorkflow('standard') })
-    expect(await h.submit()).toEqual({ kind: 'success' })
-  })
 
   it('requires a model selection when restoring an unattributed historical record', async () => {
     const h = harness()

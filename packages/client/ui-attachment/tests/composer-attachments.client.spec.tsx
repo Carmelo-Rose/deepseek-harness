@@ -89,6 +89,7 @@ function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Props {
     uploads: {},
     onRetryFile: () => {},
     usePresentation: ((select: (presentation: { kind: string }) => unknown) => select({ kind: 'rail' })),
+    useAttachmentTool: select => select(null),
     renderSlot: () => null,
     renderSlotChain: (_name: string, _owner: ComposerAttachmentsOwnerProps, options: { fallback: ReactNode }) => options.fallback,
     renderFactorySlot: (_name: string, owner: ComposerAttachmentsOwnerProps) => <ComposerAttachmentRail {...owner} t={t} />,
@@ -485,4 +486,17 @@ it('accepts internal file tokens only inside the composer without the full-page 
   data.set('application/x-dsh-file', 'foreign')
   fireEvent.drop(target, { dataTransfer: transfer })
   expect(onAddFiles).toHaveBeenCalledOnce()
+})
+
+it('leaves a custom composer drop to its owner without showing the full-page overlay', () => {
+  const file = new File(['image'], 'reference.png', { type: 'image/png' })
+  const onAddFiles = vi.fn()
+  const view = render(<div data-composer-card><div data-composer-file-drop data-testid="custom"
+    onDrop={(event) => { event.preventDefault() }} /><ComposerAttachments {...props({ onAddFiles })} /></div>)
+  const target = view.getByTestId('custom')
+  const transfer = { types: ['Files'], items: [], files: [file] }
+  fireEvent.dragEnter(target, { dataTransfer: transfer })
+  expect(view.queryByText('文件或图片拖动到此处即可添加')).toBeNull()
+  fireEvent.drop(target, { dataTransfer: transfer })
+  expect(onAddFiles).not.toHaveBeenCalled()
 })

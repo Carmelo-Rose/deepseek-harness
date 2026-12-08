@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/video-remake/README.md
+/:
+  en: a532da979c7d9d4a
+  zh: b51beb6fdc03137d
+/deepseek-ai-dsh-video-remake:
+  en: b10086fa762b3ef3
+  zh: c6422cb54285e9c0
+/deepseek-ai-dsh-video-remake/summary:
+  en: 98c662e5bbdb5830
+  zh: dc393f4864e1ff7d
+/deepseek-ai-dsh-video-remake/table-of-contents:
+  en: 134c9b5c374e0e8e
+  zh: a121cc7bde9e70c5
+/deepseek-ai-dsh-video-remake/use-this-package:
+  en: f75c11a89b62c074
+  zh: d225d074a1bb0227
+/deepseek-ai-dsh-video-remake/dev-note:
+  en: 0d422baa3a36f915
+  zh: 9e1827fa1c523e1d
+/deepseek-ai-dsh-video-remake/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-video-remake/model-experience/image-classification-request:
+  en: 34ceb097f82a68ff
+  zh: 784cf71de8ff7b5d
+/deepseek-ai-dsh-video-remake/model-experience/image-classification-request/what-the-model-sees:
+  en: 4b01eaee7c4a4870
+  zh: 11c09c0b1ee2fadc
+/deepseek-ai-dsh-video-remake/model-experience/image-classification-request/what-the-model-sees/person-or-product-instruction:
+  en: bff60a257b9cccd8
+  zh: 9827a56e41e5f87a
+/deepseek-ai-dsh-video-remake/model-experience/image-classification-request/token-effect:
+  en: eba1b24120b21df9
+  zh: ddf62ff12b1f377a
+/deepseek-ai-dsh-video-remake/model-experience/image-classification-request/kv-cache-effect:
+  en: 4db9fc2de2658cab
+  zh: c5232f045b8ffb6d
+/deepseek-ai-dsh-video-remake/known-limitations-and-deferred-work:
+  en: 09c71c4f9d97f4d5
+  zh: d87ea247ffee1c7c

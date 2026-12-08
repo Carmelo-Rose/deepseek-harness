@@ -35,6 +35,8 @@ kind: "package-reference"
 
 Composer 模式可通过 `conversation.input.attachments.presentation` 接管自有素材的分组展示。可复用的 `conversation.attachments.rail` Factory 渲染其余草稿，不重复安装文档级拖放监听。Image2 的结构化附件展示保持优先。`leading` 展示把添加控件和小缩略图排成一行，放在描述上方，并设置 `data-composer-leading`，同时隐藏底栏的添加控件。
 
+自带输入框拖放目标的模式使用 `data-composer-file-drop` 标记目标。标记存在时隐藏全屏提示，让目标保持可见；已通过 `preventDefault()` 处理的拖放不会被文档监听器重复添加。
+
 ### 消息图片与灯箱
 
 Chat 中的一条用户消息把文件与图片放在同一个靠右、可换行的排列中，并保持来源顺序。消息仅有一张图片且没有其他附件时，图片按长边 240px 渲染（宽高比钳制在 [0.25, 4]，从不放大）；消息有多个附件时，每张图片显示为固定 64px 方块，与 240×64px 文件卡同排。加载完成的图片单击打开文档级灯箱；加载失败则显示重试控件。灯箱按 Escape、按下遮罩或点关闭按钮关闭，并把焦点还给打开者。

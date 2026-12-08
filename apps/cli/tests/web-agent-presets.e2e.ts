@@ -271,6 +271,22 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('the shipped Web composition', () => {
+  it('creates a standard Session when the script-cut service is disabled', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-no-script-cut-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const configured = await bootWeb(root, [{ id: 'script-cut', disabled: true }, { id: 'ui-script-cut', disabled: true }])
+    try {
+      const handle = await configured.agents.create({
+        sessionId: SessionId('standard-without-script-cut'),
+        setup: owner => configured.agentPresets.mount(owner, 'standard').then(() => undefined),
+      })
+      try {
+        expect(toolNames(configured, handle.agent)).not.toContain('script_cut')
+        expect(toolNames(configured, handle.agent)).toContain('working_directory')
+      } finally { await handle.dispose() }
+    } finally { await configured.fiber.dispose() }
+  })
+
   it('registers the directory and conditional Team tools in the global layer', () => {
     // Team registrations are shared; session mode controls their step-time availability.
     expect(toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update', 'working_directory'])

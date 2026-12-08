@@ -99,7 +99,7 @@ describe('Image2HistoryDialog', () => {
   it('searches the prompt and filters to favorites', async () => {
     show(verbsOf({
       listHistory: async () => [
-        row({ jobId: 'j1' as Image2JobId, prompt: '一只猫' }),
+        row({ jobId: 'j1' as Image2JobId, prompt: '一只猫\n坐在窗台' }),
         row({ jobId: 'j2' as Image2JobId, prompt: '一条狗', favorite: true }),
       ],
     }))

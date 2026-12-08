@@ -27,6 +27,8 @@
   // this client-registered project must not also hold them (one program
   // cannot see both sides of the cordis Context merges).
   "exclude": [
+    "tests/image2-logo-batch.e2e.ts",
+    "tests/image2-logo-session.snapshot.ts",
     "tests/image2-composer-acceptance.e2e.ts",
     "tests/image2-reference-entitlements.e2e.ts",
     "tests/home-whale.e2e.ts",
@@ -62,6 +64,9 @@
     "tests/video-direct-generation.e2e.ts",
     "tests/product-pipeline-parameters.e2e.ts",
     "tests/luopan-report.e2e.ts",
+    "tests/video-remake.e2e.ts",
+    "tests/video-remake-classification.e2e.ts",
+    "tests/video-remake-operator.e2e.ts",
     "tests/search-empty-include.e2e.ts",
     "tests/code-card-layout.e2e.ts",
     "tests/code-language.snapshot.ts",

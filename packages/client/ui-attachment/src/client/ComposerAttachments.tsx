@@ -24,7 +24,11 @@ interface ComposerRailItem extends AttachmentRailItem {
 /** File transfer lookup and per-session attachment presentation (rail vs structured) injected by this attachment implementation. */
 export interface ComposerAttachmentsInjected {
   readonly readFileDrag: (transfer: DataTransfer) => File | undefined
-  hooks: { presentation: ObservableSnapshot<ComposerAttachmentPresentation> }
+  hooks: {
+    presentation: ObservableSnapshot<ComposerAttachmentPresentation>
+    /** Focused composer tool for mode-owned attachment selection. */
+    attachmentTool: ObservableSnapshot<string | null>
+  }
 }
 
 /** The owner share and locale seat the attachment rail reads from its slot props. */
@@ -40,9 +44,10 @@ type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
 export function ComposerAttachments({
   attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText,
   dropLimits, t, readFileDrag,
-  usePresentation, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
+  usePresentation, useAttachmentTool, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
   const kind = usePresentation(p => p.kind)
+  const composerTool = useAttachmentTool(value => value)
   const [dragActive, setDragActive] = useState(false)
   const dragDepth = useRef(0)
   useEffect(() => {
@@ -50,6 +55,7 @@ export function ComposerAttachments({
   }, [canAcceptDrop, onAddFiles, readFileDrag])
   const owner = {
     attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, dropLimits,
+    composerTool,
   }
   if (kind === 'structured') return renderSlot('conversation.input.attachments.structured', owner)
   return <>

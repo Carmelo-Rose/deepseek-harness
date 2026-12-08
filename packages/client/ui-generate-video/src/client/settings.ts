@@ -7,7 +7,7 @@ export const VIDEO_TOOL_ID = 'generate-video'
 /** Prompt starters independent of the selected generation workflow. */
 export const PROMPT_TEMPLATE_IDS = ['product', 'lifestyle', 'cinematic'] as const
 /** Workflows selectable in the ratio menu. */
-export const VIDEO_TEMPLATE_IDS = ['standard', 'hat-reference-v1'] as const
+export const VIDEO_TEMPLATE_IDS = ['standard'] as const
 /** Editable prompt starter. */
 export type VideoTemplateId = 'standard' | typeof PROMPT_TEMPLATE_IDS[number]
 /** User choices retained for one Session. */

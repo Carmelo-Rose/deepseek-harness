@@ -132,7 +132,7 @@ Session 首次绑定或缓存的 Session 成为 current 时，shell 会在渲染
 
 引用 owner 可以提供一张取代领域图形的预览图片，并在引用目标不再存在时通过 `removeReferences` 删除自己的 chip。Send 拦截器会收到序列化文本、序列化前的剪贴板投影，以及每个 occurrence 的跨度和模型形态，因此 composer 模式无需反解已发送文本即可编译 occurrence。工具行的 `pickAttachments(onPicked)` owner prop 会打开 composer 的文件选择器；这次选择若新增了草稿附件，会回报这些附件的 id，并附带一个 `remove()`，经 composer 自己的移除路径（中止上传、释放预览）只撤回这几个附件。通过其他方式添加的附件不会被回报，因此模式可以撤销自己带入的附件而不碰用户的附件。
 
-Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命令裁决、引用编码、拦截器或附件编码前捕获该选择和焦点条目；切换焦点只影响后续提交。释放焦点或选择没有声明的条目会清除它。捕获的选择在提交身份之后传给 `Session.prompt`；功能不可用时显示本地化恢复指引，并保留失败草稿。
+Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命令裁决、引用编码、拦截器或附件编码前捕获该选择和焦点条目；切换焦点只影响后续提交。释放焦点或选择没有声明的条目会清除它。当普通非子代理发送启动时若没有聚焦条目（`composerFocus.id === null`），插件可通过 `registerPromptToolFeatureResolver` 按捕获的文本和草稿附件同步为该次发送选中一个宿主功能；多个命中的解析器结论冲突时回退普通工具。捕获或解析的选择在提交身份之后传给 `Session.prompt`；功能不可用时显示本地化恢复指引，并保留失败草稿。
 
 窄屏浏览器设置中，繁忙时 Enter 偏好的标签与控件间距缩小；Windows 和 macOS 桌面窗口保留标准间距。
 
@@ -142,7 +142,7 @@ Composer 条目可以在获取焦点时声明 `promptToolFeature`。发送在命
 
 每次输入框提交都携带原始发生时间、操作来源、投递意图以及会话模型和运行状态快照，贯穿异步命令裁决。快照还记录会话是否仍为空白，以及会话记录的 Agent preset id。普通消息通知在引用序列化前发出一次，纯附件提交也遵循这一规则；已处理或认领的命令不发出通知。快照读取与通知消费异常不能阻断发送。在桌面端，该通知报告 `send_button_click`，携带 `is_new_session`（会话为空白时为 true）和表示 preset 类别的 `agent_preset`：`cordis` 记为 `creator`；`ptc`、`minimal` 与 `standard` 沿用各自的 id；其他 preset 记为 `other`。会话未记录 preset 时省略 `agent_preset`。不发送自定义 preset 的 id。
 
-Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session，同时清除其 model-seat、必需 interceptor 与 prompt-feature 声明。聚焦条目可设置 `requiresSubmitInterceptor`，同时保留模型选择入口。已捕获的 Send 选择保持不变；必需的 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
+Composer-tool 插件撤下 slot 时，通过 `toolFocus.release(id)` 释放输入条目的焦点。注册表只清除仍聚焦于该 id 的 Session 及其焦点声明。聚焦条目可设置 `requiresSubmitInterceptor`，同时保留模型选择入口。条目可声明 `literalInput`，以便其提交路径接收全部草稿文本，包括以斜杠开头的草稿。`focusedOnly` 条目只在自身获焦时挂载，不出现在「更多」和快捷入口设置中。切换模式时，可通过 `SessionInput.draftSnapshot` 读取语义编辑草稿，并通过 `setDraft` 恢复，附件资源单独管理。已捕获的 Send 选择保持不变；必需的 interceptor 不可用时只拒绝那次已捕获的尝试，后续普通 Send 使用当前焦点。
 
 普通 Send 会等待 Host。Enter 会把草稿文本、引用 chip 和附件捕获为一次提交。Composer 进入 `sending` 状态，编辑器和附件栏变为只读，并显示发送进度，直到 Host 通过 prompt 回执或携带相同 request id 的 Inbox 行接受提示。只有接受后，草稿、附件、出现位置表和撤销历史才会在一个事务中清空，并且发生在 echo 渲染之前。拒绝或失败会让 composer 恢复为 `plain`，保留原草稿和附件，因此同一时间只允许一条消息在途。只读阶段结束时若焦点落在文档正文，Desktop 会把焦点还给编辑器，移动端则移到 composer 卡片且不重新打开键盘；用户在此期间聚焦的控件会保留焦点。
 

@@ -316,10 +316,10 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       : choice.workflowId === 'pierre-cardin-striped-scarf-v1' ? 'scarf'
         : choice.workflowId.startsWith('pierre-cardin-gloves-') ? 'gloves'
           : choice.workflowId.startsWith('pierre-cardin-baseball-cap-') ? 'baseball-cap'
-          : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
-            ? MINISO_CATEGORY[choice.workflowId]!
-            : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
-              : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
+            : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
+              ? MINISO_CATEGORY[choice.workflowId]!
+              : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
+                : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9

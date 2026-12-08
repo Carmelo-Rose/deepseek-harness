@@ -72,6 +72,7 @@ import { beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest
 import { registerPickDeliveries } from './pick-delivery-route.ts'
 import { storePickDelivery, type PickDeliverySource } from './pick-deliveries.ts'
 import { openPicksDatabase } from './picks-db.ts'
+import type {} from './picks-access.ts'
 import { PICKS_LABEL, PICKS_LANE, registerPicks } from './picks.ts'
 import {
   readNotionBuyer, resolveNotionHandoffs, syncNotionHandoffs, type NotionHandoffsConfig, type NotionHandoffsSettings,
@@ -131,6 +132,8 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
+  /** Require the separately mounted tenant grant for recommendation operations. */
+  requirePicksAccess?: boolean
   /** Dedicated token file for direct buyer submissions. Empty disables writes. */
   buyerSubmissionTokenFile?: string
   /** Sources this tenant can read. Each may register its own write credential. */
@@ -168,6 +171,7 @@ export const Config: z<Config> = z.object({
   busyTimeoutMs: z.number().default(10_000).description("Milliseconds one statement waits for the collector's write lock."),
   defaultWorkspace: z.string().default('').description('Workspace registry id or path used when a delivery names none; empty leaves the Session unassigned.'),
   picksDbPath: z.string().default('D:\\hyk_sort\\apps\\luopan-picks\\picks.db').description('Absolute path of the recommendation store picks.db read by the picks lane.'),
+  requirePicksAccess: z.boolean().default(false).description('Require the luopan-picks-access plugin for recommendation delivery and access.'),
   buyerSubmissionTokenFile: z.string().default('').description('Dedicated token file for direct buyer submissions. Empty disables writes.'),
   pickDeliverySources: z.array(z.object({
     sourceId: z.string().required().description('Stable identifier of the selection source.'),
@@ -219,6 +223,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
     busyTimeoutMs: config.busyTimeoutMs ?? 10_000,
     defaultWorkspace: config.defaultWorkspace ?? '',
     picksDbPath: config.picksDbPath ?? 'D:\\hyk_sort\\apps\\luopan-picks\\picks.db',
+    requirePicksAccess: config.requirePicksAccess ?? false,
     buyerSubmissionTokenFile,
     pickDeliverySources: resolvePickDeliverySources(config.pickDeliverySources ?? []),
     recommendationDbPath: config.recommendationDbPath ?? '',
@@ -427,6 +432,11 @@ async function deliver(
  */
 export function apply(ctx: Context, config: Config): void {
   const resolved = resolveConfig(config)
+  const requirePicksGrant = (): void => {
+    if (resolved.requirePicksAccess && ctx.get('luopanPicksAccess') === undefined) {
+      throw new DeliveryError(403, 'picks access denied')
+    }
+  }
   const tokenFile = resolve(resolved.tokenFile)
   const buyerTokenFile = resolved.buyerSubmissionTokenFile === '' ? undefined : resolve(resolved.buyerSubmissionTokenFile)
   if (buyerTokenFile === tokenFile) throw new Error('luopan-report: buyerSubmissionTokenFile must be separate from tokenFile')
@@ -485,7 +495,7 @@ export function apply(ctx: Context, config: Config): void {
     },
     openDatabase: openRecommendation,
     warn: (message) => { ctx.logger.warn(message) },
-  }), resolved.pickDeliverySources.map(source => source.sourceId))
+  }), resolved.pickDeliverySources.map(source => source.sourceId), requirePicksGrant)
 
   registerReportDataRoutes(ctx, database)
   // Candidates need durable tenant storage; a composition without it serves
@@ -548,6 +558,7 @@ export function apply(ctx: Context, config: Config): void {
         return presented !== undefined && tokenMatches(token, presented) ? undefined : 401
       },
       submit: submission => enqueue(async () => {
+        requirePicksGrant()
         const { anchorBatchId, batchId, rowCount, duplicate } = storeBuyerSubmission(
           resolved.picksDbPath, resolved.busyTimeoutMs, submission,
         )
@@ -561,6 +572,7 @@ export function apply(ctx: Context, config: Config): void {
   if (pickCredentials.length !== 0) {
     registerPickDeliveries(ctx, presented => pickCredentials.find(({ token }) => tokenMatches(token, presented))?.source,
       (source, input) => enqueue(async () => {
+        requirePicksGrant()
         const { anchorBatchId, batchId, revision, rowCount, duplicate } = storePickDelivery(
           resolved.picksDbPath, resolved.busyTimeoutMs, source, input,
         )
@@ -571,7 +583,7 @@ export function apply(ctx: Context, config: Config): void {
   }
 
   if (notionSettings !== undefined && notionToken !== undefined) {
-    ctx.effect(() => {
+    const registerNotionSync = (scope: Context) => scope.effect(() => {
       const controller = new AbortController()
       const { signal } = controller
       const published = new Set<string>()
@@ -605,6 +617,11 @@ export function apply(ctx: Context, config: Config): void {
         await running
       }
     }, 'luopan-report: Notion picks sync')
+    if (resolved.requirePicksAccess) {
+      ctx.inject(['luopanPicksAccess'], (scope) => { registerNotionSync(scope) })
+    } else {
+      registerNotionSync(ctx)
+    }
   }
 
   ctx.effect(() => ctx.webServer.register({

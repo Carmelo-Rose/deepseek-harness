@@ -28,7 +28,7 @@ Give Web users a one-click path from a video to `video_to_prompt`. Selecting **R
 
 Mount the Host tool and this browser package in the same Web composition; `dsh-web-app` does this by default.
 
-While this chip holds focus, Send records `video_to_prompt` as the prompt tool feature, enabling its registered Host tool for that turn; an unavailable Host feature rejects visibly. Switching or exiting clears this declaration for later sends. Slot declaration removal and plugin unload release any session focus still held by this entry and clear its feature; a session that has since switched to another entry keeps that entry's focus and feature.
+While this chip holds focus, Send records `video_to_prompt` as the prompt tool feature, enabling its registered Host tool for that turn; an unavailable Host feature rejects visibly. Switching or exiting clears this declaration for later sends. For ordinary unfocused non-subagent Sends, this plugin also registers a fallback resolver through `registerPromptToolFeatureResolver`: when the message includes a video attachment or a video/share URL and the prose explicitly asks for video reverse-engineering, a shot breakdown, or a prompt, Send automatically supplies `video_to_prompt` without taking chip focus, while ambiguous or video-free chats remain ordinary. Slot declaration removal and plugin unload release any session focus still held by this entry, remove its fallback resolver, and clear its feature; a session that has since switched to another entry keeps that entry's focus and feature.
 
 ### When to choose it
 

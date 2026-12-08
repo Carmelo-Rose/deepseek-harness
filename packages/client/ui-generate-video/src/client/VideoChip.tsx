@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, IconVideoGenerateOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { DirectVideoRequest, VideoAspectRatio, VideoModelDescriptor, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { VIDEO_TOOL_ID, VIDEO_TEMPLATE_IDS, audioReferences, type createVideoStore, type VideoSettings } from './settings.ts'
 import { GENERATE_VIDEO_REFERENCE_SOURCE } from './video-reference-source.ts'
@@ -19,23 +19,23 @@ export interface VideoChipInjected extends ComposerToolChipInjected {
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   send: (request: ComposerSubmitRequest, args: Omit<DirectVideoRequest, 'sessionId' | 'input'>, materials: VideoMaterialSelection) => Promise<SubmitOutcome>
-  remake: (request: ComposerSubmitRequest, notes: string) => Promise<SubmitOutcome>
   reloadModels: () => void
 }
 /** Slot-derived video entry props. */
 export type VideoChipProps = PropsRuntime<'conversation.input.left'>
   & PropsStore<ReturnType<typeof createVideoStore>> & InjectFace<VideoChipInjected> & PropsLocale<'generateVideo'>
+  & PropsRenderSlots<'conversation.video-generation.identity'>
 
 /** Keep model-specific controls within one composer entry. */
 export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceholder, setPresentation, registerSubmitInterceptor,
-  registerActivation, send, remake, reloadModels, t, useInput, inputActions, pickAttachments, useResource }: VideoChipProps) {
+  registerActivation, send, reloadModels, t, useInput, inputActions, pickAttachments, useResource,
+  renderSlotChain }: VideoChipProps) {
   const focus = useToolFocus(value => value)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
   const input = useInput(value => value)
   const catalog = useResource<'video-models'>(active ? 'dsh-resource://video-models/catalog' : '')
-  const hat = settings.workflow === 'hat-reference-v1'
-  const model = catalog.value?.models.find(value => value.id === (hat ? 'minimax-h3' : settings.model ?? catalog.value?.defaultModel))
+  const model = catalog.value?.models.find(value => value.id === (settings.model ?? catalog.value?.defaultModel))
   const ready = catalog.status === 'live' && catalog.value?.configured === true && model !== undefined
   const current = useRef({ active, settings, model, ready })
   current.current = { active, settings, model, ready }
@@ -45,9 +45,9 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   useEffect(() => {
     if (!active) return
-    setPlaceholder(t(hat ? 'composer.hatPlaceholder' : 'composer.placeholder'))
+    setPlaceholder(t('composer.placeholder'))
     return () => { setPlaceholder(null) }
-  }, [active, hat, setPlaceholder, t])
+  }, [active, setPlaceholder, t])
   // Publish only while this mode is active. The cleanup restores the rail
   // before another mode's effect publishes its own presentation.
   useEffect(() => {
@@ -66,7 +66,6 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     if (request.composerFocus !== undefined && request.composerFocus.id !== VIDEO_TOOL_ID) return null
     if (!active) return request.composerFocus?.id === VIDEO_TOOL_ID ? { kind: 'error', text: t('submit.modeChanged') } : null
     if (!ready || model === undefined) return { kind: 'error', text: t('models.unavailable') }
-    if (settings.workflow === 'hat-reference-v1') return remake(request, request.text.trim())
     if (settings.requireModelSelection) return { kind: 'error', text: t('models.choose') }
     if (!request.text.trim()) return { kind: 'error', text: t('submit.promptRequired') }
     const aspectRatio = settings.aspectRatio ?? model.defaults.aspectRatio
@@ -88,7 +87,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
       model: model.id, prompt: request.text.trim(), aspectRatio, resolution, duration: settings.duration,
       ...(seed === undefined ? {} : { seed }), ...(model.promptSkill ? { promptSkill: settings.promptSkill } : {}),
     }, { ...settings, inputMode, maxImages: model.maxImages })
-  }), [registerSubmitInterceptor, send, remake, t])
+  }), [registerSubmitInterceptor, send, t])
 
   if (focus !== null && !active) return null
   if (!active) return <ModeChip><ModeChip.Segment kind="identity" label={t('composer.open')}
@@ -113,18 +112,20 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   }
   return <div className={css.entry}>
     <div className={css.chips}>
-      <ModeChip focused>
-        <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>{t('chip.label')}</ModeChip.Segment>
+      <ModeChip focused className={css.videoChip ?? ''}>
+        {renderSlotChain('conversation.video-generation.identity', {
+          label: t('chip.label'), expanded: false, onToggle: () => {}, onClose: () => { setOpen(null) }, onReturn: activate,
+        }, { fallback: <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>{t('chip.label')}</ModeChip.Segment> })}
         <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />
       </ModeChip>
       <ModeChip>
         <Menu open={open === 'model'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null); setPendingModel(null) }}
           anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} onClick={() => { toggle('model') }}>
-            {!hat && settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}
+            {settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}
           </ModeChip.Segment>}>
           <section className={css.dock}>
             {catalog.value?.models.map(candidate => <button type="button" key={candidate.id} className={css.modelOption}
-              aria-pressed={candidate.id === model?.id} disabled={hat} onClick={() => { changeModel(candidate) }}>
+              aria-pressed={candidate.id === model?.id} onClick={() => { changeModel(candidate) }}>
               <span>{candidate.displayName}</span><span className={css.hint}>{candidate.resolutions.map(item => item.id).join(' / ')} · {t('models.upTo', { n: Math.max(...candidate.resolutions.map(item => item.maxSeconds)) })}</span>
             </button>)}
             {pendingModel !== null && targetRange !== undefined && <div className={css.confirm}>
@@ -146,14 +147,14 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
       <ModeChip>
         <Menu open={open === 'format'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
           anchor={<ModeChip.Segment kind="param" label={t('composer.format')} expanded={open === 'format'} onClick={() => { toggle('format') }}>
-            {hat ? t('template.hatShort') : `${ratio ?? '—'} · ${resolution ?? '—'}`}
+            {`${ratio ?? '—'} · ${resolution ?? '—'}`}
           </ModeChip.Segment>}>
           <section className={css.dock} onKeyDown={keepMenuKeys}>
             <label className={css.field}><span>{t('parameters.workflow')}</span><select value={settings.workflow}
               onChange={(event) => { actions.setWorkflow(event.target.value as VideoSettings['workflow']) }}>
-              {VIDEO_TEMPLATE_IDS.map(id => <option value={id} key={id}>{t(id === 'standard' ? 'template.standard' : 'template.hat')}</option>)}
+              {VIDEO_TEMPLATE_IDS.map(id => <option value={id} key={id}>{t('template.standard')}</option>)}
             </select></label>
-            {hat ? <p>{t('template.hat.output')}</p> : model !== undefined && <>
+            {model !== undefined && <>
               <label className={css.field}><span>{t('composer.orientation')}</span><select value={ratio} onChange={(event) => { actions.setAspectRatio(event.target.value as VideoAspectRatio) }}>
                 {model.aspectRatios.map(value => <option key={value} value={value}>{value}</option>)}
               </select></label>
@@ -173,11 +174,11 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
       <ModeChip>
         <Menu open={open === 'duration'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
           anchor={<ModeChip.Segment kind="param" label={t('composer.duration')} expanded={open === 'duration'} onClick={() => { toggle('duration') }}>
-            {t('composer.seconds', { n: hat ? 10 : settings.duration })}
+            {t('composer.seconds', { n: settings.duration })}
           </ModeChip.Segment>}>
           <div onKeyDown={keepMenuKeys}>
-            {hat || model === undefined
-              ? <section className={css.dock}><p>{t(hat ? 'template.hat.output' : 'models.unavailable')}</p></section>
+            {model === undefined
+              ? <section className={css.dock}><p>{t('models.unavailable')}</p></section>
               : <VideoDuration useStore={useStore} actions={actions} t={t} model={model} />}
           </div>
         </Menu>

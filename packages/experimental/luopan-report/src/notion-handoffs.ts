@@ -272,6 +272,7 @@ async function readLane(options: SyncOptions, lane: Lane, db: DatabaseSync, sign
         const attachment = props.附件?.files.find(file => file.type === 'file' && file.name === name)?.file
         const csv = attachment === undefined
           ? await readCsv(options, page.id, signal) : await readAttachment(options, attachment.url, signal)
+        signal.throwIfAborted()
         if (lane.kind === 'sourcing') validateSourcing(csv)
         else validateBuyer(csv, date, name)
         writeHandoff(db, { sourceId: lane.sourceId, pageId: page.id, editedAt: page.last_edited_time, date, category, name, csv })
@@ -324,6 +325,7 @@ export async function syncNotionHandoffs(options: SyncOptions, signal: AbortSign
         options.warn('Notion ' + lane.kind + ' handoff query failed: ' + errorMessage(error))
       }
     }
+    signal.throwIfAborted()
     cards = buyerAnchors(db, settings.buyerDataSource, settings.since, settings.buyerThrough)
   } finally {
     db.close()

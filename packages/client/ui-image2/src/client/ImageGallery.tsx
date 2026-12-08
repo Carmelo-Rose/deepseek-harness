@@ -3,6 +3,7 @@ import {
   type CSSProperties, type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { zipSync } from 'fflate/browser'
 import {
   IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
@@ -124,7 +125,7 @@ interface LightboxFrame {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, sourceIndex, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
-  selected = false, selectionActive = false, onSelectedChange,   onOpen, onDownload, modelBadge,
+  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge,
 }: {
   image: GeneratedImage
   /** Position used to open this tile in the lightbox. */
@@ -144,6 +145,8 @@ function GalleryImage({
   onRegenerate?: () => void
   /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
+  /** Size the preview to the committed image instead of the job's requested ratio. */
+  preserveImageRatio?: boolean
   /** Whether this tile is in the gallery selection. */
   selected?: boolean
   /** True while any feed tile is selected — keeps every checkbox visible. */
@@ -209,7 +212,13 @@ function GalleryImage({
       data-long={longForm || undefined}
       data-selected={selected || undefined}
       data-selecting={selectionActive || undefined}
+      data-natural-ratio={preserveImageRatio || undefined}
       data-image2-tile="committed"
+      style={preserveImageRatio ? {
+        '--image2-tile-width': image.width,
+        '--image2-tile-height': image.height,
+        '--image2-tile-ratio': image.width / image.height,
+      } as CSSProperties : undefined}
     >
       {onSelectedChange !== undefined && src !== null && (
         <label className={css.tileSelect} onClick={(event) => { event.stopPropagation() }}>
@@ -339,6 +348,32 @@ async function downloadSelected(
   }
 }
 
+/** Package selected originals in one ZIP without changing their image bytes. */
+async function downloadSelectedZip(
+  images: readonly { image: GeneratedImage; index: number; loadImage: GenerateImageFace['loadImage'] }[],
+  t: TranslateNS<'image2'>,
+): Promise<void> {
+  const files: Record<string, Uint8Array> = {}
+  for (const [index, entry] of images.entries()) {
+    const src = await entry.loadImage(entry.image, 'original')
+    const response = await fetch(src)
+    if (!response.ok) throw new Error(`Image download failed: ${String(response.status)}`)
+    const name = filenameOf(entry.image, entry.image.sourceIndex ?? entry.index, t).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    files[`${String(index + 1)}-${name}`] = new Uint8Array(await response.arrayBuffer())
+  }
+  const zip = zipSync(files, { level: 0 })
+  const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }))
+  try {
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'images.zip'
+    anchor.rel = 'noopener'
+    anchor.click()
+  } finally {
+    setTimeout(() => { URL.revokeObjectURL(url) }, 60_000)
+  }
+}
+
 /** Single body host for the feed-wide selection dock (avoids duplicate portals). */
 function selectionDockHost(): HTMLElement {
   const existing = document.getElementById('image2-selection-dock-host')
@@ -352,6 +387,8 @@ function selectionDockHost(): HTMLElement {
 /** Single feed-wide selection dock (one portal, total count). */
 function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
   const [tick, setTick] = useState(0)
+  const [packing, setPacking] = useState(false)
+  const [packFailed, setPackFailed] = useState(false)
   useEffect(() => subscribeGallerySelection(() => { setTick(value => value + 1) }), [])
   void tick
   const selected = listGallerySelection()
@@ -375,6 +412,22 @@ function GlobalSelectionDock({ t }: { t: TranslateNS<'image2'> }) {
       >
         <IconDownloadOutlineRegular size={14} />
       </button>
+      <button
+        type="button"
+        className={css.selectionAction}
+        disabled={packing}
+        title={t('gallery.downloadZip')}
+        aria-label={t('gallery.downloadZip')}
+        onClick={() => {
+          setPacking(true)
+          setPackFailed(false)
+          void downloadSelectedZip(selected, t).catch(() => { setPackFailed(true) }).finally(() => { setPacking(false) })
+        }}
+      >
+        <IconDownloadOutlineRegular size={14} />
+        <span className={css.selectionActionLabel}>{t('gallery.downloadZip')}</span>
+      </button>
+      {packFailed && <span role="alert">{t('gallery.downloadZipFailed')}</span>}
       {canContinue && (
         <button
           type="button"
@@ -737,7 +790,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  */
 export function Image2SlotGallery({
   slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
-  jobModel, onDowngrade, recordUiAction = () => undefined, t,
+  preserveImageRatio = false, jobModel, onDowngrade, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
@@ -756,6 +809,8 @@ export function Image2SlotGallery({
   split: Image2SplitVerbs
   /** Stable id for this job card in the feed-wide selection map. */
   selectionScope: string
+  /** Display each committed image at its own ratio. */
+  preserveImageRatio?: boolean
   /**
    * The job's own model + quality selection; labels every tile that has no
    * per-slot override. Absent for a gallery with no model concept of its own
@@ -772,7 +827,7 @@ export function Image2SlotGallery({
   recordUiAction?: UiActionRecorder
   t: TranslateNS<'image2'>
 }) {
-  const { width, height } = tileSize(aspectRatio)
+  const { width, height } = tileSize(preserveImageRatio ? '' : aspectRatio)
   const sizing = {
     '--image2-tile-width': width,
     '--image2-tile-height': height,
@@ -840,7 +895,8 @@ export function Image2SlotGallery({
               image={slot.image}
               index={slot.index}
               loadImage={loadImage}
-              allowLongForm
+              allowLongForm={!preserveImageRatio}
+              preserveImageRatio={preserveImageRatio}
               onUseAsReference={(image) => {
                 recordUiAction('image2', 'reference', selectionScope)
                 onUseAsReference([image])

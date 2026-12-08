@@ -29,6 +29,10 @@ import { ComposerAttachmentPresentationRegistry } from './contract/attachment-pr
 import type {
   ComposerSubmitInterceptor, SubmitInterceptorRegistry,
 } from './contract/submit-interceptors.ts'
+import type {
+  PromptToolFeatureResolveInput, PromptToolFeatureResolver, PromptToolFeatureResolverRegistry,
+} from './contract/prompt-feature-resolvers.ts'
+import { ComposerPromptToolFeatureResolverRegistry } from './contract/prompt-feature-resolvers.ts'
 import type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 import { ComposerSubmitInterceptorRegistry } from './contract/submit-interceptors.ts'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -100,6 +104,13 @@ export interface IConversation {
     sessionId: SessionId,
     interceptor: ComposerSubmitInterceptor,
   ): () => void
+  /**
+   * Register a root-scoped fallback resolver consulted when an ordinary,
+   * unfocused Send has no focused `promptToolFeature` and is not a subagent.
+   * @param resolver - synchronous predicate returning a host `toolFeature` or `undefined`.
+   * @returns disposer that drops this resolver.
+   */
+  registerPromptToolFeatureResolver(resolver: PromptToolFeatureResolver): () => void
   /**
    * Create runtime-only draft attachments for one Session.
    * @param sessionId - target Agent-scope identity.
@@ -295,6 +306,7 @@ export class ConversationController extends Service implements IConversation {
   /** Per-session composer tool draft placeholder. */
   readonly toolPlaceholder: ComposerToolPlaceholder
   private readonly submitInterceptors: SubmitInterceptorRegistry
+  private readonly promptToolFeatureResolvers: PromptToolFeatureResolverRegistry
   /**
    * Built once on first read; the slot registry is a root singleton. Callers
    * reach this instance through the Context service proxy, whose method shadow
@@ -335,6 +347,7 @@ export class ConversationController extends Service implements IConversation {
     blocks: ComposerBlocks
     attachmentPresentation?: AttachmentPresentationRegistry
     submitInterceptors?: SubmitInterceptorRegistry
+    promptToolFeatureResolvers?: PromptToolFeatureResolverRegistry
     toolFocus?: ComposerToolFocus
     toolPlaceholder?: ComposerToolPlaceholder
     maxConcurrentFileUploads: number
@@ -347,6 +360,8 @@ export class ConversationController extends Service implements IConversation {
       ?? new ComposerAttachmentPresentationRegistry()
     this.submitInterceptors = config.submitInterceptors
       ?? new ComposerSubmitInterceptorRegistry()
+    this.promptToolFeatureResolvers = config.promptToolFeatureResolvers
+      ?? new ComposerPromptToolFeatureResolverRegistry()
     this.toolFocus = config.toolFocus ?? new ComposerToolFocusRegistry()
     this.toolPlaceholder = config.toolPlaceholder ?? new ComposerToolPlaceholderRegistry()
     this.maxConcurrentFileUploads = config.maxConcurrentFileUploads
@@ -516,6 +531,20 @@ export class ConversationController extends Service implements IConversation {
     interceptor: ComposerSubmitInterceptor,
   ): () => void {
     return this.submitInterceptors.register(sessionId, interceptor)
+  }
+
+  /** @inheritdoc */
+  registerPromptToolFeatureResolver(resolver: PromptToolFeatureResolver): () => void {
+    return this.promptToolFeatureResolvers.register(resolver)
+  }
+
+  /**
+   * Resolve a fallback `toolFeature` for an ordinary, unfocused Send.
+   * @param input - captured prompt text and draft attachments.
+   * @returns the unambiguous `toolFeature`, or `undefined`.
+   */
+  resolvePromptToolFeature(input: PromptToolFeatureResolveInput): string | undefined {
+    return this.promptToolFeatureResolvers.resolve(input)
   }
 
   /**

@@ -12,10 +12,6 @@ export type VideoDockProps = PropsStore<ReturnType<typeof createVideoStore>> & P
 /** Render only material combinations supported by the selected model. */
 export function VideoDock({ useStore, actions, t, pickAttachments, model, attachmentCount }: VideoDockProps) {
   const settings = useStore(value => value)
-  if (settings.workflow === 'hat-reference-v1') return <section className={css.dock} aria-label={t('composer.references')}>
-    <p>{t('template.hat.attachments')}</p><p>{t('template.hat.output')}</p><p>{t('template.hat.audio')}</p>
-    <Button variant="outline" size="sm" onClick={pickAttachments}>{t('materials.add')}</Button>
-  </section>
   const invalidAudio = audioReferences(settings.audioUrls, model.maxAudios) === null
   const canChangeMode = attachmentCount === 0 && settings.audioUrls.trim() === ''
   return <section className={css.dock} aria-label={t('composer.references')}>

@@ -9,9 +9,10 @@ import { configuredVideoModels, videoModel } from './models.ts'
 import type { VideoModelCatalog, VideoModelId } from './models.ts'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
+import type {} from '@deepseek-ai/dsh-session-title'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Config, generateVideo, resolveRequest, videoConfigured } from './generation.ts'
 import type { VideoJobDataV2, SavedVideoInput } from './direct-types.ts'
@@ -83,6 +84,18 @@ export function foldOpenVideoJobs(state: OpenVideoJobs, event: SessionEvent): Op
     ...(remake === undefined ? {} : { remake }) }] }
 }
 
+/** Whether the provider failure is one of the recoverable timeout codes. */
+function providerTimedOut(error: unknown): boolean {
+  return error instanceof HarnessError
+    && ['VIDEO_SUBMISSION_TIMEOUT', 'VIDEO_RESULT_TIMEOUT', 'VIDEO_RESULT_UNAVAILABLE'].includes(error.code)
+}
+
+/** Map a generation failure and the abort sources to the diagnostics disposition. */
+function failureDisposition(timedOut: boolean, timeout: AbortSignal, controller: AbortController): 'timeout' | 'dispose' | 'cancelled' | 'failed' {
+  return timeout.aborted || timedOut ? 'timeout'
+    : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed'
+}
+
 /** Open direct-video jobs projection used by restart recovery and tests. */
 export const openVideoJobsProjection = {
   key: 'openVideoJobs',
@@ -107,6 +120,14 @@ export class VideoGenerationService extends TypertRemoteService {
 
   private assertAccepting(): void {
     if (!this.accepting) throw new Error('videoGeneration: service is disposing')
+  }
+
+  private titleSessionIfUntitled(session: Session): void {
+    const titles = this.ctx.get('sessionTitle')
+    if (titles !== undefined && titles.get(session) === undefined) {
+      const date = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' }).replace('/', '')
+      titles.rename(session, `视频生成 - ${date}`)
+    }
   }
 
   /**
@@ -214,18 +235,17 @@ export class VideoGenerationService extends TypertRemoteService {
     const done = new Promise<void>((resolve) => { complete = resolve })
     this.runs.set(jobId, { sessionId: request.sessionId, controller, done })
     try {
+      this.titleSessionIfUntitled(session)
       session.append('video/generation-v2', { ...settings, content, status: 'running' })
       let checkpoint: VideoJobDataV2
       try {
         const result = await generateVideo(this.ctx, this.config, args, refs, signal, sourceVideo, diagnostics.trace)
         checkpoint = { ...settings, status: 'succeeded', output: result.video, content: [...content, { type: 'file', attachment: result.video }] }
       } catch (error) {
-        const providerTimedOut = error instanceof HarnessError
-          && ['VIDEO_SUBMISSION_TIMEOUT', 'VIDEO_RESULT_TIMEOUT', 'VIDEO_RESULT_UNAVAILABLE'].includes(error.code)
-        await diagnostics.fail(error, timeout.aborted || providerTimedOut ? 'timeout'
-          : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed')
-        checkpoint = signal.aborted || providerTimedOut
-          ? { ...settings, content, status: 'stopped', reason: timeout.aborted || providerTimedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
+        const timedOut = providerTimedOut(error)
+        await diagnostics.fail(error, failureDisposition(timedOut, timeout, controller))
+        checkpoint = signal.aborted || timedOut
+          ? { ...settings, content, status: 'stopped', reason: timeout.aborted || timedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
           : { ...settings, content, status: 'failed', error: error instanceof Error ? error.message : String(error) }
       }
       session.append('video/generation-v2', checkpoint)
@@ -273,6 +293,7 @@ export class VideoGenerationService extends TypertRemoteService {
     const done = new Promise<void>((resolve) => { complete = resolve })
     this.runs.set(jobId, { sessionId: session.id, controller, done })
     try {
+      this.titleSessionIfUntitled(session)
       session.append('video/generation', { ...settings, content, remake, status: 'running' })
       let terminal: VideoJobData
       try {
@@ -286,12 +307,10 @@ export class VideoGenerationService extends TypertRemoteService {
           }, diagnostics.trace)
         terminal = { ...settings, content: [...content, { type: 'file', attachment: video }], remake, status: 'succeeded' }
       } catch (error) {
-        const providerTimedOut = error instanceof HarnessError
-          && ['VIDEO_SUBMISSION_TIMEOUT', 'VIDEO_RESULT_TIMEOUT', 'VIDEO_RESULT_UNAVAILABLE'].includes(error.code)
-        await diagnostics.fail(error, timeout.aborted || providerTimedOut ? 'timeout'
-          : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed')
-        terminal = signal.aborted || providerTimedOut
-          ? { ...settings, content, remake, status: 'stopped', reason: timeout.aborted || providerTimedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
+        const timedOut = providerTimedOut(error)
+        await diagnostics.fail(error, failureDisposition(timedOut, timeout, controller))
+        terminal = signal.aborted || timedOut
+          ? { ...settings, content, remake, status: 'stopped', reason: timeout.aborted || timedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
           : { ...settings, content, remake, status: 'failed', error: error instanceof Error ? error.message : String(error) }
       }
       session.append('video/generation', terminal)

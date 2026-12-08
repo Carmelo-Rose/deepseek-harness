@@ -41,6 +41,8 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 | `scripts/release/examples/` | 热修、registry 切换、**改 overlay 的封印与切换**（`seal-temp-gateway`、`switch-with-overlay`，用法见「常规发布的坑」）的包装脚本模板；热修和 registry 的里面是 `<...>` 占位符，复制后改成本次的值，没改完脚本会拒绝运行 | 写操作 |
 | `scripts/real-run/` | 商品套图真实出图工具（`pset-*`），见「商品套图真实出图」 | **会发起真实任务、会生成一次性登录链接，只在用户点名时用** |
 
+`patch-runtime-dependencies.mjs` 使用候选源码的 `pnpm-workspace.yaml` 对 npm 安装后的精确包名和版本逐包应用补丁；`cand-verify.mjs` 检查已安装副本及消费者的精确依赖解析。中途中断可能留下部分补丁：未封印时可重新运行 apply 与 check，或按安装流程新建候选；校验失败就停止发布。现有封印不涵盖第三方 `node_modules` 文件，封印前必须完成补丁检查，封印后禁止再应用补丁。
+
 ## 硬规则
 
 1. 没有用户明确的正式命令（P0 里给出提交并选定执行方式），不碰 :9090、`D:\hyk_sort\releases\`、`D:\hyk_sort\dsh-lan`。**一条龙授权只对这一次发布、这一个提交有效**，不延续到下一次。
@@ -122,7 +124,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 **P1 前置核对（只读，不需要放行）**
 
-1. **看线上现状**：`release-check.ps1` 的 `repoRoot` 如果不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。这种情况新 runtime 要对着 Console 里配的那个网关目录封印，并告诉用户这次重启会两套一起生效。
+1. **看线上现状**：`release-check.ps1` 从 `gateway.config.yaml` 的 YAML 或 JSON 内容读取 `harness.repoRoot`。如果 `repoRoot` 不是 9090 进程启动时的那一套、封印报 `file changed after export`、租户后端在 "another release"，多半是另一个会话已经切好但没重启。这种情况新 runtime 要对着 Console 里配的那个网关目录封印，并告诉用户这次重启会两套一起生效。
 2. **查漏掉的热修**：`git cherry -v <新提交> <线上 release 的提交>`，标 `+` 的是「线上有、新提交没有」，直接从 main 打包会弄丢它们（2026-10-14 的 image2 回归）。
 3. **registry 是否存在**：`state/tenant-deployments.json` 在不在。**2026-11-06 15:41 已被退役**，此时租户按 `repoRoot` 启动，只切 `repoRoot` 就够；文件回来了就要走 registry 配方（见 P3）。
 4. **更新日志**：先读台账（有无 `待写`），再按上节决定处理方式并跑硬检查。**写草稿前先对一遍 PR 清单，不要只看 `git log --first-parent`**：`gh pr list -R Carmelo-Rose/deepseek-harness --state merged --limit 60 --json number,title,mergedAt`（取上次发布之后的）和 `--state open`。已合并的每个 PR 都要判断「用户在界面上看得到吗」，逐个读 PR 描述的 Behavior changes，别凭标题。**未合并但可合并的 PR 要在 P0 问用户带不带**（2026-11-14 用户问「图片生成编辑功能没有吗」，那是 #283，当时还是 open；漏看过 #269/#271/#273 三条）。要带就让用户授权后 `gh pr merge <n> --squash`，合并后本地 `git pull --rebase --autostash origin main`，再换提交重建——所以这一步必须在构建之前做完，更新日志是打进客户端包的，改了就得重建一次（约 8 分钟）。
@@ -146,7 +148,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 **P2 构建·安装·封印（从这里开始需要放行；都在 `C:\Users\AILAB\dsh-tmp\`）**
 
 1. 代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（`dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已有这个提交的候选目录（`baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用。
-2. `cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>` → `cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>` → `node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级，用后台执行。`cand-install` 已自动钉住线上 vitest 版本（原来每次都要手动续装）；安装被中断必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。
+2. `cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>` → `cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>` → `node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级，用后台执行。`cand-install` 已自动钉住线上 vitest 版本（原来每次都要手动续装）；安装被中断必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。如需把本次已打包但 bundle 未列出的依赖加入部署包，先在同一 PowerShell 会话将 `DSH_RELEASE_BUNDLE_EXTRA` 设为逗号分隔的包名（逗号间不留空格），再运行 `cand-install.ps1`；每个包必须出现在本次 `pack-manifest.json`，bundle 会固定到该包的本次打包版本。
 3. **封印（必做）**：网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
    - 构建克隆目录里：`node --import tsx/esm C:\Users\AILAB\dsh-tmp\seal-cand.mjs <克隆目录> <候选 release 目录> <网关策略目录>`，或包装脚本 `seal-run.ps1 -Src <克隆目录> -Rt <候选 release 目录> -Gw <网关策略目录> [-LiveRt <当前线上 release>]`（封印后顺带做两次只读校验）。
    - 网关策略目录取 `tenant-runner` 命令行里 `--patch <目录>\tenant.cordis.patch.yml` 的 `<目录>`，**不是** `dist\tenant-runner.js` 所在目录，否则误报 `file changed after export`。
@@ -174,6 +176,8 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 - **回滚时 overlay 要先还原**：旧 release 的封印记录着旧 overlay 的哈希，真实网关目录的 overlay 改过之后，用旧封印校验会报 `file changed after export: bundle/product-pipeline.cordis.yml`，网关**拒绝启动**（2026-11-14 实测）。所以回滚顺序是：把备份目录里的 `product-pipeline.cordis.yml.before` 拷回 `apps\baoluo-console\gateway\bundle\` → `switch-repo-root.ps1 -To <旧 runtime>` → 重启网关。只改 `repoRoot` 不还原 overlay 会起不来。
 - **`cand-verify.mjs` 的「patch references … not installed」要先看是谁引用的**：它扫网关目录下所有 yml，2026-11-14 报出 3 个已被上游 rc.2 合并掉的包（`dsh-api-account-controller`、`dsh-deepseek-account-platform`、`dsh-office-to-pdf`），引用者全是 BC `gateway/tests/fixtures/*.yml` 的测试夹具，不是生产补丁（租户补丁 0 处、新 runtime 自带 base/web 补丁 0 处）。脚本已改成跳过 `tests` 目录，并改为直接检查新 runtime 自带的 `dsh-base`、`dsh-web-app` 两份补丁（233 个包全部在）。BC 的夹具本身还是旧的，BC 侧跑网关测试可能因此失败，记入 BC 跟进。
 - **`cand-build.ps1 -Sha` 要完整 40 位 sha**：短 sha 会在检出后被判不一致而中止（2026-11-18）；中止后先删掉半成品的 `dsh-cand-*` 克隆目录再重跑。
+- **选品授权检查插件子路径**：Console overlay 引用 `@deepseek-ai/dsh-experimental-luopan-report/picks-access` 时，候选包必须能通过 Node 导入该入口；分别核对有授权、无授权和撤销授权的组合。普通成员的页面核对不能覆盖该角色差异。与现用网关策略不匹配的旧封印也不能作为回退证据。
+- **构建前检查外置字标**：从生效的违禁检测配置和 `PRODUCT_COMPLIANCE_LOGO_REFERENCE` 确定文件路径，检查可读性。标准图位于 runtime 和策略封印之外（2026-12-02 缺文件时封印仍通过）。恢复时使用历史验收确认过的相同字节，再跑字标核对。
 - **删改已发布的更新日志条目**（用户单独同意时才做，如 2026-11-18 删掉 11-14 的一行）：`cand-install.ps1 -AllowChangedNotes <id>` 把该条目的 `CHANGED` 放过一次，其余条目照常拦；不要用它写新内容，新内容进新条目。
 - **提交被 rebase 之后，dsh-dev 要先复位**：`dev-apply.ps1` 只做 `--ff-only`。先送过一个本地提交（如更新日志）、后来它被 rebase 成新提交时，dsh-dev 的 main 上有旧提交，ff 会失败。确认 `status --porcelain --untracked-files=no` 为空后 `git reset --hard <共同祖先>` 再重新 bundle（用脚本做，不要在 ssh 里嵌套引号）。不再需要的候选目录 `D:\hyk_sort\apps\dsh-cand-<旧 sha>` 留着，由周清理任务或用户决定删。
 
@@ -189,11 +193,12 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 ## B. 核对（P4：网关已重启后，或随时只读检查）
 
-**全部由主会话顺序执行，不派子代理**（用户 2026-10-22 定的偏好；只有「编写探针」时可派只读调研）。**任一项 FAIL 立刻停止后续步骤并汇报，读取失败标为未验证，不当 PASS，也不启动付费生图。**
+**全部由主会话顺序执行，不派子代理**（用户 2026-10-22 定的偏好；只有「编写探针」时可派只读调研）。**任一项 FAIL 立刻停止后续步骤并汇报，读取失败标为未验证，不当 PASS，也不启动付费生图。** 冷启动时可向 `smoke-page.ps1` 传入 `-GatewayDir <已核实的实际网关目录>`，让探针在第一个租户后端拉起前就能找到网关入口。
 
 1. `release-check.ps1`：9090/9091 同一个进程在监听、封印校验通过、所有在跑的租户后端都在配置的 release 上、前端 bundle 含 `ModeChip`、近 20 分钟写过的租户日志里**最近一次启动之后**无模块/封印报错、HTTP 302/200。末行 `RESULT: PASS` 或 `FAIL (n)`。**网关刚重启、还没有任何租户后端在跑时它会报 FAIL(2)**（「no tenant dsh-web processes」，并且因为从租户命令行里取不到网关策略目录，封印那项也跟着找不到 `scripts\verify-management.mjs`），这是已知局限不是发布问题：先跑第 2 项 `smoke-page`（登录会按需拉起 smoke 租户），再跑 `release-check`。
 2. `smoke-page.ps1`：用专用账号 `smoke`（member 角色）的一次性登录链接，在服务机上用无头 Chrome（Playwright）登录，检查八个入口（生成图片、商品套图、商品违禁检测、1688 筛款、图片反推、视频反推、口播去停顿、批量去 logo）都在、没有未捕获异常、不是停在登录页；按 `smoke-expect.json` 的 `productSetFolders` 逐级进入商品套图目录，等待实际货号列表至少出现一项；再核对 `formalTemplates` 的正式模板及各九张预览、「提需求」表单（不提交 Issue）、库存核对样例表能算出结果卡、字标快照与标准图字节一致。入口折叠时从「更多」菜单进入；「得物」入口就是页面上的「1688 筛款」chip（`dewu-sourcing`）。截图在服务机 `dsh-tmp\smoke-out\`（`home.png`、`product-set.png`、`templates.png`、`feature-request.png`），需要时 scp 回来看。
 3. `node scan-tenants.mjs --since=<网关启动时间 ISO UTC>`：逐个租户（23 个真实租户 + `_template`）读 `profiles\web\cordis.patch.yml` 和 `.credentials.yaml`，按不变量判断：`agent-default-model.provider` 是 `deepseek-official`、反推工具 `baseUrl` 是 dashscope 且 `apiKeyEnv` 指向 `runtime.env` 里真实存在的变量名、全文无 `ark` / `volces`、`connection` 行若存在则注入 `webStartup` 而不是 `webRuntime`、`.credentials.yaml` 无过期的 Ark 引用；并检查最近一次启动之后的日志。`--since` 之后启动过的租户有错误行才算 FAIL，更早的只算 WARN。`firstChunkTimeoutMs` 只报告值不判错；`llm-deepseek: config: models: []` 在正常租户里也有，不是异常。
+   已有的租户默认模型覆盖须先核对配置来源、线上适配器和模型目录，再用 `--expect-default-model=<tenant>:<provider>:<model>` 核对精确值。其他租户仍按 `deepseek-official` 检查。扫描只确认配置，真实对话另行验证。
 4. `node smoke-func.mjs --only=deepseek,dashscope,product,classifier`，通过后再 `node smoke-func.mjs --only=image2 --paid`。**每次发布后两步都必跑**（用户 2026-10-20 已同意生图加入固定流程，约一张最小图的费用）。付费探针报 `reported failure`（厂商建单成功、轮询回报 `failed`）时，探针是直连厂商、不经过 runtime，多半是厂商偶发失败：照规则停下汇报，问用户要不要再花一张重跑（2026-11-23 重跑即 PASS）。
 5. `node scan-product-jobs.mjs --hours=24 --release=<网关启动时间>`：商品套图任务失败率，发布前后各一组；只汇报数字，不单独触发回滚。发布后至少 3 个任务且失败率比之前高 30 个百分点以上才报 WARN（经验阈值）。要中文失败原因时加 `--out=<文件>`，scp 回来看。
 6. `node scan-classifier.mjs --days=3`：整品识别的 `classified / unknown / badJson` 计数，**`badJson` > 0 就要汇报**。`scan-classifier` 会静默跳过读不到的文件，统计只说明实际读到的记录。
@@ -243,7 +248,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 `tenants\<t>\gateway-backend.log` 跨多次启动一直追加，每次启动以一行 `=== <ISO时间> spawn on port N ===` 开头；空闲 30 分钟被网关停掉会写 `=== stopped by gateway: idle … ===`。`dsh web: http://…` 横幅每次启动出现两行，**不能**用来划分启动边界。
 
-- 判断「是不是这次发布的问题」只看最后一个 `spawn on port` 之后的内容（2026-10-20 旧版 `release-check` 对整个文件搜错误，误报过一次 FAIL）。
+- 判断「是不是这次发布的问题」只看最后一个 `spawn on port` 之后的内容（2026-10-20 旧版 `release-check` 对整个文件搜错误，误报过一次 FAIL）。当 9090 与 9091 共用进程时，`release-check.ps1` 还会跳过最后一段 `spawn` 时间可解析且早于该进程启动时间的日志。
 - `latest-spawn.mjs [--since=<ISO>]`：逐租户报最近一次启动是否干净，也列出 `did not activate` 警告。
 - 日志被租户后端占用，读它要用共享读取（`[IO.File]::Open(path,'Open','Read','ReadWrite')`），读取失败必须算 FAIL，不能吞掉。
 

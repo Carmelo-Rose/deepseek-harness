@@ -3,6 +3,8 @@ description: "视频生成参数控件、可编辑的视频反推带入，以及
 kind: "package-reference"
 ---
 
+加载 Baoluo 复刻扩展后，再点**视频生成**并选择**视频复刻**，可选择替换方式或返回生成草稿。
+
 # @deepseek-ai/dsh-client-ui-generate-video
 
 [English](README.md) | 中文

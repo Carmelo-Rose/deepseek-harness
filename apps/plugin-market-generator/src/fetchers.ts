@@ -153,9 +153,8 @@ function git(
     ...transports.map(transport => `protocol.${transport}.allow=always`),
   ].flatMap(setting => ['-c', setting])
   const command = run('git', [...safety, ...args], { cwd, env: gitEnv(), timeout: limits.timeoutMs, encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 })
-  // Git may exit before it reads its input; the exit status reports that failure, so the broken pipe is not a
-  // second one. Whether the write races the exit depends on scheduling, so no test reaches the handler reliably.
-  /* v8 ignore next */
+  /* v8 ignore next -- Git may exit before reading stdin; the exit status reports that, and the
+     broken-pipe race has no deterministic test. */
   command.child.stdin?.on('error', () => {})
   command.child.stdin?.end(input ?? '')
   return command

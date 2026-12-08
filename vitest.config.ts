@@ -431,8 +431,6 @@ export default defineConfig({
       ],
       // 100% or it doesn't merge (docs/testing.md: excessive tests are welcome).
       // Per-file so a well-covered big file can't subsidize a bare one.
-      // Every v8 ignore comment must carry a reason — see the testing policy
-      // (docs/testing.md).
       thresholds: coveragePartitionMode
         ? undefined
         : {

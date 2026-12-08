@@ -30,16 +30,242 @@ index af2d24c39deb60e77ad16e6b864f37a7ef58881c..2ece2590445dc1ecce167b8ba4710c31
  var DEFAULT_FILE = 'sh';
  var DEFAULT_NAME = 'xterm';
  var DESTROY_SOCKET_TIMEOUT_MS = 200;
+diff --git a/lib/windowsConoutConnection.js b/lib/windowsConoutConnection.js
+index 66da02aab71d768441fe919b6bd7f86b808ae7c7..520a97af59a4d772f6282419ee44dfd455ee27da 100644
+--- a/lib/windowsConoutConnection.js
++++ b/lib/windowsConoutConnection.js
+@@ -64,6 +64,12 @@ var ConoutConnection = /** @class */ (function () {
+         };
+         var scriptPath = __dirname.replace('node_modules.asar', 'node_modules.asar.unpacked');
+         this._worker = new worker_threads_1.Worker((0, path_1.join)(scriptPath, 'worker/conoutSocketWorker.js'), { workerData: workerData });
++        this._workerExit = new Promise(function (resolve, reject) {
++            _this._rejectWorkerExit = reject;
++            _this._worker.once('exit', resolve);
++        });
++        // The owner may start waiting after a termination failure has occurred.
++        this._workerExit.catch(function () { });
+         this._worker.on('message', function (message) {
+             switch (message) {
+                 case 1 /* ConoutWorkerMessage.READY */:
+@@ -75,11 +81,15 @@ var ConoutConnection = /** @class */ (function () {
+             }
+         });
+         this._worker.on('error', function (error) {
++            _this._workerFailure = error;
+             if (!_this._isDisposed && !_this._isReady) {
+                 _this._onError.fire(error);
+             }
+         });
+         this._worker.on('exit', function (code) {
++            if (code !== 0 && (!_this._terminationRequested || code !== 1) && !_this._workerFailure) {
++                _this._workerFailure = new Error("Conout worker exited unexpectedly (code ".concat(code, ")"));
++            }
+             if (!_this._isDisposed && !_this._isReady) {
+                 _this._onError.fire(new Error("Conout worker exited before connecting (code ".concat(code, ")")));
+             }
+@@ -103,6 +113,12 @@ var ConoutConnection = /** @class */ (function () {
+         // Drain all data from the socket before closing
+         this._drainDataAndClose();
+     };
++    ConoutConnection.prototype.waitForClose = function () {
++        var _this = this;
++        return this._workerExit.then(function () {
++            if (_this._workerFailure) throw _this._workerFailure;
++        });
++    };
+     ConoutConnection.prototype.connectSocket = function (socket) {
+         socket.connect((0, conout_1.getWorkerPipeName)(this._conoutPipeName));
+     };
+@@ -114,16 +130,19 @@ var ConoutConnection = /** @class */ (function () {
+         this._drainTimeout = setTimeout(function () { return _this._destroySocket(); }, FLUSH_DATA_INTERVAL);
+     };
+     ConoutConnection.prototype._destroySocket = function () {
+-        return __awaiter(this, void 0, void 0, function () {
+-            return __generator(this, function (_a) {
+-                switch (_a.label) {
+-                    case 0: return [4 /*yield*/, this._worker.terminate()];
+-                    case 1:
+-                        _a.sent();
+-                        return [2 /*return*/];
+-                }
+-            });
+-        });
++        var _this = this;
++        this._terminationRequested = true;
++        var failed = function (error) {
++            if (!_this._workerFailure) _this._workerFailure = error;
++            _this._rejectWorkerExit(_this._workerFailure);
++        };
++        try {
++            return this._worker.terminate().catch(failed);
++        }
++        catch (error) {
++            failed(error);
++            return Promise.resolve();
++        }
+     };
+     return ConoutConnection;
+ }());
 diff --git a/lib/windowsPtyAgent.js b/lib/windowsPtyAgent.js
-index 90ffd8fb69764052b0714cfb2b1213c073603c28..399861d7bbd0fb733fa032e923efa8b6aab8e62b 100644
+index 90ffd8fb69764052b0714cfb2b1213c073603c28..cf950b8134d2f614d026558a6bc82bd2dce28da5 100644
 --- a/lib/windowsPtyAgent.js
 +++ b/lib/windowsPtyAgent.js
-@@ -207,6 +207,8 @@ var WindowsPtyAgent = /** @class */ (function () {
+@@ -55,6 +55,7 @@ var WindowsPtyAgent = /** @class */ (function () {
+         this._pty = term.pty;
+         // Create terminal pipe IPC channel and forward to a local unix socket.
+         this._outSocket = new net_1.Socket();
++        this._outSocketClosed = new Promise(function (resolve) { return _this._outSocket.once('close', resolve); });
+         this._outSocket.setEncoding('utf8');
+         // The conout socket must be ready out on another thread to avoid deadlocks
+         // We must wait for the worker to connect before calling conptyNative.connect()
+@@ -89,6 +90,7 @@ var WindowsPtyAgent = /** @class */ (function () {
+             readable: false,
+             writable: true
+         });
++        this._inSocketClosed = new Promise(function (resolve) { return _this._inSocket.once('close', resolve); });
+         this._inSocket.setEncoding('utf8');
+     }
+     Object.defineProperty(WindowsPtyAgent.prototype, "onError", {
+@@ -141,7 +143,7 @@ var WindowsPtyAgent = /** @class */ (function () {
+             var code = (_a = /error code: (\d+)/.exec(err.message)) === null || _a === void 0 ? void 0 : _a[1];
+             this._exitCode = code ? parseInt(code, 10) : -1;
+             try {
+-                this._ptyNative.kill(this._pty, this._useConptyDll);
++                this._closePtyOnce();
+             }
+             catch ( /* already gone */_c) { /* already gone */ }
+             this._conoutSocketWorker.dispose();
+@@ -158,7 +160,7 @@ var WindowsPtyAgent = /** @class */ (function () {
+         this._pendingPtyInfo = undefined;
+         this._exitCode = -1;
+         try {
+-            this._ptyNative.kill(this._pty, this._useConptyDll);
++            this._closePtyOnce();
+         }
+         catch ( /* already gone */_a) { /* already gone */ }
+         this._conoutSocketWorker.dispose();
+@@ -181,6 +183,31 @@ var WindowsPtyAgent = /** @class */ (function () {
+     WindowsPtyAgent.prototype.clear = function () {
+         this._ptyNative.clear(this._pty, this._useConptyDll);
+     };
++    WindowsPtyAgent.prototype.waitForConptyClose = function () {
++        var _this = this;
++        var closeSockets = function () {
++            _this._inSocket.destroy();
++            _this._outSocket.destroy();
++            return Promise.all([_this._inSocketClosed, _this._outSocketClosed]).then(function () { });
++        };
++        return this._conoutSocketWorker.waitForClose().then(closeSockets, function (error) {
++            return closeSockets().then(function () { throw error; });
++        });
++    };
++    WindowsPtyAgent.prototype._closePtyOnce = function () {
++        if (this._nativeClose !== undefined) {
++            if (this._nativeClose !== null) throw this._nativeClose.error;
++            return;
++        }
++        this._nativeClose = null;
++        try {
++            this._ptyNative.kill(this._pty, this._useConptyDll);
++        }
++        catch (error) {
++            this._nativeClose = { error: error };
++            throw error;
++        }
++    };
+     WindowsPtyAgent.prototype.kill = function () {
+         var _this = this;
+         // Prevent deferred connection from completing after kill
+@@ -200,16 +227,26 @@ var WindowsPtyAgent = /** @class */ (function () {
+                     }
+                 });
+             });
+-            this._ptyNative.kill(this._pty, this._useConptyDll);
+-            this._conoutSocketWorker.dispose();
++            try {
++                this._closePtyOnce();
++            }
++            finally {
++                this._conoutSocketWorker.dispose();
++            }
+         }
+         else {
              // Close the input write handle to signal the end of session.
              this._inSocket.destroy();
-             this._ptyNative.kill(this._pty, this._useConptyDll);
-+            // Start draining even when the exited process has no more output.
-+            this._conoutSocketWorker.dispose();
-             this._outSocket.on('data', function () {
-                 _this._conoutSocketWorker.dispose();
-             });
+-            this._ptyNative.kill(this._pty, this._useConptyDll);
+-            this._outSocket.on('data', function () {
+-                _this._conoutSocketWorker.dispose();
+-            });
++            try {
++                this._closePtyOnce();
++            }
++            finally {
++                // Start draining even when the exited process has no more output.
++                this._conoutSocketWorker.dispose();
++                this._outSocket.on('data', function () {
++                    _this._conoutSocketWorker.dispose();
++                });
++            }
+         }
+     };
+     WindowsPtyAgent.prototype._getConsoleProcessList = function () {
+diff --git a/lib/windowsTerminal.js b/lib/windowsTerminal.js
+index cd658d0737b2b96e2f41fcd0715a5807caa91307..a115badd6a92638292804ac18c56dd50d532ffa3 100644
+--- a/lib/windowsTerminal.js
++++ b/lib/windowsTerminal.js
+@@ -156,13 +156,36 @@ var WindowsTerminal = /** @class */ (function (_super) {
+     };
+     WindowsTerminal.prototype.kill = function (signal) {
+         var _this = this;
+-        this._deferNoArgs(function () {
++        var kill = function () {
+             if (signal) {
+                 throw new Error('Signals not supported on windows.');
+             }
+-            _this._close();
+-            _this._agent.kill();
+-        });
++            _this.closeConptyResources();
++        };
++        if (this._agent.exitCode !== undefined) {
++            kill();
++        }
++        else {
++            this._deferNoArgs(kill);
++        }
++    };
++    WindowsTerminal.prototype.waitForConptyClose = function () {
++        return this._agent.waitForConptyClose();
++    };
++    WindowsTerminal.prototype.closeConptyResources = function () {
++        if (this._dshConptyCloseStarted) {
++            if (this._dshConptyCloseFailure) throw this._dshConptyCloseFailure.error;
++            return;
++        }
++        this._dshConptyCloseStarted = true;
++        try {
++            this._close();
++            this._agent.kill();
++        }
++        catch (error) {
++            this._dshConptyCloseFailure = { error: error };
++            throw error;
++        }
+     };
+     WindowsTerminal.prototype._deferNoArgs = function (deferredFn) {
+         var _this = this;
+diff --git a/typings/node-pty.d.ts b/typings/node-pty.d.ts
+index a6fc5dd0b03af67da9c4bb1de30a8c01c72485d0..95e9f0182f3fdf189e556eb001b3fe5554fb09c5 100644
+--- a/typings/node-pty.d.ts
++++ b/typings/node-pty.d.ts
+@@ -115,6 +115,10 @@ declare module 'node-pty' {
+    * An interface representing a pseudoterminal.
+    */
+   export interface IPty {
++    /** Wait for a patched Windows ConPTY worker and its input/output sockets to close. */
++    readonly waitForConptyClose?: () => Promise<void>;
++    /** Close a patched Windows ConPTY after its shell is known to have exited. */
++    readonly closeConptyResources?: () => void;
+     /**
+      * The process ID of the outer process.
+      */

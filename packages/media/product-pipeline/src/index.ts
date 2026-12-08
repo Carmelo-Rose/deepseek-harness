@@ -34,6 +34,7 @@ import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
 import { listProductTemplates } from './template.ts'
+import { PreviewRenditionCache } from './preview-cache.ts'
 import { PRODUCT_TEMPLATE_PREVIEW_PATH, TemplatePreviewStore } from './template-preview.ts'
 import { applyTemplateNames, readTemplateNames } from './template-names.ts'
 import { runProductSet } from './pipeline.ts'
@@ -936,7 +937,8 @@ export class ProductPipeline extends Service {
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
-  private readonly templatePreviews = new TemplatePreviewStore()
+  private readonly previewCache = new PreviewRenditionCache()
+  private readonly templatePreviews = new TemplatePreviewStore(this.previewCache)
   private templatePreviewInitialization: Promise<boolean> | undefined
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
@@ -1136,7 +1138,7 @@ export class ProductPipeline extends Service {
           path: PRODUCT_ORIGINAL_PREVIEW_PATH,
           methods: ['GET', 'HEAD'],
           requestBody: 'buffered',
-          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders),
+          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, { cache: this.previewCache }),
         }), 'productPipeline.originalPreviewRoute')
       }
       scope.effect(() => connection.fetch.register({
@@ -1458,19 +1460,58 @@ export class ProductPipeline extends Service {
       }
       return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, candidates))
     } catch (error: unknown) {
-      if (error instanceof ProductRootFailureError) {
-        // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
-        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
-        return rejected<ProductPipelineRootUnavailable>({
-          code: 'root-unavailable',
-          reason: error.reason,
-          message: productRootFailureText(error),
-        })
-      }
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: asError(error).message,
+      return this.rejectBrowseFailure(error)
+    }
+  }
+
+  /**
+   * Map one browse-operation failure to its Remote result rejection.
+   * @param error - the caught failure; `ProductRootFailureError` carries its absolute Host path.
+   * @returns the matching rejected result union member.
+   */
+  private rejectBrowseFailure(
+    error: unknown,
+  ): ProductPipelineRejected<ProductPipelineRootUnavailable> | ProductPipelineRejected<ProductPipelineInvalidRequest> {
+    if (error instanceof ProductRootFailureError) {
+      // The absolute Host path identifies the root for the operator's own log; it never crosses the Remote.
+      this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
+      return rejected<ProductPipelineRootUnavailable>({
+        code: 'root-unavailable',
+        reason: error.reason,
+        message: productRootFailureText(error),
       })
+    }
+    return rejected<ProductPipelineInvalidRequest>({
+      code: 'invalid-request',
+      message: asError(error).message,
+    })
+  }
+
+  /**
+   * List the immediate children of one configured absolute browse root.
+   * The caller names the root by its last path segment and a `/`-separated
+   * path below it. Child names come back; the absolute path stays on the Host.
+   * A listed file is not a product-folder run. A directory under
+   * `【商品套图-原图-运营】` is a product folder for {@link run}; other
+   * browse-root directories are only another level to list.
+   * @param request - root label and path below that root. An empty path lists the root.
+   * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
+   * `root-unavailable` when that directory cannot be read.
+   */
+  @Remote('listBrowseRoot')
+  async listBrowseRoot(
+    request: ProductPipelineListBrowseRootRequest,
+  ): Promise<ProductPipelineListBrowseRootResult> {
+    try {
+      const index = this.resolved.browseRootLabels.indexOf(request.label)
+      const root = index < 0 ? undefined : this.resolved.browseRoots[index]
+      if (root === undefined) throw new Error('product-pipeline: browse root is not configured')
+      const entries = await listDirectoryEntries(browseChildPath(root, request.relativePath))
+      return success({
+        entries: Object.freeze(entries.map(entry => Object.freeze({ ...entry }))),
+      })
+    } catch (error: unknown) {
+      return this.rejectBrowseFailure(error)
     }
   }
 

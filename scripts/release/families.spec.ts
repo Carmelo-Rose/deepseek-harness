@@ -114,6 +114,7 @@ describe('release families', () => {
       '@deepseek-ai/dsh-experimental-ui-dewu-sourcing',
       '@deepseek-ai/dsh-experimental-ui-luopan-report',
       '@deepseek-ai/dsh-experimental-ui-tool-luopan',
+      '@deepseek-ai/dsh-video-remake',
       '@deepseek-ai/dsh-experimental-voice-input-bundle',
       '@deepseek-ai/dsh-webhook-github',
       '@deepseek-ai/dsh-webhook',

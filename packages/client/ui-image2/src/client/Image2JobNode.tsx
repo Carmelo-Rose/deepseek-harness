@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IMAGE2_MINISO_LOGO_OPERATION } from '@deepseek-ai/dsh-image2-mode/types'
 import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
@@ -68,6 +69,9 @@ export function Image2JobNode({
   recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
+  const logoJob = snapshot.model === IMAGE2_MINISO_LOGO_OPERATION
+  const displayPrompt = logoJob && (prompt === '添加 MINISO Logo' || prompt === '添加Logo')
+    ? t('template.tpl-miniso-logo.title') : prompt
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
@@ -98,20 +102,21 @@ export function Image2JobNode({
     : reading === 'stopped' ? t('row.stopped')
       : reading === 'failed' ? t('row.failed')
         : reading === 'partial' ? t('row.partial')
-          : t('row.summary', {
-            succeeded: snapshot.succeeded,
-            variants,
-            ratio: aspectRatio,
-          })
+          : logoJob ? t('logoTemplate.done', { count: snapshot.succeeded })
+            : t('row.summary', {
+              succeeded: snapshot.succeeded,
+              variants,
+              ratio: aspectRatio,
+            })
   // Whole-batch header actions stay on the current settled status. Per-slot
   // re-runs stay available after the first settle so siblings remain actionable
   // while one slot is regenerating in place (status flips back to running).
   const settled = status === 'completed'
-  const slotActionsReady = settledOnce
+  const slotActionsReady = settledOnce && !logoJob
   // Edit again stays after the first settle, including a failed run and an
   // in-place retry that flips status back to running. Re-roll stays on the
   // current settled status.
-  const showReedit = settledOnce
+  const showReedit = settledOnce && !logoJob
   const firstImage = snapshot.slots.find(slot => slot.image !== undefined)?.image
   const savedRatio = image2AspectRatioOf(aspectRatio)
   const templateDraft = {
@@ -166,7 +171,7 @@ export function Image2JobNode({
       data-state={reading}
     >
       <BatchPromptHeader
-        prompt={prompt}
+        prompt={displayPrompt}
         fallbackTitle={t('job.title')}
         status={summary}
         icon={reading === 'failed'
@@ -174,7 +179,7 @@ export function Image2JobNode({
           : reading === 'stopped'
             ? <StateDot state="warning" />
             : <IconSparkleRegular size={14} />}
-        trailing={settled || showReedit
+        trailing={!logoJob && (settled || showReedit)
           ? (
             <span className={jobCss.actions}>
               {settled && firstImage !== undefined && (
@@ -220,6 +225,7 @@ export function Image2JobNode({
         <Image2SlotGallery
           slots={snapshot.slots}
           aspectRatio={aspectRatio}
+          preserveImageRatio={logoJob}
           loadImage={loadImage}
           // First settle unlocks slot actions; they stay through an in-place
           // retry so a sibling failure remains actionable while one slot runs.
@@ -232,7 +238,7 @@ export function Image2JobNode({
           onUseAsReference={continueAsReference}
           split={split}
           selectionScope={jobId}
-          jobModel={jobModel}
+          {...logoJob ? {} : { jobModel }}
           onDowngrade={slotActionsReady
             ? (indices: readonly number[], selection: Image2ModelSelection) => {
               recordUiAction('image2', 'retry', jobId)

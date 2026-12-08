@@ -1,0 +1,362 @@
+/** Manual video remake intake and delivery through the tenant Web composition. */
+import { createHmac } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium, type Page } from 'playwright'
+import { expect, it, vi } from 'vitest'
+import type {} from '@deepseek-ai/dsh-api-session-controller'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import type {} from '@deepseek-ai/dsh-workspace'
+import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, recordFixture, seedSession, webSnapshotMode } from './scaffold.ts'
+import { newEnglishPage } from './support.ts'
+
+const workspacePackage = fileURLToPath(new URL('../../../packages/experimental/video-remake/package.json', import.meta.url))
+const snapshot = fileURLToPath(new URL('../../../snapshots/web/video-remake/', import.meta.url))
+const imageFixture = fileURLToPath(new URL('../../../snapshots/session/read-image/workspace/red.png', import.meta.url))
+const videoFixture = fileURLToPath(new URL('./fixtures/video-remake-preview.mp4', import.meta.url))
+const fixtureSession = SessionId('baoluo-video-remake-test')
+const title = 'Remake request test'
+const filename = '07-换产品-15秒.mp4'
+const directory = 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻'
+const remakeTitle = /^视频复刻 - \d{4}$/u
+const generationPrompt = 'Keep this prompt for video generation.'
+const notes = '/help with making the new product match the reference'
+const probeToken = 'local-fixture-token'
+const bearer = `Bearer ${createHmac('sha256', probeToken).update('video-remake-event-v1').digest('hex')}`
+
+it('submits chosen video and product assets, then reopens the authorized delivery in the original conversation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-web-video-remake-'))
+  const overlay = join(root, 'video-remake.overlay.yml')
+  const fixture = join(snapshot, 'session.v4.jsonl')
+  const mode = webSnapshotMode()
+  vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', probeToken)
+  try {
+    await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
+    const videoModels = fileURLToPath(new URL('./video-models.overlay.yml', import.meta.url))
+    const scaffold = await launchWebScaffold({ extraOverlayPath: [overlay, videoModels], extraInstallAnchors: [workspacePackage] })
+    try {
+      const browser = await chromium.launch()
+      try {
+        let page = await newEnglishPage(browser)
+        let jobId = ''
+        let sessionId = fixtureSession
+        let unread: { jobId: string; sessionId: SessionId; seq: number } | undefined
+        let previewAvailable = false
+        let classificationFails = false
+        let holdClassification = false
+        let classificationHeld = false
+        let releaseClassification = (): void => {}
+        let watched = 0
+        const clip = await readFile(videoFixture)
+        const attempts: string[] = []
+        const errors: string[] = []
+        page.on('pageerror', (error) => { errors.push(error.message) })
+        page.on('console', (line) => { if (line.type() === 'error') errors.push(line.text()) })
+        await page.route('**/api/remake-image-classification', async (route) => {
+          if (holdClassification) await new Promise<void>((resolve) => { classificationHeld = true; releaseClassification = resolve })
+          if (classificationFails) await route.fulfill({ status: 503, json: { error: 'unavailable' } })
+          else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
+        })
+        const notify = (stage: 'submitted' | 'delivered', authorization = bearer) => scaffold.hostFetch('/api/internal/video-remake/events', {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization },
+          body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
+        })
+        const routeGateway = (browserPage: Page) => browserPage.route('**/api/video-remake/**', async (route) => {
+          const path = new URL(route.request().url()).pathname
+          attempts.push(path)
+          if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: unread === undefined ? [] : [unread] } }); return }
+          if (path.endsWith('/seen')) {
+            expect(path).toBe(`/api/video-remake/jobs/${unread?.jobId}/seen`)
+            expect(route.request().method()).toBe('POST')
+            unread = undefined
+            watched++
+            await route.fulfill({ status: 204 })
+            return
+          }
+          if (path.endsWith('/preview')) {
+            if (!previewAvailable) { await route.fulfill({ status: 404 }); return }
+            const range = /^bytes=(\d+)-(\d*)$/u.exec(route.request().headers()['range'] ?? '')
+            const start = Number(range?.[1] ?? 0)
+            const end = range?.[2] ? Number(range[2]) : clip.length - 1
+            await route.fulfill({
+              status: range === null ? 200 : 206, contentType: 'video/mp4',
+              headers: { 'accept-ranges': 'bytes', ...(range === null ? {} : { 'content-range': `bytes ${start}-${end}/${clip.length}` }) },
+              body: clip.subarray(start, end + 1),
+            })
+            return
+          }
+          if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
+          if (path.endsWith('/jobs')) {
+            const body = route.request().postDataJSON() as { jobId: string; sessionId: string }
+            expect(body).toMatchObject({ mode: 'product', notes, files: [
+              { role: 'source', name: 'original.mp4' }, { role: 'product', name: 'product.png' },
+            ] })
+            expect(body.jobId).toMatch(/^[a-f\d-]{36}$/u)
+            jobId = 'f0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+            sessionId = SessionId(body.sessionId)
+          }
+          if (path.endsWith('/submit')) {
+            const callback = await notify('submitted')
+            expect(callback.status, await callback.text()).toBe(200)
+          }
+          await route.fulfill({ json: { id: jobId, stage: path.endsWith('/submit') ? 'pending' : 'staging' } })
+        })
+        await routeGateway(page)
+        const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video workspace')
+        const expectListed = async (): Promise<void> => {
+          const { items } = await scaffold.ctx.sessionController.list({}, new AbortController().signal)
+          expect(items.find(item => item.sessionId === sessionId)).toMatchObject({ blank: false })
+        }
+        const openOriginal = async (expectedTitle: string | RegExp, beforeOpen?: () => Promise<void>): Promise<void> => {
+          await page.addInitScript((workspaceId) => {
+            localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
+              groupBy: 'workspace', orderBy: 'updated', groupExpansion: { [workspaceId]: true },
+              sessionOrderByAccount: {}, archivedFilter: 'default',
+            }))
+          }, workspace.id)
+          const baseline = page.waitForResponse(response => response.url().endsWith('/api/video-remake/deliveries') && response.ok())
+          await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+          await baseline
+          await beforeOpen?.()
+          await page.getByRole('treeitem').filter({ has: page.getByText(expectedTitle, { exact: true }) }).click({ timeout: 15_000 })
+        }
+        await page.goto(scaffold.authenticatedUrl)
+        const tools = page.locator('[data-composer-shortcuts]')
+        await tools.waitFor({ timeout: 15_000 })
+        const enableVideo = page.getByRole('button', { name: 'Open video generation', exact: true })
+        const more = tools.getByRole('button', { name: 'More', exact: true })
+        expect(await tools.locator('[data-tool-id="video-remake"]').count()).toBe(0)
+        await more.click()
+        expect(await page.getByRole('menuitem', { name: 'Video remake', exact: true }).count()).toBe(0)
+        if (await enableVideo.isVisible()) {
+          await page.keyboard.press('Escape')
+          await enableVideo.click()
+        } else await page.getByRole('menuitem', { name: 'Generate video', exact: true }).click()
+        const generation = page.getByRole('button', { name: 'Generate video', exact: true })
+        await generation.waitFor()
+        expect(await page.getByRole('button', { name: 'Material settings', exact: true }).count()).toBe(0)
+        const output = page.getByRole('button', { name: 'Video generation settings', exact: true })
+        const model = page.getByRole('button', { name: 'Video model', exact: true })
+        const editor = page.locator('[data-composer-input][contenteditable="true"]').last()
+        await editor.fill(generationPrompt)
+        const pixel = await readFile(imageFixture)
+        const menu = page.getByRole('menu')
+        await expect.poll(() => output.innerText()).toContain('9:16')
+        await output.click()
+        for (const label of ['Generation workflow', 'Hat video remake', 'Reference materials', 'Choose video template', 'Seed (optional)', 'Optimize prompt']) {
+          expect(await menu.getByText(label, { exact: true }).count()).toBe(0)
+        }
+        await menu.getByRole('button', { name: '16:9', exact: true }).click()
+        await page.keyboard.press('Escape')
+        const chooserPromise = page.waitForEvent('filechooser')
+        await page.getByRole('button', { name: 'Add materials', exact: true }).click()
+        await (await chooserPromise).setFiles({ name: 'generation.png', mimeType: 'image/png', buffer: pixel })
+        const generationImage = page.getByRole('group', { name: 'Pending attachments' }).getByRole('img', { name: 'generation.png', exact: true })
+        await generationImage.waitFor()
+        const chooseRemake = async (): Promise<void> => {
+          await generation.click()
+          await menu.getByRole('menuitem', { name: 'Video remake', exact: true }).click({ timeout: 8_000 }).catch((error: unknown) => {
+            throw new Error(`video remake action did not mount. Requests: ${attempts.join(', ')}. Browser errors: ${errors.join('\n')}`, { cause: error })
+          })
+        }
+        await generation.click()
+        expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Video remake'])
+        await menu.getByRole('menuitem', { name: 'Video remake', exact: true }).click()
+        await menu.getByRole('menuitem', { name: 'Back to video generation', exact: true }).click()
+        expect(await generation.getAttribute('aria-expanded')).toBe('false')
+        expect(await editor.innerText()).toBe(generationPrompt)
+        expect(await output.innerText()).toContain('16:9')
+        await chooseRemake()
+        await menu.getByRole('menuitem', { name: 'Replace person and product', exact: true }).waitFor()
+        expect(await menu.getByText('Generation workflow', { exact: true }).count()).toBe(0)
+        const product = await menu.getByRole('menuitem', { name: 'Replace product', exact: true }).boundingBox()
+        const both = await menu.getByRole('menuitem', { name: 'Replace person and product', exact: true }).boundingBox()
+        expect(product?.height).toBe(both?.height)
+        await menu.getByRole('menuitem', { name: 'Replace person and product', exact: true }).click()
+        const materials = page.locator('[data-composer-card]').getByRole('group', { name: 'Remake materials' })
+        await materials.getByRole('button', { name: 'Person photos', exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Add', exact: true }).click()
+        const loosePicker = page.waitForEvent('filechooser')
+        await menu.getByRole('menuitem', { name: 'Upload attachment', exact: true }).click()
+        await (await loosePicker).setFiles({ name: 'picked-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+        await materials.getByText('picked-video.mp4', { exact: true }).waitFor({ timeout: 3000 })
+        await page.getByRole('button', { name: 'Add', exact: true }).click()
+        const imagePicker = page.waitForEvent('filechooser')
+        await menu.getByRole('menuitem', { name: 'Upload attachment', exact: true }).click()
+        await (await imagePicker).setFiles({ name: 'picked-person.png', mimeType: 'image/png', buffer: pixel })
+        await materials.getByText('picked-person.png', { exact: true }).waitFor()
+        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
+        await materials.getByRole('button', { name: 'Remove Person photos' }).click()
+        await writeFile(join(scaffold.workspaceCwd, 'internal.png'), pixel)
+        await page.locator('[data-sidebar-right-expand]').click()
+        const column = page.locator('[data-rightbar-col]')
+        await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+        await column.locator('[data-files-state="tree"]').waitFor({ state: 'visible' })
+        await column.locator('[data-files-reload]').click()
+        await column.locator('[data-files-entry="file"]').getByRole('button', { name: 'internal.png', exact: true }).click()
+        const internalImage = column.getByRole('img', { name: 'Image preview: internal.png', exact: true })
+        await internalImage.waitFor({ state: 'visible' })
+        await internalImage.dragTo(materials.locator('[data-remake-role="product"]'))
+        await materials.getByText('internal.png', { exact: true }).waitFor()
+        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
+        await materials.getByRole('button', { name: 'Remove Product images' }).click()
+        await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+        const dropFile = async (target: ReturnType<Page['locator']>, name: string, type: string): Promise<void> => {
+          await target.evaluate((element, file) => {
+            const transfer = new DataTransfer()
+            transfer.items.add(new File(['file'], file.name, { type: file.type }))
+            for (const event of ['dragenter', 'dragover', 'drop']) {
+              element.dispatchEvent(new DragEvent(event, { bubbles: true, cancelable: true, dataTransfer: transfer }))
+            }
+          }, { name, type })
+        }
+        await dropFile(materials.locator('[data-remake-role="product"]'), 'drop-product.png', 'image/png')
+        await materials.getByText('drop-product.png', { exact: true }).waitFor()
+        await dropFile(page.locator('body'), 'drop-video.mp4', 'video/mp4')
+        await materials.getByText('drop-video.mp4', { exact: true }).waitFor()
+        classificationFails = true
+        await dropFile(editor, 'drop-person.png', 'image/png')
+        await page.getByText('drop-person.png: Identification failed. Retry or choose a slot.', { exact: true }).waitFor()
+        classificationFails = false
+        await page.getByRole('button', { name: 'Retry identification' }).click()
+        await materials.getByText('drop-person.png', { exact: true }).waitFor()
+        await compareOrRefreshGolden(fileURLToPath(new URL('./expected/video-remake-drop.expected.md', import.meta.url)),
+          await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), mode)
+        await materials.getByRole('button', { name: 'Move to product images' }).click()
+        expect(await materials.locator('[data-remake-role="product"]').innerText()).toContain('drop-product.png')
+        await materials.getByRole('button', { name: 'Move to person photos' }).click()
+        holdClassification = true
+        await dropFile(editor, 'cancelled.png', 'image/png')
+        await page.getByText('cancelled.png: Identifying image', { exact: true }).waitFor()
+        await expect.poll(() => classificationHeld).toBe(true)
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+        releaseClassification()
+        holdClassification = false
+        expect(await materials.getByText('cancelled.png', { exact: true }).count()).toBe(0)
+        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
+        expect((await editor.innerText()).trim()).toBe('')
+        expect(await generationImage.count()).toBe(0)
+        await page.setViewportSize({ width: 390, height: 681 })
+        const cards = await materials.boundingBox()
+        expect(cards !== null && cards.x >= 0 && cards.x + cards.width <= 390).toBe(true)
+        await page.setViewportSize({ width: 1100, height: 720 })
+        await page.getByRole('button', { name: 'Replace person and product', exact: true }).click()
+        await menu.getByRole('menuitem', { name: 'Replace product', exact: true }).click()
+        await materials.locator('input[aria-label="Original video"]').setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: Buffer.from('original') })
+        await materials.locator('input[aria-label="Product images"]').setInputFiles({ name: 'product.png', mimeType: 'image/png', buffer: pixel })
+        expect(await materials.getByText('original.mp4', { exact: true }).count()).toBe(1)
+        expect(await materials.getByRole('button', { name: 'Person photos', exact: true }).count()).toBe(0)
+        await editor.pressSequentially(notes)
+        expect(await editor.innerText()).toBe(notes)
+        await page.getByRole('button', { name: 'Back to video generation', exact: true }).click()
+        await expect.poll(() => editor.innerText()).toBe(generationPrompt)
+        await model.waitFor()
+        await generationImage.waitFor()
+        expect(await output.innerText()).toContain('16:9')
+        await chooseRemake()
+        await menu.getByRole('menuitem', { name: 'Replace product', exact: true }).click()
+        await expect.poll(() => editor.innerText()).toBe(notes)
+        await materials.getByText('original.mp4', { exact: true }).waitFor()
+        expect(attempts.filter(path => path.includes('/jobs'))).toHaveLength(0)
+        const send = page.getByRole('button', { name: 'Send message', exact: true })
+        expect(await send.count()).toBe(1)
+        await send.click()
+        await page.getByText('Processing', { exact: true }).waitFor()
+        await expect.poll(() => editor.innerText()).toBe(generationPrompt)
+        await generationImage.waitFor()
+        expect(attempts.filter(path => path.includes('/files/'))).toHaveLength(2)
+        await expectListed()
+        await page.setViewportSize({ width: 1100, height: 720 })
+        await page.getByRole('treeitem').filter({ has: page.getByText(remakeTitle) }).waitFor()
+        await page.context().close()
+        expect((await notify('delivered', 'Bearer invalid')).status).toBe(401)
+        const received = await notify('delivered')
+        expect(received.status).toBe(200)
+        const acknowledgement = await received.json() as { ok: true; seq: number }
+        expect(acknowledgement).toEqual({ ok: true, seq: expect.any(Number) as number })
+        expect(await (await notify('delivered')).json()).toEqual(acknowledgement)
+        unread = { jobId, sessionId, seq: acknowledgement.seq }
+        page = await newEnglishPage(browser)
+        await routeGateway(page)
+        const marker = page.locator('[data-video-remake-unread]')
+        const toast = page.getByRole('button', { name: 'View delivery', exact: true })
+        await openOriginal(remakeTitle, async () => {
+          await marker.waitFor()
+          expect(await toast.count()).toBe(0)
+        })
+        await page.getByText(filename, { exact: true }).waitFor()
+        expect(await page.getByText(filename, { exact: true }).count()).toBe(1)
+        await expect.poll(() => watched).toBe(1)
+        await marker.waitFor({ state: 'detached' })
+        if (mode === 'replay') {
+          sessionId = fixtureSession
+          await seedSession(scaffold, await readFile(fixture, 'utf8'), sessionId)
+          const restored = await scaffold.ctx.sessionController.resolveAgent(sessionId)
+          if ('error' in restored) throw restored.error
+          await workspace.attachSession(sessionId)
+          await expectListed()
+          await openOriginal(title)
+        } else {
+          await scaffold.ctx.sessionController.rename({ sessionId, title })
+          await recordFixture(scaffold, sessionId, fixture)
+        }
+        await page.getByText(filename, { exact: true }).waitFor()
+        await page.getByText(directory, { exact: true }).waitFor()
+        expect(await page.getByText(filename, { exact: true }).count()).toBe(1)
+        expect(await page.getByRole('button', { name: 'Copy path' }).count()).toBe(1)
+        await compareOrRefreshGolden(join(snapshot, 'delivery.expected.md'),
+          await captureStableAria(page, '[data-video-remake-delivery]', scaffold.workspaceCwd), mode)
+
+        const original = sessionId
+        const fixtureText = await readFile(fixture, 'utf8')
+        const other = await seedSession(scaffold, fixtureText, 'baoluo-video-remake-other')
+        await workspace.attachSession(other)
+        await scaffold.ctx.sessionController.rename({ sessionId: other, title: 'Other conversation' })
+        await openOriginal('Other conversation')
+        sessionId = original
+        jobId = 'a0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+        expect((await notify('submitted')).status).toBe(200)
+        const second = await notify('delivered')
+        expect(second.status).toBe(200)
+        const { seq } = await second.json() as { seq: number }
+        unread = { jobId, sessionId, seq }
+        await toast.waitFor()
+        await marker.waitFor()
+        await toast.click()
+        const card = page.locator('[data-video-remake-delivery]').last()
+        await card.getByText('Video remake delivered').waitFor()
+        await expect.poll(() => watched).toBe(2)
+        await card.getByRole('button', { name: 'Play preview' }).click()
+        await card.getByText('Preview is unavailable. Copy the path to open the finished video.').waitFor()
+        expect(await card.getByRole('button', { name: 'Copy path' }).isEnabled()).toBe(true)
+        previewAvailable = true
+        await card.getByRole('button', { name: 'Retry preview' }).click()
+        const player = card.locator('video')
+        await expect.poll(() => player.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
+        expect(await player.getAttribute('controlsList')).toBe('nodownload')
+        const seekTime = await player.evaluate(async (element) => {
+          const video = element as HTMLVideoElement
+          video.pause()
+          const sought = new Promise<void>((resolve) => { video.addEventListener('seeked', () => { resolve() }, { once: true }) })
+          video.currentTime = 2
+          await sought
+          return video.currentTime
+        }, undefined, { timeout: 5000 })
+        expect(seekTime).toBeCloseTo(2, 1)
+        await page.reload()
+        await page.locator('[data-video-remake-delivery]').last().waitFor()
+        expect(await marker.count()).toBe(0)
+        expect(await toast.count()).toBe(0)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await scaffold.close()
+    }
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(root, { force: true, recursive: true })
+  }
+}, 120_000)
