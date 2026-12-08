@@ -118,15 +118,17 @@ function LeadingAttachments({
 type ComposerRailProps = Pick<FactoryComponentPropsOf<'conversation.attachments.rail'>,
   'attachments' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile' | 'uploadFailureText' | 't'> & {
   /** Square file tiles for the row above the draft. The default rail keeps wide file cards. */
-  compact?: boolean
-}
+    compact?: boolean
+  }
 
 /**
  * Render a reusable attachment rail without installing document-level intake.
  * @param props - ordered drafts, upload state, localized labels, and attachment actions.
  * @returns file cards, image thumbnails, and an optional original preview.
  */
-export function ComposerAttachmentRail({ attachments, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, t, compact = false }: ComposerRailProps) {
+export function ComposerAttachmentRail({
+  attachments, onRemoveAttachment, uploads, onRetryFile, uploadFailureText, t, compact = false,
+}: ComposerRailProps) {
   const [preview, setPreview] = useState<ComposerImageAttachment | null>(null)
   const closePreview = useCallback(() => { setPreview(null) }, [])
   useEffect(() => {
@@ -155,9 +157,9 @@ export function ComposerAttachmentRail({ attachments, onRemoveAttachment, upload
                     <LeadingFileTile
                       file={attachment.file}
                       state={state}
-                      progress={upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
-                        ? upload.loaded / upload.total
-                        : undefined}
+                      {...upload?.status === 'uploading' && upload.total !== undefined && upload.total > 0
+                        ? { progress: upload.loaded / upload.total }
+                        : {}}
                       labels={fileCardLabels(t, attachment.file.name)}
                       onRemove={() => { onRemoveAttachment(attachment.id) }}
                       onRetry={() => { onRetryFile(attachment.id) }}

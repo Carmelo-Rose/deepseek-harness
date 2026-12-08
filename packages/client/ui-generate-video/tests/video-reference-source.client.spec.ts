@@ -20,7 +20,7 @@ function source(attachments: readonly ComposerAttachment[], focused = true) {
   return createVideoReferenceSource({
     focused: () => focused,
     attachments: () => attachments,
-    attachment: (id) => attachments.find(item => String(item.id) === id),
+    attachment: id => attachments.find(item => String(item.id) === id),
     group: () => '视频参考',
     hint: () => '作为 Wan 的参考视频',
     missing: () => '引用的参考视频已不在附件中',

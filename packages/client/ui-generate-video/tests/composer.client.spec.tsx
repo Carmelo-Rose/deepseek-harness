@@ -43,7 +43,6 @@ function harness() {
   let interceptor: ComposerSubmitInterceptor | undefined
   const unregister = vi.fn()
   const send = vi.fn<VideoChipProps['send']>(async () => ({ kind: 'success' }))
-  const remake = vi.fn<VideoChipProps['remake']>(async () => ({ kind: 'success' }))
   const setPlaceholder = vi.fn()
   const setPresentation = vi.fn()
   let activate: (() => void) | undefined
@@ -53,11 +52,12 @@ function harness() {
     useToolRoster: bindSnapshotSelector(createSnapshotStore([{ id: VIDEO_TOOL_ID, label: zh['chip.label'] }])),
     useResource: (() => ({ status: 'live', value: catalog, failure: undefined })) as VideoChipProps['useResource'],
     reloadModels: vi.fn(), registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
-    setFocus: (next) => { focus.set(next) }, setPlaceholder, setPresentation, send, remake, t,
+    setFocus: (next) => { focus.set(next) }, setPlaceholder, setPresentation, send, t,
+    renderSlotChain: (_key, _owner, opts) => opts?.fallback ?? null,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
-    store, focus, seats, send, remake, setPlaceholder, setPresentation, unregister,
+    store, focus, seats, send, setPlaceholder, setPresentation, unregister,
     activate: () => { activate?.() },
     submit: (over: Partial<ComposerSubmitRequest> = {}) => {
       if (interceptor === undefined) throw new Error('input interceptor not mounted')
@@ -114,7 +114,7 @@ describe('video composer', () => {
     act(() => { h.store.actions.setUseImages(false) })
     fireEvent.click(screen.getByRole('button', { name: zh['materials.add'] }))
     const arm = vi.mocked(h.seats.pickAttachments).mock.calls[0]?.[0]
-    arm?.()
+    arm?.({ ids: [], remove: () => undefined })
     expect(h.store.getSnapshot().useImages).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
     fireEvent.change(screen.getByRole('combobox', { name: zh['composer.orientation'] }), { target: { value: '9:16' } })
@@ -350,7 +350,7 @@ describe('video composer', () => {
 
   it('shows a catalog retry when models are unavailable', () => {
     const h = harness()
-    render(<VideoChip {...h.seats} useResource={() => ({ status: 'error', value: undefined, failure: undefined })} />)
+    render(<VideoChip {...h.seats} useResource={() => ({ status: 'failed', value: undefined, failure: undefined })} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.retry'] }))
     expect(h.seats.reloadModels).toHaveBeenCalledOnce()
   })
@@ -359,10 +359,11 @@ describe('video composer', () => {
     const set = vi.fn()
     const register = vi.fn(() => () => undefined)
     apply({
-      effect: vi.fn(),
+      effect: (fn: () => unknown) => { fn(); return () => undefined },
       on: vi.fn(),
       locale: { register: vi.fn(), bind: () => t },
       resources: { register: () => () => undefined },
+      inputTriggers: { registerSource: vi.fn(() => () => undefined) },
       uiConversation: { events: { register: vi.fn() } },
       slots: { inject: (_name: string, callback: () => unknown) => callback(), register },
       conversation: {
@@ -373,7 +374,8 @@ describe('video composer', () => {
         composerToolChip: () => ({}),
       },
     } as never)
-    const entry = register.mock.calls.map(call => call[0] as { id?: string; inject?: (sessionId: SessionId) => { setPresentation: (presentation: { kind: string }) => void } })
+    type Entry = { id?: string; inject?: (sessionId: SessionId) => { setPresentation: (presentation: { kind: string }) => void } }
+    const entry = register.mock.calls.map(call => call[0] as Entry)
       .find(options => options.id === VIDEO_TOOL_ID)
     entry?.inject?.(sid).setPresentation({ kind: 'leading' })
     expect(set).toHaveBeenCalledWith(sid, { kind: 'leading' })

@@ -19,6 +19,7 @@
     { "path": "../../typert/protocol" },
     { "path": "../ui-chat/tsconfig.client.json" },
     { "path": "../ui-conversation/tsconfig.client.json" },
+    { "path": "../ui-input-trigger" },
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
     { "path": "../ui-tool" },

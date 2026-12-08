@@ -29,10 +29,24 @@ import { GENERATE_VIDEO_REFERENCE_SOURCE, citedReferenceVideo, createVideoRefere
 /** Services required by the browser plugin. */
 export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConversation', 'inputTriggers', 'remote', 'remote.videoGeneration', 'resources']
 
+/** Controls for an alternate action menu on the active video chip. */
+export interface VideoGenerationIdentityOwner {
+  readonly label: string
+  readonly expanded: boolean
+  readonly onToggle: () => void
+  readonly onClose: () => void
+  /** Restore the generation mode after an optional video action exits. */
+  readonly onReturn: () => void
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface ResourceProtocolMap {
     /** Enabled video model capabilities for this connection. */
     'video-models': VideoModelCatalog
+  }
+  interface SlotMap {
+    /** Optional action menu anchored to the active video generation identity chip. */
+    'conversation.video-generation.identity': { kind: 'chain'; scope: 'session'; owner: VideoGenerationIdentityOwner }
   }
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -77,13 +91,13 @@ export function apply(ctx: Context): void {
   ctx.uiConversation.events.register(videoDefinition)
   const t = ctx.locale.bind('generateVideo')
   ctx.effect(() => ctx.inputTriggers.registerSource(createVideoReferenceSource({
-    focused: (sessionId) => ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_TOOL_ID,
+    focused: sessionId => ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_TOOL_ID,
     attachments: (sessionId) => {
       const actx = ctx.sessions.scope(sessionId)
       if (actx === undefined) return []
       return ctx.conversation.resolveDraftAttachments(ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds)
     },
-    attachment: (id) => ctx.conversation.resolveDraftAttachments([id as DraftAttachmentId])[0],
+    attachment: id => ctx.conversation.resolveDraftAttachments([id as DraftAttachmentId])[0],
     group: () => t('mention.group'),
     hint: () => t('mention.hint'),
     missing: () => t('mention.missing'),
@@ -92,6 +106,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.input.left', () => {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
+      children: { 'conversation.video-generation.identity': { kind: 'chain', scope: 'session' } },
       label: () => t('chip.label'),
       tag: () => t('composer.beta'),
       inject: (sessionId: SessionId) => ({
@@ -119,7 +134,10 @@ export function apply(ctx: Context): void {
             && attachments.length - files.length > materials.maxImages) return { kind: 'error' as const, text: t('materials.tooManyImages', { n: materials.maxImages }) }
           if (materials.inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
           if (materials.inputMode === 'video-reference') {
-            const cited = citedReferenceVideo(attachments, request.references.filter(item => item.source === GENERATE_VIDEO_REFERENCE_SOURCE))
+            const cited = citedReferenceVideo(
+              attachments,
+              request.references.filter(item => item.source === GENERATE_VIDEO_REFERENCE_SOURCE),
+            )
             if (!cited.ok) {
               const text = cited.reason === 'missing' ? t('mention.missing') : cited.reason === 'extra' ? t('mention.one') : t('materials.videoRequired')
               return { kind: 'error' as const, text }
