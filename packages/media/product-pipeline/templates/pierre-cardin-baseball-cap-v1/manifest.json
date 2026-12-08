@@ -1,0 +1,45 @@
+{
+  "version": "pierre-cardin-baseball-cap-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "592053fb9937a02f79377396b26d18c14249414a349ae7beb3b52710f74dc8ab",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "3ccf2e945cbef245b6d07ba50de5002a2743f68c90a8af288673cb7c777ed48e",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "36f494b1f7fba3eaa1c18d602eaac6a594b7de371ad5ca7458bb67894147bf12",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "2c520ecdc454a04a9e47d2efd0639713d958bfc7a5d3c3574df6489224e6f95d",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "54ef6ff0c06f80d5b0028bbe4f98567c99f9945fde7d7fc813a92a652efb2e55",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "a22e0891ee56c0ee17652380d2f8522e3ab247b5d5a935425bfa3d552cb7b0f7",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "56d227e66a1f2f1320bd3fa33cf66e5655ae8a218c609ebf40d293a84bc802dd",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "643e27be9ad94f5a7b34ccb9e6931192b38bcdc3e1802984ae647bda2e8350ca",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "be09834c71908fcf0b6e1c19ae898cc2106a4bbe572174b433b926a158a26827",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "bf3999083210a464371748c5afb7c7a01e43442f6eeb8fe14951a1c037d8c922",
+      "kind": "template"
+    }
+  }
+}
