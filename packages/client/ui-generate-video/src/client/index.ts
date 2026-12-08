@@ -2,7 +2,9 @@
 
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
@@ -22,9 +24,10 @@ import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 import { VideoChip } from './VideoChip.tsx'
 import { VideoUsePrompt } from './VideoUsePrompt.tsx'
 import { VIDEO_TOOL_ID, createVideoStore } from './settings.ts'
+import { GENERATE_VIDEO_REFERENCE_SOURCE, citedReferenceVideo, createVideoReferenceSource } from './video-reference-source.ts'
 
 /** Services required by the browser plugin. */
-export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConversation', 'remote', 'remote.videoGeneration', 'resources']
+export const inject = ['slots', 'locale', 'conversation', 'sessions', 'uiConversation', 'inputTriggers', 'remote', 'remote.videoGeneration', 'resources']
 
 /** Controls for an alternate action menu on the active video chip. */
 export interface VideoGenerationIdentityOwner {
@@ -87,6 +90,18 @@ export function apply(ctx: Context): void {
   ctx.on('connection/reset', reloadModels)
   ctx.uiConversation.events.register(videoDefinition)
   const t = ctx.locale.bind('generateVideo')
+  ctx.effect(() => ctx.inputTriggers.registerSource(createVideoReferenceSource({
+    focused: sessionId => ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_TOOL_ID,
+    attachments: (sessionId) => {
+      const actx = ctx.sessions.scope(sessionId)
+      if (actx === undefined) return []
+      return ctx.conversation.resolveDraftAttachments(ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds)
+    },
+    attachment: id => ctx.conversation.resolveDraftAttachments([id as DraftAttachmentId])[0],
+    group: () => t('mention.group'),
+    hint: () => t('mention.hint'),
+    missing: () => t('mention.missing'),
+  })), 'ui-generate-video: @video references')
   const activate = (sessionId: SessionId): void => { ctx.conversation.toolFocus.set(sessionId, VIDEO_TOOL_ID, { hidesModelSeat: true }) }
   ctx.slots.inject('conversation.input.left', () => {
     const unregister = ctx.slots.register({
@@ -98,6 +113,9 @@ export function apply(ctx: Context): void {
         ...ctx.conversation.composerToolChip(sessionId),
         setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },
         setPlaceholder: (text: string | null) => { ctx.conversation.toolPlaceholder.set(sessionId, text) },
+        setPresentation: (presentation: Parameters<typeof ctx.conversation.attachmentPresentation.set>[1]) => {
+          ctx.conversation.attachmentPresentation.set(sessionId, presentation)
+        },
         registerSubmitInterceptor: (interceptor: Parameters<typeof ctx.conversation.registerSubmitInterceptor>[1]) =>
           ctx.conversation.registerSubmitInterceptor(sessionId, async (request) => {
             if (request.composerFocus?.id === VIDEO_TOOL_ID
@@ -112,32 +130,37 @@ export function apply(ctx: Context): void {
           if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
           const attachments = ctx.conversation.resolveDraftAttachments(request.attachmentIds)
           const files = attachments.filter(item => item.kind === 'file')
-          const hasReferenceMp4 = files.length === 1 && files[0] !== undefined && /\.mp4$/iu.test(files[0].file.name)
-          const inputMode = materials.inputMode === 'references' && materials.acceptsReferenceVideo && hasReferenceMp4
-            ? 'video-reference' : materials.inputMode
-          if (inputMode !== 'frames' && (inputMode !== 'references' || materials.useImages)
+          if (materials.inputMode !== 'frames' && (materials.inputMode !== 'references' || materials.useImages)
             && attachments.length - files.length > materials.maxImages) return { kind: 'error' as const, text: t('materials.tooManyImages', { n: materials.maxImages }) }
-          if (inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
-          if (inputMode === 'video-reference' && !hasReferenceMp4) return { kind: 'error' as const, text: t('materials.videoRequired') }
-          if (inputMode !== 'references' && materials.audioUrls.trim()) return { kind: 'error' as const, text: t('materials.exclusive') }
-          if (inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
+          if (materials.inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
+          if (materials.inputMode === 'video-reference') {
+            const cited = citedReferenceVideo(
+              attachments,
+              request.references.filter(item => item.source === GENERATE_VIDEO_REFERENCE_SOURCE),
+            )
+            if (!cited.ok) {
+              const text = cited.reason === 'missing' ? t('mention.missing') : cited.reason === 'extra' ? t('mention.one') : t('materials.videoRequired')
+              return { kind: 'error' as const, text }
+            }
+          }
+          if (materials.inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
             || !attachments[materials.firstFrameIndex] || !attachments[materials.lastFrameIndex])) {
             return { kind: 'error' as const, text: t('materials.framesRequired') }
           }
           try {
-            const ids = inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
+            const ids = materials.inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
             const encoded = await ctx.conversation.serializeDraftAttachments(ids)
             if (request.signal.aborted || ctx.sessions.binding(sessionId) !== binding) return { kind: 'error' as const, text: t('submit.unavailable') }
             const images = encoded.attachments.flatMap(part => part.type === 'image' ? [{
               mediaType: part.mediaType, data: part.data, ...(part.name === undefined ? {} : { name: part.name }),
             }] : [])
             let input: DirectVideoInput
-            if (inputMode === 'frames') {
+            if (materials.inputMode === 'frames') {
               const firstFrame = images[materials.firstFrameIndex]
               const lastFrame = images[materials.lastFrameIndex]
               if (firstFrame === undefined || lastFrame === undefined) return { kind: 'error' as const, text: t('materials.framesRequired') }
               input = { kind: 'frames', firstFrame, lastFrame }
-            } else if (inputMode === 'video-reference') {
+            } else if (materials.inputMode === 'video-reference') {
               const source = encoded.attachments.find(part => part.type === 'file')
               if (source?.type !== 'file') return { kind: 'error' as const, text: t('materials.videoRequired') }
               input = { kind: 'video-reference', images, videoReceiptId: source.receiptId as Extract<DirectVideoInput, { kind: 'video-reference' }>['videoReceiptId'],

@@ -8,6 +8,7 @@ import type { TypertRemoteContribution, TypertRemoteNamespace } from '@deepseek-
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
 import type {
   ProductPipelineBrowseEntry, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
+  ProductTemplateUsage,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type {} from '@deepseek-ai/dsh-product-pipeline/remote'
 import {
@@ -149,6 +150,15 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       const response = await remote.saveParameters(request)
       if (!response.ok) throw new Error(response.error.message)
       return response.value
+    },
+    listTemplateUsage: async (): Promise<{ readonly counts: ReadonlyMap<string, number>; readonly aggregated: boolean }> => {
+      const response = await remoteOf().templateUsage({})
+      if (!response.ok) throw new Error(response.error.message)
+      const rows: readonly ProductTemplateUsage[] = response.value
+      return {
+        counts: new Map(rows.map(row => [row.workflowId, row.useCount])),
+        aggregated: rows.some(row => row.aggregated === true),
+      }
     },
     listTemplates: async (force = false): Promise<readonly ProductTemplateChoice[]> => {
       if (!force && templates !== null) return templates

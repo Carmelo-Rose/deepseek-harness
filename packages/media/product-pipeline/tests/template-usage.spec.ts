@@ -161,3 +161,40 @@ it('drains a pending usage write before closing storage during service disposal'
   const restarted = await boot(root)
   expect((await restarted.productPipeline.templateUsage({}))[0]?.useCount).toBe(1)
 })
+
+it('sums each login home the way the console page does', async () => {
+  const root = await workspace()
+  const tenants = join(root, 'tenants')
+  const record = (id: string, useCount: number, firstUsedAt: number, lastUsedAt: number) => ({
+    workspaceId: 'home', workflowId: id, useCount, firstUsedAt, lastUsedAt,
+  })
+  const document = (templates: Record<string, ReturnType<typeof record>>): string => JSON.stringify({
+    unit: { name: 'product_template_usage', version: 1 },
+    tables: { templates },
+  })
+  await mkdir(join(tenants, 'one', 'storages'), { recursive: true })
+  await mkdir(join(tenants, 'two', 'storages'), { recursive: true })
+  await mkdir(join(tenants, 'none', 'storages'), { recursive: true })
+  await mkdir(join(tenants, 'bad', 'storages'), { recursive: true })
+  await writeFile(join(tenants, 'one', 'storages', 'product_template_usage.json'), document({
+    a: record(workflowId, 4, 10, 30),
+  }))
+  await writeFile(join(tenants, 'two', 'storages', 'product_template_usage.json'), document({
+    b: record(workflowId, 2, 5, 40),
+    c: record('retired-template', 7, 1, 2),
+  }))
+  await writeFile(join(tenants, 'bad', 'storages', 'product_template_usage.json'), '{')
+  const ctx = await boot(root, { templateUsageTenantsDir: tenants })
+  const rows = await ctx.productPipeline.templateUsage({})
+  expect(rows.find(row => row.workflowId === workflowId)).toMatchObject({
+    useCount: 6, firstUsedAt: 5, lastUsedAt: 40, available: true, aggregated: true,
+  })
+  expect(rows.find(row => row.workflowId === 'retired-template')).toMatchObject({
+    useCount: 7, available: false, aggregated: true,
+  })
+  expect(rows.every(row => row.aggregated === true)).toBe(true)
+  await expect(boot(root, { templateUsageTenantsDir: join(root, 'missing-tenants') }).then(async (next) => {
+    try { await next.productPipeline.templateUsage({}) }
+    finally { await next.fiber.dispose() }
+  })).rejects.toThrow()
+})

@@ -1875,6 +1875,8 @@ describe('running and lock semantics', () => {
 
   it('a focused composer tool replaces the ordinary draft placeholder', () => {
     expect(bench({ toolPlaceholder: '描述下一张图…' }).placeholder).toBe('描述下一张图…')
+    expect(bench({ placeholder: '描述你想要构建的内容', toolPlaceholder: '描述主体、动作和场景\n从左侧添加参考图' }).placeholder)
+      .toBe('描述主体、动作和场景\n从左侧添加参考图')
     // Steer and plan still outrank the tool hint while those gestures apply.
     expect(bench({
       running: true, queue: [row('q-1')], steerQueue: vi.fn(), toolPlaceholder: '描述下一张图…',

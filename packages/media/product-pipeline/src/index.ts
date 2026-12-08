@@ -55,7 +55,7 @@ import type { ProductPipelineResult } from './pipeline.ts'
 import { ProductCutoutScheduler, ProductFolderGate } from './scheduler.ts'
 import { productParameterDomain, productParametersSchema, productParameterKey, saveProductParameters } from './parameter-history.ts'
 import { normalizeProductParameters } from './parameters.ts'
-import { productTemplateUsageDomain, recordProductTemplateUsage } from './template-usage.ts'
+import { productTemplateUsageDomain, recordProductTemplateUsage, sumProductTemplateUsage } from './template-usage.ts'
 import { TemplateReviewLedger, productTemplateReviewDomain, type TemplateReviewConfig } from './template-review.ts'
 import type { ProductTemplateUsage, ProductTemplateUsageRequest } from './types.ts'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
@@ -287,6 +287,12 @@ export interface Config {
    * Omitted disables renaming.
    */
   templateNamesFile?: string
+  /**
+   * Absolute directory of tenant homes. When set, usage queries sum each child's
+   * `storages/product_template_usage.json`, the same total as Baoluo Console.
+   * Omitted reads only this workspace. Recording stays in this workspace either way.
+   */
+  templateUsageTenantsDir?: string
   /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
   templateReview?: TemplateReviewConfig | undefined
   /**
@@ -388,6 +394,7 @@ export const Config: Schema<Config> = z.object({
   }) as Schema<TemplateReviewConfig | undefined>).default(undefined)
     .description('Private Host candidate review; requires isolated explicit source, detail and template roots.'),
   templateNamesFile: z.string().description('Absolute path of the version 1 JSON document that renames template cards and picker shelves (Chinese only). Re-read on every catalog listing, so edits apply without restart; a missing file means no renames and a malformed one fails the listing. Never modifies template bundles. Omitted disables renaming.'),
+  templateUsageTenantsDir: z.string().description('Absolute directory of tenant homes. When set, usage queries sum each child storages/product_template_usage.json, the same total as Baoluo Console. Omitted reads only this workspace. An empty string is omitted.'),
   shadowsDir: z.string().default(DEFAULT_SHADOWS_DIR).description('Directory of the pinned hat-ps-shadow-v2.5 bundle. Defaults to the packaged shadows/hat-ps-shadow-v2.5 directory. Runtime reads this path, never process.cwd().'),
   activeFolders: z.number().step(1).min(1).max(DEFAULT_ACTIVE_FOLDERS).default(DEFAULT_ACTIVE_FOLDERS).description('Concurrent product folders. Ceiling 4.'),
   perFolderCutouts: z.number().step(1).min(1).max(DEFAULT_PER_FOLDER_CUTOUTS).default(DEFAULT_PER_FOLDER_CUTOUTS).description('Cutouts in flight for one folder. Ceiling 6.'),
@@ -443,6 +450,7 @@ export interface ResolvedConfig {
   readonly templatesDir: string
   readonly templateReview: TemplateReviewConfig | undefined
   readonly templateNamesFile: string | undefined
+  readonly templateUsageTenantsDir: string | undefined
   readonly shadowsDir: string
   readonly activeFolders: number
   readonly perFolderCutouts: number
@@ -603,6 +611,10 @@ function resolveConfig(config: Config): ResolvedConfig {
   if (config.templateNamesFile !== undefined && !path.isAbsolute(config.templateNamesFile)) {
     throw new Error('product-pipeline: templateNamesFile must be an absolute path')
   }
+  if (config.templateUsageTenantsDir !== undefined && config.templateUsageTenantsDir.length > 0
+    && !path.isAbsolute(config.templateUsageTenantsDir)) {
+    throw new Error('product-pipeline: templateUsageTenantsDir must be an absolute path')
+  }
   if (config.logoStoreDir !== undefined && !path.isAbsolute(config.logoStoreDir)) {
     throw new Error('product-pipeline: logoStoreDir must be an absolute path')
   }
@@ -664,6 +676,8 @@ function resolveConfig(config: Config): ResolvedConfig {
     templatesDir: config.templatesDir ?? DEFAULT_TEMPLATES_DIR,
     templateReview: review === undefined ? undefined : Object.freeze({ ...review }),
     templateNamesFile: config.templateNamesFile,
+    templateUsageTenantsDir: config.templateUsageTenantsDir === undefined || config.templateUsageTenantsDir.length === 0
+      ? undefined : config.templateUsageTenantsDir,
     shadowsDir: config.shadowsDir ?? DEFAULT_SHADOWS_DIR,
     activeFolders: config.activeFolders ?? DEFAULT_ACTIVE_FOLDERS,
     perFolderCutouts: config.perFolderCutouts ?? DEFAULT_PER_FOLDER_CUTOUTS,
@@ -1210,9 +1224,10 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * Read the configured tenant's counters, including unused current templates and retained removed templates.
-   * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
-   * @returns rows ordered by descending starts, then template id; unavailable storage rejects.
+   * Read template starts. With `templateUsageTenantsDir`, each row is the sum across those homes.
+   * Otherwise the row is this workspace only.
+   * @param _request - empty usage request; tenant identity comes from configuration.
+   * @returns rows ordered by descending starts, then template id; unavailable storage or a missing tenants directory rejects.
    */
   @Remote('templateUsage')
   templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]> {
@@ -1222,9 +1237,25 @@ export class ProductPipeline extends Service {
       const rows = new Map<string, ProductTemplateUsage>(catalog.map(template => [template.workflowId, {
         workspaceId, workflowId: template.workflowId, useCount: 0, firstUsedAt: null, lastUsedAt: null, available: true,
       }]))
-      for (const [, record] of (await this.openUsageDomain()).table('templates').entries()) {
-        if (record.workspaceId !== workspaceId) continue
-        rows.set(record.workflowId, { ...record, available: rows.has(record.workflowId) })
+      const tenantsDir = this.resolved.templateUsageTenantsDir
+      if (tenantsDir !== undefined) {
+        const { totals } = await sumProductTemplateUsage(tenantsDir)
+        for (const [workflowId, total] of totals) {
+          const current = rows.get(workflowId)
+          rows.set(workflowId, {
+            workspaceId, workflowId, useCount: total.useCount,
+            firstUsedAt: total.firstUsedAt, lastUsedAt: total.lastUsedAt,
+            available: current?.available ?? false, aggregated: true,
+          })
+        }
+        for (const [workflowId, row] of rows) {
+          if (row.aggregated !== true) rows.set(workflowId, { ...row, aggregated: true })
+        }
+      } else {
+        for (const [, record] of (await this.openUsageDomain()).table('templates').entries()) {
+          if (record.workspaceId !== workspaceId) continue
+          rows.set(record.workflowId, { ...record, available: rows.has(record.workflowId) })
+        }
       }
       return [...rows.values()].sort((a, b) => b.useCount - a.useCount || a.workflowId.localeCompare(b.workflowId))
     })
@@ -1483,6 +1514,7 @@ export class ProductPipeline extends Service {
       return this.rejectBrowseFailure(error)
     }
   }
+
 
   /**
    * List verified templates with localized labels, a thumbnail URL, and page-ordered sample image URLs.

@@ -33,7 +33,7 @@ kind: "package-reference"
 
 图片与通用文件按选择顺序进入同一条不换行的横向附件栏。所有条目均为 64px 高：图片是 64px 方形缩略图，通用文件是 240px 宽的 DeepSeek Web 卡片，带 16px 圆角、蓝色渐变文档图标、文件名，以及大写扩展名与字节大小。溢出隐藏时由边缘箭头翻页，滚动条保持隐藏，新增条目会滚动到栏尾展示。文件上传时图标位置显示 spinner，传输层报告字节时显示进度，首次报告前使用不定态进度条；失败时显示重试。上传中的图片在缩略图底边显示同样的进度条，上传失败的图片缩略图变成重试控件；Host 拒绝的图片则用缩略图的提示说明原因，点按也能固定该提示，只能移除。移除按钮在悬停或键盘聚焦时出现，在触摸设备上保持可见。单击图片会打开原图。
 
-Composer 模式可通过 `conversation.input.attachments.presentation` 接管自有素材的分组展示。可复用的 `conversation.attachments.rail` Factory 渲染其余草稿，不重复安装文档级拖放监听。Image2 的结构化附件展示保持优先。
+Composer 模式可通过 `conversation.input.attachments.presentation` 接管自有素材的分组展示。可复用的 `conversation.attachments.rail` Factory 渲染其余草稿，不重复安装文档级拖放监听。Image2 的结构化附件展示保持优先。`leading` 展示把添加控件和小缩略图排成一行，放在描述上方，并设置 `data-composer-leading`，同时隐藏底栏的添加控件。
 
 自带输入框拖放目标的模式使用 `data-composer-file-drop` 标记目标。标记存在时隐藏全屏提示，让目标保持可见；已通过 `preventDefault()` 处理的拖放不会被文档监听器重复添加。
 
@@ -63,7 +63,7 @@ Trajectory 附件行使用 48px 方形缩略图，完整缩放图片而不裁剪
 
 | 文件 | 职责 |
 |---|---|
-| [`src/client/ComposerAttachments.tsx`](src/client/ComposerAttachments.tsx) | 有序图片／文件栏＋拖放遮罩的组装 |
+| [`src/client/ComposerAttachments.tsx`](src/client/ComposerAttachments.tsx) | 有序图片／文件栏、leading 添加块与拖放遮罩 |
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | 每个已挂载附件视图的 effect 安装的 document 拖放监听 |
 | [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | 附件横向溢出、滚轮转换、边缘箭头 |
 | [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | 每消息画廊＋灯箱的组装 |
