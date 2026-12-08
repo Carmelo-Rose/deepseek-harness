@@ -5,7 +5,7 @@ description: Use at the start of any DeepSeek Harness development task, from any
 
 # DSH Playbooks
 
-Classify the task, follow its playbook, and read the linked skill at the step that uses it. This skill adds no checks of its own: [AGENTS.md](../../../AGENTS.md) owns repository rules, [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects commands, and [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md) owns everything after a PR opens. Use `dsh-check` when the user explicitly requests it; implementation, commit, push, PR, review, delivery, and merge work alone do not imply it. Relevant evidence for the task itself needs no command: follow [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and report unrun evidence as unverified.
+Classify the task, follow its playbook, and read the linked skill at the step that uses it. This skill adds no checks of its own: [AGENTS.md](../../../AGENTS.md) owns repository rules, [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects the relevant evidence to run, and [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md) owns everything after a PR opens. Run that evidence for the task. Use [dsh-check](../dsh-check/SKILL.md) when the user explicitly requests that command.
 
 Write host-neutral steps. Where a playbook says "independent reviewer", use the current host's agent-selection flow; do not assume a particular subagent syntax, model name, or slash command.
 
@@ -106,6 +106,6 @@ Use before changing a shared type, wire format, persisted shape, registry, or pu
 
 ## Opening a pull request
 
-1. Follow [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) only under a current direct check command; otherwise report the evidence as unverified without running checks. Opening or submitting the PR is not authorization.
+1. Follow [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and run the evidence it selects for this change. Report the commands that ran and any evidence left unverified.
 2. Write the description for the next maintainer: what changed, why, the evidence, and what is unverified.
 3. Hand off to [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md). For dependent PRs see [dsh-merging-stacked-prs](../dsh-merging-stacked-prs/SKILL.md).
