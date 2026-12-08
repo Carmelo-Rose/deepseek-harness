@@ -20,6 +20,7 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-workspace" },
     { "path": "../../core/session" },
+    { "path": "../../session/session-projection" },
     { "path": "../../util/crypto" }
   ]
 }

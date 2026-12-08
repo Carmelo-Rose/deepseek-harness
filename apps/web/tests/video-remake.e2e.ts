@@ -284,12 +284,15 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const toast = page.getByRole('button', { name: 'View delivery', exact: true })
         await openOriginal(remakeTitle, async () => {
           await marker.waitFor()
+          expect(await marker.innerText()).toBe('Delivered')
+          await expect.poll(() => page.title()).toMatch(/^\(1\) /u)
           expect(await toast.count()).toBe(0)
         })
         await page.getByText(filename, { exact: true }).waitFor()
         expect(await page.getByText(filename, { exact: true }).count()).toBe(1)
         await expect.poll(() => watched).toBe(1)
         await marker.waitFor({ state: 'detached' })
+        await expect.poll(() => page.title()).not.toMatch(/^\(\d+\) /u)
         if (mode === 'replay') {
           sessionId = fixtureSession
           await seedSession(scaffold, await readFile(fixture, 'utf8'), sessionId)
@@ -324,10 +327,14 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         unread = { jobId, sessionId, seq }
         await toast.waitFor()
         await marker.waitFor()
+        expect(await marker.innerText()).toBe('Delivered')
+        await expect.poll(() => page.title()).toMatch(/^\(1\) /u)
         await toast.click()
         const card = page.locator('[data-video-remake-delivery]').last()
         await card.getByText('Video remake delivered').waitFor()
         await expect.poll(() => watched).toBe(2)
+        await marker.waitFor({ state: 'detached' })
+        await expect.poll(() => page.title()).not.toMatch(/^\(\d+\) /u)
         await card.getByRole('button', { name: 'Play preview' }).click()
         await card.getByText('Preview is unavailable. Copy the path to open the finished video.').waitFor()
         expect(await card.getByRole('button', { name: 'Copy path' }).isEnabled()).toBe(true)

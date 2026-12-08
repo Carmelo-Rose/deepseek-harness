@@ -12,7 +12,9 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { definitionFor } from './definition.ts'
 import { createDeliveryNotices } from './delivery-notices.ts'
-import { DeliveryToast, DeliveryUnread } from './DeliveryNotices.tsx'
+import { DeliveryToast, DeliveryUnread, OperatorPending, OperatorToast } from './DeliveryNotices.tsx'
+import { createOperatorNotices } from './operator-notices.ts'
+import { startTabBadge } from './tab-badge.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { OperatorCard } from './OperatorCard.tsx'
 import { operatorDefinition } from './operator-definition.ts'
@@ -37,14 +39,37 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.uiConversation.events.register(operatorDefinition), 'video-remake: operator node')
   const notices = createDeliveryNotices(ctx)
   ctx.effect(notices.start, 'video-remake: delivery notices')
+  const operatorNotices = createOperatorNotices(ctx)
+  ctx.effect(operatorNotices.start, 'video-remake: operator notices')
   const hooks = { deliveries: notices.state }
-  ctx.slots.inject('sidebar.session.row.trailing', () => ctx.slots.register({
-    name: 'sidebar.session.row.trailing', id: 'video-remake-unread', locale, inject: () => ({ hooks }),
-  }, DeliveryUnread))
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: 'video-remake-delivery-toast', locale,
-    inject: () => ({ hooks, reveal: notices.reveal, dismiss: notices.dismiss }),
-  }, DeliveryToast))
+  const operatorHooks = { operator: operatorNotices.state }
+  ctx.slots.inject('sidebar.session.row.trailing', function* () {
+    yield ctx.slots.register({
+      name: 'sidebar.session.row.trailing', id: 'video-remake-unread', locale, inject: () => ({ hooks }),
+    }, DeliveryUnread)
+    yield ctx.slots.register({
+      name: 'sidebar.session.row.trailing', id: 'video-remake-pending', locale: 'videoRemakeOperator',
+      inject: () => ({ hooks: operatorHooks }),
+    }, OperatorPending)
+  })
+  ctx.slots.inject('shell.overlay', function* () {
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'video-remake-delivery-toast', locale,
+      inject: () => ({ hooks, reveal: notices.reveal, dismiss: notices.dismiss }),
+    }, DeliveryToast)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'video-remake-operator-toast', locale: 'videoRemakeOperator',
+      inject: () => ({ hooks: operatorHooks, reveal: operatorNotices.reveal, dismiss: operatorNotices.dismiss }),
+    }, OperatorToast)
+  })
+  ctx.effect(() => startTabBadge({
+    get: () => notices.state.getSnapshot().unread.length + operatorNotices.state.getSnapshot().total,
+    subscribe(listener) {
+      const unsubDeliveries = notices.state.subscribe(listener)
+      const unsubOperator = operatorNotices.state.subscribe(listener)
+      return () => { unsubDeliveries(); unsubOperator() }
+    },
+  }), 'video-remake: tab badge')
   ctx.slots.inject('conversation.chat.node', function* () {
     yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-status', locale }, RemakeStatus)
     yield ctx.slots.register({
