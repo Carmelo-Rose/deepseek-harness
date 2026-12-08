@@ -103,9 +103,9 @@ describe('video composer', () => {
     expect(h.store.getSnapshot().model).toBe('minimax-h3')
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.queryByRole('spinbutton', { name: zh['duration.custom'] })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: zh['composer.duration'] })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    const duration = screen.getByRole('spinbutton', { name: zh['duration.custom'] })
+    const duration = screen.getByRole('combobox', { name: zh['composer.duration'] })
     expect(duration).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Wan 3.0/u })).toBeNull()
     fireEvent.keyDown(duration, { key: 'ArrowLeft' })
@@ -150,9 +150,10 @@ describe('video composer', () => {
     fireEvent.click(screen.getByRole('button', { name: /Wan 3.0/u }))
     expect(h.store.getSnapshot().model).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
-    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', resolution: '480p', audioUrls: 'https://example.com/voice.mp3' })
+    // Wan has no 768p; apply keeps materials and lands on Wan's default resolution.
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', resolution: '720p', audioUrls: 'https://example.com/voice.mp3' })
     await h.submit()
-    expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'wan-3.0', duration: 5, resolution: '480p' })
+    expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'wan-3.0', duration: 5, resolution: '720p' })
     expect(h.send.mock.calls[0]?.[1]).not.toHaveProperty('promptSkill')
   })
 
@@ -177,13 +178,19 @@ describe('video composer', () => {
 
   it('retains an invalid duration for correction instead of sending an older value', async () => {
     const h = harness()
+    // Seed an out-of-range duration; the select keeps an empty/invalid choice instead of silently clamping.
+    h.store.actions.setDuration(16)
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.change(screen.getByRole('spinbutton', { name: zh['duration.custom'] }), { target: { value: '16' } })
+    const duration = screen.getByRole('combobox', { name: zh['composer.duration'] })
+    expect(duration.getAttribute('aria-invalid')).toBe('true')
+    expect((duration as HTMLSelectElement).value).toBe('')
+    expect(screen.getByRole('option', { name: zh['duration.choose'] })).toBeTruthy()
     expect(h.store.getSnapshot().duration).toBe(16)
     expect(await h.submit()).toMatchObject({ kind: 'error' })
     expect(h.send).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByRole('spinbutton', { name: zh['duration.custom'] }), { target: { value: '7' } })
+    fireEvent.change(duration, { target: { value: '7' } })
+    expect(h.store.getSnapshot().duration).toBe(7)
     expect(await h.submit()).toEqual({ kind: 'success' })
   })
 
@@ -348,7 +355,11 @@ describe('video composer', () => {
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
     fireEvent.click(screen.getByRole('button', { name: /MiniMax H3/u }))
-    expect(screen.getByText(t('models.adjust', { model: 'MiniMax H3', ratio: '9:16', resolution: '480p', duration: 5 }))).toBeTruthy()
+    // Confirm preview uses MiniMax defaults (9:16 · 768p · 5); materials stay until apply.
+    expect(screen.getByText(t('models.adjust', { model: 'MiniMax H3', ratio: '9:16', resolution: '768p', duration: 5 }))).toBeTruthy()
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', aspectRatio: '1:1' })
+    fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'minimax-h3', aspectRatio: '9:16', resolution: '768p', duration: 5 })
   })
 
   it('shows a catalog retry when models are unavailable', () => {
