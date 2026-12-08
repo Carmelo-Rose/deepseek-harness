@@ -4,7 +4,7 @@
 #   pnpm run verify-translation-pairing --write packages/client/ui-generate-video/README.md
 /:
   en: 317414cace972296
-  zh: 18837906fa73cc7d
+  zh: 6a55caf8f385e707
 /deepseek-ai-dsh-client-ui-generate-video:
   en: 603ac0511199a28b
   zh: 1e24f58172d44d00
