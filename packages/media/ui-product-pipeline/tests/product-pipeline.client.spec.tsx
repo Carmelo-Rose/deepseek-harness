@@ -125,6 +125,7 @@ interface ChipOverrides {
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
+  listTemplateUsage?: ProductPipelineChipProps['listTemplateUsage']
   /** Dictionary the bench resolves strings against; defaults to zh. */
   dictionary?: Readonly<Record<string, string>>
   getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
@@ -150,6 +151,7 @@ function renderChip(over: ChipOverrides = {}) {
     listCandidates = vi.fn(async () => CATALOG),
     listBrowseRoot = vi.fn(async () => []),
     listTemplates = vi.fn(async () => TEMPLATES),
+    listTemplateUsage = vi.fn(async () => ({ counts: new Map<string, number>(), aggregated: false })),
     dictionary,
     getCachedCandidates = () => CATALOG,
     parameterHistory = vi.fn(async () => []),
@@ -191,6 +193,7 @@ function renderChip(over: ChipOverrides = {}) {
       listCandidates,
       listBrowseRoot,
       listTemplates,
+      listTemplateUsage,
       getCachedCandidates,
       parameterHistory,
       saveParameters,
@@ -638,13 +641,21 @@ describe('ProductPipelineChip', () => {
     expect(screen.getByRole('button', { name: '当前选择：123 · 详情图' })).toBeTruthy()
   })
 
+  it('labels a cross-login total when the count is the console sum', async () => {
+    renderChip({ listTemplateUsage: async () => ({ counts: new Map([['hat-closeup-ulzzang-v1', 12]]), aggregated: true }) })
+    openPanel()
+    fireEvent.click(radio('详情图'))
+    expect(await screen.findByTitle('各登录名合计 12 次')).toHaveProperty('textContent', '12')
+  })
+
   it('shows the stable template and folds beta choices until opened', async () => {
-    renderChip()
+    renderChip({ listTemplateUsage: async () => ({ counts: new Map([['hat-closeup-ulzzang-v1', 12]]), aggregated: false }) })
     openPanel()
     fireEvent.click(radio('详情图'))
 
     expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
     expect(screen.getByText('提供者：周强')).toBeTruthy()
+    expect(screen.getByTitle('已用 12 次').textContent).toBe('12')
     expect(screen.getByText('型麦-IT棒球帽')).toBeTruthy()
     const beta = screen.getByText('Beta 实验模板（4）').closest('details')
     expect(beta).toHaveProperty('open', false)

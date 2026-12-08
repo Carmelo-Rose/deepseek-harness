@@ -57,6 +57,7 @@
         logoOutputDir: !!js process.env.PRODUCT_LOGO_OUTPUT_DIR || 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo'
         logoRemovalConcurrency: 4
         templatesDir: !!js process.env.PRODUCT_TEMPLATES_DIR
+        templateUsageTenantsDir: !!js process.env.PRODUCT_TEMPLATE_USAGE_TENANTS_DIR
         outputFolderLayout: flat
         comfyUrl: !!js process.env.COMFYUI_URL
         gatewayUrl: !!js process.env.TOOLBOX_GATEWAY_URL

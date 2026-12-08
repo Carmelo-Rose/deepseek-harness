@@ -30,6 +30,11 @@ export interface ProductPipelineCandidateListing {
   /** Fetch the verified template catalog and its inline previews. */
   listTemplates: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
   /**
+   * Read template start counts. `aggregated` is true when each count is the sum
+   * across login homes. A failed read leaves the cards unlabeled.
+   */
+  listTemplateUsage: () => Promise<{ readonly counts: ReadonlyMap<string, number>; readonly aggregated: boolean }>
+  /**
    * Return the cached catalog when present and `force` is false; otherwise fetch.
    * @param force - when true, bypass the cache and replace it.
    */
@@ -90,7 +95,7 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, listTemplateUsage, parameterHistory, saveParameters, capabilities, uploadOriginals,
   setFocus, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
@@ -113,6 +118,8 @@ export function ProductPipelineChip({
   const [browseRootLabels, setBrowseRootLabels] = useState<readonly string[]>(() => getCachedCandidates()?.browseRootLabels ?? [])
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
+  const [templateUses, setTemplateUses] = useState<ReadonlyMap<string, number> | null>(null)
+  const [templateUsesAggregated, setTemplateUsesAggregated] = useState(false)
   const [templatesLoading, setTemplatesLoading] = useState(false)
   const [templatesError, setTemplatesError] = useState<string | null>(null)
   // Fetch requests are counters, 0 meaning "never asked": a request runs its
@@ -141,10 +148,10 @@ export function ProductPipelineChip({
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
   const listing = useRef({
-    getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, parameterHistory,
+    getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage, parameterHistory,
     saveParameters, capabilities, uploadOriginals,
   })
-  listing.current = { getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, parameterHistory, saveParameters,
+  listing.current = { getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage, parameterHistory, saveParameters,
     capabilities, uploadOriginals }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
@@ -199,15 +206,20 @@ export function ProductPipelineChip({
     setTemplatesLoading(true)
     setTemplatesError(null)
     const pending = templateRequest === 1 ? listing.current.listTemplates() : listing.current.listTemplates(true)
-    void pending.then(
-      (next) => {
+    const usesPending = listing.current.listTemplateUsage().catch((_reason: unknown) => null)
+    void Promise.all([pending, usesPending]).then(
+      ([next, uses]) => {
         if (cancelled) return
         setTemplates(next)
+        setTemplateUses(uses?.counts ?? null)
+        setTemplateUsesAggregated(uses?.aggregated ?? false)
         setTemplatesLoading(false)
       },
       (reason: unknown) => {
         if (cancelled) return
         setTemplates(null)
+        setTemplateUses(null)
+        setTemplateUsesAggregated(false)
         setTemplatesError(failureMessage(reason))
         setTemplatesLoading(false)
       },
@@ -397,6 +409,8 @@ export function ProductPipelineChip({
           onRequestCandidates={requestCandidates}
           onListAllCandidates={listAllCandidates}
           templates={templates}
+          templateUses={templateUses}
+          templateUsesAggregated={templateUsesAggregated}
           templatesLoading={templatesLoading}
           templatesError={templatesError}
           onRequestTemplates={ensureTemplates}

@@ -122,6 +122,10 @@ export interface ProductPipelinePanelProps {
   onListAllCandidates: (folders: readonly string[], force: boolean) => Promise<readonly ProductPipelineCandidate[]>
   /** Template catalog, owned by the chip for the same reason. */
   templates: readonly ProductTemplateChoice[] | null
+  /** Start counts keyed by template id. Null until that read settles. */
+  templateUses: ReadonlyMap<string, number> | null
+  /** True when each count is the sum across login homes. */
+  templateUsesAggregated: boolean
   templatesLoading: boolean
   templatesError: string | null
   /**
@@ -170,7 +174,7 @@ export interface ProductPipelinePanelProps {
  */
 export function ProductPipelinePanel({
   selection, candidates, browseFolders, browseRootLabels, onListBrowseRoot, candidatesLoading, candidatesError, onRefreshCandidates,
-  onRequestCandidates, onListAllCandidates, templates, templatesLoading, templatesError,
+  onRequestCandidates, onListAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
   recordUiAction = () => undefined,
@@ -663,6 +667,7 @@ export function ProductPipelinePanel({
     const card = (template: ProductTemplateChoice): ReactNode => {
       const serves = templateServesRange(template, range)
       const name = template.name[language]
+      const uses = templateUses?.get(template.workflowId)
       return (
         <div key={template.workflowId} className={css.templateCard}
           data-selected={template.workflowId === workflowId || undefined} data-disabled={!serves || undefined}>
@@ -688,7 +693,14 @@ export function ProductPipelinePanel({
               }}
             />
             <span className={css.templateText}>
-              <strong className={css.templateName}>{name}</strong>
+              <span className={css.templateTitle}>
+                <strong className={css.templateName}>{name}</strong>
+                {uses !== undefined && (
+                  <span className={css.templateUses} title={t(templateUsesAggregated ? 'template.uses.total' : 'template.uses.hint', { count: uses })}>
+                    {t('template.uses', { count: uses })}
+                  </span>
+                )}
+              </span>
               {template.provider !== undefined && (
                 <span className={css.templateProvider}>{t('template.provider', { name: template.provider })}</span>
               )}
