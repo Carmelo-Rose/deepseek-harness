@@ -48,6 +48,11 @@ const MINISO_PERSON: Record<string, readonly string[]> = {
   'miniso-couple-mask-v1': ['01', '04', '05', '06', '07'],
   'miniso-upward-mask-v1': ['01', '02', '03', '04', '05'],
 }
+/** Person-marked pages on the new Pierre Cardin prompt-only bundles. */
+const PIERRE_PERSON: Record<string, readonly string[]> = {
+  'pierre-cardin-gloves-v1': ['01', '03'],
+  'pierre-cardin-baseball-cap-v1': ['01', '03', '04', '05', '06', '07'],
+}
 /** Person-marked pages on the smartsheet prompt-only bundles under Mark Fairwhale. */
 const SHEET_PERSON: Record<string, readonly string[]> = {
   'fairwhale-winter-hat-v1': ['01', '02', '03', '05', '06'],
@@ -120,7 +125,8 @@ it('adds the business skin-texture wording only to packaged person photographs',
             : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
               : entry.name.startsWith('miniso-') ? MINISO_PERSON[entry.name]!
                 : entry.name.startsWith('fairwhale-') ? SHEET_PERSON[entry.name]!
-                  : (() => { throw new Error(`no person-page list for ${entry.name}`) })()
+                  : entry.name.startsWith('pierre-cardin-') ? PIERRE_PERSON[entry.name]!
+                    : (() => { throw new Error(`no person-page list for ${entry.name}`) })()
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
@@ -148,6 +154,8 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'hat-it-studio-cap-v1': [2, 0],
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
+    'pierre-cardin-gloves-v1': [7, 0],
+    'pierre-cardin-baseball-cap-v1': [7, 0],
     'miniso-winter-hat-v1': [10, 0],
     'miniso-cat-ear-hat-v1': [10, 0],
     'miniso-cable-earflap-hat-v1': [10, 0],
@@ -199,6 +207,8 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       ['hat-it-studio-cap-v1', '型麦·棚拍棒球帽', 'IT棒球帽'],
       ['scarf-universal-v1', '围巾·通用', '围巾'],
       ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'],
+      ['pierre-cardin-gloves-v1', '皮卡·手套', '手套'],
+      ['pierre-cardin-baseball-cap-v1', '皮卡·棒球帽', '棒球帽'],
       ['miniso-winter-hat-v1', '名创·小熊耳朵冬帽', '冬帽'],
       ['miniso-cat-ear-hat-v1', '名创·猫耳针织帽', '冬帽'],
       ['miniso-cable-earflap-hat-v1', '名创·麻花护耳帽', '冬帽'],
@@ -245,6 +255,8 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       'hat-it-street-style-v1': '李剑',
       'scarf-universal-v1': '周强',
       'scarf-pierre-cardin-v1': '周强',
+      'pierre-cardin-gloves-v1': '徐浩泽',
+      'pierre-cardin-baseball-cap-v1': '徐浩泽',
       'miniso-winter-hat-v1': '周强',
       'miniso-three-piece-set-v1': '周强',
       'miniso-scarf-v1': '林成钩',
@@ -293,25 +305,27 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
     const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
-      : choice.workflowId === 'scarf-pierre-cardin-v1' ? 'pierre-cardin'
+      : choice.workflowId === 'scarf-pierre-cardin-v1' || choice.workflowId.startsWith('pierre-cardin-') ? 'pierre-cardin'
         : choice.workflowId.startsWith('miniso-') ? 'miniso'
           : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
     const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
-      : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
-        ? MINISO_CATEGORY[choice.workflowId]!
-        : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
-          : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
+      : choice.workflowId.startsWith('pierre-cardin-gloves-') ? 'gloves'
+        : choice.workflowId.startsWith('pierre-cardin-baseball-cap-') ? 'baseball-cap'
+          : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
+            ? MINISO_CATEGORY[choice.workflowId]!
+            : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
+              : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
-      : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('hat-it-')
+      : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('hat-it-') || choice.workflowId.startsWith('pierre-cardin-')
         ? shelf[choice.workflowId]![0]
         : 1
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
     if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
-    const sampleNames = choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
+    const sampleNames = choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('pierre-cardin-')
       || choice.workflowId === 'hat-it-knit-beanie-v1' || choice.workflowId === 'hat-it-studio-cap-v1'
       ? choice.previews.map((_, index) => `source-image${index + 1}.jpg`)
       : choice.workflowId === 'hat-it-street-style-v1'
