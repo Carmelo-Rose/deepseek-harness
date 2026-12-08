@@ -201,7 +201,7 @@ describe('Image2TemplateTrack', () => {
     )
     drag(screen.getByRole('button', { name: '我的模板' }), screen.getByRole('button', { name: '电商详情页' }))
     expect(onReorder).toHaveBeenCalledTimes(1)
-    expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 2)).toEqual(['s1', 'tpl-ecommerce'])
+    expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 2)).toEqual(['tpl-miniso-logo', 's1'])
   })
 
   it('ignores a drop that no drag of this track started', () => {
@@ -273,13 +273,14 @@ describe('Image2TemplateTrack', () => {
         t={t}
       />,
     )
-    const first = screen.getByRole('button', { name: '电商详情页' })
-    fireEvent.keyDown(first, { key: 'ArrowRight', altKey: true })
-    expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 2))
-      .toEqual(['tpl-transparent', 'tpl-ecommerce'])
+    const ecommerce = screen.getByRole('button', { name: '电商详情页' })
+    fireEvent.keyDown(ecommerce, { key: 'ArrowRight', altKey: true })
+    expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 3))
+      .toEqual(['tpl-miniso-logo', 'tpl-transparent', 'tpl-ecommerce'])
     // The first card cannot move further back, and a plain arrow is navigation.
-    fireEvent.keyDown(first, { key: 'ArrowLeft', altKey: true })
-    fireEvent.keyDown(first, { key: 'ArrowRight' })
+    const logo = screen.getByRole('button', { name: '添加Logo' })
+    fireEvent.keyDown(logo, { key: 'ArrowLeft', altKey: true })
+    fireEvent.keyDown(logo, { key: 'ArrowRight' })
     expect(onReorder).toHaveBeenCalledTimes(1)
     // The last card cannot move further forward.
     fireEvent.keyDown(screen.getByRole('button', { name: '我的模板' }), { key: 'ArrowDown', altKey: true })
@@ -351,7 +352,7 @@ describe('Image2TemplatesDialog', () => {
   it('applies a card and closes', () => {
     const { onApply } = show(verbsOf())
     fireEvent.click(screen.getAllByRole('button', { name: '使用' })[0] as HTMLElement)
-    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 'tpl-ecommerce' }))
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ id: 'tpl-miniso-logo' }))
   })
 
   it('renames one saved template from the row, by button and by Enter', async () => {
@@ -399,7 +400,7 @@ describe('Image2TemplatesDialog', () => {
     drag(rows.at(-1) as HTMLElement, rows[0] as HTMLElement)
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalledTimes(1) })
     expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 2))
-      .toEqual(['s1', 'tpl-ecommerce'])
+      .toEqual(['s1', 'tpl-miniso-logo'])
     await waitFor(() => { expect(onChanged).toHaveBeenCalled() })
   })
 

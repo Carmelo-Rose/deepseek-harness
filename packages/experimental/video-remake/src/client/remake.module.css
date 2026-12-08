@@ -148,5 +148,6 @@
   flex: none;
   align-self: center;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-state-business-primary);
 }

@@ -204,7 +204,7 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     const extension = item.file.name.toLowerCase().split('.').pop()
     const mediaType = extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg'
       : extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/avif'
-    void fetch('/api/remake-image-classification', {
+    void fetch('api/remake-image-classification', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': mediaType, 'x-dsh-session-id': sessionId }, body: item.file, signal: controller.signal,
     }).then(async (response) => {
       if (!response.ok) throw new Error('classification failed')

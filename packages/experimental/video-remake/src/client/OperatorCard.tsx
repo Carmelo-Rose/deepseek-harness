@@ -51,37 +51,37 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
   const status = delivery === undefined ? task.stage : 'delivered'
   return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId}>
     <details key={delivery === undefined ? 'active' : 'delivered'} open={delivery === undefined ? true : undefined}>
-    <summary className={css.summary}>
-      <span className={css.heading}><strong>{t(task.mode)}</strong><span className={css.meta}>{task.submitter} · <time dateTime={task.submittedAt}>{new Date(task.submittedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time></span></span>
-      <span className={css.status} data-stage={status}>{t(status)}</span>
-    </summary>
-    <div className={css.content}>
-    <ul className={css.files}>
-      {task.files.map((file, index) => <li key={`${file.role}/${index}`}>
-        <span>{t(roleLabel[file.role])}</span>
-        {task.stage === 'waiting' ? <span>{file.name}</span>
-          : <a href={`${endpoint}/files/${index}?inline=1`} target="_blank" rel="noreferrer">{file.name}</a>}
-      </li>)}
-    </ul>
-    {task.notes !== '' && <p className={css.notes}>{task.notes}</p>}
-    <div className={css.handoff}>
-      <div className={css.path}><span>{t('workDirectory')}</span><code>{task.workDirectory}</code></div>
-      <div className={css.actions}>
-        <Button variant="outline" size="sm" disabled={task.stage === 'waiting'} onClick={copyTask}>{t('copyTask')}</Button>
-        {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
+      <summary className={css.summary}>
+        <span className={css.heading}><strong>{t(task.mode)}</strong><span className={css.meta}>{task.submitter} · <time dateTime={task.submittedAt}>{new Date(task.submittedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time></span></span>
+        <span className={css.status} data-stage={status}>{t(status)}</span>
+      </summary>
+      <div className={css.content}>
+        <ul className={css.files}>
+          {task.files.map((file, index) => <li key={`${file.role}/${index}`}>
+            <span>{t(roleLabel[file.role])}</span>
+            {task.stage === 'waiting' ? <span>{file.name}</span>
+              : <a href={`${endpoint}/files/${index}?inline=1`} target="_blank" rel="noreferrer">{file.name}</a>}
+          </li>)}
+        </ul>
+        {task.notes !== '' && <p className={css.notes}>{task.notes}</p>}
+        <div className={css.handoff}>
+          <div className={css.path}><span>{t('workDirectory')}</span><code>{task.workDirectory}</code></div>
+          <div className={css.actions}>
+            <Button variant="outline" size="sm" disabled={task.stage === 'waiting'} onClick={copyTask}>{t('copyTask')}</Button>
+            {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
+          </div>
+        </div>
+        {delivery === undefined ? <div className={css.delivery}>
+          <div className={css.path}><span>{t(task.stage === 'waiting' ? 'waitingHint' : 'deliveryHint')}</span><code>{task.deliveryDirectory}</code></div>
+          <div className={css.actions}>
+            <Button variant="outline" size="sm" disabled={task.stage === 'waiting' || busy || deliveryFeedback === 'awaitingUpdate'}
+              onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
+          </div>
+          {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
+        </div> : <div className={css.delivery}>
+          <strong>{delivery.filename}</strong><code>{delivery.directory}</code>
+        </div>}
       </div>
-    </div>
-    {delivery === undefined ? <div className={css.delivery}>
-      <div className={css.path}><span>{t(task.stage === 'waiting' ? 'waitingHint' : 'deliveryHint')}</span><code>{task.deliveryDirectory}</code></div>
-      <div className={css.actions}>
-        <Button variant="outline" size="sm" disabled={task.stage === 'waiting' || busy || deliveryFeedback === 'awaitingUpdate'}
-          onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
-      </div>
-      {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
-    </div> : <div className={css.delivery}>
-      <strong>{delivery.filename}</strong><code>{delivery.directory}</code>
-    </div>}
-    </div>
     </details>
   </section>
 }
