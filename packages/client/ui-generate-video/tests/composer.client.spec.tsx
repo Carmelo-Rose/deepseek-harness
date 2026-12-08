@@ -53,7 +53,9 @@ function harness() {
     useResource: (() => ({ status: 'live', value: catalog, failure: undefined })) as VideoChipProps['useResource'],
     reloadModels: vi.fn(), registerActivation: (callback) => { activate = callback; return () => { activate = undefined } },
     setFocus: (next) => { focus.set(next) }, setPlaceholder, setPresentation, send, t,
-    renderSlotChain: (_key, _owner, opts) => opts?.fallback ?? null,
+    renderSlot: {},
+    renderSlotChain: (_key, _owner, options) => options?.fallback,
+    SessionProvider: ({ children }) => children,
     registerSubmitInterceptor: (fn) => { interceptor = fn; return unregister },
   }
   return {
@@ -375,9 +377,11 @@ describe('video composer', () => {
       },
     } as never)
     type Entry = { id?: string; inject?: (sessionId: SessionId) => { setPresentation: (presentation: { kind: string }) => void } }
-    const entry = register.mock.calls.map(call => call[0] as Entry)
+    const entry = (register.mock.calls as unknown as readonly [Entry][])
+      .map(([options]) => options)
       .find(options => options.id === VIDEO_TOOL_ID)
-    entry?.inject?.(sid).setPresentation({ kind: 'leading' })
+    expect(entry?.inject).toEqual(expect.any(Function))
+    entry!.inject!(sid).setPresentation({ kind: 'leading' })
     expect(set).toHaveBeenCalledWith(sid, { kind: 'leading' })
   })
 
