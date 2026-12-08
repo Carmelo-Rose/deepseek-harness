@@ -1515,44 +1515,6 @@ export class ProductPipeline extends Service {
     }
   }
 
-  /**
-   * List the immediate children of one configured absolute browse root.
-   * The caller names the root by its last path segment and a `/`-separated
-   * path below it. Child names come back; the absolute path stays on the Host.
-   * A listed file is not a product-folder run. A directory under
-   * `【商品套图-原图-运营】` is a product folder for {@link run}; other
-   * browse-root directories are only another level to list.
-   * @param request - root label and path below that root. An empty path lists the root.
-   * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
-   * `root-unavailable` when that directory cannot be read.
-   */
-  @Remote('listBrowseRoot')
-  async listBrowseRoot(
-    request: ProductPipelineListBrowseRootRequest,
-  ): Promise<ProductPipelineListBrowseRootResult> {
-    try {
-      const index = this.resolved.browseRootLabels.indexOf(request.label)
-      const root = index < 0 ? undefined : this.resolved.browseRoots[index]
-      if (root === undefined) throw new Error('product-pipeline: browse root is not configured')
-      const entries = await listDirectoryEntries(browseChildPath(root, request.relativePath))
-      return success({
-        entries: Object.freeze(entries.map(entry => Object.freeze({ ...entry }))),
-      })
-    } catch (error: unknown) {
-      if (error instanceof ProductRootFailureError) {
-        this.ctx.logger('productPipeline').error(`${productRootFailureText(error)}: ${error.absolute}`, error)
-        return rejected<ProductPipelineRootUnavailable>({
-          code: 'root-unavailable',
-          reason: error.reason,
-          message: productRootFailureText(error),
-        })
-      }
-      return rejected<ProductPipelineInvalidRequest>({
-        code: 'invalid-request',
-        message: asError(error).message,
-      })
-    }
-  }
 
   /**
    * List verified templates with localized labels, a thumbnail URL, and page-ordered sample image URLs.
