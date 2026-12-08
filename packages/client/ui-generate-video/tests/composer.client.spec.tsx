@@ -21,9 +21,10 @@ const t = makeTranslate(zh)
 const sid = SessionId('video-composer-test')
 const unused = (): never => { throw new Error('unused framework seat') }
 const input: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
+const setDraft = vi.fn()
 const inputActions: InputActions = {
   captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, insertQuote: () => false,
-  setDraft: vi.fn(), persistDraft: vi.fn(), addAttachments: () => true,
+  setDraft, persistDraft: vi.fn(), addAttachments: () => true,
   removeAttachment: vi.fn(), pruneAttachments: vi.fn(), submit: vi.fn(),
 }
 const catalog: VideoModelCatalog = {
@@ -125,7 +126,7 @@ describe('video composer', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: zh['parameters.optimize'] }))
     expect(h.store.getSnapshot()).toMatchObject({ aspectRatio: '9:16', resolution: '1080p', seed: '7', promptSkill: false })
     fireEvent.click(screen.getByRole('button', { name: zh['template.use'] }))
-    expect(vi.mocked(inputActions.setDraft)).toHaveBeenCalled()
+    expect(setDraft).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.setPresentation).toHaveBeenLastCalledWith({ kind: 'rail' })
