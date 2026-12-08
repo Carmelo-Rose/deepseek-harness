@@ -193,7 +193,7 @@ it('sums each login home the way the console page does', async () => {
     useCount: 7, available: false, aggregated: true,
   })
   expect(rows.every(row => row.aggregated === true)).toBe(true)
-  await expect(boot(root, { templateUsageTenantsDir: join(root, 'missing-tenants') }).then(async next => {
+  await expect(boot(root, { templateUsageTenantsDir: join(root, 'missing-tenants') }).then(async (next) => {
     try { await next.productPipeline.templateUsage({}) }
     finally { await next.fiber.dispose() }
   })).rejects.toThrow()

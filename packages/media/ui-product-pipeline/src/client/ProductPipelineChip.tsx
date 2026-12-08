@@ -95,7 +95,8 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, listTemplateUsage, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, listTemplateUsage,
+  parameterHistory, saveParameters, capabilities, uploadOriginals,
   setFocus, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
@@ -151,8 +152,10 @@ export function ProductPipelineChip({
     getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage, parameterHistory,
     saveParameters, capabilities, uploadOriginals,
   })
-  listing.current = { getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage, parameterHistory, saveParameters,
-    capabilities, uploadOriginals }
+  listing.current = {
+    getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage,
+    parameterHistory, saveParameters, capabilities, uploadOriginals,
+  }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.

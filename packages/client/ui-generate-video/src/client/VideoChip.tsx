@@ -56,11 +56,11 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     return () => { setPresentation({ kind: 'rail' }) }
   }, [active, setPresentation])
   useEffect(() => {
-    if (!active || settings.workflow !== 'standard' || settings.inputMode !== 'references') return
+    if (!active || settings.inputMode !== 'references') return
     if (model?.inputModes.includes('video-reference') !== true) return
     const cited = input.occurrences.filter(item => item.source === GENERATE_VIDEO_REFERENCE_SOURCE)
     if (cited.length === 1) actions.setInputMode('video-reference')
-  }, [active, actions, input.occurrences, model, settings.inputMode, settings.workflow])
+  }, [active, actions, input.occurrences, model, settings.inputMode])
   useEffect(() => registerSubmitInterceptor(async (request) => {
     const { active, settings, model, ready } = current.current
     if (request.composerFocus !== undefined && request.composerFocus.id !== VIDEO_TOOL_ID) return null
@@ -140,8 +140,18 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
           anchor={<ModeChip.Segment kind="param" label={t('materials.mode')} expanded={open === 'materials'} onClick={() => { toggle('materials') }}>
             {t(`materials.${settings.inputMode}`)}
           </ModeChip.Segment>}>
-          {model !== undefined && <div onKeyDown={keepMenuKeys}><VideoDock useStore={useStore} actions={actions} t={t} model={model} attachmentCount={input.attachmentIds.length}
-            pickAttachments={() => { setOpen(null); pickAttachments(() => { actions.setUseImages(true) }) }} /></div>}
+          {model !== undefined && (
+            <div onKeyDown={keepMenuKeys}>
+              <VideoDock
+                useStore={useStore} actions={actions} t={t} model={model}
+                attachmentCount={input.attachmentIds.length}
+                pickAttachments={() => {
+                  setOpen(null)
+                  pickAttachments(() => { actions.setUseImages(true) })
+                }}
+              />
+            </div>
+          )}
         </Menu>
       </ModeChip>
       <ModeChip>

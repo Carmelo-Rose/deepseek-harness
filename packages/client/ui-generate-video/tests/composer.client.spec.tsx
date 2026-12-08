@@ -125,7 +125,7 @@ describe('video composer', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: zh['parameters.optimize'] }))
     expect(h.store.getSnapshot()).toMatchObject({ aspectRatio: '9:16', resolution: '1080p', seed: '7', promptSkill: false })
     fireEvent.click(screen.getByRole('button', { name: zh['template.use'] }))
-    expect(inputActions.setDraft).toHaveBeenCalled()
+    expect(vi.mocked(inputActions.setDraft)).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.setPresentation).toHaveBeenLastCalledWith({ kind: 'rail' })
