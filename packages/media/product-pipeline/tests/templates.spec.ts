@@ -50,6 +50,7 @@ const MINISO_PERSON: Record<string, readonly string[]> = {
 }
 /** Person-marked pages on the new Pierre Cardin prompt-only bundles. */
 const PIERRE_PERSON: Record<string, readonly string[]> = {
+  'pierre-cardin-striped-scarf-v1': ['01', '03', '04', '05'],
   'pierre-cardin-gloves-v1': ['01', '03'],
   'pierre-cardin-baseball-cap-v1': ['01', '03', '04', '05', '06', '07'],
 }
@@ -154,6 +155,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
     'hat-it-studio-cap-v1': [2, 0],
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
+    'pierre-cardin-striped-scarf-v1': [5, 0],
     'pierre-cardin-gloves-v1': [7, 0],
     'pierre-cardin-baseball-cap-v1': [7, 0],
     'miniso-winter-hat-v1': [10, 0],
@@ -207,6 +209,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       ['hat-it-studio-cap-v1', '型麦·棚拍棒球帽', 'IT棒球帽'],
       ['scarf-universal-v1', '围巾·通用', '围巾'],
       ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'],
+      ['pierre-cardin-striped-scarf-v1', '皮卡·条纹流苏围巾', '围巾'],
       ['pierre-cardin-gloves-v1', '皮卡·手套', '手套'],
       ['pierre-cardin-baseball-cap-v1', '皮卡·棒球帽', '棒球帽'],
       ['miniso-winter-hat-v1', '名创·小熊耳朵冬帽', '冬帽'],
@@ -255,6 +258,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
       'hat-it-street-style-v1': '李剑',
       'scarf-universal-v1': '周强',
       'scarf-pierre-cardin-v1': '周强',
+      'pierre-cardin-striped-scarf-v1': '徐浩泽',
       'pierre-cardin-gloves-v1': '徐浩泽',
       'pierre-cardin-baseball-cap-v1': '徐浩泽',
       'miniso-winter-hat-v1': '周强',
@@ -309,8 +313,9 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
         : choice.workflowId.startsWith('miniso-') ? 'miniso'
           : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
     const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
-      : choice.workflowId.startsWith('pierre-cardin-gloves-') ? 'gloves'
-        : choice.workflowId.startsWith('pierre-cardin-baseball-cap-') ? 'baseball-cap'
+      : choice.workflowId === 'pierre-cardin-striped-scarf-v1' ? 'scarf'
+        : choice.workflowId.startsWith('pierre-cardin-gloves-') ? 'gloves'
+          : choice.workflowId.startsWith('pierre-cardin-baseball-cap-') ? 'baseball-cap'
           : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
             ? MINISO_CATEGORY[choice.workflowId]!
             : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'

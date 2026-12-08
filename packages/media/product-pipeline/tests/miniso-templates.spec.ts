@@ -56,6 +56,7 @@ const BUNDLES = [
   { id: 'fairwhale-stripe-scarf-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rgBhF6', brand: FAIRWHALE, count: 2, topCategory: 'scarf', person: ['01', '02'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
   { id: 'hat-it-knit-beanie-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 're1oyr', brand: SHOMARNE, count: 3, topCategory: 'cap', person: ['01', '02', '03'], category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 } },
   { id: 'hat-it-studio-cap-v1', origin: 'smartsheet' as const, sheet: '11.28同步模板', recordId: 'rzu8QF', brand: SHOMARNE, count: 2, topCategory: 'cap', person: ['01', '02'], category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 } },
+  { id: 'pierre-cardin-striped-scarf-v1', origin: 'smartsheet' as const, sheet: '12.3同步模板', recordId: 'C0gnEd', brand: PIERRE, count: 5, topCategory: 'scarf', person: ['01', '03', '04', '05'], category: { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 } },
   { id: 'pierre-cardin-gloves-v1', origin: 'smartsheet' as const, sheet: '12.3同步模板', recordId: 'rntS0x', brand: PIERRE, count: 7, topCategory: 'gloves', person: ['01', '03'], category: { id: 'gloves', zh: '手套', en: 'Gloves', order: 2 } },
   { id: 'pierre-cardin-baseball-cap-v1', origin: 'smartsheet' as const, sheet: '12.3同步模板', recordId: 'yxvM3q', brand: PIERRE, count: 7, topCategory: 'hat', person: ['01', '03', '04', '05', '06', '07'], category: { id: 'baseball-cap', zh: '棒球帽', en: 'Baseball cap', order: 4 } },
 ] as const
