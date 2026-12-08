@@ -25,10 +25,13 @@
 @media (pointer: coarse) {
   .field select, .field input, .customDuration input, .audio textarea { font-size: 16px; }
 }
-.videoChip { box-sizing: border-box; max-width: 100%; }
-@container (max-width: 600px) {
-  .compactLabel { display: none; }
-  .videoChip { flex-wrap: wrap; gap: 4px 0; padding: 4px; border-radius: var(--dsw-radius-md); }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 .sectionHeading { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .sectionHeading > .hint { margin-left: auto; }

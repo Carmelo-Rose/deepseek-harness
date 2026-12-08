@@ -39,6 +39,7 @@ const t = ((key: string, params?: Readonly<Record<string, unknown>>): string => 
     'image.openOriginal': '查看原图',
     'attachment.dropBlocked': '当前无法添加文件或图片',
     'attachment.dropTitle': '文件或图片拖动到此处即可添加',
+    'input.uploadAttachment': '上传附件',
   }
   if (key === 'file.remove') {
     const name = params?.name
@@ -117,12 +118,53 @@ describe('ComposerAttachments', () => {
     expect(onAddFiles).toHaveBeenCalledTimes(1)
   })
 
+  it('places an add control beside thumbnails in the leading presentation', () => {
+    const onAddFiles = vi.fn()
+    const presentation = ((select: (value: { kind: string }) => unknown) => select({ kind: 'leading' })) as Props['usePresentation']
+    const chain = vi.fn()
+    const view = render(<ComposerAttachments {...props({ onAddFiles })} usePresentation={presentation} renderSlotChain={chain as Props['renderSlotChain']} />)
+    const add = view.getByRole('button', { name: '上传附件' })
+    fireEvent.click(add)
+    const leading = view.container.querySelector('[data-composer-leading]')
+    expect(leading?.contains(add)).toBe(true)
+    expect(view.queryByTitle('查看原图')).toBeNull()
+    expect(chain).not.toHaveBeenCalled()
+    const picker = view.container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(picker, { target: { files: null } })
+    fireEvent.change(picker, { target: { files: [] } })
+    expect(onAddFiles).not.toHaveBeenCalled()
+    const file = new File([Uint8Array.of(1)], 'ref.png', { type: 'image/png' })
+    fireEvent.change(picker, { target: { files: [file] } })
+    expect(onAddFiles).toHaveBeenCalledWith([file])
+    view.rerender(<ComposerAttachments {...props({ onAddFiles, attachments: [attachment('shot')], canAcceptDrop: false })}
+      usePresentation={presentation} renderSlotChain={chain as Props['renderSlotChain']} />)
+    const thumb = view.getByTitle('查看原图')
+    const addAgain = view.getByRole('button', { name: '上传附件' })
+    const marked = view.container.querySelector('[data-composer-leading]')
+    expect(marked?.contains(addAgain)).toBe(true)
+    expect(marked?.contains(thumb)).toBe(true)
+    expect(addAgain.compareDocumentPosition(thumb) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(addAgain.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('draws an attached video as a small tile in the leading row', () => {
+    const presentation = ((select: (value: { kind: string }) => unknown) => select({ kind: 'leading' })) as Props['usePresentation']
+    const view = render(<ComposerAttachments {...props({ attachments: [fileDraft('clip', 'scarf-test.mp4')] })} usePresentation={presentation} />)
+    const tile = view.getByLabelText('scarf-test.mp4')
+    const marked = view.container.querySelector('[data-composer-leading]')
+    expect(marked?.contains(tile)).toBe(true)
+    expect(marked?.contains(view.getByRole('button', { name: '移除文件 scarf-test.mp4' }))).toBe(true)
+    expect(marked?.contains(view.getByRole('button', { name: '上传附件' }))).toBe(true)
+    expect(view.queryByText(/MP4/)).toBeNull()
+    expect(tile.querySelector('video')).not.toBeNull()
+  })
+
   it('retains structured Image2 presentation ahead of the generic chain', () => {
     const input = props({ attachments: [attachment('subject')], canSubmit: false })
     const chain = vi.fn()
     const structured = vi.fn(() => <div data-testid="structured">slots</div>)
     const view = render(<ComposerAttachments {...input}
-      usePresentation={(() => true) as Props['usePresentation']}
+      usePresentation={((select: (presentation: { kind: string }) => unknown) => select({ kind: 'structured' })) as Props['usePresentation']}
       renderSlot={structured as Props['renderSlot']} renderSlotChain={chain as Props['renderSlotChain']} />)
     expect(view.getByTestId('structured').textContent).toBe('slots')
     expect(chain).not.toHaveBeenCalled()

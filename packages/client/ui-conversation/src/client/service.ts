@@ -58,8 +58,9 @@ export interface IConversation {
    */
   readonly blocks: ComposerBlocks
   /**
-   * Per-session attachment-hole presentation (rail vs structured). Image2
-   * writes; InputBar reads through the composer-bar inject hooks.
+   * Per-session attachment-hole presentation (`rail`, `structured`, or
+   * `leading`). The focused composer mode writes; the attachment entry reads
+   * the same session store.
    */
   readonly attachmentPresentation: AttachmentPresentationRegistry
   /**

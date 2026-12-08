@@ -93,8 +93,8 @@ describe('generate_video', () => {
     if (result.isError) throw new Error('expected success')
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
       prompt: '一只纸飞机穿过云层',
-      aspectRatio: 'landscape',
-      resolution: '768p',
+      aspectRatio: 'portrait',
+      resolution: '480p',
       duration: 5,
       model: 'minimax-h3',
       promptSkill: true,
@@ -105,15 +105,15 @@ describe('generate_video', () => {
     expect(result.value).toMatchObject({
       prompt: '一只纸飞机穿过云层',
       model: 'minimax-h3', inputMode: 'references', promptSkill: true,
-      aspectRatio: '16:9',
-      resolution: '768p',
+      aspectRatio: '9:16',
+      resolution: '480p',
       duration: 5,
       video: { attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength },
     })
     expect(result.meta).toEqual({
       model: 'minimax-h3', prompt: '一只纸飞机穿过云层', inputMode: 'references', promptSkill: true,
-      aspectRatio: '16:9',
-      resolution: '768p',
+      aspectRatio: '9:16',
+      resolution: '480p',
       duration: 5,
       files: [{ attachmentId: 'video-id', name: 'minimax-h3.mp4', bytes: VIDEO.byteLength }],
     })
@@ -533,7 +533,7 @@ describe('generate_video', () => {
     }, [createUserMessage({ content: [{ type: 'file', attachment: source }], source: { kind: 'user' } })])
     expect(result.isError).toBe(false)
     expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toMatchObject({
-      model: 'wan-3.0', resolution: '720p', duration: 15, images: ['https://example.com/product.png'],
+      model: 'wan-3.0', resolution: '480p', duration: 15, images: ['https://example.com/product.png'],
       videos: [{ url: `data:video/mp4;base64,${Buffer.from(VIDEO).toString('base64')}`, startSeconds: 0, requireAudio: false }],
     })
   })

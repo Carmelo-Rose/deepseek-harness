@@ -39,7 +39,7 @@ const models: readonly VideoModelDescriptor[] = [
       { id: '1080p', minSeconds: 1, maxSeconds: 10 },
     ],
     maxImages: 9, maxAudios: 3, inputModes: ['references', 'frames'], promptSkill: true,
-    defaults: { aspectRatio: '16:9', resolution: '768p', duration: 5 },
+    defaults: { aspectRatio: '9:16', resolution: '480p', duration: 5 },
   },
   {
     id: 'wan-3.0' as VideoModelId, displayName: 'Wan 3.0',
@@ -51,7 +51,7 @@ const models: readonly VideoModelDescriptor[] = [
     ],
     maxImages: 10, maxAudios: 5, maxAudioSeconds: 15,
     inputModes: ['references', 'frames', 'video-reference'], promptSkill: false,
-    defaults: { aspectRatio: '16:9', resolution: '720p', duration: 5 },
+    defaults: { aspectRatio: '9:16', resolution: '480p', duration: 5 },
   },
 ]
 
