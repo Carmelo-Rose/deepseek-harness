@@ -455,7 +455,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
 
     fireEvent.click(screen.getByRole('button', { name: '其他目录' }))
-    expect(screen.getByRole('button', { name: '子目录' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: '子目录' })).toBeTruthy()
     expect(screen.queryByRole('radio', { name: /^子目录/ })).toBeNull()
     expect(requested).toEqual(['IT-GZO-品牌/【IT-帽子】/N4K0019'])
     fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))

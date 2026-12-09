@@ -263,7 +263,8 @@ it('lists direct images in an operations product folder and still reads 原图 f
   const preview = (relativePath: string, root?: string): Promise<Response> => {
     const params = new URLSearchParams({ relativePath })
     const request = new Request(`http://localhost${PRODUCT_ORIGINAL_PREVIEW_PATH}?${params}`)
-    return handleProductOriginalPreviewHttp(request, source, [business], { operationsRoot: root })
+    return handleProductOriginalPreviewHttp(request, source, [business],
+      root === undefined ? undefined : { operationsRoot: root })
   }
   expect((await preview(`${operations}/${code}`)).status).toBe(404)
   expect((await listed(await preview(`${operations}/${code}`, operationsRoot))).files)

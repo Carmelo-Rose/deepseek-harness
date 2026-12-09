@@ -1139,7 +1139,13 @@ export class ProductPipeline extends Service {
           path: PRODUCT_ORIGINAL_PREVIEW_PATH,
           methods: ['GET', 'HEAD'],
           requestBody: 'buffered',
-          fetch: request => handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, { cache: this.previewCache, operationsRoot: this.operationsRoot() }),
+          fetch: (request) => {
+            const operationsRoot = this.operationsRoot()
+            return handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, {
+              cache: this.previewCache,
+              ...(operationsRoot === undefined ? {} : { operationsRoot }),
+            })
+          },
         }), 'productPipeline.originalPreviewRoute')
       }
       scope.effect(() => connection.fetch.register({
