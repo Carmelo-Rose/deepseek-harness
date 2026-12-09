@@ -218,7 +218,8 @@ describe('video composer', () => {
       resolutions: [{ id: '768p' as const, minSeconds: 5, maxSeconds: 5 }],
     }
     const fixedCatalog: VideoModelCatalog = { ...catalog, models: [fixedModel] }
-    render(<VideoChip {...h.seats} useResource={() => ({ status: 'live', value: fixedCatalog, failure: undefined })} />)
+    render(<VideoChip {...h.seats}
+      useResource={(() => ({ status: 'live', value: fixedCatalog, failure: undefined })) as VideoChipProps['useResource']} />)
     fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
     const duration = screen.getByRole('slider', { name: zh['composer.duration'] }) as HTMLInputElement
     expect(duration.style.getPropertyValue('--dsh-slider-pct')).toBe('100%')
@@ -245,9 +246,9 @@ describe('video composer', () => {
     const framesOnly = { ...videoModel('minimax-h3'), inputModes: ['frames'] as const }
     const limitedCatalog: VideoModelCatalog = { ...catalog, models: [framesOnly, videoModel('wan-3.0')] }
     h.store.actions.setModel(videoModel('wan-3.0'))
-    const useResource: VideoChipProps['useResource'] = () => ({
+    const useResource = (() => ({
       status: 'live', value: limitedCatalog, failure: undefined,
-    })
+    })) as VideoChipProps['useResource']
     render(<VideoChip {...h.seats} useResource={useResource} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
