@@ -58,7 +58,9 @@ interface RemakeDraftController {
   readonly assignImage: (id: string, role: 'product' | 'person') => void
   readonly removePendingImage: (id: string) => void
   readonly moveImage: (id: DraftAttachmentId) => void
+  readonly openRemake: (onReturn: () => void) => boolean
   readonly backToGeneration: () => void
+  readonly exit: () => void
   readonly setPlaceholder: (text: string) => void
   readonly dispose: () => void
 }
@@ -118,6 +120,10 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
   }
   const backToGeneration = (): void => {
     if (focus.getSnapshot() === remakeTool && isEditable()) returnToGeneration?.()
+  }
+  const openRemake = (onReturn: () => void): boolean => select(state.getSnapshot().mode ?? 'product', onReturn)
+  const exit = (): void => {
+    if (focus.getSnapshot() === remakeTool && isEditable()) conversation.toolFocus.set(sessionId, null)
   }
   const setPlaceholder = (text: string): void => {
     if (focus.getSnapshot() === remakeTool) conversation.toolPlaceholder.set(sessionId, text)
@@ -309,6 +315,6 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     generationDraft = undefined
     remakeDraft = undefined
   }
-  return { state, select, replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
-    backToGeneration, setPlaceholder, dispose }
+  return { state, select, openRemake, replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
+    backToGeneration, exit, setPlaceholder, dispose }
 }
