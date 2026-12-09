@@ -35,6 +35,12 @@ function ImageTile({ src, role, name, previewLabel, onOpen }: {
   </button>
 }
 
+function MediaName({ waiting, url, name }: { waiting: boolean; url: string; name: string }) {
+  return waiting
+    ? <span className={css.mediaLabel}>{name}</span>
+    : <a className={css.mediaLink} href={url} target="_blank" rel="noreferrer">{name}</a>
+}
+
 function PathStrip({ label, path, copyLabel, copiedLabel }: {
   label: string
   path: string
@@ -186,9 +192,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
                 {t(playingSource === index ? 'closeVideo' : 'playVideo')}
               </Button>
             </div>
-            {waiting
-              ? <span className={css.mediaLabel}>{file.name}</span>
-              : <a className={css.mediaLink} href={url} target="_blank" rel="noreferrer">{file.name}</a>}
+            <MediaName waiting={waiting} url={url} name={file.name} />
           </div>)}
 
           {images.map(({ file, index, url }, imageIndex) => <div key={`${file.role}/${index}`} className={css.imageTile}>
@@ -200,9 +204,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
                   onOpen={() => { setLightboxIndex(imageIndex) }} />}
               <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
             </div>
-            {waiting
-              ? <span className={css.mediaLabel}>{file.name}</span>
-              : <a className={css.mediaLink} href={url} target="_blank" rel="noreferrer">{file.name}</a>}
+            <MediaName waiting={waiting} url={url} name={file.name} />
           </div>)}
         </div>
 

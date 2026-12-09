@@ -154,8 +154,8 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
   inset-inline-start: 6px;
   padding: 1px 6px;
   border-radius: var(--dsw-radius-sm);
-  background: rgba(0, 0, 0, 0.58);
-  color: #ffffff;
+  background: var(--dsw-alias-bg-mask-3);
+  color: var(--dsw-alias-label-on-color);
   font-size: 11px;
   line-height: 16px;
   pointer-events: none;
@@ -170,7 +170,9 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
   white-space: nowrap;
 }
 .mediaLink { color: var(--dsw-alias-state-business-primary); text-decoration: none; }
-.mediaLink:hover { text-decoration: underline; }
+@media (hover: hover) {
+  .mediaLink:hover { text-decoration: underline; }
+}
 .mediaLabel { color: var(--dsw-alias-label-secondary); }
 
 .inlineVideo {
