@@ -59,9 +59,17 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           if (classificationFails) await route.fulfill({ status: 503, json: { error: 'unavailable' } })
           else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
         })
-        const notify = (stage: 'submitted' | 'delivered', authorization = bearer) => scaffold.hostFetch('/api/internal/video-remake/events', {
+        const notify = (
+          stage: 'submitted' | 'delivered' | 'reply',
+          authorization = bearer,
+          extra: Record<string, string> = {},
+        ) => scaffold.hostFetch('/api/internal/video-remake/events', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
-          body: JSON.stringify({ jobId, sessionId, mode: 'product', stage, ...(stage === 'delivered' ? { filename, directory } : {}) }),
+          body: JSON.stringify({
+            jobId, sessionId, mode: 'product', stage,
+            ...(stage === 'delivered' ? { filename, directory } : {}),
+            ...extra,
+          }),
         })
         const routeGateway = (browserPage: Page) => browserPage.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
@@ -137,7 +145,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const generation = page.getByRole('button', { name: 'Generate video', exact: true })
         await generation.waitFor()
         expect(await page.getByRole('button', { name: 'Material settings', exact: true }).count()).toBe(0)
-        const output = page.getByRole('button', { name: 'Video generation settings', exact: true })
+        const output = page.getByRole('button', { name: 'Ratio and resolution', exact: true })
         const model = page.getByRole('button', { name: 'Video model', exact: true })
         const editor = page.locator('[data-composer-input][contenteditable="true"]').last()
         await editor.fill(generationPrompt)
@@ -145,16 +153,20 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const menu = page.getByRole('menu')
         await expect.poll(() => output.innerText()).toContain('9:16')
         await output.click()
-        for (const label of ['Generation workflow', 'Hat video remake', 'Reference materials', 'Choose video template', 'Seed (optional)', 'Optimize prompt']) {
-          expect(await menu.getByText(label, { exact: true }).count()).toBe(0)
-        }
-        await menu.getByRole('button', { name: '16:9', exact: true }).click()
+        // Format menu owns ratio/resolution; hat remake must not leak into generation controls.
+        expect(await menu.getByText('Hat video remake', { exact: true }).count()).toBe(0)
+        await menu.getByRole('combobox', { name: 'Orientation', exact: true }).selectOption('16:9')
+        await expect.poll(() => output.innerText()).toContain('16:9')
         await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: 'Material mode', exact: true }).click()
         const chooserPromise = page.waitForEvent('filechooser')
         await page.getByRole('button', { name: 'Add materials', exact: true }).click()
         await (await chooserPromise).setFiles({ name: 'generation.png', mimeType: 'image/png', buffer: pixel })
         const generationImage = page.getByRole('group', { name: 'Pending attachments' }).getByRole('img', { name: 'generation.png', exact: true })
         await generationImage.waitFor()
+        // Material menu may still be closing after the paperclip handoff; clear it before the remake menu.
+        await page.keyboard.press('Escape')
+        await expect.poll(() => page.getByRole('menu').count()).toBe(0)
         const chooseRemake = async (): Promise<void> => {
           await generation.click()
           await menu.getByRole('menuitem', { name: 'Video remake', exact: true }).click({ timeout: 8_000 }).catch((error: unknown) => {
@@ -162,6 +174,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           })
         }
         await generation.click()
+        await menu.getByRole('menuitem', { name: 'Video remake', exact: true }).waitFor()
         expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Video remake'])
         await menu.getByRole('menuitem', { name: 'Video remake', exact: true }).click()
         await menu.getByRole('menuitem', { name: 'Back to video generation', exact: true }).click()
@@ -263,7 +276,25 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const send = page.getByRole('button', { name: 'Send message', exact: true })
         expect(await send.count()).toBe(1)
         await send.click()
-        await page.getByText('Processing', { exact: true }).waitFor()
+        const statusCard = page.locator('[data-video-remake-status]')
+        await statusCard.getByText('Processing', { exact: true }).waitFor()
+        await statusCard.getByText('Submitted', { exact: true }).waitFor()
+        await statusCard.getByText('In progress', { exact: true }).waitFor()
+        expect((await notify('reply', bearer, {
+          jobId: 'bbbbbbbb-2222-4333-8444-555555555555',
+          replyId: 'r-pre', message: 'Too early', repliedAt: '2026-12-08T12:00:00.000Z',
+        })).status).toBe(409)
+        const replyPayload = {
+          replyId: 'r-tenant-1', message: 'Matching lighting now',
+          repliedAt: '2026-12-08T12:05:00.000Z', sender: 'jalen',
+        }
+        const replyResponse = await notify('reply', bearer, replyPayload)
+        expect(replyResponse.status).toBe(200)
+        const replyBody = await replyResponse.json() as { ok: true; seq: number }
+        expect(await (await notify('reply', bearer, replyPayload)).json()).toEqual(replyBody)
+        expect((await notify('reply', bearer, { ...replyPayload, message: 'Different' })).status).toBe(409)
+        await statusCard.getByText('Matching lighting now', { exact: true }).waitFor()
+        await statusCard.getByText('jalen', { exact: true }).waitFor()
         await expect.poll(() => editor.innerText()).toBe(generationPrompt)
         await generationImage.waitFor()
         expect(attempts.filter(path => path.includes('/files/'))).toHaveLength(2)

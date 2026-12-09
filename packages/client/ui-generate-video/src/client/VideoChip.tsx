@@ -39,7 +39,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const ready = catalog.status === 'live' && catalog.value?.configured === true && model !== undefined
   const current = useRef({ active, settings, model, ready })
   current.current = { active, settings, model, ready }
-  const [open, setOpen] = useState<'model' | 'materials' | 'format' | 'duration' | null>(null)
+  const [open, setOpen] = useState<'mode' | 'model' | 'materials' | 'format' | 'duration' | null>(null)
   const [pendingModel, setPendingModel] = useState<VideoModelDescriptor | null>(null)
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
@@ -103,7 +103,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const targetRange = pendingModel?.resolutions.find(value => value.id === resolution)
     ?? pendingModel?.resolutions.find(value => value.id === pendingModel.defaults.resolution)
   const nextRatio = pendingModel === null ? '' : ratio !== undefined && pendingModel.aspectRatios.includes(ratio) ? ratio : pendingModel.defaults.aspectRatio
-  const toggle = (next: 'model' | 'materials' | 'format' | 'duration'): void => {
+  const toggle = (next: 'mode' | 'model' | 'materials' | 'format' | 'duration'): void => {
     setPendingModel(null)
     setOpen(open === next ? null : next)
   }
@@ -114,7 +114,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     <div className={css.chips}>
       <ModeChip focused className={css.videoChip ?? ''}>
         {renderSlotChain('conversation.video-generation.identity', {
-          label: t('chip.label'), expanded: false, onToggle: () => {}, onClose: () => { setOpen(null) }, onReturn: activate,
+          label: t('chip.label'), expanded: open === 'mode', onToggle: () => { toggle('mode') }, onClose: () => { setOpen(null) }, onReturn: activate,
         }, { fallback: <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>{t('chip.label')}</ModeChip.Segment> })}
         <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />
       </ModeChip>
