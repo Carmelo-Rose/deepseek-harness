@@ -8,7 +8,7 @@ import {
   IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { downloadImage, extensionOf } from './download-image.ts'
+import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
@@ -348,7 +348,7 @@ async function downloadSelected(
   }
 }
 
-/** Package selected originals in one ZIP without changing their image bytes. */
+/** Package selected images in one ZIP, converting WebP where possible. */
 async function downloadSelectedZip(
   images: readonly { image: GeneratedImage; index: number; loadImage: GenerateImageFace['loadImage'] }[],
   t: TranslateNS<'image2'>,
@@ -356,10 +356,9 @@ async function downloadSelectedZip(
   const files: Record<string, Uint8Array> = {}
   for (const [index, entry] of images.entries()) {
     const src = await entry.loadImage(entry.image, 'original')
-    const response = await fetch(src)
-    if (!response.ok) throw new Error(`Image download failed: ${String(response.status)}`)
     const name = filenameOf(entry.image, entry.image.sourceIndex ?? entry.index, t).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
-    files[`${String(index + 1)}-${name}`] = new Uint8Array(await response.arrayBuffer())
+    const file = await imageForArchive(src, name, entry.image.mediaType)
+    files[`${String(index + 1)}-${file.filename}`] = new Uint8Array(await file.blob.arrayBuffer())
   }
   const zip = zipSync(files, { level: 0 })
   const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }))

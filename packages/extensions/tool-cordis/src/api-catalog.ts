@@ -3107,9 +3107,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'templateUsage\') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>',
-        description: 'Read the configured tenant\'s counters, including unused current templates and retained removed templates.',
-        parameters: [{ name: '_request', description: 'empty usage request; tenant identity comes from gatewayWorkspaceId.' }],
-        returns: 'rows ordered by descending starts, then template id; unavailable storage rejects.',
+        description: 'Read template starts. With `templateUsageTenantsDir`, each row is the sum across those homes. Otherwise the row is this workspace only.',
+        parameters: [{ name: '_request', description: 'empty usage request; tenant identity comes from configuration.' }],
+        returns: 'rows ordered by descending starts, then template id; unavailable storage or a missing tenants directory rejects.',
       },
       {
         signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
@@ -9818,7 +9818,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductTemplateUsage',
-    declaration: 'export interface ProductTemplateUsage {\n    readonly workspaceId: string;\n    readonly workflowId: string;\n    readonly useCount: number;\n    readonly firstUsedAt: number | null;\n    readonly lastUsedAt: number | null;\n    readonly available: boolean;\n}',
+    declaration: 'export interface ProductTemplateUsage {\n    readonly workspaceId: string;\n    readonly workflowId: string;\n    readonly useCount: number;\n    readonly firstUsedAt: number | null;\n    readonly lastUsedAt: number | null;\n    readonly available: boolean;\n    readonly aggregated?: boolean;\n}',
   },
   {
     name: 'ProductTemplateUsageRequest',

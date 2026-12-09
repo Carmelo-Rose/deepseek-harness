@@ -103,20 +103,20 @@ describe('native video generation', () => {
       const panel = await page.getByRole('menu').boundingBox()
       return anchor !== null && panel !== null && panel.y + panel.height <= anchor.y
     }).toBe(true)
-    await page.getByRole('combobox', { name: 'Video duration' }).selectOption('6')
+    await page.getByRole('slider', { name: 'Video duration' }).fill('6')
     snapshots.push(await captureStableAria(page, '[role="menu"]', scaffold.workspaceCwd, { keepDurations: true }))
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
     await page.setViewportSize({ width: 390, height: 720 })
     await page.emulateMedia({ colorScheme: 'dark' })
     await parameters.click()
-    const attachmentTrigger = page.getByRole('button', { name: 'Add materials', exact: true })
+    const exitTrigger = page.getByRole('button', { name: 'Exit video generation', exact: true })
     await expect.poll(async () => {
       const box = await page.getByRole('menu').boundingBox()
       const parameterBox = await parameters.boundingBox()
-      const attachmentBox = await attachmentTrigger.boundingBox()
+      const exitBox = await exitTrigger.boundingBox()
       return box !== null && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 720
-        && parameterBox !== null && attachmentBox !== null && Math.abs(parameterBox.y - attachmentBox.y) < 1
+        && parameterBox !== null && exitBox !== null && Math.abs(parameterBox.y - exitBox.y) < 1
     }).toBe(true)
     await page.keyboard.press('Escape')
     const identity = page.getByRole('button', { name: 'Generate video', exact: true })
@@ -134,8 +134,8 @@ describe('native video generation', () => {
     await expect.poll(() => page.getByRole('button', { name: 'Video generation settings', exact: true }).innerText()).toContain('9:16')
     await chooseModel(model)
     await page.getByRole('button', { name: 'Video generation settings', exact: true }).click()
-    await page.getByRole('combobox', { name: 'Video resolution', exact: true }).selectOption('480p')
-    await page.getByRole('combobox', { name: 'Video duration' }).selectOption('15')
+    await page.getByRole('tab', { name: '480p', exact: true }).click()
+    await page.getByRole('slider', { name: 'Video duration' }).fill('15')
     await page.keyboard.press('Escape')
     await page.getByRole('textbox').last().fill('A paper plane over clouds')
     await page.getByRole('button', { name: 'Send message', exact: true }).click()
@@ -154,11 +154,11 @@ describe('native video generation', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(VIDEO)
   })
 
-  it('uploads a Wan reference MP4 from the paperclip and keeps it distinct from generated output', async () => {
+  it('uploads a Wan reference MP4 from the leading tile and keeps it distinct from generated output', async () => {
     await page.getByRole('button', { name: 'Edit again', exact: true }).click()
     await chooseModel('Wan 3.0')
     const chooser = page.waitForEvent('filechooser')
-    await page.getByRole('button', { name: 'Add materials', exact: true }).click()
+    await page.getByRole('button', { name: 'Upload attachment', exact: true }).click()
     await (await chooser).setFiles({ name: 'reference.mp4', mimeType: 'video/mp4', buffer: Buffer.from(VIDEO) })
     await page.getByRole('textbox').last().fill('Follow the reference movement')
     await page.getByRole('button', { name: 'Send message', exact: true }).click()

@@ -663,9 +663,10 @@ downloadHref(relativePath: string): string
 @Remote('discardUpload') async discardUpload(request: ProductPipelineUploadBatchRequest): Promise<void>
 
 /**
- * Read the configured tenant's counters, including unused current templates and retained removed templates.
- * @param _request - empty usage request; tenant identity comes from gatewayWorkspaceId.
- * @returns rows ordered by descending starts, then template id; unavailable storage rejects.
+ * Read template starts. With `templateUsageTenantsDir`, each row is the sum across those homes.
+ * Otherwise the row is this workspace only.
+ * @param _request - empty usage request; tenant identity comes from configuration.
+ * @returns rows ordered by descending starts, then template id; unavailable storage or a missing tenants directory rejects.
  */
 @Remote('templateUsage') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>
 

@@ -1,0 +1,48 @@
+/** Summary counts and status filters replacing the chat composer in daily operator Sessions. */
+import { Button, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { OperatorCounts, OperatorFilter } from './operator-workspace.ts'
+import css from './operator-bar.module.css'
+
+/** Injected live counts and filter handlers for one daily operator Session. */
+export interface OperatorBarProps {
+  readonly setFilter: (filter: OperatorFilter) => void
+  readonly jumpToPending: () => void
+  readonly hooks: {
+    readonly counts: ObservableSnapshot<OperatorCounts>
+    readonly filter: ObservableSnapshot<OperatorFilter>
+  }
+}
+
+const filters: readonly { readonly id: OperatorFilter; readonly key: 'filterAll' | 'filterReady' | 'filterDelivered' }[] = [
+  { id: 'all', key: 'filterAll' },
+  { id: 'ready', key: 'filterReady' },
+  { id: 'delivered', key: 'filterDelivered' },
+]
+
+/** Render today's task summary and filter controls at the bottom of the operator Session.
+ * @param props - reactive task counts, active filter, and locale bindings.
+ * @returns a compact footer workbench bar.
+ */
+export function OperatorBar({ useCounts, useFilter, setFilter, jumpToPending, t }:
+  PropsRuntime<'conversation.composer'> & PropsLocale<'videoRemakeOperator'> & InjectFace<OperatorBarProps> & { matched: true }) {
+  const counts = useCounts(value => value)
+  const active = useFilter(value => value)
+  return <div className={css.wrap} data-video-remake-operator-bar>
+    <div className={css.bar}>
+      <div className={css.summary}>
+        <span>{t('summaryTotal', { n: counts.total })}</span>
+        <span aria-hidden>·</span>
+        <span className={css.pending}>{t('pendingTag', { n: counts.pending })}</span>
+        <span aria-hidden>·</span>
+        <span className={css.delivered}>{t('filterDelivered')} {counts.delivered}</span>
+      </div>
+      <div className={css.controls}>
+        {filters.map(({ id, key }) => <Pill key={id} active={active === id} aria-pressed={active === id}
+          onClick={() => { setFilter(id) }}>{t(key)}</Pill>)}
+        {counts.pending > 0 && <Button variant="ghost" size="sm" onClick={jumpToPending}>{t('jumpPending')}</Button>}
+      </div>
+    </div>
+  </div>
+}

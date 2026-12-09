@@ -3805,6 +3805,12 @@ export interface Config {
    * Omitted disables renaming.
    */
   templateNamesFile?: string
+  /**
+   * Absolute directory of tenant homes. When set, usage queries sum each child's
+   * `storages/product_template_usage.json`, the same total as Baoluo Console.
+   * Omitted reads only this workspace. Recording stays in this workspace either way.
+   */
+  templateUsageTenantsDir?: string
   /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
   templateReview?: TemplateReviewConfig | undefined
   /**

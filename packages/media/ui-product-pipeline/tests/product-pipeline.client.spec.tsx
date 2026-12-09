@@ -694,6 +694,8 @@ describe('ProductPipelineChip', () => {
     expect(await screen.findByText('型麦-IT街头帽')).toBeTruthy()
     // The original composed heading is replaced, not shown beside the override.
     expect(screen.queryByText('型麦-IT棒球帽')).toBeNull()
+    // Scarf shelves live under Beta until expanded; composed brand-category heading still applies.
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     expect(screen.getByText('型麦-围巾')).toBeTruthy()
     chinese.view.unmount()
 
@@ -914,7 +916,8 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
     fireEvent.click(screen.getByRole('button', { name: '放大预览：男女街头穿搭' }))
     const dialog = screen.getByRole('dialog', { name: '模板预览' })
-    expect(within(dialog).getByRole('img', { name: '男女街头穿搭' }).getAttribute('src')).toBe(sample)
+    // Full lightbox preview asks for w=1600; gallery thumbs keep &thumb=1 on the original query.
+    expect(within(dialog).getByRole('img', { name: '男女街头穿搭' }).getAttribute('src')).toBe(`${sample}&w=1600`)
     expect(within(within(dialog).getByRole('button', { name: '第 1 张' })).getByRole('presentation').getAttribute('src')).toBe(`${sample}&thumb=1`)
   })
 
@@ -1476,6 +1479,8 @@ it('keeps an optional page disabled when switching through a required template',
   expect(setDraft.mock.calls[0]?.[0]).not.toContain('产品参数（parameters）')
 
   fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+  // Required scarf template has no stable release tag, so it sits under Beta until expanded.
+  fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
   fireEvent.click(radio('围巾通用模板'))
   fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
   const requiredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
@@ -1492,6 +1497,7 @@ it('keeps an optional page disabled when switching through a required template',
   expect(screen.queryByRole('textbox', { name: '商品材质' })).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  // Beta stays open from the earlier expand; do not toggle it closed.
   fireEvent.click(radio('围巾通用模板'))
   fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
   fireEvent.click(fill())

@@ -138,8 +138,8 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
   const displayPrompt = item.snapshot.model === IMAGE2_MINISO_LOGO_OPERATION
     && (item.prompt === '添加 MINISO Logo' || item.prompt === '添加Logo')
     ? t('template.tpl-miniso-logo.title') : item.prompt
-  /* v8 ignore next -- split always returns a first element; the fallback satisfies indexed access typing. */
-  const title = displayPrompt.split('\n')[0] ?? displayPrompt
+  const lineEnd = displayPrompt.indexOf('\n')
+  const title = lineEnd < 0 ? displayPrompt : displayPrompt.slice(0, lineEnd)
 
   const copyPrompt = useCallback(() => {
     void writeClipboard(displayPrompt).then((ok) => {

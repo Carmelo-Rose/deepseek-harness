@@ -1,4 +1,10 @@
 CLAUDE.local.md
+AGENTS.local.md
+AGENTS.override.md
+# Local agent overlays for this checkout; not shared project rules.
+.cursor/rules/local-skip-default-checks.mdc
+.qoder/rules/local-skip-default-checks.md
+.agents/rules/local-skip-default-checks.md
 .env
 apps/desktop/.env.windows
 apps/desktop/.env.macos

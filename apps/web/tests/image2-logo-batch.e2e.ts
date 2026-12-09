@@ -113,6 +113,30 @@ it('adds the fixed logo to one, several, and more than six images', async () => 
       observations.push(`- 已选 ${String(count)} 张，将处理 ${String(count)} 张: ${String(count)} images appear and download in a ZIP.`)
       completed += count
     }
+    const pixels = Buffer.alloc(2048 * 2048 * 3)
+    let seed = 123456789
+    for (let index = 0; index < pixels.length; index += 1) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      pixels[index] = seed >>> 24
+    }
+    const photo = await sharp(pixels, { raw: { width: 2048, height: 2048, channels: 3 } }).jpeg({ quality: 85 }).toBuffer()
+    await input.setInputFiles([{ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo }])
+    await page.getByRole('button', { name: '发送消息', exact: true }).click()
+    await expect.poll(() => page.locator('[data-image2-tile="committed"]').count(), { timeout: 60_000 }).toBe(completed + 1)
+    const largeTile = page.locator('[data-image2-tile="committed"]').nth(completed)
+    await largeTile.scrollIntoViewIfNeeded()
+    await expect.poll(() => largeTile.locator('input[type="checkbox"]').count()).toBe(1)
+    await largeTile.locator('input[type="checkbox"]').check({ force: true })
+    const archiveDownload = page.waitForEvent('download')
+    await page.getByRole('button', { name: '打包下载', exact: true }).click()
+    const largeArchive = join(root, 'large.zip')
+    await (await archiveDownload).saveAs(largeArchive)
+    const archived = unzipSync(await readFile(largeArchive))
+    expect(Object.keys(archived)).toEqual(['1-photo-miniso.png'])
+    expect((await sharp(archived['1-photo-miniso.png']).metadata()).format).toBe('png')
+    await page.getByRole('button', { name: '清除选择', exact: true }).click()
+    observations.push('- A large image is downloaded in the ZIP as PNG.')
+    completed += 1
     await page.getByRole('button', { name: '生成模板', exact: true }).click()
     await page.getByRole('menuitem', { name: /电商详情页/ }).click()
     await expect.poll(() => page.getByRole('button', { name: '生成张数', exact: true }).textContent()).toContain('4 张')
@@ -127,4 +151,4 @@ it('adds the fixed logo to one, several, and more than six images', async () => 
     await rm(root, { recursive: true, force: true })
     vi.unstubAllEnvs()
   }
-}, 180_000)
+}, 240_000)

@@ -10,13 +10,17 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import { definitionFor } from './definition.ts'
+import { deliveryDefinition, statusDefinition } from './definition.ts'
 import { createDeliveryNotices } from './delivery-notices.ts'
-import { DeliveryToast, DeliveryUnread } from './DeliveryNotices.tsx'
+import { DeliveryToast, DeliveryUnread, OperatorPending, OperatorToast } from './DeliveryNotices.tsx'
+import { createOperatorNotices } from './operator-notices.ts'
+import { startTabBadge } from './tab-badge.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
+import { OperatorBar } from './OperatorBar.tsx'
 import { OperatorCard } from './OperatorCard.tsx'
 import { operatorDefinition } from './operator-definition.ts'
 import { de as operatorDe, en as operatorEn, es as operatorEs, fr as operatorFr, ja as operatorJa, pt as operatorPt, ru as operatorRu, zh as operatorZh } from './operator-locales.ts'
+import { createOperatorWorkspace, isOperatorSessionId, type OperatorFilter } from './operator-workspace.ts'
 import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { createRemakeDraft, remakeTool } from './draft.ts'
@@ -32,27 +36,65 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(locale)
   ctx.effect(() => ctx.locale.register(locale, { en, zh, ja, es, fr, de, ru, pt }), 'video-remake: locale')
   ctx.effect(() => ctx.locale.register('videoRemakeOperator', { en: operatorEn, zh: operatorZh, ja: operatorJa, es: operatorEs, fr: operatorFr, de: operatorDe, ru: operatorRu, pt: operatorPt }), 'video-remake: operator locale')
-  ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-status')), 'video-remake: status node')
-  ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-delivery')), 'video-remake: delivery node')
+  ctx.effect(() => ctx.uiConversation.events.register(statusDefinition()), 'video-remake: status node')
+  ctx.effect(() => ctx.uiConversation.events.register(deliveryDefinition()), 'video-remake: delivery node')
   ctx.effect(() => ctx.uiConversation.events.register(operatorDefinition), 'video-remake: operator node')
   const notices = createDeliveryNotices(ctx)
   ctx.effect(notices.start, 'video-remake: delivery notices')
+  const operatorNotices = createOperatorNotices(ctx)
+  ctx.effect(operatorNotices.start, 'video-remake: operator notices')
+  const workspace = createOperatorWorkspace(ctx)
   const hooks = { deliveries: notices.state }
-  ctx.slots.inject('sidebar.session.row.trailing', () => ctx.slots.register({
-    name: 'sidebar.session.row.trailing', id: 'video-remake-unread', locale, inject: () => ({ hooks }),
-  }, DeliveryUnread))
-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay', id: 'video-remake-delivery-toast', locale,
-    inject: () => ({ hooks, reveal: notices.reveal, dismiss: notices.dismiss }),
-  }, DeliveryToast))
+  const operatorHooks = { operator: operatorNotices.state }
+  ctx.slots.inject('sidebar.session.row.trailing', function* () {
+    yield ctx.slots.register({
+      name: 'sidebar.session.row.trailing', id: 'video-remake-unread', locale, inject: () => ({ hooks }),
+    }, DeliveryUnread)
+    yield ctx.slots.register({
+      name: 'sidebar.session.row.trailing', id: 'video-remake-pending', locale: 'videoRemakeOperator',
+      inject: () => ({ hooks: operatorHooks }),
+    }, OperatorPending)
+  })
+  ctx.slots.inject('shell.overlay', function* () {
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'video-remake-delivery-toast', locale,
+      inject: () => ({ hooks, reveal: notices.reveal, dismiss: notices.dismiss }),
+    }, DeliveryToast)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'video-remake-operator-toast', locale: 'videoRemakeOperator',
+      inject: () => ({ hooks: operatorHooks, reveal: operatorNotices.reveal, dismiss: operatorNotices.dismiss }),
+    }, OperatorToast)
+  })
+  ctx.effect(() => startTabBadge({
+    get: () => notices.state.getSnapshot().unread.length + operatorNotices.state.getSnapshot().total,
+    subscribe(listener) {
+      const unsubDeliveries = notices.state.subscribe(listener)
+      const unsubOperator = operatorNotices.state.subscribe(listener)
+      return () => { unsubDeliveries(); unsubOperator() }
+    },
+  }), 'video-remake: tab badge')
   ctx.slots.inject('conversation.chat.node', function* () {
     yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-status', locale }, RemakeStatus)
     yield ctx.slots.register({
       name: 'conversation.chat.node', key: 'video-remake-delivery', locale,
       inject: (sessionId: SessionId) => ({ hooks, sessionId, seen: notices.seen, landed: notices.landed }),
     }, RemakeDelivery)
-    yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-operator', locale: 'videoRemakeOperator' }, OperatorCard)
+    yield ctx.slots.register({
+      name: 'conversation.chat.node', key: 'video-remake-operator', locale: 'videoRemakeOperator',
+      inject: (sessionId: SessionId) => ({ hooks: { filter: workspace.filterSource(sessionId) } }),
+    }, OperatorCard)
   })
+  ctx.slots.inject('conversation.composer', () => ctx.slots.register({
+    name: 'conversation.composer',
+    priority: 0,
+    locale: 'videoRemakeOperator',
+    select: ({ sessionId }) => (isOperatorSessionId(sessionId) ? true as const : null),
+    inject: (sessionId: SessionId) => ({
+      hooks: { counts: workspace.countsSource(sessionId), filter: workspace.filterSource(sessionId) },
+      setFilter: (filter: OperatorFilter) => { workspace.setFilter(sessionId, filter) },
+      jumpToPending: () => { workspace.jumpToPending(sessionId) },
+    }),
+  }, OperatorBar))
   const requested = new URLSearchParams(window.location.search).get('session')
   if (requested !== null && /^video-remake-\d{4}-\d{2}-\d{2}$/u.test(requested)) openDailyLink(ctx, SessionId(requested))
   registerComposer(ctx, t)
@@ -94,13 +136,13 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
   ctx.slots.inject('conversation.video-generation.identity', () => ctx.slots.register({
     name: 'conversation.video-generation.identity', locale,
     select: () => true as const,
-    inject: (sessionId: SessionId) => ({ select: draftFor(sessionId).select }),
+    inject: (sessionId: SessionId) => ({ openRemake: draftFor(sessionId).openRemake }),
   }, VideoRemakeMenu))
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left', id: remakeTool, order: 46, locale, label: () => t('title'), focusedOnly: true,
     inject: (sessionId: SessionId) => {
-      const { select, backToGeneration, setPlaceholder, state } = draftFor(sessionId)
-      return { select, backToGeneration, setPlaceholder, hooks: { remake: state } }
+      const { select, backToGeneration, exit, setPlaceholder, state } = draftFor(sessionId)
+      return { select, backToGeneration, exit, setPlaceholder, hooks: { remake: state } }
     },
   }, RemakeEntry))
   ctx.slots.inject('conversation.input.attachments.presentation', () => ctx.slots.register({

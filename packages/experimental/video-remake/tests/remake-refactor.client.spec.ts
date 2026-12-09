@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import type { SessionEventLike } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  ConversationContextReader,
+  ConversationMatch,
+  ConversationNodeContext,
+  ConversationStartMatch,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { SessionSeq } from '@deepseek-ai/dsh-session/types'
+import { deliveryDefinition, statusDefinition } from '../src/client/definition.ts'
+import { operatorDefinition } from '../src/client/operator-definition.ts'
+import { operatorRecordType, type OperatorRecord } from '../src/operator-record.ts'
+import { remakeRecordType, type RemakeRecord } from '../src/record.ts'
+
+const jobId = '51111111-2222-4333-8444-555555555555'
+
+function makePluginEvent(type: string, data: RemakeRecord | OperatorRecord, seq: number): SessionEventLike {
+  return {
+    type,
+    seq: SessionSeq(seq),
+    time: 1_700_000_000_000 + seq,
+    ignorable: true,
+    data,
+  } as SessionEventLike
+}
+
+const fakeReader: ConversationContextReader = {
+  previous: () => undefined,
+}
+
+function makeStartMatch(event: SessionEventLike): ConversationStartMatch {
+  return { event, role: 'start', location: { kind: 'session' } }
+}
+
+function makeUpdateMatch(event: SessionEventLike): ConversationMatch {
+  return { event, role: 'update', location: { kind: 'session' } }
+}
+
+function makeContext<State>(
+  kind: string,
+  state: State,
+): ConversationNodeContext<State> & { readonly state: State } {
+  return {
+    key: `${kind}:${jobId}`,
+    kind,
+    id: jobId,
+    matches: [],
+    start: undefined,
+    state,
+    current: new Map(),
+  }
+}
+
+describe('remake and operator card definitions', () => {
+  it('folds replies without duplicates into both status and operator card definitions', () => {
+    const statusDef = statusDefinition()
+    const deliveryDef = deliveryDefinition()
+    const submitted = makePluginEvent(remakeRecordType, { jobId, mode: 'both', stage: 'submitted' }, 1)
+    const reply1 = makePluginEvent(remakeRecordType, {
+      jobId, mode: 'both', stage: 'reply', replyId: 'r-1', message: 'Started', repliedAt: '2026-12-08T12:01:00.000Z',
+    }, 2)
+    const delivered = makePluginEvent(remakeRecordType, {
+      jobId, mode: 'both', stage: 'delivered', filename: 'final.mp4', directory: 'P:\\out',
+    }, 3)
+
+    expect(statusDef.match(submitted)).toEqual({ id: jobId, role: 'start' })
+    expect(statusDef.match(reply1)).toEqual({ id: jobId, role: 'update' })
+    expect(deliveryDef.match(submitted)).toBeNull()
+    expect(deliveryDef.match(reply1)).toBeNull()
+    expect(deliveryDef.match(delivered)).toEqual({ id: jobId, role: 'start' })
+
+    const s0 = statusDef.start(makeContext(statusDef.kind, undefined), makeStartMatch(submitted), fakeReader)
+    const s1 = statusDef.update(makeContext(statusDef.kind, s0), makeUpdateMatch(reply1))
+    const s1Dup = statusDef.update(makeContext(statusDef.kind, s1), makeUpdateMatch(reply1))
+    const s2 = statusDef.update(makeContext(statusDef.kind, s1Dup), makeUpdateMatch(delivered))
+    expect(s1Dup.replies).toHaveLength(1)
+    expect(s2.record).toEqual({ jobId, mode: 'both', stage: 'delivered', filename: 'final.mp4', directory: 'P:\\out' })
+
+    const opReady = makePluginEvent(operatorRecordType, {
+      jobId, mode: 'both', stage: 'ready', workDirectory: 'P:\\w', deliveryDirectory: 'P:\\d',
+      submittedAt: '2026-12-08T12:00:00.000Z', submitter: 'alice', notes: '',
+      files: [{ role: 'source', name: 's.mp4' }, { role: 'product', name: 'p.png' }],
+    }, 1)
+    const opReply = makePluginEvent(operatorRecordType, {
+      jobId, mode: 'both', stage: 'reply', replyId: 'r-op-1', message: 'Checking lighting', repliedAt: '2026-12-08T12:02:00.000Z', sender: 'jalen',
+    }, 2)
+    const op0 = operatorDefinition.start(makeContext(operatorDefinition.kind, undefined), makeStartMatch(opReady), fakeReader)
+    const op1 = operatorDefinition.update(makeContext(operatorDefinition.kind, op0), makeUpdateMatch(opReply))
+    const op1Dup = operatorDefinition.update(makeContext(operatorDefinition.kind, op1), makeUpdateMatch(opReply))
+    expect(op1Dup.replies).toHaveLength(1)
+    expect(op1Dup.replies[0]?.message).toBe('Checking lighting')
+  })
+})

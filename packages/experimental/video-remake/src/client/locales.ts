@@ -1,7 +1,8 @@
 /** Baoluo video remake controls and delivery labels. */
 export const zh = {
   title: '视频复刻',
-  backToGeneration: '返回视频生成',
+  generation: '视频生成',
+  close: '退出视频复刻',
   product: '换产品',
   both: '换人、换产品',
   bothShort: '换人、换产品',
@@ -33,6 +34,11 @@ export const zh = {
   processing: '处理中',
   processed: '已交付',
   processingHint: '交付后，可在此会话查看成片',
+  stepSubmitted: '已提交',
+  stepProcessing: '制作中',
+  stepDelivered: '已交付',
+  operatorReply: '管理员回复',
+  deliveryFolder: '成片目录',
   delivered: '视频复刻已交付',
   unreadDelivery: '有未查看的视频复刻交付',
   viewDelivery: '查看交付',
@@ -47,7 +53,8 @@ export const zh = {
 /** English fallback for workspaces using another interface language. */
 export const en: Record<keyof typeof zh, string> = {
   title: 'Video remake',
-  backToGeneration: 'Back to video generation',
+  generation: 'Generate video',
+  close: 'Exit video remake',
   product: 'Replace product',
   both: 'Replace person and product',
   bothShort: 'Person + product',
@@ -79,6 +86,11 @@ export const en: Record<keyof typeof zh, string> = {
   processing: 'Processing',
   processed: 'Delivered',
   processingHint: 'The finished video will appear in this conversation.',
+  stepSubmitted: 'Submitted',
+  stepProcessing: 'In progress',
+  stepDelivered: 'Delivered',
+  operatorReply: 'Operator reply',
+  deliveryFolder: 'Folder',
   delivered: 'Video remake delivered',
   unreadDelivery: 'Unread video remake delivery',
   viewDelivery: 'View delivery',

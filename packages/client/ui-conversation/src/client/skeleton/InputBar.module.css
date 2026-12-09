@@ -268,8 +268,7 @@
   line-clamp: 2;
 }
 
-/* Video leading marker: thumbnails occupy their own row above the draft, and
-   the toolbar add control stays out of the row. */
+/* Video leading marker: thumbnails occupy their own row above the draft. */
 .card:has([data-composer-leading]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -315,10 +314,6 @@
 
 .plusMenu {
   display: inline-flex;
-}
-
-.card:has([data-composer-leading]) .plusMenu {
-  display: none;
 }
 
 .card:has([data-composer-leading]) .placeholder {
