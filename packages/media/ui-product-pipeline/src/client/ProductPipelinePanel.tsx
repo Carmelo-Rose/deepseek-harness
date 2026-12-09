@@ -346,6 +346,10 @@ export function ProductPipelinePanel({
   const openRoot = (label: string, relativePath: string): void => {
     setPath(null)
     setRootBrowse({ label, relativePath })
+    // Same update as the location. The load effect clears one commit later,
+    // and the focus effect would record this location against the previous
+    // directory's rows, then skip the rows that actually belong here.
+    setRootEntries(null)
     setRootTicket(0)
     setQuery('')
   }
@@ -846,6 +850,7 @@ export function ProductPipelinePanel({
                   if (rootBrowse !== null) {
                     const parent = parentBrowsePath(rootBrowse.relativePath)
                     setQuery('')
+                    setRootEntries(null)
                     if (parent === null) setRootBrowse(null)
                     else {
                       setRootBrowse({ label: rootBrowse.label, relativePath: parent })
