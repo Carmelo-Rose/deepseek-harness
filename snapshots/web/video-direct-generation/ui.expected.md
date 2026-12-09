@@ -48,10 +48,10 @@
 - button "Upload attachment"
 - 'textbox "Describe the subject, action, and camera move. Add reference images on the left. Example: a girl turns in a field as the camera moves in."':
   - paragraph: 一只纸飞机穿过云层
+- button "Add"
 - button "Generate video" [disabled]
 - button "Video model": MiniMax H3
 - button "Video generation settings": 9:16 · 768p · 5s
-- button "Add materials"
 - button "Exit video generation"
 - button "More"
 - button "Send message"
@@ -59,25 +59,10 @@
   - group "Aspect ratio":
     - button "16:9" [pressed]
     - button "9:16"
-  - text: Video resolution
-  - combobox "Video resolution":
-    - option "480p"
-    - option "768p" [selected]
-    - option "1080p"
-  - text: Video duration
-  - combobox "Video duration":
-    - option "1s"
-    - option "2s"
-    - option "3s"
-    - option "4s"
-    - option "5s"
-    - option "6s" [selected]
-    - option "7s"
-    - option "8s"
-    - option "9s"
-    - option "10s"
-    - option "11s"
-    - option "12s"
-    - option "13s"
-    - option "14s"
-    - option "15s"
+  - text: Resolution
+  - tablist "Resolution":
+    - tab "480p"
+    - tab "768p" [selected]
+    - tab "1080p"
+  - text: Video duration 6s
+  - slider "Video duration": "6"

@@ -136,13 +136,13 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
   ctx.slots.inject('conversation.video-generation.identity', () => ctx.slots.register({
     name: 'conversation.video-generation.identity', locale,
     select: () => true as const,
-    inject: (sessionId: SessionId) => ({ select: draftFor(sessionId).select }),
+    inject: (sessionId: SessionId) => ({ openRemake: draftFor(sessionId).openRemake }),
   }, VideoRemakeMenu))
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
     name: 'conversation.input.left', id: remakeTool, order: 46, locale, label: () => t('title'), focusedOnly: true,
     inject: (sessionId: SessionId) => {
-      const { select, backToGeneration, setPlaceholder, state } = draftFor(sessionId)
-      return { select, backToGeneration, setPlaceholder, hooks: { remake: state } }
+      const { select, backToGeneration, exit, setPlaceholder, state } = draftFor(sessionId)
+      return { select, backToGeneration, exit, setPlaceholder, hooks: { remake: state } }
     },
   }, RemakeEntry))
   ctx.slots.inject('conversation.input.attachments.presentation', () => ctx.slots.register({

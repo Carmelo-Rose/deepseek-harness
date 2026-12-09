@@ -23,7 +23,7 @@ An optional Baoluo extension for coworkers to request a video remake and receive
 <a id="use-this-package"></a>
 ## Use this package
 
-Load the package in the Baoluo tenant Web composition with video remake enabled. In the composer, open the active **Generate video** chip and choose **Video remake** to select **Replace product** or **Replace person and product**. Add the original video and required reference images, optionally enter instructions, and choose **Send**. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request.
+Load the package in the Baoluo tenant Web composition with video remake enabled. In the composer, open the active **Generate video** chip and choose **Video remake** to switch into remake mode with **Replace product** or **Replace person and product**, switch back to **Generate video**, or close the chip directly. Add the original video and required reference images, optionally enter instructions, and choose **Send**. The conversation shows **Processing**. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request.
 
 Files can be added through the Add menu or dropped on their material slot, into the composer, or on the surrounding page. Videos fill the original-video slot. In person-and-product mode, image recognition places images containing a person in person photos and other images in product images. A slot drop uses that slot directly. Images can be moved between image slots; failed recognition retains the image for retry or manual assignment.
 
