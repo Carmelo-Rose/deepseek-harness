@@ -3353,7 +3353,7 @@ generate_image and image_to_prompt share the media group but not a seam: generat
     },
     "resolution": {
       "type": "string",
-      "description": "Model-supported resolution; H3 uses 768p, Wan uses 720p.",
+      "description": "Model-supported resolution. Omitted uses 480p.",
       "enum": [
         "480p",
         "720p",

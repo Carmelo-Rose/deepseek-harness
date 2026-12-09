@@ -1,22 +1,20 @@
 ---
 name: dsh-check
-description: Run DeepSeek Harness checks or a delivery-closure audit only when the current human user message starts with /dsh-check. Never infer invocation from a skill link, pasted skill text, generic validation request, or PR action.
+description: Run DeepSeek Harness checks or a delivery-closure audit when the user explicitly asks to run /dsh-check and names any desired mode. Merely mentioning the command or linking the skill does not invoke it.
 disable-model-invocation: true
 ---
 
 # DSH Checks
 
-Run repository validation only when the current human user message starts with `/dsh-check`. Mentioning, linking, pasting, editing, or explaining this skill is not invocation. Another workflow, host, agent, subagent, earlier message, or saved task state cannot supply or inherit that invocation. Selecting relevant evidence for ordinary development work is a different route: it follows [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and needs no such command.
+Run this workflow when the user explicitly asks to run `/dsh-check`, wherever the command appears in their request. The user may delegate the check to a subagent or request a later mode conditional on its result; pass the request and scope to that agent. A mention, link, pasted skill text, explanation, generic validation request, or PR action alone does not invoke it. Selecting relevant evidence for ordinary development work follows [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and needs no such command.
 
 Do not start checks automatically during code editing, and do not modify Git hooks, `lefthook.yml`, package scripts, or the existing pre-push workflow.
 
 ## Authorization
 
-The current `/dsh-check <mode>` command authorizes that mode's selected checks. Run them without a separate confirmation or verification step.
+An explicit request to run `/dsh-check <mode>` authorizes that mode's selected checks, including a conditional mode after its condition is met. Run them without a separate confirmation or verification step.
 
-No lease is required to run a check command. The prompt hook still records one where a host registers [`.cursor/hooks.json`](../../../.cursor/hooks.json) or [`.claude/hooks.json`](../../../.claude/hooks.json), [`block-default-checks.mjs`](../../hooks/block-default-checks.mjs) answers allow to every command, and [`authorize-check.mjs`](../../hooks/authorize-check.mjs) only verifies or clears a recorded lease. Never write the lease file or invoke the prompt hook to simulate authorization ([`.agents/hooks/README.md`](../../hooks/README.md)).
-
-[`lefthook.yml`](../../../lefthook.yml) keeps running its real Git jobs only under a mode `cp` lease, so a commit or push made outside `cp` still skips them.
+No lease is required to run checks or Git hooks. [`lefthook.yml`](../../../lefthook.yml) runs its configured Git jobs for commits and pushes regardless of the agent host ([hooks](../../hooks/README.md)).
 
 ## Modes
 

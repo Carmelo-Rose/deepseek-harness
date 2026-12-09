@@ -30,8 +30,10 @@ import {
   CANDIDATES_PUT_PATH,
   CANDIDATES_REMOVE_PATH,
   PICKS_ITEMS_PATH,
+  PICKS_LIBRARY_PATH,
   type PicksItemsReply,
 } from '../src/report-api.ts'
+import { PICK_DELIVERIES_PATH, PICK_DELIVERY_TOKEN_HEADER } from '../src/pick-delivery-route.ts'
 import { importPicks } from '../src/picks-import.ts'
 import { registerPicks } from '../src/picks.ts'
 import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
@@ -42,6 +44,7 @@ vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async
 
 const TOKEN = 'luopan-test-token'
 const BUYER_SUBMISSION_TOKEN = 'luopan-buyer-test-token'
+const PICK_DELIVERY_TOKEN = 'luopan-source-test-token'
 const BATCH_ID = 'batch-test-1'
 const NOTION_BUYER = '11111111-1111-4111-8111-111111111111'
 const NOTION_1688 = '22222222-2222-4222-8222-222222222222'
@@ -66,6 +69,8 @@ async function boot(options: {
   storage?: boolean
   notion?: boolean
   buyerSubmission?: boolean
+  pickDelivery?: boolean
+  picksAccess?: 'denied' | 'granted'
   buyerSnapshotCsv?: string
 } = {}): Promise<{
   base: string
@@ -74,12 +79,14 @@ async function boot(options: {
   root = await mkdtemp(join(tmpdir(), 'dsh-luopan-report-'))
   const tokenFile = join(root, 'token')
   const buyerSubmissionTokenFile = join(root, 'buyer-submission-token')
+  const pickDeliveryTokenFile = join(root, 'pick-delivery-token')
   const buyerSnapshotPath = join(root, '押注_1124.csv')
   const dbPath = join(root, 'compass.db')
   const configPath = join(root, 'cordis.yml')
   const persistenceRoot = join(root, 'sessions')
   await writeFile(tokenFile, `${TOKEN}\n`)
   if (options.buyerSubmission === true) await writeFile(buyerSubmissionTokenFile, `${BUYER_SUBMISSION_TOKEN}\n`)
+  if (options.pickDelivery === true) await writeFile(pickDeliveryTokenFile, `${PICK_DELIVERY_TOKEN}\n`)
   if (options.buyerSnapshotCsv !== undefined) await writeFile(buyerSnapshotPath, options.buyerSnapshotCsv)
   const db = new DatabaseSync(dbPath)
   db.exec(`
@@ -140,8 +147,19 @@ async function boot(options: {
     `    tokenFile: '${tokenFile.replaceAll('\\', '/')}'`,
     `    dbPath: '${dbPath.replaceAll('\\', '/')}'`,
     `    picksDbPath: '${join(root, 'picks.db').replaceAll('\\', '/')}'`,
+    ...options.picksAccess === undefined ? [] : ['    requirePicksAccess: true'],
     ...options.buyerSubmission === true
       ? [`    buyerSubmissionTokenFile: '${buyerSubmissionTokenFile.replaceAll('\\', '/')}'`]
+      : [],
+    ...options.pickDelivery === true
+      ? [
+        '    pickDeliverySources:',
+        '      - sourceId: fixture-source',
+        '        legId: fixture-leg',
+        '        legLabel: Fixture leg',
+        '        producerId: fixture-producer',
+        `        tokenFile: '${pickDeliveryTokenFile.replaceAll('\\', '/')}'`,
+      ]
       : [],
     ...options.buyerSnapshotCsv === undefined
       ? []
@@ -154,6 +172,13 @@ async function boot(options: {
         "      sourcingDataSource: '" + NOTION_1688 + "'",
       ]
       : [],
+    ...options.picksAccess === undefined
+      ? []
+      : [
+        '- id: luopan-picks-access',
+        "  name: '@deepseek-ai/dsh-experimental-luopan-report/picks-access'",
+        '  disabled: true',
+      ],
     '',
   ].join('\n'))
 
@@ -208,6 +233,7 @@ async function boot(options: {
   const internalModules: Pick<ModuleLoaderV2, 'version' | 'import'> = {
     version: 'v2',
     async import(specifier: string) {
+      if (specifier === '@deepseek-ai/dsh-experimental-luopan-report/picks-access') return import('../src/picks-access.ts')
       if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
       return modules.get(specifier)
     },
@@ -215,7 +241,10 @@ async function boot(options: {
   ctx.loader.internal = internalModules as NonNullable<typeof ctx.loader.internal>
   await ctx.loader.create({
     name: 'cordis:include',
-    config: { path: pathToFileURL(configPath).href },
+    config: {
+      path: pathToFileURL(configPath).href,
+      patches: options.picksAccess === 'granted' ? [{ id: 'luopan-picks-access', disabled: false }] : [],
+    },
   })
   await ctx.loader.await()
   expect([...ctx.loader.entries()].filter(entry => entry.fiber === undefined && !entry.disabled)).toEqual([])
@@ -478,12 +507,16 @@ describe('luopan picks lane (real Loader composition)', () => {
     })
   }
 
-  function items(base: string, body: object): Promise<Response> {
-    return fetch(`${base}${PICKS_ITEMS_PATH}`, {
+  function postPickRoute(base: string, path: string, body: object): Promise<Response> {
+    return fetch(`${base}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
+  }
+
+  function items(base: string, body: object): Promise<Response> {
+    return postPickRoute(base, PICKS_ITEMS_PATH, body)
   }
 
   function picksEvents(): readonly { type: string; data: unknown }[] {
@@ -504,6 +537,74 @@ describe('luopan picks lane (real Loader composition)', () => {
       body: JSON.stringify({ version: 1, date: '2026-11-24', category: '围巾', batchId, fileName: '押注_1124.csv', csv }),
     })
   }
+
+  function submitPickDelivery(base: string, token = PICK_DELIVERY_TOKEN): Promise<Response> {
+    return fetch(`${base}${PICK_DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [PICK_DELIVERY_TOKEN_HEADER]: token },
+      body: JSON.stringify({
+        version: 2, idempotencyKey: 'fixture-delivery', date: '2026-11-24', category: '围巾',
+        fileName: 'fixture.csv', csv: '日期,标题,商品页\n2026-11-24,交件围巾,https://example.com/product/456\n',
+      }),
+    })
+  }
+
+  it('denies picks without a role grant and still delivers ordinary reports', async () => {
+    const app = await boot({ picksAccess: 'denied', storage: true, buyerSubmission: true, pickDelivery: true })
+    const coordinates = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    const buyer = buyerCsv('买手交件围巾')
+    expect((await submitBuyer(app.base, 'buyer-no-grant', buyer, TOKEN)).status).toBe(401)
+    expect((await submitPickDelivery(app.base, TOKEN)).status).toBe(401)
+    for (const denied of [
+      await deliverPicks(app.base, 'picks-missing'),
+      await items(app.base, coordinates),
+      await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action: { kind: 'read' } }),
+      await submitBuyer(app.base, 'buyer-no-grant', buyer),
+      await submitPickDelivery(app.base),
+    ]) {
+      expect(denied.status, denied.url).toBe(403)
+      await expect(denied.json()).resolves.toEqual({ error: 'picks access denied' })
+    }
+    await expect(stat(join(root!, 'picks.db'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(context?.sessions.get(SessionId(coordinates.sessionId))).toBeUndefined()
+
+    const report = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      body: JSON.stringify({ version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video_order'] }),
+    })
+    expect(report.status).toBe(200)
+    expect(publishedEvents('luopan-main-2026-09-22')).toHaveLength(1)
+  })
+
+  it('publishes and serves picks when a role enables the grant', async () => {
+    const app = await boot({ picksAccess: 'granted', storage: true, buyerSubmission: true, pickDelivery: true })
+    expect((await deliverPicks(app.base, await importSheet())).status).toBe(200)
+    expect((await submitBuyer(app.base, 'buyer-with-grant', buyerCsv('买手交件围巾'))).status).toBe(200)
+    expect((await submitPickDelivery(app.base)).status).toBe(200)
+
+    const coordinates = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    const response = await items(app.base, coordinates)
+    expect(response.status).toBe(200)
+    const reply = await response.json() as PicksItemsReply
+    const titles = reply.items.map(item => item.title)
+    expect(titles).toContain('买手交件围巾')
+    expect(titles).toContain('交件围巾')
+    const action = { kind: 'add', productKey: 'test-product', month: 11, day: 24 }
+    const added = await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action })
+    expect(added.status).toBe(200)
+    const library = await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action: { kind: 'read' } })
+    expect(library.status).toBe(200)
+    await expect(library.json()).resolves.toEqual({
+      entries: [{ productKey: 'test-product', month: 11, day: 24, active: true, result: null }],
+    })
+
+    const grant = [...context!.loader.entries()].find(entry => entry.options.id === 'luopan-picks-access')?.fiber
+    if (grant === undefined) throw new Error('the Loader did not mount the role grant')
+    await grant.dispose()
+    expect((await items(app.base, coordinates)).status).toBe(403)
+    expect((await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action })).status).toBe(403)
+  })
 
   it('requires the buyer credential and accepts only final buyer sheets', async () => {
     const app = await boot({ buyerSubmission: true })
@@ -555,7 +656,56 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(picksEvents()).toHaveLength(1)
   })
 
-  it('publishes a dated buyer handoff from the configured Notion table', async () => {
+  it('starts and cancels configured Notion polling with the role grant', async () => {
+    const nativeFetch = globalThis.fetch
+    const polls: Array<{ signal: AbortSignal; finish: () => void }> = []
+    const emptyPage = () => Response.json({ results: [], has_more: false, next_cursor: null })
+    let finishing = false
+    const mock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.hostname !== 'api.notion.com') return nativeFetch(input, init)
+      if (finishing) return Promise.resolve(emptyPage())
+      const signal = init?.signal
+      if (signal == null) throw new Error('Notion poll did not supply an abort signal')
+      return new Promise<Response>((resolve, reject) => {
+        const abort = () => { reject(new DOMException('Notion poll was aborted', 'AbortError')) }
+        signal.addEventListener('abort', abort, { once: true })
+        polls.push({
+          signal,
+          finish() {
+            signal.removeEventListener('abort', abort)
+            resolve(emptyPage())
+          },
+        })
+      })
+    })
+    try {
+      await boot({ notion: true, picksAccess: 'denied' })
+      const grant = [...context!.loader.entries()].find(entry => entry.options.id === 'luopan-picks-access')
+      if (grant === undefined) throw new Error('the Loader omitted the disabled role grant')
+      expect(polls).toHaveLength(0)
+      await expect(stat(join(root!, 'picks.db'))).rejects.toMatchObject({ code: 'ENOENT' })
+
+      for (const count of [1, 2]) {
+        await grant.update({ disabled: false })
+        await expect.poll(() => polls.length).toBe(count)
+        const disabling = grant.update({ disabled: true })
+        await expect.poll(() => polls.at(-1)?.signal.aborted).toBe(true)
+        await disabling
+        expect(context?.sessions.get(SessionId('luopan-picks-2026-11-24'))).toBeUndefined()
+      }
+    } finally {
+      finishing = true
+      for (const poll of polls) poll.finish()
+      try {
+        await context?.fiber.dispose()
+      } finally {
+        mock.mockRestore()
+      }
+    }
+  })
+
+  it('publishes a dated buyer handoff from the configured Notion table with a role grant', async () => {
     const nativeFetch = globalThis.fetch
     const result = (results: object[]) => Response.json({ results, has_more: false, next_cursor: null })
     const mock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -578,7 +728,7 @@ describe('luopan picks lane (real Loader composition)', () => {
       return new Response(null, { status: 404 })
     })
     onTestFinished(() => { mock.mockRestore() })
-    const app = await boot({ notion: true })
+    const app = await boot({ notion: true, picksAccess: 'granted' })
     await expect.poll(picksEvents).toHaveLength(1)
     const reply = await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })
     expect(reply.status).toBe(200)

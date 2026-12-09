@@ -6,7 +6,7 @@ import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { z } from 'zod'
-import { operatorRecordSchema, operatorRecordType, type OperatorRecord } from './operator-record.ts'
+import { operatorRecordSchema, operatorRecordType, pendingOperatorJobs, type OperatorRecord } from './operator-record.ts'
 
 const deliveryEnvelope = z.object({
   workspaceId: z.string().min(1).max(128),
@@ -41,6 +41,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
       const parsed = operatorRecordSchema.safeParse(entry.data)
       return parsed.success ? [...records, parsed.data] : records
     },
+    wire: { viewSchema: z.number().int().nonnegative(), view: pendingOperatorJobs },
   })
   ctx.effect(() => {
     const lifetime = new AbortController()

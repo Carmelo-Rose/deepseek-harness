@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-attachment'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection'
@@ -10,10 +12,13 @@ import type {} from '@deepseek-ai/dsh-session-title'
 import { z } from 'zod'
 import { registerOperatorCallback } from './operator.ts'
 import { readRemakeRecord, remakeRecordType } from './record.ts'
+import { Config, registerImageClassification } from './image-classification.ts'
 import type { RemakeRecord } from './record.ts'
 
+export { Config } from './image-classification.ts'
+
 /** Dependencies available in the tenant web Host. */
-export const inject = ['webServer', 'sessions', 'sessionController', 'sessionProjections', 'sessionPersistence', 'workspaceRegistry']
+export const inject = ['webServer', 'connection', 'attachments', 'sessions', 'sessionController', 'sessionProjections', 'sessionPersistence', 'workspaceRegistry']
 
 const eventsPath = '/api/internal/video-remake/events'
 const statusSchema = z.discriminatedUnion('stage', [
@@ -41,20 +46,22 @@ async function receiveCallback(req: IncomingMessage): Promise<{ sessionId: Sessi
 /** Install the gateway callback when running in a Baoluo tenant process.
  * @param ctx - route, session and projection owners.
  */
-export async function apply(ctx: Context): Promise<void> {
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  registerImageClassification(ctx, config)
   const tenantToken = process.env.DSH_GATEWAY_SHARE_TOKEN
   if (!tenantToken) return
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()
   await registerOperatorCallback(ctx, expected)
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeJobs', stateVersion: 1, stateSchema: z.array(statusSchema).readonly(),
-    init: (): readonly RemakeRecord[] => [],
+    key: 'videoRemakeJobs', stateVersion: 2,
+    stateSchema: z.array(z.object({ record: statusSchema, seq: z.number().int().nonnegative() })).readonly(),
+    init: (): readonly { record: RemakeRecord; seq: number }[] => [],
     apply(jobs, event) {
       const pluginRecord = pluginRecordOf(event)
       if (pluginRecord?.type !== remakeRecordType) return jobs
       const record = readRemakeRecord(pluginRecord.data)
       if (record === undefined) return jobs
-      return [...jobs.filter(job => job.jobId !== record.jobId), record]
+      return [...jobs.filter(job => job.record.jobId !== record.jobId), { record, seq: event.seq }]
     },
   })
   ctx.effect(() => {
@@ -62,9 +69,9 @@ export async function apply(ctx: Context): Promise<void> {
     const unregister = ctx.webServer.register({
       kind: 'exact', path: eventsPath,
       handler: async (req, res) => {
-        const reply = (status: number, error?: string): void => {
+        const reply = (status: number, error?: string, seq?: number): void => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-          res.end(JSON.stringify(error === undefined ? { ok: true } : { error }))
+          res.end(JSON.stringify(error === undefined ? { ok: true, seq } : { error }))
         }
         if (req.method !== 'POST') { res.setHeader('allow', 'POST'); reply(405, 'method not allowed'); return }
         const bearer = /^Bearer ([a-f\d]{64})$/iu.exec(req.headers.authorization ?? '')?.[1]
@@ -81,7 +88,8 @@ export async function apply(ctx: Context): Promise<void> {
           }
           lifetime.signal.throwIfAborted()
           const { session } = resolved.agent
-          const existing = projection.stateOf(session).find(job => job.jobId === record.jobId)
+          const accepted = projection.stateOf(session).find(job => job.record.jobId === record.jobId)
+          const existing = accepted?.record
           if (existing !== undefined && existing.mode !== record.mode) { reply(409, 'job mode differs'); return }
           if (record.stage === 'delivered') {
             if (existing === undefined) { reply(409, 'job not submitted'); return }
@@ -96,11 +104,11 @@ export async function apply(ctx: Context): Promise<void> {
               titles.rename(session, `视频复刻 - ${date}`)
             }
           }
-          if (existing === undefined || (existing.stage === 'submitted' && record.stage === 'delivered')) {
-            appendPluginRecord(session, remakeRecordType, record)
-          }
+          const seq = existing === undefined || (existing.stage === 'submitted' && record.stage === 'delivered')
+            ? appendPluginRecord(session, remakeRecordType, record)
+            : accepted?.seq
           if (!await ctx.sessions.flush(session)) { reply(503, 'session persistence unavailable'); return }
-          reply(200)
+          reply(200, undefined, record.stage === 'delivered' ? seq : undefined)
         } catch (error) {
           ctx.logger.warn(`video-remake callback failed: ${String(error)}`)
           if (!res.headersSent) reply(503, 'could not persist video remake record')

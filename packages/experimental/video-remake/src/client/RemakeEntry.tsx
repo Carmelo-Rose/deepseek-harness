@@ -25,6 +25,12 @@ export interface RemakeEntryActions {
 /** Role-specific originals, staged for the current Send attempt. */
 export interface RemakeAttachmentActions {
   replace: Draft['replace']
+  addImages: Draft['addImages']
+  retryImage: Draft['retryImage']
+  assignImage: Draft['assignImage']
+  removePendingImage: Draft['removePendingImage']
+  moveImage: Draft['moveImage']
+  readFileDrag: (transfer: DataTransfer) => File | undefined
   hooks: { remake: Draft['state'] }
 }
 
@@ -39,12 +45,8 @@ type ModeMenuProps = Pick<PropsRuntime<'conversation.video-generation.identity'>
 
 function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
   return [
-    { id: 'product', label: <span className={css.choice}>
-      <span>{t('product')}</span><span className={css.choiceDetail} aria-hidden>{t('productDetails')}</span>
-    </span>, icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
-    { id: 'both', label: <span className={css.choice}>
-      <span>{t('both')}</span><span className={css.choiceDetail} aria-hidden>{t('bothDetails')}</span>
-    </span>, icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
+    { id: 'product', label: t('product'), icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
+    { id: 'both', label: t('both'), icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
   ]
 }
 
@@ -114,22 +116,74 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, set
  * @returns The selected mode's material cards and any preexisting ordinary files.
  */
 export function RemakeAttachments({
-  useRemake, useInput, replace, attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment,
+  useRemake, useInput, replace, addImages, retryImage, assignImage, removePendingImage, moveImage, readFileDrag,
+  attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment,
   uploads, onRetryFile, uploadFailureText, dropLimits, renderFactorySlot, t,
 }: PropsRuntime<'conversation.input.attachments.presentation'> & PropsLocale<'videoRemake'> & PropsRenderFactories
   & InjectFace<RemakeAttachmentActions> & { matched: true }) {
   const draft = useRemake(value => value)
   const busy = useInput(input => input.phase !== 'plain')
+  const materials = useRef<HTMLDivElement>(null)
+  const { pendingImages } = draft
+  useEffect(() => {
+    const card = materials.current?.closest<HTMLElement>('[data-composer-card]')
+    if (card === null || card === undefined) return
+    const addFiles = (files: readonly File[]): void => {
+      const videos = files.filter(file => /\.(mp4|mov|webm)$/iu.test(file.name))
+      const images = files.filter(file => !/\.(mp4|mov|webm)$/iu.test(file.name))
+      if (videos.length > 0) replace('source', videos)
+      if (images.length > 0) addImages(images)
+    }
+    const onPick = (event: Event): void => {
+      const input = event.target
+      if (busy || !(input instanceof HTMLInputElement) || input.type !== 'file'
+        || input.closest('[data-remake-role]') !== null) return
+      const files = Array.from(input.files ?? [])
+      if (files.length === 0) return
+      event.stopPropagation()
+      input.value = ''
+      addFiles(files)
+    }
+    const onDrop = (event: DragEvent): void => {
+      if (busy || event.defaultPrevented || event.dataTransfer === null) return
+      const localFile = event.target instanceof Element && card.contains(event.target) ? readFileDrag(event.dataTransfer) : undefined
+      const files = localFile === undefined ? Array.from(event.dataTransfer.files) : [localFile]
+      if (files.length === 0) return
+      event.preventDefault()
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-remake-role]') : null
+      const role = target?.dataset.remakeRole
+      if (role === 'source' || role === 'product' || role === 'person') {
+        replace(role, files)
+        return
+      }
+      addFiles(files)
+    }
+    card.addEventListener('change', onPick, true)
+    document.addEventListener('drop', onDrop, true)
+    return () => {
+      card.removeEventListener('change', onPick, true)
+      document.removeEventListener('drop', onDrop, true)
+    }
+  }, [busy, draft.mode, replace, addImages, readFileDrag])
   const visible = draft.materials.filter(item => attachments.some(attachment => attachment.id === item.id))
   const loose = attachments.filter(attachment => !draft.materials.some(item => item.id === attachment.id))
   return <>
-    {draft.mode !== null && <div className={css.materials}>
+    {draft.mode !== null && <div ref={materials} className={css.materials} data-composer-file-drop>
       <div className={css.materialGrid} data-remake-materials data-both={draft.mode === 'both' || undefined}
         role="group" aria-label={t('materials')}>
         <MaterialTile role="source" files={visible.filter(item => item.role === 'source')} {...{ replace, busy, t }} />
-        <MaterialTile role="product" files={visible.filter(item => item.role === 'product')} {...{ replace, busy, t }} />
-        {draft.mode === 'both' && <MaterialTile role="person" files={visible.filter(item => item.role === 'person')} {...{ replace, busy, t }} />}
+        <MaterialTile role="product" files={visible.filter(item => item.role === 'product')} {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />
+        {draft.mode === 'both' && <MaterialTile role="person" files={visible.filter(item => item.role === 'person')} {...{ replace, moveImage, busy, t }} />}
       </div>
+      {pendingImages.map(item => <div key={item.id} className={css.dropChoice} role={item.status === 'failed' ? 'alert' : 'status'}>
+        <span>{item.file.name}: {t(item.status === 'failed' ? 'classificationFailed' : 'classifying')}</span>
+        {item.status === 'failed' && <>
+          <button type="button" disabled={busy} onClick={() => { retryImage(item.id) }}>{t('retryClassification')}</button>
+          {(['product', ...(draft.mode === 'both' ? ['person' as const] : [])] as const).map(role => <button key={role} type="button" disabled={busy}
+            onClick={() => { assignImage(item.id, role) }}>{t(materialLabels[role])}</button>)}
+        </>}
+        <button type="button" disabled={busy} onClick={() => { removePendingImage(item.id) }}>{t('cancelDrop')}</button>
+      </div>)}
       {draft.problem !== undefined && <p role="alert" className={css.feedback}>{t(draft.problem)}</p>}
     </div>}
     {loose.length > 0 && renderFactorySlot('conversation.attachments.rail', {
@@ -143,10 +197,11 @@ const materialLabels = { source: 'source', product: 'productImage', person: 'per
 const materialIcons = { source: IconVideoPromptOutlineRegular, product: IconImageOutlineRegular, person: IconUserOutlineRegular }
 const imageAccept = '.jpg,.jpeg,.png,.webp,.avif'
 
-function MaterialTile({ role, files, replace, busy, t }: PropsLocale<'videoRemake'> & {
+function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<'videoRemake'> & {
   role: RemakeRole
   files: readonly DraftMaterial[]
   replace: Draft['replace']
+  moveImage?: Draft['moveImage']
   busy: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -157,7 +212,7 @@ function MaterialTile({ role, files, replace, busy, t }: PropsLocale<'videoRemak
   const description = selected === undefined ? t('add') : files.length > 1
     ? t('fileCount', { name: selected.name, n: files.length - 1 }) : selected.name
   const tooltip = files.map(item => item.file.name).join(', ')
-  return <div className={css.tile} data-selected={selected !== undefined || undefined}>
+  return <div className={css.tile} data-remake-role={role} data-selected={selected !== undefined || undefined}>
     <input ref={input} hidden type="file" aria-label={label} accept={role === 'source' ? '.mp4,.mov,.webm' : imageAccept}
       multiple={role !== 'source'} disabled={busy} onChange={(event) => {
         const picked = Array.from(event.currentTarget.files ?? [])
@@ -174,6 +229,11 @@ function MaterialTile({ role, files, replace, busy, t }: PropsLocale<'videoRemak
       </span>
       {selected === undefined && <IconPlusOutlineRegular className={css.addIcon} size={13} aria-hidden />}
     </button>
+    {selected !== undefined && role !== 'source' && moveImage !== undefined && <Tooltip label={t(role === 'person' ? 'moveToProduct' : 'moveToPerson')} portal side="top">
+      <button type="button" className={css.remove} disabled={busy} aria-label={t(role === 'person' ? 'moveToProduct' : 'moveToPerson')}
+        onClick={() => { const item = files[0]; if (item !== undefined) moveImage(item.id) }}>{role === 'person'
+          ? <IconChevronLeftOutlineRegular size={14} aria-hidden /> : <IconChevronRightOutlineRegular size={14} aria-hidden />}</button>
+    </Tooltip>}
     {selected !== undefined && <Tooltip label={t('remove', { label })} portal side="top">
       <button type="button" className={css.remove} disabled={busy} aria-label={t('remove', { label })} onClick={() => {
         replace(role, [])

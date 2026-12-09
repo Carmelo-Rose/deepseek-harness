@@ -26,7 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
-import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
@@ -428,7 +428,14 @@ export function apply(ctx: Context): void {
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
-    const plan = planImage2Submission({
+    const logoTemplate = request.inspiration?.origin === 'builtin'
+      && request.inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID
+    const plan = logoTemplate ? {
+      ok: true as const,
+      generationPrompt: request.prompt,
+      slots: request.imageIds.map(draftId => ({ kind: 'draft' as const, draftId })),
+      subjectSlots: 0,
+    } : planImage2Submission({
       draftText: request.draftText,
       references: request.references,
       imageIds: request.imageIds,

@@ -16,10 +16,11 @@ export interface Image2BuiltinInspiration {
 
 /** Built-in inspiration templates in client catalog order. */
 export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
+  { id: 'tpl-miniso-logo', name: '添加Logo', prompt: '添加Logo' },
   {
     id: 'tpl-ecommerce',
     name: '电商详情页',
-    prompt: '生成这个产品的电商详情页',
+    prompt: '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。',
   },
   {
     id: 'tpl-transparent',

@@ -85,6 +85,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
+          if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: [] } }); return }
           actions.push(path)
           if (path.endsWith('/deliver')) {
             expect(route.request().postDataJSON()).toEqual({})
@@ -93,6 +94,12 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
           }
           await route.fulfill({ json: { id: jobId, stage: path.endsWith('/deliver') ? 'delivered' : 'claimed' } })
         })
+        await page.addInitScript((workspaceId) => {
+          localStorage.setItem('dsh.workspace.view.v6', JSON.stringify({
+            groupBy: 'workspace', orderBy: 'updated', groupExpansion: { [workspaceId]: true },
+            sessionOrderByAccount: {}, archivedFilter: 'default',
+          }))
+        }, workspace.id)
         const open = async (id: SessionId): Promise<void> => {
           const url = new URL(scaffold.baseUrl)
           url.searchParams.set('session', id)
@@ -100,11 +107,15 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
           await page.getByRole('region', { name: 'Video remake task' }).first().waitFor({ timeout: 15_000 })
         }
         await open(sessionId)
+        const dateRow = page.getByRole('treeitem').filter({ has: page.getByText(date, { exact: true }) })
+        const pendingTag = dateRow.locator('[data-video-remake-pending]')
+        await expect.poll(() => pendingTag.innerText()).toBe('2 to deliver')
+        await expect.poll(() => page.title()).toMatch(/^\(4\) /u)
         const cards = page.getByRole('region', { name: 'Video remake task' })
         await expect.poll(() => cards.count()).toBe(2)
         const task = page.locator(`[data-video-remake-operator="${jobId}"]`)
         expect(await task.getByRole('link', { name: 'original.mp4' }).getAttribute('href'))
-          .toBe(`/api/video-remake/jobs/${jobId}/files/0?inline=1`)
+          .toBe(`api/video-remake/jobs/${jobId}/files/0?inline=1`)
         await page.evaluate(() => {
           Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
             writeText: async (text: string) => { window.sessionStorage.setItem('test-remake-prompt', text) },
@@ -134,6 +145,11 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         expect(actions).toHaveLength(0)
         await task.getByRole('button', { name: 'Deliver', exact: true }).click()
         await task.getByText('Delivered', { exact: true }).waitFor()
+        await expect.poll(() => pendingTag.innerText()).toBe('1 to deliver')
+        await expect.poll(() => page.title()).toMatch(/^\(3\) /u)
+        expect(await task.locator('details').getAttribute('open')).toBeNull()
+        await task.locator('summary').click()
+        await task.getByText(filename, { exact: true }).waitFor()
         expect(actions).toEqual([`/api/video-remake/jobs/${jobId}/claim`, `/api/video-remake/jobs/${jobId}/deliver`])
         expect((await notify(date, delivered)).status).toBe(200)
         expect((await notify(date, { ...delivered, filename: 'different.mp4' })).status).toBe(409)
@@ -148,10 +164,21 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
           await open(sessionId)
         }
         const settled = '[data-video-remake-operator]:has([data-stage="delivered"])'
+        expect(await page.locator(settled).locator('details').getAttribute('open')).toBeNull()
+        await page.locator(settled).locator('summary').click()
         await page.locator(settled).getByText(filename, { exact: true }).waitFor()
         expect(await page.locator(settled).count()).toBe(1)
         await compareOrRefreshGolden(join(snapshot, 'operator.expected.md'),
           await captureStableAria(page, settled, scaffold.workspaceCwd), mode)
+        const fourthJobId = '81111111-2222-4333-8444-555555555555'
+        expect((await notify(date, another(fourthJobId))).status).toBe(200)
+        const viewTask = page.getByRole('button', { name: 'View task', exact: true })
+        await viewTask.waitFor()
+        await expect.poll(() => pendingTag.innerText()).toBe('2 to deliver')
+        await viewTask.click()
+        expect((await notify(date, { ...delivered, jobId: secondJobId })).status).toBe(200)
+        expect((await notify(date, { ...delivered, jobId: fourthJobId })).status).toBe(200)
+        await pendingTag.waitFor({ state: 'detached' })
       } finally {
         await browser.close()
       }

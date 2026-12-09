@@ -2811,7 +2811,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.video-generation.identity\', () => ctx.slots.register(\n      { name: \'conversation.video-generation.identity\', select: owner => null },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-generate-video/src/client/index.ts:47',
+    source: 'packages/client/ui-generate-video/src/client/index.ts:49',
   },
   {
     key: 'conversation.view',
@@ -4476,6 +4476,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'experimental-client-ui-forge ActionToast id \'forge-panel.toast\'',
       'cua PermissionToast id \'cua-permission-outcome\'',
       'experimental-ui-luopan-report ReportLink',
+      'video-remake DeliveryToast id \'video-remake-delivery-toast\'',
+      'video-remake OperatorToast id \'video-remake-operator-toast\'',
       'session-log-export SessionMarkdownCopyToast id \'session-log-download.copy-toast\'',
       'session-log-export SessionLogDownloadDialog id \'session-log-download\'',
     ],
@@ -5674,6 +5676,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     declaredBy: 'an entry in \'sidebar.workspaces\' (client-ui-workspace), so it exists while that entry is mounted',
     occupants: [
       'experimental-client-ui-forge SessionRowForge id \'forge-panel.row\'',
+      'video-remake DeliveryUnread id \'video-remake-unread\'',
+      'video-remake OperatorPending id \'video-remake-pending\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'sidebar.session.row.trailing\', () => ctx.slots.register(\n      { name: \'sidebar.session.row.trailing\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

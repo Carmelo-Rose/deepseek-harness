@@ -114,6 +114,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   webApp: 'web-server.md',
   llm: 'llm-streaming.md',
   lsp: 'lsp.md',
+  luopanPicksAccess: 'luopan.md',
   luopanReportAccess: 'luopan.md',
   messageFeedback: 'feedback.md',
   sessionFeedback: 'feedback.md',

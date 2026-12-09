@@ -70,6 +70,7 @@ export interface PicksLane {
  * @param picksDatabase - lazy read-only `picks.db` connection.
  * @param supplement - algorithm copy and buyer snapshot. Omission reports both as unconfigured.
  * @param deliverySourceIds - direct sources visible to this tenant. Empty omits direct deliveries.
+ * @param requireGrant - optional role check before delivering or accessing picks.
  * @returns the delivery half for the shared deliveries route.
  */
 export function registerPicks(
@@ -77,6 +78,7 @@ export function registerPicks(
   picksDatabase: () => DatabaseSync,
   supplement?: PicksSupplement,
   deliverySourceIds: readonly string[] = [],
+  requireGrant?: () => void,
 ): PicksLane {
   const sources = supplement ?? {
     read: () => ({ sources: { algorithm: 'unconfigured', buyer: 'unconfigured' }, items: [] }),
@@ -109,6 +111,7 @@ export function registerPicks(
   }, 'luopan-report: picks projection reader')
   const picksOf = (session: Session): readonly LuopanPicksPublished[] => handle?.stateOf(session).picks ?? []
   const authorizeCard = async (body: Record<string, unknown>) => {
+    requireGrant?.()
     const { sessionId, pickId } = body
     if (typeof sessionId !== 'string' || typeof pickId !== 'string') {
       throw new DeliveryError(400, 'expected { sessionId, pickId }')
@@ -125,6 +128,7 @@ export function registerPicks(
     path: PICKS_ITEMS_PATH,
     handler: (req, res) => serve(ctx, req, res, async (body): Promise<PicksItemsReply> => {
       const { card } = await authorizeCard(body)
+      requireGrant?.()
       const db = picksDatabase()
       const origin = originOfSource(card.source)
       const stored = listPickItems(db, card.batchId).map(item => ({ ...item, origin }))
@@ -139,10 +143,11 @@ export function registerPicks(
       }
     }),
   }), `luopan-report: POST ${PICKS_ITEMS_PATH}`)
-  ctx.inject(['storageDomain'], (scope: Context) => { registerPicksLibrary(scope, authorizeCard) })
+  ctx.inject(['storageDomain'], (scope: Context) => { registerPicksLibrary(scope, authorizeCard, requireGrant) })
 
   const ready = registration.then(() => undefined, () => undefined)
   const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string, reuseCategory = false): Promise<DeliveryReply> => {
+    requireGrant?.()
     await ready
     if (registrationError !== undefined) throw new DeliveryError(503, 'picks projection unavailable')
     const batch = getPickBatch(picksDatabase(), delivery.batchId)

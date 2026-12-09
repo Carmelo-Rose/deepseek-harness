@@ -111,9 +111,13 @@ export class InputHub implements SessionInputResolver {
     const { session, ctx: actx } = binding
     const shell = new SessionInputShell({
       actx,
-      promptToolFeature: () => this.conversation().toolFocus.promptToolFeatureFor(binding.sessionId),
+      promptToolFeature: () => {
+        const focus = this.optionalConversation()?.toolFocus
+        return focus?.promptToolFeatureFor(binding.sessionId)
+      },
       composerFocus: () => {
-        const focus = this.conversation().toolFocus
+        const focus = this.optionalConversation()?.toolFocus
+        if (focus === undefined) return { id: null, direct: false }
         return {
           id: focus.storeFor(binding.sessionId).getSnapshot(),
           direct: focus.submitInterceptorRequiredFor(binding.sessionId).getSnapshot(),
@@ -175,11 +179,16 @@ export class InputHub implements SessionInputResolver {
     // The one teardown axis: listeners, shell, and map entries all ride the
     // scope fiber (nothing here outlives the scope).
     actx.effect(() => {
-      const focus = this.conversation().toolFocus
+      // Standalone input assemblies (draft hub, embedders) provide no
+      // conversation service; the tool-focus dismissal rides the same optional
+      // read as the submission and teardown paths.
+      const focus = this.optionalConversation()?.toolFocus
       const offs = [
-        focus.storeFor(binding.sessionId).subscribe(() => {
-          if (focus.literalInputFor(binding.sessionId)) shell.dismissTriggerMenus()
-        }),
+        ...(focus === undefined ? [] : [
+          focus.storeFor(binding.sessionId).subscribe(() => {
+            if (focus.literalInputFor(binding.sessionId)) shell.dismissTriggerMenus()
+          }),
+        ]),
         actx.on('slash/input-begin-command', req =>
           shell.beginCommand(req.claim, req.span) ? true : undefined),
         actx.on('slash/input-insert-reference', req =>
@@ -377,8 +386,12 @@ export class InputHub implements SessionInputResolver {
   }
 
   private conversation(): ConversationAttachmentFace {
-    const conversation = this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
+    const conversation = this.optionalConversation()
     if (conversation === undefined) throw new Error('conversation.input: conversation service unavailable')
     return conversation
+  }
+
+  private optionalConversation(): ConversationAttachmentFace | undefined {
+    return this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
   }
 }

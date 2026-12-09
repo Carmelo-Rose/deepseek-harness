@@ -105,7 +105,7 @@ function templateDisplaySrc(src: string): string {
   return `${TEMPLATE_PREVIEW_ROUTE}${params}`
 }
 
-function TemplateCard({ template, range, language, workflowId, saving, groupName, watch, t, onEnlarge, onSelect }: {
+function TemplateCard({ template, range, language, workflowId, saving, groupName, watch, t, onEnlarge, onSelect, uses, usesAggregated }: {
   template: ProductTemplateChoice
   range: ProductPipelineRange
   language: 'zh' | 'en'
@@ -116,6 +116,8 @@ function TemplateCard({ template, range, language, workflowId, saving, groupName
   t: TranslateNS<'productPipeline'>
   onEnlarge: (template: ProductTemplateChoice) => void
   onSelect: (workflowId: string) => void
+  uses: number | undefined
+  usesAggregated: boolean
 }): ReactNode {
   const serves = templateServesRange(template, range)
   const frame = useRef<HTMLDivElement | null>(null)
@@ -152,7 +154,14 @@ function TemplateCard({ template, range, language, workflowId, saving, groupName
           onChange={() => { onSelect(template.workflowId) }}
         />
         <span className={css.templateText}>
-          <strong className={css.templateName}>{name}</strong>
+          <span className={css.templateTitle}>
+            <strong className={css.templateName}>{name}</strong>
+            {uses !== undefined && (
+              <span className={css.templateUses} title={t(usesAggregated ? 'template.uses.total' : 'template.uses.hint', { count: uses })}>
+                {t('template.uses', { count: uses })}
+              </span>
+            )}
+          </span>
           {template.provider !== undefined && (
             <span className={css.templateProvider}>{t('template.provider', { name: template.provider })}</span>
           )}
@@ -193,6 +202,10 @@ export interface ProductPipelinePanelProps {
   onListAllCandidates: (folders: readonly string[], force: boolean) => Promise<readonly ProductPipelineCandidate[]>
   /** Template catalog, owned by the chip for the same reason. */
   templates: readonly ProductTemplateChoice[] | null
+  /** Start counts keyed by template id. Null until that read settles. */
+  templateUses: ReadonlyMap<string, number> | null
+  /** True when each count is the sum across login homes. */
+  templateUsesAggregated: boolean
   templatesLoading: boolean
   templatesError: string | null
   /**
@@ -241,7 +254,7 @@ export interface ProductPipelinePanelProps {
  */
 export function ProductPipelinePanel({
   selection, candidates, browseFolders, browseRootLabels, onListBrowseRoot, candidatesLoading, candidatesError, onRefreshCandidates,
-  onRequestCandidates, onListAllCandidates, templates, templatesLoading, templatesError,
+  onRequestCandidates, onListAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
   recordUiAction = () => undefined,
@@ -736,6 +749,8 @@ export function ProductPipelinePanel({
         groupName={groupName}
         watch={watchTemplate}
         t={t}
+        uses={templateUses?.get(template.workflowId)}
+        usesAggregated={templateUsesAggregated}
         onEnlarge={(choice) => { setEnlarged(choice); setPreviewIndex(0) }}
         onSelect={(next) => { setWorkflowId(next); setResetRange(null) }}
       />

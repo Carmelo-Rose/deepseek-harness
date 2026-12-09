@@ -230,8 +230,7 @@ function BillingField(props: {
       <Dropdown id={id} labelledBy={labelId} items={BILLINGS.map(mode => ({ id: mode, label: t(BILLING_COPY[mode].nameKey) }))}
         selectedId={billing.value} valueLabel={t(BILLING_COPY[billing.value].nameKey)}
         disabled={props.disabled || billing.advancedOverride.length > 0}
-        // The menu offers only BILLINGS entries, so the fallback never applies.
-        /* v8 ignore next */
+        /* v8 ignore next -- The menu offers only BILLINGS entries, so the fallback id never applies. */
         onSelect={(mode) => { props.onSelect(capability, BILLINGS.find(entry => entry === mode) ?? billing.value) }} />
       <p className={styles.hint}>{t(BILLING_COPY[billing.value].hintKey)}</p>
     </div>

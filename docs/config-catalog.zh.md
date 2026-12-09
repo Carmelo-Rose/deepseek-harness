@@ -1477,7 +1477,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:119`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:120`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
@@ -1496,6 +1496,8 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
+  /** Require the separately mounted tenant grant for recommendation operations. */
+  requirePicksAccess?: boolean
   /** Dedicated token file for direct buyer submissions. Empty disables writes. */
   buyerSubmissionTokenFile?: string
   /** Sources this tenant can read. Each may register its own write credential. */
@@ -3662,7 +3664,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:152`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:153`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3803,6 +3805,12 @@ export interface Config {
    * Omitted disables renaming.
    */
   templateNamesFile?: string
+  /**
+   * Absolute directory of tenant homes. When set, usage queries sum each child's
+   * `storages/product_template_usage.json`, the same total as Baoluo Console.
+   * Omitted reads only this workspace. Recording stays in this workspace either way.
+   */
+  templateUsageTenantsDir?: string
   /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
   templateReview?: TemplateReviewConfig | undefined
   /**
@@ -6034,6 +6042,31 @@ export type ApprovalPolicy = 'ask' | 'never'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-video-remake -->
+<a id="deepseek-aidsh-video-remake"></a>
+
+## `@deepseek-ai/dsh-video-remake`
+
+- `inject`: `webServer` · `connection` · `attachments` · `sessions` · `sessionController` · `sessionProjections` · `sessionPersistence` · `workspaceRegistry`
+- `source`: [`packages/experimental/video-remake/src/image-classification.ts:11`](../packages/experimental/video-remake/src/image-classification.ts)
+
+```ts config-catalog
+/** Deployment settings for image classification. */
+export interface Config {
+  /** OpenAI-compatible vision API base URL. */
+  visionBaseUrl?: string
+  /** Image-capable model identifier. */
+  visionModel?: string
+  /** Environment variable containing the vision API credential. */
+  visionApiKeyEnv: string
+  /** Deadline for one classification request. */
+  visionTimeoutMs: number
+  /** Maximum bytes accepted for an image. */
+  visionMaxImageBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-video-remake -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-video-resolve-douyin -->
 <a id="deepseek-aidsh-video-resolve-douyin"></a>
 
@@ -6455,7 +6488,7 @@ export interface Config {
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
 | `@deepseek-ai/dsh-tool-executor-native` | `tools` | [`packages/core/tool-executor-native/src/index.ts`](../packages/core/tool-executor-native/src/index.ts) |
 | `@deepseek-ai/dsh-tool-schedule` | `tools` · `systemPrompt` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
-| `@deepseek-ai/dsh-tool-script-cut` | `tools` · `scriptCut` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
+| `@deepseek-ai/dsh-tool-script-cut` | `tools` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
 | `@deepseek-ai/dsh-tools` | `systemPrompt` | [`packages/core/tools/src/index.ts`](../packages/core/tools/src/index.ts) |
 | `@deepseek-ai/dsh-ui-action-log` | — | [`packages/feedback/ui-action-log/src/index.ts`](../packages/feedback/ui-action-log/src/index.ts) |

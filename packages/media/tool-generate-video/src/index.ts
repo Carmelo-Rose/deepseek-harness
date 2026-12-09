@@ -47,7 +47,7 @@ export function apply(ctx: Context, config: Config): void {
       prompt: { type: 'string', required: true, description: 'Describe the subject, motion, camera and sound.' },
       model: { type: 'string', enum: models.map(model => model.id), description: 'Enabled video model; omission uses the configured default.' },
       aspectRatio: { type: 'string', enum: [...VIDEO_ASPECT_RATIOS], description: 'Output ratio. H3 supports 16:9 and 9:16.' },
-      resolution: { type: 'string', enum: [...VIDEO_RESOLUTIONS], description: 'Model-supported resolution; H3 uses 768p, Wan uses 720p.' },
+      resolution: { type: 'string', enum: [...VIDEO_RESOLUTIONS], description: 'Model-supported resolution. Omitted uses 480p.' },
       duration: { type: 'number', description: 'Whole seconds, default 5; maximum 15 with model-specific limits.' },
       seed: { type: 'number', description: 'Optional integer seed.' },
       promptSkill: { type: 'boolean', description: 'H3-only prompt optimization, default true. Omit for Wan.' },

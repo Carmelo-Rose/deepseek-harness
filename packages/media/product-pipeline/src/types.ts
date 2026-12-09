@@ -136,6 +136,8 @@ export interface ProductTemplateUsage {
   readonly lastUsedAt: number | null
   /** False when a previously used template is absent from the current picker catalog. */
   readonly available: boolean
+  /** True when `useCount` is the sum across tenant homes, matching Baoluo Console. */
+  readonly aggregated?: boolean
 }
 
 /** Template catalog, with a card image and page-ordered sample images. */

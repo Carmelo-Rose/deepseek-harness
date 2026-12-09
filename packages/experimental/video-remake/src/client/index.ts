@@ -4,21 +4,27 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type {} from '@deepseek-ai/dsh-client-ui-generate-video/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { definitionFor } from './definition.ts'
-import { en, zh } from './locales.ts'
+import { createDeliveryNotices } from './delivery-notices.ts'
+import { DeliveryToast, DeliveryUnread, OperatorPending, OperatorToast } from './DeliveryNotices.tsx'
+import { createOperatorNotices } from './operator-notices.ts'
+import { startTabBadge } from './tab-badge.ts'
+import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { OperatorCard } from './OperatorCard.tsx'
 import { operatorDefinition } from './operator-definition.ts'
-import { en as operatorEn, zh as operatorZh } from './operator-locales.ts'
+import { de as operatorDe, en as operatorEn, es as operatorEs, fr as operatorFr, ja as operatorJa, pt as operatorPt, ru as operatorRu, zh as operatorZh } from './operator-locales.ts'
 import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { createRemakeDraft, remakeTool } from './draft.ts'
 
 /** Browser services supplying composers and durable conversation nodes. */
-export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'uiWorkspace']
+export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'uiWorkspace', 'fileDrag']
 
 /** Register replay, delivery cards, and the video-entry remake menu.
  * @param ctx - scoped Client services.
@@ -26,14 +32,50 @@ export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'convers
 export function apply(ctx: Context): void {
   const locale = 'videoRemake'
   const t = ctx.locale.bind(locale)
-  ctx.effect(() => ctx.locale.register(locale, { en, zh }), 'video-remake: locale')
-  ctx.effect(() => ctx.locale.register('videoRemakeOperator', { en: operatorEn, zh: operatorZh }), 'video-remake: operator locale')
+  ctx.effect(() => ctx.locale.register(locale, { en, zh, ja, es, fr, de, ru, pt }), 'video-remake: locale')
+  ctx.effect(() => ctx.locale.register('videoRemakeOperator', { en: operatorEn, zh: operatorZh, ja: operatorJa, es: operatorEs, fr: operatorFr, de: operatorDe, ru: operatorRu, pt: operatorPt }), 'video-remake: operator locale')
   ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-status')), 'video-remake: status node')
   ctx.effect(() => ctx.uiConversation.events.register(definitionFor('video-remake-delivery')), 'video-remake: delivery node')
   ctx.effect(() => ctx.uiConversation.events.register(operatorDefinition), 'video-remake: operator node')
+  const notices = createDeliveryNotices(ctx)
+  ctx.effect(notices.start, 'video-remake: delivery notices')
+  const operatorNotices = createOperatorNotices(ctx)
+  ctx.effect(operatorNotices.start, 'video-remake: operator notices')
+  const hooks = { deliveries: notices.state }
+  const operatorHooks = { operator: operatorNotices.state }
+  ctx.slots.inject('sidebar.session.row.trailing', function* () {
+    yield ctx.slots.register({
+      name: 'sidebar.session.row.trailing', id: 'video-remake-unread', locale, inject: () => ({ hooks }),
+    }, DeliveryUnread)
+    yield ctx.slots.register({
+      name: 'sidebar.session.row.trailing', id: 'video-remake-pending', locale: 'videoRemakeOperator',
+      inject: () => ({ hooks: operatorHooks }),
+    }, OperatorPending)
+  })
+  ctx.slots.inject('shell.overlay', function* () {
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'video-remake-delivery-toast', locale,
+      inject: () => ({ hooks, reveal: notices.reveal, dismiss: notices.dismiss }),
+    }, DeliveryToast)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'video-remake-operator-toast', locale: 'videoRemakeOperator',
+      inject: () => ({ hooks: operatorHooks, reveal: operatorNotices.reveal, dismiss: operatorNotices.dismiss }),
+    }, OperatorToast)
+  })
+  ctx.effect(() => startTabBadge({
+    get: () => notices.state.getSnapshot().unread.length + operatorNotices.state.getSnapshot().total,
+    subscribe(listener) {
+      const unsubDeliveries = notices.state.subscribe(listener)
+      const unsubOperator = operatorNotices.state.subscribe(listener)
+      return () => { unsubDeliveries(); unsubOperator() }
+    },
+  }), 'video-remake: tab badge')
   ctx.slots.inject('conversation.chat.node', function* () {
     yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-status', locale }, RemakeStatus)
-    yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-delivery', locale }, RemakeDelivery)
+    yield ctx.slots.register({
+      name: 'conversation.chat.node', key: 'video-remake-delivery', locale,
+      inject: (sessionId: SessionId) => ({ hooks, sessionId, seen: notices.seen, landed: notices.landed }),
+    }, RemakeDelivery)
     yield ctx.slots.register({ name: 'conversation.chat.node', key: 'video-remake-operator', locale: 'videoRemakeOperator' }, OperatorCard)
   })
   const requested = new URLSearchParams(window.location.search).get('session')
@@ -90,8 +132,9 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
     name: 'conversation.input.attachments.presentation', locale,
     select: owner => owner.composerTool === remakeTool ? true as const : null,
     inject: (sessionId: SessionId) => {
-      const { replace, state } = draftFor(sessionId)
-      return { replace, hooks: { remake: state } }
+      const { replace, addImages, retryImage, assignImage, removePendingImage, moveImage, state } = draftFor(sessionId)
+      return { replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
+        readFileDrag: ctx.fileDrag.read, hooks: { remake: state } }
     },
   }, RemakeAttachments))
 }

@@ -1,14 +1,14 @@
 /**
- * Per-session composer attachment presentation: Image2 structured dual
- * slots versus the default rail. The composer cannot import Image2, so
- * that plugin writes here and InputBar reads the same session store.
+ * Per-session composer attachment presentation. Image2 writes `structured`
+ * or a capped rail; video generation writes `leading`. The attachment entry
+ * reads the same session store. The composer does not import those plugins.
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
-/** Default rail, or Image2's labeled dual-slot presenter. */
-export type ComposerAttachmentKind = 'rail' | 'structured'
+/** Default rail, Image2's labeled dual-slot presenter, or video's leading add tile. */
+export type ComposerAttachmentKind = 'rail' | 'structured' | 'leading'
 
 /** Owner-visible presentation the attachment chain selectors match on. */
 export interface ComposerAttachmentPresentation {

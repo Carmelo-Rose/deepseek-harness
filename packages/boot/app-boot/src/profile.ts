@@ -627,8 +627,7 @@ function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileMani
  * `existsSync` follows the symlinks pnpm's isolated layout uses.
  */
 function packageDirFromAnchor(anchor: string, packageName: string): string | undefined {
-  // resolve.paths returns null only for builtins, which no bundle name is.
-  /* v8 ignore next */
+  /* v8 ignore next -- resolve.paths returns null only for Node builtins, and no bundle name is a builtin. */
   for (const searchPath of createRequire(anchor).resolve.paths(packageName) ?? []) {
     const candidate = join(searchPath, packageName)
     if (existsSync(join(candidate, 'package.json'))) return candidate
