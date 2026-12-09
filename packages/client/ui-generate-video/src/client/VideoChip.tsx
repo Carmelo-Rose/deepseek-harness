@@ -1,18 +1,20 @@
 /** Compact model, output and material controls for direct video generation. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, IconVideoGenerateOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPaperclipOutlineRegular, IconSlidersTwoOutlineRegular, IconSparkleRegular, IconVideoGenerateOutlineRegular, Menu, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
-import type { DirectVideoRequest, VideoAspectRatio, VideoModelDescriptor, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
-import { VIDEO_TOOL_ID, VIDEO_TEMPLATE_IDS, audioReferences, type createVideoStore, type VideoSettings } from './settings.ts'
+import type { DirectVideoRequest, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
+import { VIDEO_TOOL_ID, audioReferences, type createVideoStore, type VideoSettings } from './settings.ts'
 import { GENERATE_VIDEO_REFERENCE_SOURCE } from './video-reference-source.ts'
-import { VideoDock } from './VideoDock.tsx'
 import { VideoDuration } from './VideoDuration.tsx'
-import { VideoTemplates } from './VideoTemplates.tsx'
 import css from './VideoDock.module.css'
 
 /** Material choices captured before asynchronous upload starts. */
-export type VideoMaterialSelection = Pick<VideoSettings, 'inputMode' | 'useImages' | 'audioUrls' | 'firstFrameIndex' | 'lastFrameIndex' | 'startSeconds' | 'requireAudio'> & { maxImages: number }
+export type VideoMaterialSelection = Pick<VideoSettings, 'inputMode' | 'useImages' | 'audioUrls' | 'firstFrameIndex' | 'lastFrameIndex' | 'startSeconds' | 'requireAudio'> & {
+  maxImages: number
+  /** The selected model can take one attached MP4 as its reference video. */
+  acceptsReferenceVideo: boolean
+}
 /** Composer operations supplied by the plugin registration. */
 export interface VideoChipInjected extends ComposerToolChipInjected {
   setPlaceholder: (text: string | null) => void
@@ -26,22 +28,27 @@ export type VideoChipProps = PropsRuntime<'conversation.input.left'>
   & PropsStore<ReturnType<typeof createVideoStore>> & InjectFace<VideoChipInjected> & PropsLocale<'generateVideo'>
   & PropsRenderSlots<'conversation.video-generation.identity'>
 
-/** Keep model-specific controls within one composer entry. */
+/** Keep model-specific controls within one composer entry.
+ * @param props - Session draft controls and provider catalog supplied by the composer.
+ * @returns An idle or focused chip, or null while another mode is active.
+ */
 export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceholder, setPresentation, registerSubmitInterceptor,
-  registerActivation, send, reloadModels, t, useInput, inputActions, pickAttachments, useResource,
+  registerActivation, send, reloadModels, t, useInput, pickAttachments, useResource,
   renderSlotChain }: VideoChipProps) {
   const focus = useToolFocus(value => value)
   const active = focus === VIDEO_TOOL_ID
   const settings = useStore(value => value)
   const input = useInput(value => value)
   const catalog = useResource<'video-models'>(active ? 'dsh-resource://video-models/catalog' : '')
-  const model = catalog.value?.models.find(value => value.id === (settings.model ?? catalog.value?.defaultModel))
+  const models = catalog.value?.models ?? []
+  const model = models.find(value => value.id === (settings.model ?? catalog.value?.defaultModel))
   const ready = catalog.status === 'live' && catalog.value?.configured === true && model !== undefined
   const current = useRef({ active, settings, model, ready })
   current.current = { active, settings, model, ready }
-  const [open, setOpen] = useState<'model' | 'materials' | 'format' | 'duration' | null>(null)
-  const [pendingModel, setPendingModel] = useState<VideoModelDescriptor | null>(null)
+  const [open, setOpen] = useState<'mode' | 'model' | 'parameters' | null>(null)
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
+  const toggleMode = useCallback(() => { setOpen(value => value === 'mode' ? null : 'mode') }, [])
+  const closeMenu = useCallback(() => { setOpen(null) }, [])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   useEffect(() => {
     if (!active) return
@@ -86,7 +93,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     return send(request, {
       model: model.id, prompt: request.text.trim(), aspectRatio, resolution, duration: settings.duration,
       ...(seed === undefined ? {} : { seed }), ...(model.promptSkill ? { promptSkill: settings.promptSkill } : {}),
-    }, { ...settings, inputMode, maxImages: model.maxImages })
+    }, { ...settings, inputMode, maxImages: model.maxImages, acceptsReferenceVideo: model.inputModes.includes('video-reference') })
   }), [registerSubmitInterceptor, send, t])
 
   if (focus !== null && !active) return null
@@ -94,106 +101,59 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
     icon={<IconVideoGenerateOutlineRegular size={14} />} tag={t('composer.beta')} onClick={activate}>{t('chip.label')}</ModeChip.Segment></ModeChip>
   const ratio = settings.aspectRatio ?? model?.defaults.aspectRatio
   const resolution = settings.resolution ?? model?.defaults.resolution
-  const changeModel = (candidate: VideoModelDescriptor): void => {
-    const range = candidate.resolutions.find(value => value.id === resolution)
-    if (ratio !== undefined && (!candidate.aspectRatios.includes(ratio) || range === undefined
-      || settings.duration < range.minSeconds || settings.duration > range.maxSeconds)) setPendingModel(candidate)
-    else { actions.setModel(candidate); setOpen(null) }
-  }
-  const targetRange = pendingModel?.resolutions.find(value => value.id === resolution)
-    ?? pendingModel?.resolutions.find(value => value.id === pendingModel.defaults.resolution)
-  const nextRatio = pendingModel === null ? '' : ratio !== undefined && pendingModel.aspectRatios.includes(ratio) ? ratio : pendingModel.defaults.aspectRatio
-  const toggle = (next: 'model' | 'materials' | 'format' | 'duration'): void => {
-    setPendingModel(null)
-    setOpen(open === next ? null : next)
-  }
-  const keepMenuKeys = (event: { key: string; stopPropagation: () => void }): void => {
-    if (event.key !== 'Escape') event.stopPropagation()
-  }
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- VideoDock.module.css declares .videoChip
+  const videoChipClass = css.videoChip!
   return <div className={css.entry}>
-    <div className={css.chips}>
-      <ModeChip focused className={css.videoChip ?? ''}>
-        {renderSlotChain('conversation.video-generation.identity', {
-          label: t('chip.label'), expanded: false, onToggle: () => {}, onClose: () => { setOpen(null) }, onReturn: activate,
-        }, { fallback: <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>{t('chip.label')}</ModeChip.Segment> })}
-        <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />
-      </ModeChip>
-      <ModeChip>
-        <Menu open={open === 'model'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null); setPendingModel(null) }}
-          anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} onClick={() => { toggle('model') }}>
-            {settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}
-          </ModeChip.Segment>}>
-          <section className={css.dock}>
-            {catalog.value?.models.map(candidate => <button type="button" key={candidate.id} className={css.modelOption}
-              aria-pressed={candidate.id === model?.id} onClick={() => { changeModel(candidate) }}>
-              <span>{candidate.displayName}</span><span className={css.hint}>{candidate.resolutions.map(item => item.id).join(' / ')} · {t('models.upTo', { n: Math.max(...candidate.resolutions.map(item => item.maxSeconds)) })}</span>
-            </button>)}
-            {pendingModel !== null && targetRange !== undefined && <div className={css.confirm}>
-              <p>{t('models.adjust', { model: pendingModel.displayName, ratio: nextRatio, resolution: targetRange.id, duration: Math.max(targetRange.minSeconds, Math.min(settings.duration, targetRange.maxSeconds)) })}</p>
-              <Button size="sm" onClick={() => { actions.setModel(pendingModel); setPendingModel(null); setOpen(null) }}>{t('models.apply')}</Button>
-            </div>}
-          </section>
-        </Menu>
-      </ModeChip>
-      <ModeChip>
-        <Menu open={open === 'materials'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
-          anchor={<ModeChip.Segment kind="param" label={t('materials.mode')} expanded={open === 'materials'} onClick={() => { toggle('materials') }}>
-            {t(`materials.${settings.inputMode}`)}
-          </ModeChip.Segment>}>
-          {model !== undefined && (
-            <div onKeyDown={keepMenuKeys}>
-              <VideoDock
-                useStore={useStore} actions={actions} t={t} model={model}
-                attachmentCount={input.attachmentIds.length}
-                pickAttachments={() => {
-                  setOpen(null)
-                  pickAttachments(() => { actions.setUseImages(true) })
-                }}
-              />
+    <ModeChip focused className={videoChipClass}>
+      {renderSlotChain('conversation.video-generation.identity', {
+        label: t('chip.label'), expanded: open === 'mode', onToggle: toggleMode, onClose: closeMenu, onReturn: activate,
+      }, { fallback: <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>
+        <span className={css.compactLabel}>{t('chip.label')}</span>
+      </ModeChip.Segment> })}
+      <Menu open={open === 'model'} portal side="top" compact onClose={() => { setOpen(null) }}
+        anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} icon={<IconSparkleRegular className={css.compactGlyph} />}
+          onClick={() => { setOpen(open === 'model' ? null : 'model') }}>
+          {settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}
+        </ModeChip.Segment>}
+        selectedId={settings.requireModelSelection ? undefined : model?.id}
+        items={models.map(candidate => ({ id: candidate.id, label: candidate.displayName }))}
+        onSelect={(id) => {
+          const candidate = models.find(value => value.id === id)
+          if (candidate === undefined) return
+          actions.setModel(candidate)
+          setOpen(null)
+        }} />
+      <Menu open={open === 'parameters'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
+        anchor={<ModeChip.Segment kind="param" label={t('composer.settings')} expanded={open === 'parameters'} icon={<IconSlidersTwoOutlineRegular className={css.compactGlyph} />}
+          onClick={() => { setOpen(open === 'parameters' ? null : 'parameters') }}>
+          {ratio ?? '—'}<span className={css.summaryResolution}> · {resolution ?? '—'}</span> · {t('composer.seconds', { n: settings.duration })}
+        </ModeChip.Segment>}>
+        <section className={css.dock} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
+          {model !== undefined && <>
+            <span className={css.sectionHeading} aria-hidden="true">{t('composer.orientation')}</span>
+            <div className={css.ratioChoices} role="group" aria-label={t('composer.orientation')} data-wide={model.aspectRatios.length > 2 || undefined}>
+              {model.aspectRatios.map(value => <button type="button" key={value} className={css.ratioChoice} aria-pressed={ratio === value}
+                onClick={() => { actions.setAspectRatio(value) }}>
+                <span className={css.ratioGlyph} aria-hidden="true"><span className={css.ratioFrame} data-ratio={value} style={{ aspectRatio: value.replace(':', ' / ') }} /></span>
+                <span>{value}</span>
+              </button>)}
             </div>
-          )}
-        </Menu>
-      </ModeChip>
-      <ModeChip>
-        <Menu open={open === 'format'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
-          anchor={<ModeChip.Segment kind="param" label={t('composer.format')} expanded={open === 'format'} onClick={() => { toggle('format') }}>
-            {`${ratio ?? '—'} · ${resolution ?? '—'}`}
-          </ModeChip.Segment>}>
-          <section className={css.dock} onKeyDown={keepMenuKeys}>
-            <label className={css.field}><span>{t('parameters.workflow')}</span><select value={settings.workflow}
-              onChange={(event) => { actions.setWorkflow(event.target.value as VideoSettings['workflow']) }}>
-              {VIDEO_TEMPLATE_IDS.map(id => <option value={id} key={id}>{t('template.standard')}</option>)}
-            </select></label>
-            {model !== undefined && <>
-              <label className={css.field}><span>{t('composer.orientation')}</span><select value={ratio} onChange={(event) => { actions.setAspectRatio(event.target.value as VideoAspectRatio) }}>
-                {model.aspectRatios.map(value => <option key={value} value={value}>{value}</option>)}
-              </select></label>
-              <label className={css.field}><span>{t('composer.resolution')}</span><select value={resolution} onChange={(event) => { actions.setResolution(event.target.value as VideoResolution) }}>
+            <div className={css.outputFields}>
+              <label className={css.outputField}><span>{t('composer.resolution')}</span><select value={resolution} onChange={(event) => { actions.setResolution(event.target.value as VideoResolution) }}>
                 {model.resolutions.map(value => <option key={value.id} value={value.id}>{value.id}</option>)}
               </select></label>
-              <details><summary>{t('composer.templates')}</summary><VideoTemplates useStore={useStore} actions={actions} t={t} hasDraft={input.draft.trim() !== ''}
-                setDraft={(text) => { inputActions.setDraft(text) }} close={() => { setOpen(null) }} /></details>
-              <details><summary>{t('parameters.advanced')}</summary>
-                <label className={css.field}><span>{t('parameters.seed')}</span><input value={settings.seed} inputMode="numeric" onChange={(event) => { actions.setSeed(event.target.value) }} /></label>
-                {model.promptSkill && <Checkbox checked={settings.promptSkill} onChange={actions.setPromptSkill} label={t('parameters.optimize')} />}
-              </details>
-            </>}
-          </section>
-        </Menu>
-      </ModeChip>
-      <ModeChip>
-        <Menu open={open === 'duration'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
-          anchor={<ModeChip.Segment kind="param" label={t('composer.duration')} expanded={open === 'duration'} onClick={() => { toggle('duration') }}>
-            {t('composer.seconds', { n: settings.duration })}
-          </ModeChip.Segment>}>
-          <div onKeyDown={keepMenuKeys}>
-            {model === undefined
-              ? <section className={css.dock}><p>{t('models.unavailable')}</p></section>
-              : <VideoDuration useStore={useStore} actions={actions} t={t} model={model} />}
-          </div>
-        </Menu>
-      </ModeChip>
-    </div>
+              <VideoDuration useStore={useStore} actions={actions} t={t} model={model} />
+            </div>
+          </>}
+        </section>
+      </Menu>
+      <ModeChip.Segment kind="param" label={t('materials.add')} icon={<IconPaperclipOutlineRegular size={14} />} onClick={() => {
+        setOpen(null)
+        pickAttachments(() => { actions.setUseImages(true) })
+      }}>{input.attachmentIds.length > 0 ? input.attachmentIds.length : undefined}</ModeChip.Segment>
+      <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />
+    </ModeChip>
+    {model !== undefined && !model.inputModes.includes(settings.inputMode) && <p className={css.error} role="alert">{t('materials.unsupported')}</p>}
     {!ready && catalog.status !== 'loading' && <div className={css.catalogError} role="alert"><span>{t('models.unavailable')}</span>
       <Button variant="outline" size="sm" onClick={reloadModels}>{t('models.retry')}</Button></div>}
   </div>

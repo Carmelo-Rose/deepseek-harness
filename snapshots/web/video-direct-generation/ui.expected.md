@@ -45,9 +45,9 @@
   - link "Download MP4":
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
 - button "Back to bottom"
-- textbox "Describe the subject, action, scene, camera movement, and sound…":
+- button "Upload attachment"
+- 'textbox "Describe the subject, action, and camera move. Add reference images on the left. Example: a girl turns in a field as the camera moves in."':
   - paragraph: 一只纸飞机穿过云层
-- button "Add"
 - button "Generate video" [disabled]
 - button "Video model": MiniMax H3
 - button "Video generation settings": 9:16 · 768p · 5s
