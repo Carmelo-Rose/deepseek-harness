@@ -59,7 +59,7 @@ export function createDeliveryNotices(ctx: Context): DeliveryNotices {
     reading = true
     const revision = generation
     try {
-      const result = await fetch('/api/video-remake/deliveries', {
+      const result = await fetch('api/video-remake/deliveries', {
         cache: 'no-store', signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(refreshMs)]),
       })
       if (!result.ok) return

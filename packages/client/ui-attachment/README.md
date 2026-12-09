@@ -33,7 +33,9 @@ Mount this plugin alongside [`ui-conversation`](../ui-conversation/README.md) an
 
 Images and generic files retain pick order in one non-wrapping horizontal rail. Every item is 64px high: an image is a 64px square thumbnail, while a generic file is a 240px-wide DeepSeek Web card with a 16px radius, blue gradient document glyph, filename, and uppercase extension plus byte size. Edge arrows page hidden overflow, the scrollbar stays hidden, and a newly added item is revealed at the rail's end. Uploading replaces a file glyph with a spinner and shows byte progress when the carrier reports it, with an indeterminate bar before the first report; failure shows retry, and removal controls appear on hover or keyboard focus while remaining visible on touch devices. An uploading image shows the same progress bar along its thumbnail's bottom edge, and a failed image upload turns the thumbnail into its retry control, except an image the Host refused, whose thumbnail explains the refusal in a tooltip that a tap or click also pins and leaves removal as the way out. Clicking an image opens the original.
 
-A composer mode can elect `conversation.input.attachments.presentation` to group its own materials. The reusable `conversation.attachments.rail` Factory renders any remaining drafts without installing another document drop handler. Image2's structured attachment presentation retains precedence.
+A composer mode can elect `conversation.input.attachments.presentation` to group its own materials. The reusable `conversation.attachments.rail` Factory renders any remaining drafts without installing another document drop handler. Image2's structured attachment presentation retains precedence. A `leading` presentation draws an add control and small thumbnails in one row above the description and sets `data-composer-leading`, which hides the toolbar add control.
+
+A mode with its own composer drop target marks it with `data-composer-file-drop`. While mounted, the full-page invitation stays hidden so the target remains visible; a drop already handled with `preventDefault()` is not added again by the document listener.
 
 ### Message images and the lightbox
 
@@ -61,7 +63,7 @@ The plugin provides the root-scoped `conversation.images.content` Factory. Its o
 
 | File | Role |
 |---|---|
-| [`src/client/ComposerAttachments.tsx`](src/client/ComposerAttachments.tsx) | Ordered image/file rail + drop overlay assembly |
+| [`src/client/ComposerAttachments.tsx`](src/client/ComposerAttachments.tsx) | Ordered image/file rail, leading add tile, and drop overlay |
 | [`src/client/drop-events.ts`](src/client/drop-events.ts) | Document drag-and-drop listeners installed by each mounted attachment view's effect |
 | [`src/AttachmentRail.tsx`](src/AttachmentRail.tsx) | Horizontal attachment overflow, wheel translation, edge arrows |
 | [`src/client/MessageImages.tsx`](src/client/MessageImages.tsx) | Per-message gallery + lightbox assembly |

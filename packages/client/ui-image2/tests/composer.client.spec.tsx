@@ -938,8 +938,8 @@ describe('Image2Dock template management', () => {
     fireEvent.dragOver(first, { dataTransfer })
     fireEvent.drop(first, { dataTransfer })
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalled() })
-    expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 2))
-      .toEqual(['tpl-transparent', 'tpl-ecommerce'])
+    expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 3))
+      .toEqual(['tpl-miniso-logo', 'tpl-transparent', 'tpl-ecommerce'])
   })
 
   it('opens the manage dialog from the track and closes it again', async () => {

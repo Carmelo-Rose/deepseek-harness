@@ -1,0 +1,16 @@
+- group "Remake materials":
+  - button "Original video": Original video drop-video.mp4
+  - button "Remove Original video"
+  - button "Product images": Product images drop-product.png
+  - button "Move to person photos"
+  - button "Remove Product images"
+  - button "Person photos": Person photos drop-person.png
+  - button "Move to product images"
+  - button "Remove Person photos"
+- textbox "Describe what you want to build, / commands, @ files or sessions":
+  - paragraph
+- button "Add"
+- button "Replace person and product": Person + product
+- button "Back to video generation"
+- button "More"
+- button "Send message"

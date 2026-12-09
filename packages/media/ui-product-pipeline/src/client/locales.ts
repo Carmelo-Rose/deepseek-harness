@@ -132,6 +132,9 @@ export const zh = {
   'template.beta': 'Beta 实验模板（{count}）',
   'template.disabled': '不适用于「{label}」',
   'template.provider': '提供者：{name}',
+  'template.uses': '{count}',
+  'template.uses.hint': '已用 {count} 次',
+  'template.uses.total': '各登录名合计 {count} 次',
   // The guide that holds the template section's place for `main-sku`, so the
   // panel keeps its shape instead of growing a section mid-conversation.
   'template.guide.title': '无需选择模板',
@@ -370,6 +373,9 @@ export const en = {
   'template.beta': 'Beta templates ({count})',
   'template.disabled': 'Does not serve "{label}"',
   'template.provider': 'Provider: {name}',
+  'template.uses': '{count}',
+  'template.uses.hint': 'Used {count} times',
+  'template.uses.total': 'Total across logins: {count}',
   'template.guide.title': 'No detail template needed',
   'template.preview.aria': 'Enlarge preview: {name}',
   'template.preview.failed': 'Could not load a template image. Refresh templates to retry.',

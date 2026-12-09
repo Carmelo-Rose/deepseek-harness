@@ -27,6 +27,17 @@
   height: 64px;
 }
 
+.itemRoom {
+  height: auto;
+  padding-top: 8px;
+}
+
+@media (hover: hover) {
+  .itemRoom:hover {
+    z-index: 1;
+  }
+}
+
 .thumbnail {
   width: 64px;
   height: 64px;

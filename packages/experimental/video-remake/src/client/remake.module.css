@@ -2,8 +2,6 @@
 .menu [role='menuitem'] { min-height: 48px; }
 .business { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .business svg { flex: none; color: var(--dsw-alias-label-secondary); }
-.choice { display: grid; gap: 2px; min-width: 0; font-weight: 500; }
-.choiceDetail { color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 400; }
 .choiceIcon {
   display: grid;
   place-items: center;
@@ -87,6 +85,8 @@
 .fileName { overflow: hidden; color: var(--dsw-alias-label-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .addIcon { flex: none; margin-inline-start: auto; color: var(--dsw-alias-label-secondary); }
 .feedback { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
+.dropChoice { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.dropChoice button { border: 0; border-radius: var(--dsw-radius-sm); padding: 4px 8px; color: inherit; background: var(--dsw-alias-interactive-bg-hover); cursor: pointer; font: inherit; }
 
 @media (hover: hover) {
   .tile:has(.pick:not(:disabled):hover), .remove:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -142,11 +142,8 @@
 }
 .deliveryVideo { inline-size: 100%; max-block-size: min(480px, 55vh); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
-.unreadDelivery {
-  inline-size: 6px;
-  block-size: 6px;
+.rowTag {
   flex: none;
+  display: inline-flex;
   align-self: center;
-  border-radius: 50%;
-  background: var(--dsw-alias-state-business-primary);
 }

@@ -130,7 +130,7 @@ describe('GenerateVideoRow', () => {
     render(<GenerateVideoRow {...seats} inputActions={{ ...seats.inputActions, setDraft }} />)
     fireEvent.click(screen.getByRole('button', { name: '重新编辑' }))
     expect(setDraft).toHaveBeenCalledWith('纸飞机掠过云层')
-    expect(restore).toHaveBeenCalledWith({ prompt: '纸飞机掠过云层', model: null, aspectRatio: '9:16', resolution: '1080p', duration: 8, inputMode: 'references', seed: undefined, promptSkill: true, startSeconds: 0, requireAudio: false })
+    expect(restore).toHaveBeenCalledWith({ prompt: '纸飞机掠过云层', model: null, aspectRatio: '9:16', resolution: '1080p', duration: 8, inputMode: 'references', seed: '', promptSkill: true, startSeconds: 0, requireAudio: false })
     expect(seats.activate).toHaveBeenCalledOnce()
   })
 })
