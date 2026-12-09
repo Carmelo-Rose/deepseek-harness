@@ -130,10 +130,13 @@ export function apply(ctx: Context): void {
           if (binding === undefined) return { kind: 'error' as const, text: t('submit.unavailable') }
           const attachments = ctx.conversation.resolveDraftAttachments(request.attachmentIds)
           const files = attachments.filter(item => item.kind === 'file')
-          if (materials.inputMode !== 'frames' && (materials.inputMode !== 'references' || materials.useImages)
+          const loneReference = files.length === 1 && files[0] !== undefined && /\.mp4$/iu.test(files[0].file.name)
+          const inputMode = materials.inputMode === 'references' && materials.acceptsReferenceVideo && loneReference
+            ? 'video-reference' : materials.inputMode
+          if (inputMode !== 'frames' && (inputMode !== 'references' || materials.useImages)
             && attachments.length - files.length > materials.maxImages) return { kind: 'error' as const, text: t('materials.tooManyImages', { n: materials.maxImages }) }
-          if (materials.inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
-          if (materials.inputMode === 'video-reference') {
+          if (inputMode !== 'video-reference' && files.length > 0) return { kind: 'error' as const, text: t('submit.imagesOnly') }
+          if (inputMode === 'video-reference') {
             const cited = citedReferenceVideo(
               attachments,
               request.references.filter(item => item.source === GENERATE_VIDEO_REFERENCE_SOURCE),
@@ -143,24 +146,25 @@ export function apply(ctx: Context): void {
               return { kind: 'error' as const, text }
             }
           }
-          if (materials.inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
+          if (inputMode !== 'references' && materials.audioUrls.trim()) return { kind: 'error' as const, text: t('materials.exclusive') }
+          if (inputMode === 'frames' && (attachments.length !== 2 || materials.firstFrameIndex === materials.lastFrameIndex
             || !attachments[materials.firstFrameIndex] || !attachments[materials.lastFrameIndex])) {
             return { kind: 'error' as const, text: t('materials.framesRequired') }
           }
           try {
-            const ids = materials.inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
+            const ids = inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
             const encoded = await ctx.conversation.serializeDraftAttachments(ids)
             if (request.signal.aborted || ctx.sessions.binding(sessionId) !== binding) return { kind: 'error' as const, text: t('submit.unavailable') }
             const images = encoded.attachments.flatMap(part => part.type === 'image' ? [{
               mediaType: part.mediaType, data: part.data, ...(part.name === undefined ? {} : { name: part.name }),
             }] : [])
             let input: DirectVideoInput
-            if (materials.inputMode === 'frames') {
+            if (inputMode === 'frames') {
               const firstFrame = images[materials.firstFrameIndex]
               const lastFrame = images[materials.lastFrameIndex]
               if (firstFrame === undefined || lastFrame === undefined) return { kind: 'error' as const, text: t('materials.framesRequired') }
               input = { kind: 'frames', firstFrame, lastFrame }
-            } else if (materials.inputMode === 'video-reference') {
+            } else if (inputMode === 'video-reference') {
               const source = encoded.attachments.find(part => part.type === 'file')
               if (source?.type !== 'file') return { kind: 'error' as const, text: t('materials.videoRequired') }
               input = { kind: 'video-reference', images, videoReceiptId: source.receiptId as Extract<DirectVideoInput, { kind: 'video-reference' }>['videoReceiptId'],

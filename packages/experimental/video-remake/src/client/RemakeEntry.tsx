@@ -45,8 +45,12 @@ type ModeMenuProps = Pick<PropsRuntime<'conversation.video-generation.identity'>
 
 function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
   return [
-    { id: 'product', label: t('product'), icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
-    { id: 'both', label: t('both'), icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
+    { id: 'product', label: <span className={css.choice}>
+      <span>{t('product')}</span><span className={css.choiceDetail} aria-hidden>{t('productDetails')}</span>
+    </span>, icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
+    { id: 'both', label: <span className={css.choice}>
+      <span>{t('both')}</span><span className={css.choiceDetail} aria-hidden>{t('bothDetails')}</span>
+    </span>, icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
   ]
 }
 
@@ -231,7 +235,12 @@ function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<
     </button>
     {selected !== undefined && role !== 'source' && moveImage !== undefined && <Tooltip label={t(role === 'person' ? 'moveToProduct' : 'moveToPerson')} portal side="top">
       <button type="button" className={css.remove} disabled={busy} aria-label={t(role === 'person' ? 'moveToProduct' : 'moveToPerson')}
-        onClick={() => { const item = files[0]; if (item !== undefined) moveImage(item.id) }}>{role === 'person'
+        onClick={() => {
+          const item = files[0]
+          /* v8 ignore next -- the move button is mounted only when this tile has a file */
+          if (item === undefined) return
+          moveImage(item.id)
+        }}>{role === 'person'
           ? <IconChevronLeftOutlineRegular size={14} aria-hidden /> : <IconChevronRightOutlineRegular size={14} aria-hidden />}</button>
     </Tooltip>}
     {selected !== undefined && <Tooltip label={t('remove', { label })} portal side="top">

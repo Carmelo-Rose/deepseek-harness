@@ -145,7 +145,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const generation = page.getByRole('button', { name: 'Generate video', exact: true })
         await generation.waitFor()
         expect(await page.getByRole('button', { name: 'Material settings', exact: true }).count()).toBe(0)
-        const output = page.getByRole('button', { name: 'Ratio and resolution', exact: true })
+        const output = page.getByRole('button', { name: 'Video generation settings', exact: true })
         const model = page.getByRole('button', { name: 'Video model', exact: true })
         const editor = page.locator('[data-composer-input][contenteditable="true"]').last()
         await editor.fill(generationPrompt)
@@ -153,18 +153,16 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         const menu = page.getByRole('menu')
         await expect.poll(() => output.innerText()).toContain('9:16')
         await output.click()
-        // Format menu owns ratio/resolution; hat remake must not leak into generation controls.
+        // Parameter menu owns ratio/resolution; hat remake must not leak into generation controls.
         expect(await menu.getByText('Hat video remake', { exact: true }).count()).toBe(0)
-        await menu.getByRole('combobox', { name: 'Orientation', exact: true }).selectOption('16:9')
+        await menu.getByRole('button', { name: '16:9', exact: true }).click()
         await expect.poll(() => output.innerText()).toContain('16:9')
         await page.keyboard.press('Escape')
-        await page.getByRole('button', { name: 'Material mode', exact: true }).click()
         const chooserPromise = page.waitForEvent('filechooser')
         await page.getByRole('button', { name: 'Add materials', exact: true }).click()
         await (await chooserPromise).setFiles({ name: 'generation.png', mimeType: 'image/png', buffer: pixel })
         const generationImage = page.getByRole('group', { name: 'Pending attachments' }).getByRole('img', { name: 'generation.png', exact: true })
         await generationImage.waitFor()
-        // Material menu may still be closing after the paperclip handoff; clear it before the remake menu.
         await page.keyboard.press('Escape')
         await expect.poll(() => page.getByRole('menu').count()).toBe(0)
         const chooseRemake = async (): Promise<void> => {
