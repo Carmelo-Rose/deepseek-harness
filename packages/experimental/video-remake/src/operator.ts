@@ -73,7 +73,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
             let session = ctx.sessions.get(sessionId)
             if (session === undefined) {
               if (await ctx.sessionPersistence.stat(sessionId) === undefined) {
-                if (record.stage === 'delivered') { reply(409, { error: 'operator task not recorded' }); return }
+                if (record.stage === 'delivered' || record.stage === 'reply') { reply(409, { error: 'operator task not recorded' }); return }
                 await ctx.sessionController.create({ sessionId, workspaceId: workspace.id })
                 session = ctx.sessions.get(sessionId)
               } else {
@@ -89,13 +89,16 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
               await workspace.attachSession(sessionId)
             }
             const records = projection.stateOf(session).filter(job => job.jobId === record.jobId)
-            const existing = records.find(job => job.stage === record.stage)
-            if (records.some(job => job.mode !== record.mode) || (record.stage === 'delivered' && records.length === 0)
+            const existing = record.stage === 'reply'
+              ? records.find(job => job.stage === 'reply' && job.replyId === record.replyId)
+              : records.find(job => job.stage === record.stage)
+            if (records.some(job => job.mode !== record.mode)
+              || ((record.stage === 'delivered' || record.stage === 'reply') && records.length === 0)
               || (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(record))) {
               reply(409, { error: 'operator task conflicts with recorded job' }); return
             }
             if (existing === undefined) {
-              if (record.stage !== 'delivered') {
+              if (record.stage === 'waiting' || record.stage === 'ready') {
                 const titles = ctx.get('sessionTitle')
                 if (titles !== undefined && titles.get(session) === undefined) titles.rename(session, date)
                 await ctx.workspaceRegistry.unarchiveSession(sessionId)

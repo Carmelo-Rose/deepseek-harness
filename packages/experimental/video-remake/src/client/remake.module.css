@@ -103,47 +103,117 @@
   .remove { width: 34px; }
 }
 
-.card { display: grid; gap: 10px; min-width: 0; }
 .card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
   max-inline-size: 100%;
-  padding: 12px;
+  padding: 12px 14px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-base);
   font-size: 13px;
 }
-.card header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .card strong { font-weight: 500; overflow-wrap: anywhere; }
 .card p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .card code { user-select: text; }
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 6px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
+  font-size: 12px;
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+.step[data-done] { color: var(--dsw-alias-label-primary); }
+.stepLine {
+  flex: 1;
+  min-inline-size: 10px;
+  block-size: 1px;
+  background: var(--dsw-alias-border-l2);
+}
+.replyList { display: grid; gap: 6px; }
+.replyBubble {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-state-business-tertiary);
+  font-size: 12px;
+}
+.replyBody { display: flex; flex-wrap: wrap; gap: 2px 8px; min-inline-size: 0; }
+.replyAuthor { font-weight: 500; color: var(--dsw-alias-state-business-primary); }
+.replyTime { flex: none; color: var(--dsw-alias-label-secondary); }
 .deliveryCard {
   display: grid;
   gap: 12px;
   min-inline-size: 0;
-  padding: 12px;
+  padding: 12px 14px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-base);
   font-size: 13px;
 }
-.deliveryHeader { display: grid; gap: 4px; scroll-margin-block: 12px; }
-.deliveryHeader strong { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; }
+.deliveryHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  scroll-margin-block: 12px;
+}
+.deliveryHeader strong { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; }
 .deliveryHeader svg { flex: none; color: var(--dsw-alias-state-success-primary); }
-.deliveryHeader > span, .deliveryCard p { color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
-.deliveryCard p { margin: 0; }
+.deliveryFilename, .deliveryFeedback { color: var(--dsw-alias-label-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.deliveryCard p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .deliveryCard code { user-select: text; }
 .previewArea {
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 8px;
-  min-block-size: 96px;
-  padding: 12px;
+  min-block-size: 120px;
+  padding: 14px;
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-module-platform);
 }
-.deliveryVideo { inline-size: 100%; max-block-size: min(480px, 55vh); }
-.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; }
+.deliveryVideo {
+  inline-size: 100%;
+  max-block-size: min(480px, 55vh);
+  border-radius: var(--dsw-radius-sm);
+  background: #000000;
+}
+.deliveryPathRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 6px 8px 6px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.deliveryPath {
+  flex: 1;
+  min-inline-size: 140px;
+  font-size: 12px;
+  font-family: var(--dsw-font-family-mono, monospace);
+}
+.deliveryPathActions { display: flex; align-items: center; gap: 8px; flex: none; }
 .rowTag {
   flex: none;
   display: inline-flex;
