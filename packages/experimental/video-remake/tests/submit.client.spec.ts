@@ -14,10 +14,11 @@ it('stages and submits a person-only request without a product image', async () 
   await submitRemake('session', { jobId: 'job', mode: 'person', notes: '', files: [
     { role: 'source', file: video }, { role: 'person', file: person },
   ] }, new AbortController().signal)
-  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toMatchObject({ sessionId: 'session', mode: 'person', files: [
+  const init = fetch.mock.calls[0]![1] as RequestInit
+  expect(JSON.parse(init.body as string)).toMatchObject({ sessionId: 'session', mode: 'person', files: [
     { role: 'source', name: 'source.mp4' }, { role: 'person', name: 'person.png' },
   ] })
-  expect(fetch.mock.calls.map(call => call[0])).toEqual([
+  expect(fetch.mock.calls.map(call => call[0] as string)).toEqual([
     'api/video-remake/jobs', 'api/video-remake/jobs/job/files/0', 'api/video-remake/jobs/job/files/1',
     'api/video-remake/jobs/job/submit',
   ])
