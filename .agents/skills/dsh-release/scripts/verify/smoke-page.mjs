@@ -131,14 +131,8 @@ try {
   }
   await page.screenshot({ path: join(outDir, 'templates.png') })
   await panel.getByRole('button', { name: '关闭设置面板', exact: true }).click()
-  await page.getByRole('button', { name: '提需求', exact: true }).click()
-  const request = page.getByRole('dialog', { name: '提需求', exact: true })
-  await request.getByLabel('需求标题', { exact: true }).fill('发布验收：表单可用性检查（不提交）')
-  await request.getByLabel('需求描述', { exact: true }).fill('仅核对输入和提交按钮状态，关闭表单，不创建 GitHub Issue。')
-  if (await request.getByRole('button', { name: '提交需求', exact: true }).isDisabled()) throw new Error('feature request form remains unavailable')
-  await page.screenshot({ path: join(outDir, 'feature-request.png') })
-  await request.getByRole('button', { name: '关闭', exact: true }).click()
-  console.log('PASS  feature request entry and form usable; nothing submitted')
+  if (await page.getByRole('button', { name: '提需求', exact: true }).count() !== 0) throw new Error('feature request entry is still present')
+  console.log('PASS  feature request entry absent')
   // Product compliance folder intake: the real chip must offer the folder picker. No file is chosen, nothing is submitted.
   const complianceEntry = page.getByRole('button', { name: '打开商品违禁检测', exact: true })
   if (await complianceEntry.isVisible()) await complianceEntry.click({ timeout: 15000 })
