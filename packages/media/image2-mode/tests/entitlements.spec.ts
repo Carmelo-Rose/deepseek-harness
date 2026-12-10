@@ -570,7 +570,11 @@ describe('reference-model entitlement and usage', () => {
     ])
     const requests = vi.mocked(fetch).mock.calls
       .filter(([url]) => typeof url === 'string' && url.endsWith('/generate'))
-      .map(([, init]) => JSON.parse(String(init?.body)) as { model: string })
+      .map(([, init]) => {
+        const body = init?.body
+        if (typeof body !== 'string') throw new TypeError('generate request body is not a string')
+        return JSON.parse(body) as { model: string }
+      })
     expect(requests.map(body => body.model).sort()).toEqual(['gpt-image-2.6', 'nano-banana-2.1'])
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
   })

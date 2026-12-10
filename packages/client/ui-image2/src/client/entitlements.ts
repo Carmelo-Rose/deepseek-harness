@@ -66,7 +66,7 @@ function narrow<T>(view: Image2EntitlementView, key: string, vocabulary: readonl
  */
 export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitlements {
   const hdSizes = narrow(view, 'image2.hdSize', IMAGE2_HD_SIZES)
-  const referenceModels = narrow(view, 'image2.referenceModel', IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES).filter(model => {
+  const referenceModels = narrow(view, 'image2.referenceModel', IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES).filter((model) => {
     const size = image2ReferenceSize(model)
     return size === undefined || hdSizes.includes(size)
   })

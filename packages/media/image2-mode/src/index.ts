@@ -1259,7 +1259,7 @@ export class Image2ModeService extends TypertRemoteService {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
     const policy = this.entitlements
-    const referenceChoices = image2ReferenceChoices(selection.model).filter(model => {
+    const referenceChoices = image2ReferenceChoices(selection.model).filter((model) => {
       const size = image2ReferenceSize(model)
       return (input.referenceModels === undefined || input.referenceModels.includes(model))
         && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
