@@ -62,17 +62,16 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 
 | UI 模型 | 清晰度 | 厂商 `model` | `imageSize` |
 |---|---|---|---|
-| GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
-| GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K` |
+| GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
+| GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
 | GPT Image 2.6 | 高清 1K（界面：标准） | `gpt-image-2.6` | `1K` |
-| GPT Image 2.6 Flare | 高清 2K / 4K | `gpt-image-2.6-flare` | `2K` / `4K` |
 | GPT Image 2.6 Sunburst | 高清 2K / 4K | `gpt-image-2.6-sunburst` | `2K` / `4K` |
 | Nano Banana 2.1 | 高清 2K / 4K | `nano-banana-2.1` | `2K` / `4K` |
 | Nano Banana 3 | 高清 2K / 高清 4K | `nano-banana-3` | `2K` / `4K` |
 
-默认模型为 GPT Image 2.6 的 1K 档。输入框显示「标准」，请求发送 `imageSize: '1K'`。GPT Image 2 提供标准和高清 4K。其 4K VIP 路由默认使用中等算力，支持透明背景。GPT Image 2.6 Flare 和 Sunburst 提供 2K 和 4K，选中时默认 2K，支持 `auto`、`low`、`medium` 和 `high` 算力档。内核以 `宽x高` 发送尺寸。Nano Banana 2.1 和 Nano Banana 3 提供 2K 和 4K。Nano Banana 3 也支持透明背景。历史记录保留原模型和尺寸。复用旧设置时，GPT Image 2.5 改用 GPT Image 2.6 1K，2.5 Sunburst 改用同尺寸的 2.6 Sunburst，透明图改用 GPT Image 2 高清 4K。旧 Nano Banana 2.1 标准和 Nano Banana 3 1K 选择改用 2K。`retrySlot` 复用已记录的提示词、比例和参考图，也可用可选的 `model` 为该槽位指定模型。
+默认模型为 GPT Image 2.5 标准档。GPT Image 2.5 Sunburst 支持透明背景，默认高算力。GPT Image 2.6 的 1K 档在输入框显示「标准」，请求发送 `imageSize: '1K'`。GPT Image 2.6 Sunburst 在选中时默认 2K，支持 `auto`、`low`、`medium` 和 `high` 算力档，内核以 `宽x高` 发送尺寸。Nano Banana 3 也支持透明背景。历史记录保留原模型和尺寸。复用 GPT Image 2 标准档时改用 GPT Image 2.5，高清档改用同尺寸、同背景的 2.5 Sunburst。GPT Image 2.6 Flare 改用同尺寸的 2.6 Sunburst。旧 Nano Banana 2.1 标准和 Nano Banana 3 1K 选择改用 2K。`retrySlot` 复用已记录的提示词、比例和参考图，也可用可选的 `model` 为该槽位指定模型。
 
-`includeReferenceModels` 默认关闭。开启后，Host 按 `referenceModels` 指定的子集与主任务并行生成。省略子集表示生成全部获准的对照图，空清单表示跳过。可用参考模型为 GPT Image 2、GPT Image 2.6、Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1。主模型及 GPT Image 2.6 的各变体会排除自身所属的参考系列。旧参考模型仍可在历史结果中查看。参考图共用编译后的提示词、比例和参考图，按槽位分配母版时使用第一个槽位的参考图。GPT Image 2.6 与 Nano Banana 2.1 对照分别使用 1K 和 2K。每个参考结果有独立状态，按各自的模型和尺寸权益准入，仅对已提交的图片计量。
+`includeReferenceModels` 默认关闭。开启后，Host 按 `referenceModels` 指定的子集与主任务并行生成。省略子集表示生成全部获准的对照图，空清单表示跳过。可用参考模型为 GPT Image 2.5、GPT Image 2.6、Nano Banana Fast、Nano Banana 2 Lite、Nano Banana 2.1 和 Nano Banana 3。主模型及 GPT Image 2.6 的各变体会排除自身所属的参考系列。旧参考模型仍可在历史结果中查看。参考图共用编译后的提示词、比例和参考图，按槽位分配母版时使用第一个槽位的参考图。GPT Image 2.6 对照使用 1K，Nano Banana 2.1 与 Nano Banana 3 对照使用 2K。每个参考结果有独立状态，按各自的模型和尺寸权益准入。同尺寸的主图槽位和对照图共用可用尺寸额度，仅对已提交的图片计量。
 
 ```yaml
 - id: image2-mode
@@ -93,7 +92,7 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 <a id="session-events"></a>
 ## 会话事件
 
-每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段，GPT Image 2.6 使用可选的 `modelV4` 字段；原有 `model`、`modelV2` 与 `modelV3` 的字面量集合保持不变，旧读取方可以忽略扩展字段。Nano Banana 3 使用任务或重试槽位上的可选字段 `modelV6`。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 GPT Image 2.6 参考的任务写入 `referenceModelsV4`。含 Nano Banana 2.1 参考且不含 GPT Image 2.6 的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含这两个 id 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV4`、`referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这些可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段，GPT Image 2.6 使用可选的 `modelV4` 字段；原有 `model`、`modelV2` 与 `modelV3` 的字面量集合保持不变，旧读取方可以忽略扩展字段。Nano Banana 3 使用任务或重试槽位上的可选字段 `modelV6`。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 GPT Image 2.6 参考的任务写入 `referenceModelsV4`。含 Nano Banana 2.1 参考且不含 GPT Image 2.6 的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含这两个 id 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。含 Nano Banana 3 对照的任务将完整结果写入 `snapshot.referenceModelsV5`，旧字段仍保留可识别的部分。显式选择 Nano Banana 3 时，完整选择写入事件顶层的 `referenceModelsV2`，旧字段仍保留兼容子集。当前读取方优先使用完整字段。较旧事件没有这些可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
 ## 拆分图片图层
 

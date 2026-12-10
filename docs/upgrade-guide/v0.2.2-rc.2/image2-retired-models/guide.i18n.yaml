@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.2/image2-retired-models/guide.md
 /:
-  en: 5537601f61d49787
-  zh: da4bc04523020dbd
-/migrate-image2-roles-from-gpt-image-2-5:
-  en: b0864ba652aa2726
-  zh: 6a05664ad3e74a68
-/migrate-image2-roles-from-gpt-image-2-5/change:
-  en: fc388ff309c5e488
-  zh: dc28547d8e183aa0
-/migrate-image2-roles-from-gpt-image-2-5/migration:
-  en: d0f979f1e0cec882
-  zh: b30f214c2d98abff
+  en: 19a35fd0d7679133
+  zh: c597007241b9bc7e
+/migrate-image2-roles-from-gpt-image-2-and-2-6-flare:
+  en: 4c7a9fe4fd8ac514
+  zh: 4010a183756af103
+/migrate-image2-roles-from-gpt-image-2-and-2-6-flare/change:
+  en: 9997c6ca8de8a98b
+  zh: 14f9c1bcc85b3c4e
+/migrate-image2-roles-from-gpt-image-2-and-2-6-flare/migration:
+  en: daf3fdf7dbbee281
+  zh: b28251306bb1fba0

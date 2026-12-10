@@ -15,7 +15,9 @@ import type {} from '@deepseek-ai/dsh-entitlement-policy/types'
 import type {
   Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, image2ReferenceChoices, image2ReferenceSize,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
   image2WithDefaultEffort,
@@ -63,18 +65,21 @@ function narrow<T>(view: Image2EntitlementView, key: string, vocabulary: readonl
  * @returns the permitted primary/reference models, HD sizes, and slot counts.
  */
 export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitlements {
+  const hdSizes = narrow(view, 'image2.hdSize', IMAGE2_HD_SIZES)
+  const referenceModels = narrow(view, 'image2.referenceModel', IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES).filter((model) => {
+    const size = image2ReferenceSize(model)
+    return size === undefined || hdSizes.includes(size)
+  })
   return {
     models: narrow(view, 'image2.model', IMAGE2_MODEL_CHOICES),
-    referenceModels: narrow(view, 'image2.referenceModel', IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES),
-    hdSizes: narrow(view, 'image2.hdSize', IMAGE2_HD_SIZES),
+    referenceModels,
+    hdSizes,
     variants: narrow(view, 'image2.variants', IMAGE2_VARIANT_COUNTS),
   }
 }
 
 /**
- * Reference models available for the current primary and account. GPT Image 2.6
- * requires 1K permission and Nano Banana 2.1 requires 2K permission, matching
- * the Host's charges.
+ * Limit the account's reference models to comparisons for this primary.
  * @param primary - the selected primary model.
  * @param entitlements - the permitted option sets.
  * @returns the runnable reference models, in result order.
@@ -83,11 +88,7 @@ export function image2PermittedReferenceChoices(
   primary: Image2ModelChoice,
   entitlements: Image2Entitlements,
 ): readonly Image2ReferenceModelChoice[] {
-  return image2ReferenceChoices(primary).filter(model =>
-    entitlements.referenceModels.includes(model)
-    && (model !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
-    && (model !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')),
-  )
+  return image2ReferenceChoices(primary).filter(model => entitlements.referenceModels.includes(model))
 }
 
 /**
