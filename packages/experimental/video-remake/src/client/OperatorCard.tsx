@@ -31,7 +31,7 @@ function TenantHeading({ taskUrl, submitter, tenantName, label }: {
   useEffect(() => {
     if (taskUrl === undefined || (tenantName !== undefined && tenantName !== submitter)) return
     const request = new AbortController()
-    void fetch(taskUrl, { signal: request.signal }).then(async response => {
+    void fetch(taskUrl, { signal: request.signal }).then(async (response) => {
       if (!response.ok) return
       const job: unknown = await response.json()
       if (!request.signal.aborted && typeof job === 'object' && job !== null && 'tenantDisplayName' in job
