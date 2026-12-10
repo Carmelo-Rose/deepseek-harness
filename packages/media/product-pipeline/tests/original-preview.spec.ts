@@ -247,3 +247,31 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('reports per
     await chmod(directory, 0o700)
   }
 })
+
+it('lists direct images in an operations product folder and still reads 原图 for a brand', async () => {
+  const { workspace, source, read } = await fixture()
+  const operations = '【商品套图-原图-运营】'
+  const operationsRoot = join(workspace, operations)
+  const code = 'PD62610294'
+  const product = join(operationsRoot, code)
+  await mkdir(join(product, '原图'), { recursive: true })
+  await writeFile(join(product, '原图', 'nested.png'), '')
+  for (const name of ['照片10.PNG', '照片2.jpeg', '照片1.jpg', '.private.jpg', 'notes.txt']) {
+    await writeFile(join(product, name), '')
+  }
+  await mkdir(join(operationsRoot, 'EMPTY1'))
+  const preview = (relativePath: string, root?: string): Promise<Response> => {
+    const params = new URLSearchParams({ relativePath })
+    const request = new Request(`http://localhost${PRODUCT_ORIGINAL_PREVIEW_PATH}?${params}`)
+    return handleProductOriginalPreviewHttp(request, source, [business],
+      root === undefined ? undefined : { operationsRoot: root })
+  }
+  expect((await preview(`${operations}/${code}`)).status).toBe(404)
+  expect((await listed(await preview(`${operations}/${code}`, operationsRoot))).files)
+    .toEqual(['照片1.jpg', '照片2.jpeg', '照片10.PNG'])
+  expect(await listed(await preview(`${operations}/EMPTY1`, operationsRoot))).toEqual({ files: [], versions: {} })
+  expect((await preview(`${operations}/${code}/原图`, operationsRoot)).status).toBe(404)
+  await writeFile(join(source, ...relativePath.split('/'), '原图', 'brand.jpg'), '')
+  expect((await listed(await preview(relativePath, operationsRoot))).files).toEqual(['brand.jpg'])
+  expect((await listed(await read())).files).toEqual(['brand.jpg'])
+})
