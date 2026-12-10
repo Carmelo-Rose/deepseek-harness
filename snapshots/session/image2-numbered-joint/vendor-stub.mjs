@@ -1,7 +1,6 @@
 /**
- * Local HTTP stand-in for the image vendor. It records how many images each
- * generate POST carried, then returns HTTP 500. Nothing here is a generated
- * image, and no request is forwarded.
+ * Local HTTP stand-in that records the model, size and reference count of each
+ * generate POST before returning HTTP 500.
  */
 
 import { createServer } from 'node:http'
@@ -10,7 +9,7 @@ import { join } from 'node:path'
 
 export const name = 'image2-vendor-stub'
 
-/** @type {{ path: string, imageCount: number }[]} */
+/** @type {{ path: string, imageCount: number, model?: string, imageSize?: string }[]} */
 const posts = []
 
 /** Replace the workspace observation. The snapshot compares these exact bytes. */
@@ -26,15 +25,17 @@ export function apply(ctx) {
     const chunks = []
     request.on('data', (chunk) => { chunks.push(chunk) })
     request.on('end', () => {
-      let imageCount = -1
+      /** @type {(typeof posts)[number]} */
+      const post = { path: request.url ?? '', imageCount: -1 }
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-        imageCount = Array.isArray(body.images) ? body.images.length : 0
+        post.imageCount = Array.isArray(body.images) ? body.images.length : 0
+        if (typeof body.model === 'string') post.model = body.model
+        if (typeof body.imageSize === 'string') post.imageSize = body.imageSize
       } catch (error) {
         void error
-        imageCount = -1
       }
-      posts.push({ path: request.url ?? '', imageCount })
+      posts.push(post)
       publish()
       response.writeHead(500, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ error: 'local stub refuses vendor generation' }))

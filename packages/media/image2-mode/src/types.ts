@@ -52,7 +52,7 @@ export type Image2SlotCount = Image2VariantCount | 3 | 5 | 7
  */
 export const IMAGE2_MODEL_CHOICES = [
   'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-sunburst', 'gpt-image-2.6',
-  'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'nano-banana-2.1',
+  'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'nano-banana-2.1', 'nano-banana-3',
 ] as const
 
 /** One model the Image2 UI offers. */
@@ -106,8 +106,8 @@ export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
  * (2K/4K), `gpt-image-2.6` is HD-only at 1K, `gpt-image-2.6-flare` and
  * `gpt-image-2.6-sunburst` are HD-only at 2K/4K (pixel-dimension routes, like
  * Sunburst; 1K is not a legal size for them), and `nano-banana-2.1` offers HD
- * 2K/4K. Durable readers separately accept older Nano Banana 2.1 standard
- * selections.
+ * 2K/4K. Nano Banana 3 offers HD 1K/2K/4K. Durable readers accept older
+ * Nano Banana 2.1 standard selections.
  */
 export interface Image2ModelCapability {
   /** True when standard quality is legal for this model. */
@@ -125,6 +125,7 @@ export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image
   'gpt-image-2.6-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'gpt-image-2.6-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'nano-banana-2.1': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'nano-banana-3': { supportsStandard: false, hdSizes: ['1K', '2K', '4K'] },
 }
 
 /**
@@ -169,6 +170,7 @@ export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, reado
   'gpt-image-2.6-flare': ['auto', 'low', 'medium', 'high'],
   'gpt-image-2.6-sunburst': ['auto', 'low', 'medium', 'high'],
   'nano-banana-2.1': [],
+  'nano-banana-3': [],
 }
 
 /**
@@ -279,6 +281,10 @@ export type Image2JobEventModelV5 =
   | ({ readonly model: Image2JobEventModelChoiceV5; readonly quality: 'standard' } & Image2ModelAxes)
   | ({ readonly model: Image2JobEventModelChoiceV5; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes)
 
+/** Nano Banana 3 selections stored in `modelV6`. */
+export type Image2JobEventModelV6 =
+  { readonly model: 'nano-banana-3'; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes
+
 /** The Image2 default: GPT Image 2.5 at standard quality, opaque, vendor-default effort. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
   model: 'gpt-image-2.5',
@@ -306,6 +312,7 @@ const IMAGE2_STANDARD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefi
   'gpt-image-2.6-flare': undefined,
   'gpt-image-2.6-sunburst': undefined,
   'nano-banana-2.1': 'nano-banana-2.1',
+  'nano-banana-3': undefined,
 }
 
 /** Vendor model id for one UI model at HD quality; absent when it has none. */
@@ -317,6 +324,7 @@ const IMAGE2_HD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> 
   'gpt-image-2.6-flare': 'gpt-image-2.6-flare',
   'gpt-image-2.6-sunburst': 'gpt-image-2.6-sunburst',
   'nano-banana-2.1': 'nano-banana-2.1',
+  'nano-banana-3': 'nano-banana-3',
 }
 
 /**
@@ -487,6 +495,7 @@ export type Image2JobEventSlot = Omit<Image2JobSlot, 'model' | 'errorSource'> & 
   readonly modelV3?: Image2JobEventModelV3
   readonly modelV4?: Image2JobEventModelV4
   readonly modelV5?: Image2JobEventModelV5
+  readonly modelV6?: Image2JobEventModelV6
 }
 
 /** Image2 job checkpoint stored in the Session log. */
@@ -577,6 +586,8 @@ export interface Image2JobEventData {
   readonly modelV4?: Image2JobEventModelV4
   /** GPT Image 2.6 Flare and Sunburst selections. Older readers ignore this optional field. */
   readonly modelV5?: Image2JobEventModelV5
+  /** Nano Banana 3 selections. Older readers ignore this optional field. */
+  readonly modelV6?: Image2JobEventModelV6
   /** Whether this run also called the reference models from {@link image2ReferenceChoices}. */
   readonly includeReferenceModels?: boolean
   /** Requested reference subset; absent on older clients means all applicable models. */
@@ -594,8 +605,8 @@ export interface Image2JobEventData {
   readonly snapshot: Image2JobEventSnapshot
 }
 
-/** Current Image2 job-event value with both persisted model fields normalized. */
-export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 'modelV2' | 'modelV3' | 'modelV4' | 'modelV5' | 'snapshot'> {
+/** Current Image2 job-event value with the persisted model fields normalized. */
+export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 'modelV2' | 'modelV3' | 'modelV4' | 'modelV5' | 'modelV6' | 'snapshot'> {
   readonly model?: Image2ModelSelection
   readonly snapshot: Image2JobSnapshot
 }
@@ -603,8 +614,8 @@ export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 
 /**
  * Encode current Image2 job state while retaining the original event fields.
  * GPT Image 2 uses `modelV2`. Nano Banana 2.1 uses `modelV3`. GPT Image 2.6
- * uses `modelV4`. GPT Image 2.6 Flare and Sunburst use `modelV5`. GPT Image 2.5
- * and Sunburst keep using `model`.
+ * uses `modelV4`. GPT Image 2.6 Flare and Sunburst use `modelV5`. Nano Banana 3
+ * uses `modelV6`. GPT Image 2.5 and Sunburst keep using `model`.
  * @param value - current job data and checkpoint.
  * @returns an immutable Session-event payload.
  */
@@ -636,21 +647,23 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
  * @returns current job data for rendering and restart recovery.
  */
 export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventValue {
-  const { model, modelV2, modelV3, modelV4, modelV5, snapshot, ...fields } = data
+  const { model, modelV2, modelV3, modelV4, modelV5, modelV6, snapshot, ...fields } = data
   const { referenceModels, referenceModelsV2, referenceModelsV3, referenceModelsV4, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
     const {
-      model: slotModel, modelV2: slotModelV2, modelV3: slotModelV3, modelV4: slotModelV4, modelV5: slotModelV5,
+      model: slotModel, modelV2: slotModelV2, modelV3: slotModelV3, modelV4: slotModelV4, modelV5: slotModelV5, modelV6: slotModelV6,
       ...slotFields
     } = slot
-    const selection = image2ModelSelectionOf(slotModelV5)
+    const selection = image2ModelSelectionOf(slotModelV6)
+      ?? image2ModelSelectionOf(slotModelV5)
       ?? image2ModelSelectionOf(slotModelV4)
       ?? image2ModelSelectionOf(slotModelV3)
       ?? image2ModelSelectionOf(slotModelV2)
       ?? image2ModelSelectionOf(slotModel)
     return Object.freeze({ ...slotFields, ...selection === undefined ? {} : { model: selection } })
   })
-  const selection = image2ModelSelectionOf(modelV5)
+  const selection = image2ModelSelectionOf(modelV6)
+    ?? image2ModelSelectionOf(modelV5)
     ?? image2ModelSelectionOf(modelV4)
     ?? image2ModelSelectionOf(modelV3)
     ?? image2ModelSelectionOf(modelV2)
@@ -708,6 +721,11 @@ function jobEventReferenceFields(
   return { referenceModelsV4: results }
 }
 
+/** True when this selection is stored in `modelV6`. */
+function isJobEventModelV6(selection: Image2ModelSelection): selection is Image2JobEventModelV6 {
+  return selection.model === 'nano-banana-3' && selection.quality === 'hd'
+}
+
 /** True when this selection is stored in `modelV5`. */
 function isJobEventModelV5(selection: Image2ModelSelection): selection is Image2JobEventModelV5 {
   return selection.model === 'gpt-image-2.6-flare' || selection.model === 'gpt-image-2.6-sunburst'
@@ -735,9 +753,6 @@ function isJobEventModelV1(selection: Image2ModelSelection): selection is Image2
 
 /**
  * Select the event field whose literal set holds this selection.
- * GPT Image 2 uses `modelV2`. Nano Banana 2.1 uses `modelV3`. GPT Image 2.6
- * uses `modelV4`. GPT Image 2.6 Flare and Sunburst use `modelV5`. GPT Image 2.5
- * and Sunburst keep using `model`.
  */
 function jobEventModelFields(
   selection: Image2ModelSelection | undefined,
@@ -747,8 +762,10 @@ function jobEventModelFields(
   readonly modelV3?: Image2JobEventModelV3
   readonly modelV4?: Image2JobEventModelV4
   readonly modelV5?: Image2JobEventModelV5
+  readonly modelV6?: Image2JobEventModelV6
 } {
   if (selection === undefined) return {}
+  if (isJobEventModelV6(selection)) return { modelV6: selection }
   if (isJobEventModelV5(selection)) return { modelV5: selection }
   if (isJobEventModelV4(selection)) return { modelV4: selection }
   if (isJobEventModelV3(selection)) return { modelV3: selection }

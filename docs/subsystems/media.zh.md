@@ -78,6 +78,8 @@ interface ImageGenerationRequest {
 ```ts type-equiv
 /** Options for one run. */
 interface ImageGenerationRunOptions {
+  /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
+  readonly partOfBatch?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -142,7 +144,7 @@ interface ImageGenerationRun {
 
 ## 厂商契约与槽位生命周期
 
-一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`；每次请求可以覆盖 `replyType` 与 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio` 并省略 `imageSize`。响应直链结束结果收集；已接单的任务 id 则通过 `{baseUrl}{resultPath}?id=` 收集。瞬时轮询失败按 `pollBackoffMaxMs` 限制退避，在原时限内继续轮询，不会重新提交生图请求。
+一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`。默认策略对 4K、多槽位或 `partOfBatch` 使用 `async`，其他单张使用 `json`。单次请求可以覆盖配置的 `replyType` 或 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio`。响应直链结束收取。已接单的任务 ID 通过 `{baseUrl}{resultPath}?id=` 收取。瞬时轮询失败在时限内按上限退避。厂商确认 `failed` 或 `violation` 时立即结束收取。
 
 轮询或下载已接单任务之前，内核等待 `onTaskAccepted` 完成，消费方可先持久提交检查点。检查点失败返回 `task-checkpoint-failed` 并保留任务 id。结果收集失败同样保留 id，供 `resume` 使用；附件提交成功才清除 id。查询鉴权拒绝会继续有限轮询，原时限内未恢复时返回 `query-auth-failed`，不据此确认任务失败。异步提交无法确认接单结果时返回 `submission-outcome-unknown`，不会自动重试。[包 README](../../packages/media/image-generation/README.zh.md)负责错误详情与恢复用法。
 

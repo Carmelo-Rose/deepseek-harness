@@ -13,11 +13,8 @@ import type {
 import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EFFORT_TIERS } from './constants.ts'
 
 /**
- * Label for one quality tier. HD 1K is GPT Image 2.6's only size; the control
- * and history badge call that tier standard. The stored selection stays
- * `{ quality: 'hd', size: '1K' }`, which is what the vendor request sends.
- * HD 2K and 4K keep the high-definition label. GPT Image 2.6 Flare and
- * Sunburst do not list 1K, so that label is not offered there.
+ * Label for one quality tier. GPT Image 2.6 and Nano Banana 3 display 1K
+ * as standard while storing it as `{ quality: 'hd', size: '1K' }`.
  * @param tier - `standard`, or an HD size.
  * @param t - the `image2` dictionary.
  * @param model - the model the tier belongs to.
@@ -28,7 +25,7 @@ export function image2QualityTierLabel(
   t: TranslateNS<'image2'>,
   model: Image2ModelChoice,
 ): string {
-  return tier === 'standard' || (tier === '1K' && model === 'gpt-image-2.6')
+  return tier === 'standard' || (tier === '1K' && (model === 'gpt-image-2.6' || model === 'nano-banana-3'))
     ? t('quality.standard')
     : t('quality.hd', { size: tier })
 }

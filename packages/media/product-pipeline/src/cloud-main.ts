@@ -609,7 +609,8 @@ export async function runCloudMainBranch(input: CloudMainRun & {
           }
           checkpoint = await saveCheckpoint({
             ...checkpoint,
-            state: taskId === undefined || slot?.errorCode === 'vendor-task-failed' ? 'failed' : 'accepted',
+            state: taskId === undefined || slot?.errorCode === 'vendor-task-failed' || slot?.errorCode === 'vendor-task-violation'
+              ? 'failed' : 'accepted',
             ...(taskId === undefined ? {} : { taskId }),
             reason,
             failureLog,

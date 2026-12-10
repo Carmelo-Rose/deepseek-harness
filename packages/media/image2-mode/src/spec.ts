@@ -211,6 +211,7 @@ export const image2HistoryDomainSpec = defineDomain({
   // refusal and carries no limit or balance.
   // A later in-place widening accepts optional `eachImage` and a `variants`
   // of 3, 5, or 7 on that row. Older rows stay legal and are shared-reference jobs.
+  // Nano Banana 3 is an additional model selection at 1K, 2K, and 4K.
   // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.
   version: 3,

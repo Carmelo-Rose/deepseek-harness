@@ -78,6 +78,8 @@ interface ImageGenerationRequest {
 ```ts type-equiv
 /** Options for one run. */
 interface ImageGenerationRunOptions {
+  /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
+  readonly partOfBatch?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -142,7 +144,7 @@ interface ImageGenerationRun {
 
 ## Vendor contract and slot lifecycle
 
-One request expands into `variants` parallel slots. Each slot submits `POST {baseUrl}{generatePath}` with the prompt, references, model, ratio, and resolved `replyType`; `replyType` and `maxAttempts` may be overridden per request. Pixel-dimension models encode output size in `aspectRatio` and omit `imageSize`. A direct URL ends collection; an accepted task id is collected through `{baseUrl}{resultPath}?id=`. Transient polling failures use bounded backoff through `pollBackoffMaxMs` within the original deadline and never submit another generation request.
+One request expands into `variants` parallel slots. Each submits `POST {baseUrl}{generatePath}` with the prompt, references, model, ratio, and resolved `replyType`. The default strategy uses `async` for 4K, multiple slots, or `partOfBatch`, and `json` for other single images. A request can override the configured `replyType` or `maxAttempts`. Pixel-dimension models encode output size in `aspectRatio`. A direct URL ends collection. An accepted task ID is collected through `{baseUrl}{resultPath}?id=`. Transient poll failures use bounded backoff within the deadline. A confirmed `failed` or `violation` response ends collection immediately.
 
 Before polling or downloading an accepted task, the kernel awaits `onTaskAccepted` so its consumer can commit the checkpoint durably. A failed checkpoint returns `task-checkpoint-failed` with the task id retained. Failed collection also retains the id for `resume`; a successful attachment commit clears it. Query authentication denials continue bounded polling and report `query-auth-failed` if unresolved by the original deadline; they do not confirm task failure. An async submission whose acceptance cannot be confirmed returns `submission-outcome-unknown` and is not automatically retried. The [package README](../../packages/media/image-generation/README.md) owns failure details and recovery usage.
 

@@ -1268,6 +1268,8 @@ export class Image2ModeService extends TypertRemoteService {
         ? { model, status: 'failed' as const, error: quotaDenialText(), errorSource: 'quota' as const }
         : { model, status: 'failed' as const, error: denial.message, errorSource: 'local' as const }
     })
+    const partOfBatch = referenceModels.filter(model => model.status === 'generating').length
+      + (mainDenial === undefined ? input.variants : 0) > 1
     let main = mainDenial === undefined
       ? runningSnapshot(input.variants, selection)
       : quotaDeniedSnapshot(input.variants, selection, mainDenial)
@@ -1320,6 +1322,7 @@ export class Image2ModeService extends TypertRemoteService {
       let terminal: Image2JobSnapshot
       try {
         run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
+          partOfBatch,
           ...signal === undefined ? {} : { signal },
           onUpdate: (source) => {
             main = snapshotOf(source)
@@ -1357,6 +1360,7 @@ export class Image2ModeService extends TypertRemoteService {
           ...(model === 'nano-banana-2.1' ? { imageSize: '2K' as const } : {}),
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
         }, {
+          partOfBatch,
           ...signal === undefined ? {} : { signal },
           // Only the vendor task id is worth a checkpoint here: it is what a
           // restart needs to collect this image instead of losing it.

@@ -105,7 +105,7 @@
       config:
         baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
         apiKeyEnv: MONO_IMAGE_API_KEY
-        replyType: !!js process.env.MONO_IMAGE_REPLY_TYPE || 'json'
+        replyType: !!js process.env.MONO_IMAGE_REPLY_TYPE || 'auto'
         timeoutMs: !!js Number(process.env.MONO_IMAGE_TIMEOUT_MS || 180000)
         maxAttempts: !!js Number(process.env.MONO_IMAGE_MAX_ATTEMPTS || 3)
 

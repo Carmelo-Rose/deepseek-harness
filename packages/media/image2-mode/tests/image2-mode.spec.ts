@@ -583,8 +583,8 @@ describe('Image2ModeService', () => {
     const models: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
       if (!String(input).endsWith('/generate')) return pngResponse()
-      const body = JSON.parse(init?.body ?? '{}') as { model?: string }
-      models.push(body.model ?? '')
+      const body = JSON.parse(init?.body ?? '{}') as { model?: string; replyType?: string }
+      models.push(`${body.model ?? ''}:${body.replyType ?? ''}`)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
     const session = ctx.sessions.create(SessionId('image2-subset'))
@@ -595,14 +595,14 @@ describe('Image2ModeService', () => {
     const first = await ctx.image2.generate({ ...request, referenceModels: ['nano-banana-fast'] })
     expect(first.ok).toBe(true)
     if (!first.ok) return
-    expect(models).toEqual(['gpt-image-2.5', 'nano-banana-fast'])
+    expect(models).toEqual(['gpt-image-2.5:async', 'nano-banana-fast:async'])
     models.length = 0
     await ctx.image2.regenerate({ sessionId: session.id, jobId: first.value.jobId })
-    expect(models).toEqual(['gpt-image-2.5', 'nano-banana-fast'])
+    expect(models).toEqual(['gpt-image-2.5:async', 'nano-banana-fast:async'])
     models.length = 0
     const empty = await ctx.image2.generate({ ...request, referenceModels: [] })
     expect(empty.ok).toBe(true)
-    expect(models).toEqual(['gpt-image-2.5'])
+    expect(models).toEqual(['gpt-image-2.5:json'])
     expect(empty.ok && empty.value.snapshot.referenceModels).toEqual([])
   })
 
@@ -643,7 +643,7 @@ describe('Image2ModeService', () => {
     expect(bodyList.every(body => body.prompt === '以首张图为主体' && body.aspectRatio === '3:4')).toBe(true)
   })
 
-  it('keeps one vendor reference-model failure separate from other results', async () => {
+  it('reports unknown acceptance for a reference model without resubmitting or failing other images', async () => {
     const called: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: { body?: string }) => {
       if (!String(input).endsWith('/generate')) return pngResponse()
@@ -662,13 +662,14 @@ describe('Image2ModeService', () => {
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(called.filter(model => model === 'nano-banana-fast')).toHaveLength(3)
+    expect(called.filter(model => model === 'nano-banana-fast')).toHaveLength(1)
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual([
       'succeeded', 'succeeded', 'failed', 'succeeded', 'succeeded',
     ])
     expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
       model: 'nano-banana-fast', status: 'failed', errorSource: 'vendor',
+      error: '图片请求接单结果未知；供应商或代理未能确认接单',
     })
   })
 
@@ -1569,12 +1570,15 @@ describe('Image2 model routing', () => {
     expect(listed.ok && listed.value.items[0]?.model).toEqual({ model, quality: 'hd', size, effort: 'medium' })
   })
 
-  it('round-trips a modelV5 selection at the job and slot level without touching older fields', () => {
-    const selection = { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K', effort: 'low' } as const
-    const retried = { model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' } as const
+  it.each([
+    ['modelV5', { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K', effort: 'low' },
+      { model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K' }],
+    ['modelV6', { model: 'nano-banana-3', quality: 'hd', size: '1K' },
+      { model: 'nano-banana-3', quality: 'hd', size: '4K' }],
+  ] as const)('round-trips a %s selection on the job and retried slot', (field, selection, retried) => {
     const data = image2JobEventDataOf({
       jobId: '00000000-0000-4000-8000-0000000000a5' as Image2JobId,
-      prompt: 'v5',
+      prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 2,
       model: selection,
@@ -1583,13 +1587,13 @@ describe('Image2 model routing', () => {
           { index: 0, status: 'succeeded', attempt: 1 },
           { index: 1, status: 'succeeded', attempt: 2, model: retried },
         ],
-        succeeded: 2, failed: 0, stopped: false, model: 'gpt-image-2.6-sunburst', imageSize: '2K',
+        succeeded: 2, failed: 0, stopped: false, model: selection.model, imageSize: selection.size,
       },
     })
-    expect(data.modelV5).toEqual(selection)
+    expect(data[field]).toEqual(selection)
     expect(data.model).toBeUndefined()
-    expect(data.snapshot.slots[1]?.modelV5).toEqual(retried)
-    expect(data.snapshot.slots[0]?.modelV5).toBeUndefined()
+    expect(data.snapshot.slots[1]?.[field]).toEqual(retried)
+    expect(data.snapshot.slots[0]?.[field]).toBeUndefined()
     const value = image2JobEventValueOf(data)
     expect(value.model).toEqual(selection)
     expect(value.snapshot.slots[1]?.model).toEqual(retried)

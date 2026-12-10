@@ -8494,7 +8494,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationErrorCode',
-    declaration: 'export type ImageGenerationErrorCode = \'submission-outcome-unknown\' | \'task-checkpoint-failed\' | \'vendor-rejected\' | \'vendor-task-failed\' | \'query-auth-failed\' | \'deadline-exceeded\' | \'persistence-failed\';',
+    declaration: 'export type ImageGenerationErrorCode = \'submission-outcome-unknown\' | \'task-checkpoint-failed\' | \'vendor-rejected\' | \'vendor-task-failed\' | \'vendor-task-violation\' | \'query-auth-failed\' | \'deadline-exceeded\' | \'persistence-failed\';',
   },
   {
     name: 'ImageGenerationRequest',
@@ -8510,7 +8510,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRunOptions',
-    declaration: 'export interface ImageGenerationRunOptions {\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
+    declaration: 'export interface ImageGenerationRunOptions {\n    readonly partOfBatch?: boolean;\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
   },
   {
     name: 'ImageGenerationSlot',

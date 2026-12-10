@@ -128,15 +128,13 @@ const DEFAULT_API_KEY_ENV = 'MONO_IMAGE_API_KEY'
  * outlast a proxy's read timeout. `async` returns a task id at once and the
  * kernel polls {@link DEFAULT_RESULT_PATH} on its own clock (that poll loop
  * already runs for any response without a direct URL). The vendor also has a
- * `stream` SSE mode, not offered here because this kernel reads the response
- * as one JSON body. Default `json` keeps the historical behavior; a
- * deployment behind a tight proxy sets `async`.
+ * `stream` SSE mode, while this kernel reads one JSON body.
  */
 const REPLY_TYPES = ['json', 'async'] as const
 /** One accepted vendor `replyType`. */
 export type ReplyType = (typeof REPLY_TYPES)[number]
-/** Vendor `replyType` used when config omits it. */
-const DEFAULT_REPLY_TYPE: ReplyType = 'json'
+/** Deployment strategy; `auto` resolves to a vendor reply type per run. */
+const REPLY_STRATEGIES = ['auto', ...REPLY_TYPES] as const
 /** Default vendor model. */
 export const DEFAULT_MODEL = 'gpt-image-2.5'
 /** Default whole-run budget in milliseconds. */
@@ -170,11 +168,11 @@ export interface Config {
   /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
-   * Vendor `replyType` for the generate call: `json` (synchronous, the
-   * default) or `async` (task id + kernel-driven polling). Set `async` when a
-   * proxy read timeout is shorter than a slow render.
+   * Reply strategy. `auto` (default) polls for 4K or batched output and uses
+   * synchronous JSON for other single images. `json` and `async` pin the
+   * vendor mode unless the caller supplies a per-request override.
    */
-  replyType?: ReplyType
+  replyType?: (typeof REPLY_STRATEGIES)[number]
   /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
@@ -193,7 +191,7 @@ export const Config: Schema<Config> = z.object({
   apiKey: z.string().description('Literal vendor API key. Non-empty wins over apiKeyEnv. No built-in fallback key.'),
   apiKeyEnv: z.string().default(DEFAULT_API_KEY_ENV).description('Environment variable holding the vendor API key.'),
   model: z.string().default(DEFAULT_MODEL).description('Vendor model used when a request omits model.'),
-  replyType: z.union([...REPLY_TYPES]).default(DEFAULT_REPLY_TYPE).description('Vendor replyType: json (synchronous, default) or async (task id + polling).'),
+  replyType: z.union([...REPLY_STRATEGIES]).default('auto').description('Reply strategy: auto (async for 4K or batches), json or async.'),
   timeoutMs: z.number().default(DEFAULT_TIMEOUT_MS).description('Whole-run budget in milliseconds.'),
   pollIntervalMs: z.number().default(DEFAULT_POLL_INTERVAL_MS).description('Interval between vendor result polls in milliseconds.'),
   pollBackoffMaxMs: z.number().min(1).default(DEFAULT_POLL_BACKOFF_MAX_MS).description('Maximum interval after transient result-poll failures, never shorter than pollIntervalMs.'),
@@ -208,7 +206,7 @@ export interface ResolvedConfig {
   readonly apiKey: string | undefined
   readonly apiKeyEnv: string
   readonly model: string
-  readonly replyType: ReplyType
+  readonly replyType: NonNullable<Config['replyType']>
   readonly timeoutMs: number
   readonly pollIntervalMs: number
   readonly pollBackoffMaxMs: number
@@ -325,6 +323,8 @@ export interface ImageGenerationSnapshot {
 
 /** Options for one run. */
 export interface ImageGenerationRunOptions {
+  /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
+  readonly partOfBatch?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -360,7 +360,7 @@ export interface ImageGenerationTaskCheckpoint {
 
 /** Failure identities callers use to choose collection, manual retry, or termination. */
 export type ImageGenerationErrorCode = 'submission-outcome-unknown' | 'task-checkpoint-failed'
-  | 'vendor-rejected' | 'vendor-task-failed' | 'query-auth-failed' | 'deadline-exceeded' | 'persistence-failed'
+  | 'vendor-rejected' | 'vendor-task-failed' | 'vendor-task-violation' | 'query-auth-failed' | 'deadline-exceeded' | 'persistence-failed'
 
 /** One vendor task a previous process submitted and never collected. */
 export interface ImageGenerationResumeRequest {
@@ -637,6 +637,18 @@ function rawVendorBody(data: Record<string, unknown>): string {
   return text.length <= RAW_FAILURE_LIMIT ? text : `${text.slice(0, RAW_FAILURE_LIMIT)}…`
 }
 
+/** Decode terminal task responses returned by either vendor endpoint. */
+function vendorTaskFailure(response: Response, data: Record<string, unknown> | null) {
+  if (data === null || (!response.ok && response.status !== 400)) return undefined
+  const { status } = data
+  if (status !== 'failed' && status !== 'violation') return undefined
+  const detail = extractVendorErrorMessage(data)
+  const violation = status === 'violation'
+  const message = violation ? '图片生成任务未通过供应商内容审核' : '图片生成任务失败'
+  const code = violation ? 'vendor-task-violation' : 'vendor-task-failed'
+  return { taskId: extractTaskId(data), error: new VendorFailure(detail ?? message, detail, code, rawVendorBody(data)) }
+}
+
 /** Substrings that mark a vendor rejection as a content-safety block, matched case-insensitively. */
 const SAFETY_REJECTION_MARKERS = ['safety', 'blocked', 'polic'] as const
 
@@ -741,7 +753,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     apiKey: config.apiKey,
     apiKeyEnv: config.apiKeyEnv ?? DEFAULT_API_KEY_ENV,
     model: config.model ?? DEFAULT_MODEL,
-    replyType: config.replyType ?? DEFAULT_REPLY_TYPE,
+    replyType: config.replyType ?? 'auto',
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     pollIntervalMs: config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
     pollBackoffMaxMs: Math.max(config.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS, config.pollBackoffMaxMs ?? DEFAULT_POLL_BACKOFF_MAX_MS),
@@ -876,6 +888,10 @@ export class ImageGenerationService extends Service {
     const quality = request.quality
     const background = request.background
     const sizing = vendorSizing(model, request.aspectRatio, imageSize)
+    const strategy = request.replyType ?? this.resolved.replyType
+    const useAsync = imageSize === '4K' || request.variants > 1 || options.partOfBatch === true
+    const autoReplyType = useAsync ? 'async' : 'json'
+    const replyType = strategy === 'auto' ? autoReplyType : strategy
     const deadline = options.deadline ?? Date.now() + this.resolved.timeoutMs
     const slotImages = await this.resolveSlotImages(request, options.signal)
     const slots: MutableSlot[] = Array.from({ length: request.variants }, (_, index): MutableSlot => ({
@@ -905,7 +921,7 @@ export class ImageGenerationService extends Service {
       aspectRatio: sizing.aspectRatio,
       slotImages,
       model,
-      replyType: request.replyType ?? this.resolved.replyType,
+      replyType,
       maxAttempts: request.maxAttempts ?? this.resolved.maxAttempts,
       imageSize: sizing.imageSize,
       quality,
@@ -996,9 +1012,10 @@ export class ImageGenerationService extends Service {
     await this.persistSlot(slot, providerUrl, run, run.notify)
   }
 
-  /** Accepted or uncertain submissions must be collected or reported, never submitted again. */
+  /** Only retry unaccepted requests without definitive task results. */
   private canResubmit(slot: MutableSlot, failure: ClassifiedFailure): boolean {
     return slot.taskId === undefined && failure.code !== 'submission-outcome-unknown' && failure.code !== 'deadline-exceeded'
+      && failure.code !== 'vendor-task-failed' && failure.code !== 'vendor-task-violation'
   }
 
   /**
@@ -1090,6 +1107,11 @@ export class ImageGenerationService extends Service {
     if (run.replyType === 'async' && (response.status >= 500 || response.status === 408)) {
       throw new VendorFailure('图片请求接单结果未知；供应商或代理未能确认接单', undefined, 'submission-outcome-unknown')
     }
+    const terminal = vendorTaskFailure(response, data)
+    if (terminal !== undefined) {
+      if (terminal.taskId !== undefined) await onTask(terminal.taskId)
+      throw terminal.error
+    }
     if (!response.ok || data === null) {
       const vendorMessage = data === null ? undefined : extractVendorErrorMessage(data)
       throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage, 'vendor-rejected',
@@ -1148,10 +1170,8 @@ export class ImageGenerationService extends Service {
         failures += 1
         continue
       }
-      if (response.ok && result?.status === 'failed') {
-        const detail = extractVendorErrorMessage(result)
-        throw new VendorFailure(detail ?? '图片生成任务失败', detail, 'vendor-task-failed', rawVendorBody(result))
-      }
+      const terminal = vendorTaskFailure(response, result)
+      if (terminal !== undefined) throw terminal.error
       if (!response.ok || result === null) {
         if (once) break
         failures += 1
