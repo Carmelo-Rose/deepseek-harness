@@ -1524,7 +1524,7 @@ export class ProductPipeline extends Service {
     }
     const flat = this.resolved.outputFolderLayout === 'flat'
     const names = await listPublishedNames(flat ? detailRoot : path.join(detailRoot, OPERATIONS_BROWSE_FOLDER))
-    return entries.map(entry => {
+    return entries.map((entry) => {
       if (entry.kind !== 'directory') return entry
       const outputName = flat ? flatProductOutputName(entry.name, this.resolved.flatOutputSuffix) : entry.name
       return { ...entry, hasPublishedOutput: names.has(outputName) }

@@ -82,7 +82,8 @@ export interface ProductOriginalPreviewOptions {
  * `&v=` equal to that file's version allows a private immutable browser cache.
  * @param sourceRoot - configured source directory on the Host.
  * @param browseFolders - configured business folders. An empty list uses the source root.
- * @param options - rendition cache and the absolute operations browse root. Omitted encodes every thumbnail and display request again and leaves the operations path unread.
+ * @param options - rendition cache and the absolute operations browse root.
+ * Omitted encodes every thumbnail and display request again and leaves the operations path unread.
  * @returns JSON `{ files, versions }`, original JPEG/PNG bytes, a WebP thumbnail, or a display rendition.
  * Unreadable sources return 503, absent or excluded files 404, invalid queries 400 and invalid image data 422.
  */

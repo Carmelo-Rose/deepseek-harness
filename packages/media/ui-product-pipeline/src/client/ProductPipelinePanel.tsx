@@ -631,7 +631,7 @@ export function ProductPipelinePanel({
           ? t('picker.directory.empty')
           : t('picker.directory.noMatch', { query: query.trim() })}</p>
       }
-      return visible.map(entry => {
+      return visible.map((entry) => {
         // The operations product layer uses the same row as a brand product code.
         if (entry.kind === 'directory' && selectingOperations) {
           return candidateRow({
