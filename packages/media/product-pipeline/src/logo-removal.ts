@@ -204,7 +204,7 @@ export class LogoRemovalService {
     signal.throwIfAborted()
     return new Promise((resolve, reject) => {
       const cancel = (): void => {
-        if (this.imageJobs.delete(run)) reject(this.failure ?? signal.reason)
+        if (this.imageJobs.delete(run)) reject(this.failure ?? (signal.reason instanceof Error ? signal.reason : new DOMException('Logo removal aborted', 'AbortError')))
       }
       const run = async (): Promise<void> => {
         signal.removeEventListener('abort', cancel)

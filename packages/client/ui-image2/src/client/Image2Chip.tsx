@@ -633,8 +633,8 @@ export function Image2Chip({
                   ? t('logoTemplate.operation.unavailable') : t(image2LogoOperationTranslationKey(id)),
                 disabled: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true,
               }))}
-              onOpenChange={next => { setOpen(next ? 'logo' : null) }}
-              onSelect={id => {
+              onOpenChange={(next) => { setOpen(next ? 'logo' : null) }}
+              onSelect={(id) => {
                 if (!isImage2LogoOperation(id)) return
                 actions.setLogoOperation(id)
                 inputActions?.setDraft(t(image2LogoOperationTranslationKey(id)))

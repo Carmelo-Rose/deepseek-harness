@@ -26,7 +26,7 @@ it('replays one logo result for each input in the persisted session', async () =
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
     await page.getByRole('button', { name: '打开生成图片模式', exact: true }).click()
     await page.getByRole('button', { name: '批量 Logo 处理', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Logo 操作', exact: true })).toHaveText('加 Logo')
+    await expect.poll(() => page.getByRole('button', { name: 'Logo 操作', exact: true }).textContent()).toBe('加 Logo')
     const data = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ffffff' } }).png().toBuffer()
     await page.locator('input[type="file"]').first().setInputFiles([
       { name: 'one.png', mimeType: 'image/png', buffer: data },

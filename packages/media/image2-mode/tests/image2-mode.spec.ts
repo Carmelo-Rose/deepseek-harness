@@ -139,7 +139,7 @@ describe('Image2ModeService', () => {
     if (!result.ok) throw new Error('logo removal job was refused')
     expect(result.value.snapshot.model).toBe('remove-logo')
     expect(result.value.snapshot.slots[0]?.image?.name).toBe('one-no-logo.png')
-    expect(result.value.snapshot.slots[1]).toMatchObject({ status: 'failed', error: expect.stringContaining('uncertain') })
+    expect(result.value.snapshot.slots[1]).toMatchObject({ status: 'failed', error: expect.stringContaining('uncertain') as string })
     const history = await ctx.image2.list({})
     expect(history.ok && history.value.items[0]?.snapshot).toMatchObject({ model: 'remove-logo', succeeded: 1, failed: 1 })
     const regenerated = await ctx.image2.regenerate({ sessionId: session.id, jobId: result.value.jobId })
