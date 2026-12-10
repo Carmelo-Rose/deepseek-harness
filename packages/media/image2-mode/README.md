@@ -13,7 +13,7 @@ Public request, value, failure, and event types are exported from the package ro
 
 ## Summary
 
-Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry image jobs from the Web composer through the shared image-generation kernel, to cut a generated collage into its panels, and to keep the prompts that worked as inspiration templates. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context, so a job never changes a model request. Each job can select a permitted subset of parallel reference models, and regeneration keeps it. The kernel considers primary slots and admitted reference models part of one batch when it selects the reply mode.
+Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry image jobs from the Web composer through the shared image-generation kernel, to cut a generated collage into its panels, and to keep successful prompts as inspiration templates. Progress arrives as ignorable `image2/job-*` session events rather than polling, and workspace-level history persists in storage-domain. The Web composer reaches this package only through the API remotes client. Image2 results stay out of model context. Each job can select permitted parallel reference models; the kernel treats primary slots and those models as one batch when selecting reply mode.
 
 ## Table of Contents
 
