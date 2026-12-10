@@ -114,7 +114,7 @@ describe('Grsai layer splitting', () => {
     const second = await sharp(new Uint8Array([0, 0, 0, 0, 0, 0, 255, 255]), {
       raw: { width: 2, height: 1, channels: 4 },
     }).png().toBuffer()
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ id: 'layer-task', status: 'running' }))
       .mockResolvedValueOnce(jsonResponse({ status: 'running', results: [{ url: firstUrl }] }))
       .mockResolvedValueOnce(jsonResponse({
@@ -132,13 +132,16 @@ describe('Grsai layer splitting', () => {
       model: 'nano-banana-3', imageSize: '2K', aspectRatio: 'auto', replyType: 'async',
       images: ['data:image/png;base64,AQID'],
     })
-    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+    expect(fetchMock.mock.calls.map(([url]) => {
+      if (typeof url === 'string') return url
+      return url instanceof URL ? url.href : url.url
+    })).toEqual([
       `${BASE_URL}/v1/api/generate`, `${BASE_URL}/v1/api/result?id=layer-task`, `${BASE_URL}/v1/api/result?id=layer-task`,
       firstUrl, backgroundUrl, secondUrl,
     ])
     expect(result.layers.map(layer => layer.name)).toEqual(['layer-00.png', 'layer-01.png', 'layer-02.png'])
     expect(savedImages.map(image => Buffer.from(image.data))).toEqual([background, first, second])
-    expect(fetchMock.mock.calls.slice(3).map(([, options]) => options.headers)).toEqual([undefined, undefined, undefined])
+    expect(fetchMock.mock.calls.slice(3).map(([, options]) => options?.headers)).toEqual([undefined, undefined, undefined])
   })
 
   it('rejects a completed stack with multiple opaque images before saving layers', async () => {
