@@ -31,7 +31,7 @@ function TenantHeading({ taskUrl, submitter, tenantName, label }: {
   useEffect(() => {
     if (taskUrl === undefined || (tenantName !== undefined && tenantName !== submitter)) return
     const request = new AbortController()
-    void fetch(taskUrl, { signal: request.signal }).then(async response => {
+    void fetch(taskUrl, { signal: request.signal }).then(async (response) => {
       if (!response.ok) return
       const job: unknown = await response.json()
       if (!request.signal.aborted && typeof job === 'object' && job !== null && 'tenantDisplayName' in job
@@ -98,6 +98,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const { task, delivery, rejected, replies } = node.data
   const filter = useFilter(value => value)
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyFailed'>()
+  const [eraseBackend, setEraseBackend] = useState<'server' | 'local'>('server')
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
   const [confirmReject, setConfirmReject] = useState(false)
   const [rejectionFeedback, setRejectionFeedback] = useState<RejectionFeedback>()
@@ -203,7 +204,8 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
       deliveryManifest: task.deliveryManifest ?? `${task.workDirectory}\\delivery.json`,
       tenant: task.tenantName ?? '', delivery: task.deliveryDirectory,
     })
-    void writeClipboard(text).then((ok) => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
+    const backendInstruction = t(eraseBackend === 'server' ? 'eraseServerPrompt' : 'eraseLocalPrompt')
+    void writeClipboard(`${text}\n\n${backendInstruction}`).then((ok) => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
   }
 
   const currentLightbox = lightboxIndex !== null && !waiting ? images[lightboxIndex] : undefined
@@ -286,6 +288,15 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
 
         <div className={css.footer}>
           {rejected !== true && <div className={css.actions}>
+            <span className={css.meta}>{t('eraseBackend')}</span>
+            <Button variant={eraseBackend === 'server' ? 'primary' : 'outline'} size="sm"
+              aria-pressed={eraseBackend === 'server'} onClick={() => { setEraseBackend('server'); setCopyFeedback(undefined) }}>
+              {t('eraseServer')}
+            </Button>
+            <Button variant={eraseBackend === 'local' ? 'primary' : 'outline'} size="sm"
+              aria-pressed={eraseBackend === 'local'} onClick={() => { setEraseBackend('local'); setCopyFeedback(undefined) }}>
+              {t('eraseLocal')}
+            </Button>
             <Button variant="outline" size="sm" disabled={waiting}
               icon={<IconCopyOutlineRegular size={16} />} onClick={copyTask}>{t('copyTask')}</Button>
             <Button variant="ghost" size="sm" disabled={waiting || rejectionBusy || confirmReject}

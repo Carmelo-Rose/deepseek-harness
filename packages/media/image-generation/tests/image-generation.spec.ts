@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -91,6 +92,68 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(process.env, API_KEY_ENV)
   vi.useRealTimers()
+})
+
+describe('Grsai layer splitting', () => {
+  const source: ImageAttachmentRef = {
+    attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
+    mediaType: 'image/png',
+    bytes: 3,
+    width: 2,
+    height: 1,
+  }
+  const backgroundUrl = 'https://file4.aitohumanize.com/background.png'
+  const firstUrl = 'https://file1.aitohumanize.com/first.png'
+  const secondUrl = 'https://file6.aitohumanize.com/second.png'
+
+  it('collects the complete async stack and moves only the opaque background to the bottom', async () => {
+    const background = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const first = await sharp(new Uint8Array([255, 0, 0, 255, 0, 0, 0, 0]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const second = await sharp(new Uint8Array([0, 0, 0, 0, 0, 0, 255, 255]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ id: 'layer-task', status: 'running' }))
+      .mockResolvedValueOnce(jsonResponse({ status: 'running', results: [{ url: firstUrl }] }))
+      .mockResolvedValueOnce(jsonResponse({
+        status: 'succeeded', results: [{ url: firstUrl }, { url: backgroundUrl }, { url: secondUrl }],
+      }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(first)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(background)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(second)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await ctx.imageGeneration.splitNanoLayers(source)
+
+    expect(result.provider).toBe('grsai')
+    expect(requestBody(fetchMock)).toMatchObject({
+      model: 'nano-banana-3', imageSize: '2K', aspectRatio: 'auto', replyType: 'async',
+      images: ['data:image/png;base64,AQID'],
+    })
+    expect(fetchMock.mock.calls.map(([url]) => {
+      if (typeof url === 'string') return url
+      return url instanceof URL ? url.href : url.url
+    })).toEqual([
+      `${BASE_URL}/v1/api/generate`, `${BASE_URL}/v1/api/result?id=layer-task`, `${BASE_URL}/v1/api/result?id=layer-task`,
+      firstUrl, backgroundUrl, secondUrl,
+    ])
+    expect(result.layers.map(layer => layer.name)).toEqual(['layer-00.png', 'layer-01.png', 'layer-02.png'])
+    expect(savedImages.map(image => Buffer.from(image.data))).toEqual([background, first, second])
+    expect(fetchMock.mock.calls.slice(3).map(([, options]) => options?.headers)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('rejects a completed stack with multiple opaque images before saving layers', async () => {
+    const opaque = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ status: 'succeeded', results: [{ url: firstUrl }, { url: backgroundUrl }] }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(opaque)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(opaque))))
+
+    await expect(ctx.imageGeneration.splitNanoLayers(source)).rejects.toThrow('多个不透明背景图层')
+    expect(savedImages).toEqual([])
+  })
 })
 
 describe('imageGeneration request validation', () => {

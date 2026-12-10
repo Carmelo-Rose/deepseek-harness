@@ -1,4 +1,4 @@
-/** Forwards Nano Banana 3 native image requests to a Gemini-format endpoint. */
+/** Selects the Nano Banana 3 provider and validates the returned PNGs. */
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { GoogleAuth } from 'google-auth-library'
@@ -6,6 +6,9 @@ import sharp from 'sharp'
 
 /** Nano Banana 3 routing for one native operation. */
 export type NanoNativeProvider = 'auto' | 'grsai' | 'google'
+
+/** Maximum number of PNG layers admitted for one Nano Banana 3 stack. */
+export const MAX_NANO_RASTER_LAYERS = 10
 
 /** One native request and the references already encoded by attachment admission. */
 export interface NanoNativeRequest {
@@ -20,7 +23,11 @@ export interface NanoNativeRequest {
 export interface NanoNativeRoutes {
   readonly provider: NanoNativeProvider
   readonly grsaiModel: string
-  readonly grsai?: { readonly baseUrl: string; readonly apiKey: string }
+  readonly grsai?: {
+    readonly baseUrl: string
+    readonly apiKey: string
+    readonly splitLayers: () => Promise<readonly Buffer[]>
+  }
   readonly googleProject?: string
   readonly googleOutputBucket?: string
 }
@@ -111,10 +118,7 @@ function rejectRequest(provider: NanoNativeResult['provider'], status: number, d
   const label = provider === 'grsai' ? 'Grsai' : 'Google Vertex AI'
   const error = record(record(data)?.error)
   const detail = typeof error?.message === 'string' ? error.message.slice(0, 180) : undefined
-  const unsupported = status === 404 || status === 405 || status === 501
-    || (status === 400 && detail !== undefined
-      && /unknown name|unknown field|unrecognized field|\bmodel\s+not\s+found\b|model.+not supported/iu.test(detail))
-  if (unsupported) {
+  if (isNanoRouteUnsupported(status, detail)) {
     throw new NanoNativeFailure(`${label} 不支持 Nano Banana 3 原生接口（HTTP ${status}）`, 'unsupported')
   }
   if (status === 408 || status >= 500) {
@@ -123,12 +127,26 @@ function rejectRequest(provider: NanoNativeResult['provider'], status: number, d
   throw new NanoNativeFailure(`${label} 拒绝 Nano Banana 3 请求（HTTP ${status}）${detail === undefined ? '' : `：${detail}`}`, 'rejected')
 }
 
-async function validatePngs(images: readonly Buffer[], layers: boolean): Promise<void> {
-  if (layers ? images.length < 2 || images.length > 10 : images.length !== 1) {
+/**
+ * Identify an explicit route rejection eligible for provider fallback.
+ * @param status - HTTP status of the rejected submission.
+ * @param detail - provider detail, when supplied.
+ * @returns Whether the provider explicitly rejected the endpoint or model.
+ */
+export function isNanoRouteUnsupported(status: number, detail?: string): boolean {
+  return status === 404 || status === 405 || status === 501
+    || (status === 400 && detail !== undefined
+      && /unknown name|unknown field|unrecognized field|\bmodel\s+not\s+found\b|model.+not supported/iu.test(detail))
+}
+
+async function validatePngs(images: readonly Buffer[], layers: boolean): Promise<readonly Buffer[]> {
+  if (layers ? images.length < 2 || images.length > MAX_NANO_RASTER_LAYERS : images.length !== 1) {
     throw new NanoNativeFailure(layers ? '供应商未返回完整图层' : '供应商未返回一张透明 PNG', 'result')
   }
   let dimensions: string | undefined
-  for (const [index, data] of images.entries()) {
+  let background: Buffer | undefined
+  const foregrounds: Buffer[] = []
+  for (const data of images) {
     const png = sharp(data, { failOn: 'error', limitInputPixels: 24_000_000 })
     const metadata = await png.metadata()
     const nextDimensions = `${metadata.width}:${metadata.height}`
@@ -138,10 +156,19 @@ async function validatePngs(images: readonly Buffer[], layers: boolean): Promise
     }
     dimensions = nextDimensions
     const { isOpaque, channels } = await png.stats()
-    if (layers && index === 0 ? !isOpaque : isOpaque || !metadata.hasAlpha || channels.at(-1)?.max === 0) {
+    if (layers && isOpaque) {
+      if (background !== undefined) throw new NanoNativeFailure('供应商返回了多个不透明背景图层', 'result')
+      background = data
+      continue
+    }
+    if (isOpaque || !metadata.hasAlpha || channels.at(-1)?.max === 0) {
       throw new NanoNativeFailure('供应商返回的图片透明度不符合请求', 'result')
     }
+    foregrounds.push(data)
   }
+  if (!layers) return foregrounds
+  if (background === undefined) throw new NanoNativeFailure('供应商未返回不透明背景图层', 'result')
+  return [background, ...foregrounds]
 }
 
 async function submit(
@@ -198,8 +225,7 @@ async function submit(
       if (image !== undefined) images.push(image)
     }
   }
-  await validatePngs(images, layers)
-  return images
+  return validatePngs(images, layers)
 }
 
 /**
@@ -220,6 +246,10 @@ export async function generateNanoNative(
   if (routes.provider !== 'google' && grsai !== undefined) {
     await admit(grsai.baseUrl)
     try {
+      if (request.operation === 'layers') {
+        const images = await validatePngs(await grsai.splitLayers(), true)
+        return { images, provider: 'grsai' }
+      }
       const endpoint = new URL(`/v1beta/models/${encodeURIComponent(routes.grsaiModel)}:generateContent`, grsai.baseUrl)
       const images = await submit(request, 'grsai', endpoint, grsai.apiKey, signal)
       return { images, provider: 'grsai' }

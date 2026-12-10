@@ -668,7 +668,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/job-end': Image2JobEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:890`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:909`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -682,7 +682,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/job-progress': Image2JobEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:885`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:904`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -696,7 +696,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/job-start': Image2JobEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:880`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:899`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2layers--log-only"></a>
 
@@ -710,7 +710,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/layers': Image2LayerSplit
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:900`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:919`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -724,7 +724,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/split': Image2SplitEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:895`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:914`](../packages/media/image2-mode/src/types.ts)
 
 ### `inventory/*`
 
@@ -4179,7 +4179,7 @@ SHA-256: `570e85022434613394418ad33e77e9f1f7a05699b33d0b62eae0677a638c3833`
 
 SHA-256: `2445e4c3964ce751b2b66d1ca2997880535ad8858bc0e5da934615d57984d21c`
 
-来源：[`packages/media/image2-mode/src/types.ts:153`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:171`](../packages/media/image2-mode/src/types.ts)
 
 `"transparent"`
 
@@ -5334,7 +5334,7 @@ SHA-256: `c40b526cc02db7c952b601e53de7bf0e676f14fc3f5188b9100fe051de783ad3`
 
 SHA-256: `dd5f038f5da2d2241ac9c808c0abcf340bc811a6f1ab41f0536cd8a778aad77c`
 
-来源：[`packages/media/image2-mode/src/types.ts:99`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:117`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5352,7 +5352,7 @@ SHA-256: `dd5f038f5da2d2241ac9c808c0abcf340bc811a6f1ab41f0536cd8a778aad77c`
 
 SHA-256: `7a16f454c9ee8e718ebcaa699ac8c631a5cb3068fef376c3eb455f6897ee0203`
 
-来源：[`packages/media/image2-mode/src/types.ts:607`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:626`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5383,7 +5383,7 @@ SHA-256: `7a16f454c9ee8e718ebcaa699ac8c631a5cb3068fef376c3eb455f6897ee0203`
 
 SHA-256: `cb017597ce34b50185f4a853c75666c4a7f2f179627e2084312c010041ded2a1`
 
-来源：[`packages/media/image2-mode/src/types.ts:269`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:283`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5401,7 +5401,7 @@ SHA-256: `cb017597ce34b50185f4a853c75666c4a7f2f179627e2084312c010041ded2a1`
 
 SHA-256: `594c2010686bccdaff18458bf97779f0cfac42ad3e3774fa1ba4f8de2c29db3d`
 
-来源：[`packages/media/image2-mode/src/types.ts:287`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:301`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5418,7 +5418,7 @@ SHA-256: `594c2010686bccdaff18458bf97779f0cfac42ad3e3774fa1ba4f8de2c29db3d`
 
 SHA-256: `d797dde53329ed7718b66165abcafa1c43a2971da54b10645bbdf734a8ef670c`
 
-来源：[`packages/media/image2-mode/src/types.ts:295`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:309`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5438,7 +5438,7 @@ SHA-256: `d797dde53329ed7718b66165abcafa1c43a2971da54b10645bbdf734a8ef670c`
 
 SHA-256: `60fc62533ea9fdf0661331e72d013323588b6cc7c3ba5ab6a4dbfa954004d4d8`
 
-来源：[`packages/media/image2-mode/src/types.ts:522`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:541`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5475,7 +5475,7 @@ SHA-256: `ce3a8a1735dceaf7d3230ca9d2c5836250b05a6ab0c156769a1fd3a6fe48a2e0`
 
 SHA-256: `9cf9a8041917852fc28ce5ce7072aec8c53aa0a1b81a93f11acdd58c60a08977`
 
-来源：[`packages/media/image2-mode/src/types.ts:533`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:552`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5501,7 +5501,7 @@ SHA-256: `9cf9a8041917852fc28ce5ce7072aec8c53aa0a1b81a93f11acdd58c60a08977`
 
 SHA-256: `847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3`
 
-来源：[`packages/media/image2-mode/src/types.ts:914`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:933`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5520,7 +5520,7 @@ SHA-256: `847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3`
 
 SHA-256: `d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2`
 
-来源：[`packages/media/image2-mode/src/types.ts:851`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:870`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5547,7 +5547,7 @@ SHA-256: `3de43c574299c10e1a23f66e36cd68c23c43eb62b3c7eabf948c9ffea8747072`
 
 SHA-256: `6cffd54f8e3094ec2d5906b600c128d6e2b97332b4425fc2407954a5441ca930`
 
-来源：[`packages/media/image2-mode/src/types.ts:72`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:90`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5570,7 +5570,7 @@ SHA-256: `6cffd54f8e3094ec2d5906b600c128d6e2b97332b4425fc2407954a5441ca930`
 
 SHA-256: `7605ff1ff771c6c10d50a5f6408558530fb27ae9b192564a0745c630236b7cf8`
 
-来源：[`packages/media/image2-mode/src/types.ts:556`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:575`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5589,7 +5589,7 @@ SHA-256: `7605ff1ff771c6c10d50a5f6408558530fb27ae9b192564a0745c630236b7cf8`
 
 SHA-256: `64609bf1958fdebb5bc7bc70cde9bc3ad7660e9dee0a78426e8afd3dc1d04c12`
 
-来源：[`packages/media/image2-mode/src/types.ts:548`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:567`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5609,7 +5609,7 @@ SHA-256: `64609bf1958fdebb5bc7bc70cde9bc3ad7660e9dee0a78426e8afd3dc1d04c12`
 
 SHA-256: `759b0e8074df8e7577e6a180a7bf74a6f62d9755e7640d10ce3b65a6d2ea4194`
 
-来源：[`packages/media/image2-mode/src/types.ts:574`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:593`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5630,7 +5630,7 @@ SHA-256: `759b0e8074df8e7577e6a180a7bf74a6f62d9755e7640d10ce3b65a6d2ea4194`
 
 SHA-256: `7b368deb78d45b1b912c34f0058ec95db0c60f10e942cb2a81db384bdcecf5ee`
 
-来源：[`packages/media/image2-mode/src/types.ts:587`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:606`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5668,7 +5668,7 @@ SHA-256: `499f83feaf9755591adba16e5302ee63422511b3c91f1a0d6d755e8e35cec41c`
 
 SHA-256: `c8466f085f8673533f0f6c66e5ad9cba8bca9745aefa06593551244b3cad4174`
 
-来源：[`packages/media/image2-mode/src/types.ts:559`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:578`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5698,7 +5698,7 @@ SHA-256: `fadf0611e47bc815f8aa1bfebcaa8c4c14651e459511fedebe50cbdfc9fad707`
 
 SHA-256: `4c4757873af2a51de4be015558626e15df730150ee36897a48fea1027a80245b`
 
-来源：[`packages/media/image2-mode/src/types.ts:564`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:583`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5728,7 +5728,7 @@ SHA-256: `f53e4d698d1ee58797d82532c307a4dcefff7a6239cc14436c15e1d380ae27b0`
 
 SHA-256: `d5307f3ad3c9df19bc27cb21fb15b6a6457a918c1bb7c5ca4d0aca573ace6885`
 
-来源：[`packages/media/image2-mode/src/types.ts:569`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:588`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5758,7 +5758,7 @@ SHA-256: `40471c31b5adf32e9aeb6a834132f0cb0cac2f55f6b55045fd3e8a579d6ed780`
 
 SHA-256: `e71a76ca82a678370f436d13429f0bad962a1a8e518c3145767aa9883f48dee4`
 
-来源：[`packages/media/image2-mode/src/types.ts:583`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:602`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5788,7 +5788,7 @@ SHA-256: `5ba199c591a81dac0457ae46c96f6af5a69ba579f73d2f88e800bffb98742691`
 
 SHA-256: `a038608753105e956ad5bc53a165aa6005263b60eca39f265bc9a6a2cd70719e`
 
-来源：[`packages/media/image2-mode/src/types.ts:589`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:608`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5818,7 +5818,7 @@ SHA-256: `97fcf28d45a081daae0be7e5aea529ed9a3bfdbc71481e25732f22ebd8903ca0`
 
 SHA-256: `f2624ba1003ee2fd1d0deba21daf92ee49363de3737dcdf79f2058ee25b429f1`
 
-来源：[`packages/media/image2-mode/src/types.ts:45`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:63`](../packages/media/image2-mode/src/types.ts)
 
 以下类型之一：
 
@@ -5841,7 +5841,7 @@ SHA-256: `f2624ba1003ee2fd1d0deba21daf92ee49363de3737dcdf79f2058ee25b429f1`
 
 SHA-256: `df07ab45f568a0b907101a9aeb5029d80a2f7535337425ab1e7a6f1b8edd3299`
 
-来源：[`packages/media/image2-mode/src/types.ts:863`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:882`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

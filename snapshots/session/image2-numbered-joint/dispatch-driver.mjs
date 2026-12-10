@@ -1,10 +1,12 @@
 /**
  * Authored driver for the Image2 dispatch scenarios. It calls the real
- * `image2.generate` service. The model transcript is the existing PONG replay
- * script, not a vendor recording. A joint run reaches the local stub and ends
- * in that stub's failure; it does not show a generated image. A refusal run
- * expects the product to throw before any job or vendor call, and writes that
- * thrown message beside the session instead of inventing a session event.
+ * `image2.generate` and `image2.splitLayers` services. The model transcript is
+ * the existing PONG replay script, not a vendor recording. A joint or
+ * transparent run reaches the local stub and ends in that stub's failure; it
+ * does not show a generated image. A refusal run expects the product to throw
+ * before any job or vendor call, and writes that thrown message beside the
+ * session instead of inventing a session event. A layer run records the
+ * persisted stack returned by `image2.splitLayers`.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -76,8 +78,11 @@ export function apply(ctx) {
         message = error instanceof Error ? error.message : String(error)
       }
       writeFileSync(join(process.cwd(), 'rejection.txt'), `${message}\n`)
+    } else if (mode === 'layers') {
+      const result = await ctx.image2.splitLayers({ sessionId: session.id, image })
+      if (!result.ok) throw new Error(`Image2 layer split failed: ${JSON.stringify(result.error)}`)
     } else {
-      throw new Error(`DSH_IMAGE2_DISPATCH_CASE must be joint, transparent, or refusal, received ${String(mode)}`)
+      throw new Error(`DSH_IMAGE2_DISPATCH_CASE must be joint, transparent, refusal, or layers, received ${String(mode)}`)
     }
     return next()
   })

@@ -24,7 +24,7 @@ Image2 browser surface: keyed `generate_image` toolview (prompt-titled batch row
 <a id="use-this-package"></a>
 ## Use this package
 
-The **Add logo** inspiration template adds the fixed red MINISO wordmark to every uploaded image. Its top-left position and size scale with image width; the result count follows the uploaded images, subject to the deployment’s attachment limits. The Host composites PNG results without calling a model, stores them in Image2 history, and displays each at its original ratio for individual or ZIP download.
+Open **Batch logo editing** in the inspiration templates, choose **Add logo** or **Remove logo**, and select one or more images. Add logo places the fixed red MINISO wordmark in the top-left corner, scaled by image width. Remove logo uses the [product pipeline](../../media/product-pipeline/README.md#service) to repair the fixed red corner mark. The attachment limits apply to both modes. Progress, per-image results, and failures appear in Image2. Successful images keep their aspect ratio and can be downloaded individually or as a ZIP.
 
 Choose the **Transparent background** inspiration template to generate a 4K transparent PNG. It keeps the prompt and reference images in the composer and adds an editable example when the prompt is blank. The template starts with Nano Banana 3 and offers other models if the account can use them for 4K transparent output. While the template is active, Image2 pauses reference comparisons. Clear the template to restore the previous model, quality, and comparison settings.
 

@@ -30,7 +30,7 @@ import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deeps
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
-  Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
+  Image2LogoOperation, Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
@@ -350,6 +350,7 @@ export function apply(ctx: Context): void {
     savedTemplates.actions.load({
       items: result.value.value.items,
       order: result.value.value.order.ids,
+      logoRemovalAvailable: result.value.value.logoRemovalAvailable === true,
     })
   }
 
@@ -428,6 +429,7 @@ export function apply(ctx: Context): void {
         masters: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
       }
       inspiration?: Image2InspirationUse
+      logoOperation?: Image2LogoOperation
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
@@ -502,6 +504,7 @@ export function apply(ctx: Context): void {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       ...request.inspiration === undefined ? {} : { inspiration: request.inspiration },
+      ...request.logoOperation === undefined ? {} : { logoOperation: request.logoOperation },
       returnOnStart: true,
       ...images.length === 0 ? {} : { images },
       ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},

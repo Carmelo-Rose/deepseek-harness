@@ -2,11 +2,15 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'template.tpl-miniso-logo.title': '添加Logo',
-  'template.tpl-miniso-logo.description': '为每张上传图片添加固定红色 Logo',
+  'template.tpl-miniso-logo.title': '批量 Logo 处理',
+  'template.tpl-miniso-logo.description': '批量去除或添加图片左上角的固定红色 Logo',
+  'logoTemplate.operation.label': 'Logo 操作',
+  'logoTemplate.operation.miniso-logo': '加 Logo',
+  'logoTemplate.operation.remove-logo': '去 Logo',
+  'logoTemplate.operation.unavailable': '去 Logo（当前服务未启用）',
   'logoTemplate.count': '已选 {count} 张，将处理 {count} 张',
   'logoTemplate.done': '已处理 {count} 张',
-  'logoTemplate.history': '{time} · 添加Logo · {count} 张',
+  'logoTemplate.history': '{time} · {operation} · {count} 张',
   'gallery.downloadZip': '打包下载',
   'gallery.downloadZipFailed': '打包下载失败，请重试',
   'submit.error.modeChanged': '所选工具已切换，请重新选择后发送',
@@ -280,11 +284,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
-  'template.tpl-miniso-logo.title': 'Add logo',
-  'template.tpl-miniso-logo.description': 'Add the fixed red logo to each uploaded image',
+  'template.tpl-miniso-logo.title': 'Batch logo editing',
+  'template.tpl-miniso-logo.description': 'Remove or add the fixed red logo in the top-left corner of each image',
+  'logoTemplate.operation.label': 'Logo operation',
+  'logoTemplate.operation.miniso-logo': 'Add logo',
+  'logoTemplate.operation.remove-logo': 'Remove logo',
+  'logoTemplate.operation.unavailable': 'Remove logo (unavailable on this host)',
   'logoTemplate.count': '{count} selected, {count} to process',
   'logoTemplate.done': '{count} processed',
-  'logoTemplate.history': '{time} · Add logo · {count} images',
+  'logoTemplate.history': '{time} · {operation} · {count} images',
   'gallery.downloadZip': 'Download ZIP',
   'gallery.downloadZipFailed': 'Could not download the ZIP. Try again.',
   'submit.error.modeChanged': 'The selected tool changed. Select it again and resend.',

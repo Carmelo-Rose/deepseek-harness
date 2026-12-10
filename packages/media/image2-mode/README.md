@@ -46,7 +46,7 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 | `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
 | `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-For the built-in `tpl-miniso-logo` inspiration, `generate` composites the fixed red wordmark onto each admitted source without calling a model. The deployment attachment limits apply; each Image2 job stores up to eight results, so one submission can open several jobs. With `returnOnStart`, the response names the first job; subsequent job events carry their own ids. Successful images and individual failures remain in the results and history. `regenerate` repeats the fixed overlay; slot retry is unavailable.
+For the built-in `tpl-miniso-logo` inspiration, `generate` edits each admitted source independently. `logoOperation: remove-logo` uses the Host's `imageLogoRemoval` provider. The default `miniso-logo` composites the fixed red wordmark. Attachment limits apply, and each Image2 job stores up to eight results. With `returnOnStart`, the response names the first job and later events carry their own job IDs. Results and per-image failures stay in Image2 history. `regenerate` repeats the stored operation on the original references.
 
 For built-in inspiration `tpl-transparent`, the Host resolves new requests to 4K transparent output and omits reference comparisons. Nano Banana 3 is the default for accounts that can generate in Image2. This route applies the configured Nano Banana 3 and 4K daily quotas and the normal slot limit. The ordinary model and size permissions apply to other model choices. See the [image-generation README](../image-generation/README.md) for native provider configuration.
 

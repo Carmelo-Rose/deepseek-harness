@@ -14,7 +14,10 @@ import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type { ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ImageGenerationErrorSource as SlotFailureSource } from './slot-result.ts'
-import { generateNanoNative, NanoNativeFailure, type NanoNativeProvider, type NanoNativeRequest } from './nano-native.ts'
+import {
+  generateNanoNative, isNanoRouteUnsupported, MAX_NANO_RASTER_LAYERS, NanoNativeFailure,
+  type NanoNativeProvider, type NanoNativeRequest,
+} from './nano-native.ts'
 
 /** Aspect ratios the vendor accepts, in UI display order. */
 export const ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
@@ -139,6 +142,8 @@ const REPLY_STRATEGIES = ['auto', ...REPLY_TYPES] as const
 export const DEFAULT_MODEL = 'gpt-image-2.5'
 /** Default whole-run budget in milliseconds. */
 const DEFAULT_TIMEOUT_MS = 180_000
+/** Layer stacks can outlast the ordinary image generation deadline. */
+const NANO_LAYER_DEFAULT_TIMEOUT_MS = 360_000
 /** Default poll interval in milliseconds. */
 const DEFAULT_POLL_INTERVAL_MS = 3_000
 /** Default maximum interval after transient result-poll failures. */
@@ -404,9 +409,24 @@ export interface ImageGenerationRun {
   cancel(): void
 }
 
+/** Optional processor for the fixed red corner logo on admitted images. */
+export interface ImageLogoRemoval {
+  /**
+   * Remove the corner logo, or reject if it cannot be removed confidently.
+   * @param input - verified attachment bytes and their media type.
+   * @param signal - cancels queued or in-flight repair.
+   * @returns encoded image bytes and their media type.
+   */
+  remove(input: { readonly data: Uint8Array; readonly mediaType: ImageMediaType }, signal: AbortSignal): Promise<{
+    readonly data: Uint8Array
+    readonly mediaType: 'image/png' | 'image/jpeg'
+  }>
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     imageGeneration: ImageGenerationService
+    imageLogoRemoval: ImageLogoRemoval
   }
   interface Events {
     /**
@@ -453,6 +473,10 @@ interface SlotRun {
 /** The vendor endpoint and budget facts result polling needs. */
 type PollRun = Pick<SlotRun, 'apiKey' | 'baseUrl' | 'deadline' | 'signal' | 'transportSignal'>
 
+/** Payload shared by ordinary generation and Grsai layer decomposition. */
+type VendorImagePayload = Pick<SlotRun, 'model' | 'prompt' | 'aspectRatio' | 'replyType'> &
+  Partial<Pick<SlotRun, 'imageSize' | 'quality' | 'background'>> & { readonly images: readonly string[] | undefined }
+
 /**
  * Vendor `aspectRatio` and `imageSize` body fields for one model. Most models
  * take the ratio tag as-is with `imageSize` beside it; a pixel-dimension model
@@ -498,7 +522,13 @@ function callerAbortError(signal: AbortSignal): Error {
 class VendorFailure extends Error {
   readonly detail?: string
   readonly raw?: string
-  constructor(message: string, detail?: string, readonly code: ImageGenerationErrorCode = 'vendor-rejected', raw?: string) {
+  constructor(
+    message: string,
+    detail?: string,
+    readonly code: ImageGenerationErrorCode = 'vendor-rejected',
+    raw?: string,
+    readonly unacceptedStatus?: number,
+  ) {
     super(message)
     this.name = 'VendorFailure'
     if (detail !== undefined) this.detail = detail
@@ -631,6 +661,35 @@ function extractImageUrl(data: Record<string, unknown>): string | undefined {
     if (typeof value === 'string') return value
   }
   return stringAt(data, 'url') ?? stringAt(data, 'imageUrl') ?? nestedString(data, 'data', 'url')
+}
+
+/** Read every image in a completed Grsai layer stack in vendor order. */
+function extractLayerUrls(data: Record<string, unknown>): readonly string[] | undefined {
+  if (data.status !== 'succeeded') return undefined
+  const results = data.results
+  if (!Array.isArray(results) || results.length < 2 || results.length > MAX_NANO_RASTER_LAYERS) {
+    throw new NanoNativeFailure('供应商未返回完整图层', 'result')
+  }
+  return results.map((part: unknown) => {
+    const url = typeof part === 'string' ? part
+      : typeof part === 'object' && part !== null ? stringAt(part as Record<string, unknown>, 'url') : undefined
+    if (!url) throw new NanoNativeFailure('供应商未返回完整图层地址', 'result')
+    return url
+  })
+}
+
+/** Restrict credential-free layer downloads to the configured provider and Grsai's media CDN. */
+function grsaiLayerUrl(value: string, providerOrigin: string): URL {
+  const url = URL.parse(value)
+  if (url === null || url.username !== '' || url.password !== ''
+    || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
+    throw new NanoNativeFailure('供应商返回了无法读取的图层地址', 'result')
+  }
+  const grsaiCdn = url.protocol === 'https:' && url.port === '' && /^file[0-9]+\.aitohumanize\.com$/iu.test(url.hostname)
+  if (url.origin !== providerOrigin && !grsaiCdn) {
+    throw new NanoNativeFailure('供应商返回了不受支持的图层下载域名', 'result')
+  }
+  return url
 }
 
 /** Extract the async task id from one vendor generate response. */
@@ -884,7 +943,7 @@ export class ImageGenerationService extends Service {
       notify()
       let providerUrl: string
       try {
-        providerUrl = await this.pollResult(request.taskId, run, expired)
+        providerUrl = await this.pollResult(request.taskId, run, extractImageUrl, expired)
       } catch (error: unknown) {
         if (run.signal?.aborted) throw error
         this.recordSlotFailure(slot, classifyFailure(error))
@@ -1043,17 +1102,78 @@ export class ImageGenerationService extends Service {
     return this.ctx.waterfall('image-generation/admit', model, baseUrl, async () => {})
   }
 
-  private nanoNative(request: NanoNativeRequest, signal: AbortSignal) {
+  private nanoNative(request: NanoNativeRequest, deadline: number, transportSignal: AbortSignal, signal?: AbortSignal) {
     const { baseUrl, nanoAlphaProvider, nanoLayersProvider, nanoGrsaiModel, nanoGoogleProject, nanoGoogleOutputBucket } = this.resolved
     const provider = request.operation === 'transparent' ? nanoAlphaProvider : nanoLayersProvider
     const apiKey = this.configuredApiKey()
     return generateNanoNative({
       provider,
       grsaiModel: nanoGrsaiModel,
-      ...baseUrl && apiKey ? { grsai: { baseUrl, apiKey } } : {},
+      ...baseUrl && apiKey ? {
+        grsai: {
+          baseUrl, apiKey,
+          splitLayers: () => this.splitGrsaiLayers(request, { baseUrl, apiKey, deadline, signal, transportSignal }),
+        },
+      } : {},
       ...nanoGoogleProject === undefined ? {} : { googleProject: nanoGoogleProject },
       ...nanoGoogleOutputBucket === undefined ? {} : { googleOutputBucket: nanoGoogleOutputBucket },
-    }, request, signal, endpoint => this.admit('nano-banana-3', endpoint))
+    }, request, transportSignal, endpoint => this.admit('nano-banana-3', endpoint))
+  }
+
+  /** Submit one Grsai stack and collect every layer before publishing any attachments. */
+  private async splitGrsaiLayers(request: NanoNativeRequest, run: PollRun): Promise<readonly Buffer[]> {
+    let urls: readonly string[]
+    try {
+      urls = await this.runVendorRequest({
+        model: 'nano-banana-3',
+        prompt: request.prompt,
+        images: request.images,
+        aspectRatio: request.aspectRatio ?? 'auto',
+        imageSize: request.imageSize,
+        replyType: 'async',
+      }, run, extractLayerUrls)
+    } catch (error: unknown) {
+      if (error instanceof VendorFailure && error.unacceptedStatus !== undefined
+        && isNanoRouteUnsupported(error.unacceptedStatus, error.detail)) {
+        throw new NanoNativeFailure(error.message, 'unsupported')
+      }
+      throw error
+    }
+    const origin = new URL(run.baseUrl).origin
+    const layerUrls = urls.map(url => grsaiLayerUrl(url, origin))
+    const images: Buffer[] = []
+    for (const url of layerUrls) {
+      images.push(await this.downloadGrsaiLayer(url, run.transportSignal))
+    }
+    return images
+  }
+
+  private async downloadGrsaiLayer(url: URL, signal: AbortSignal): Promise<Buffer> {
+    const response = await fetch(url, { redirect: 'error', signal })
+    if (!response.ok || response.body === null) {
+      throw new NanoNativeFailure(`图层文件无法读取（HTTP ${response.status}）`, 'result')
+    }
+    const maxBytes = this.ctx.attachments.imageLimits.maxImageBytes
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) return Buffer.concat(chunks, total)
+        total += value.byteLength
+        if (total > maxBytes) {
+          const failure = new NanoNativeFailure('供应商返回的图层文件超出大小限制', 'result')
+          await reader.cancel(failure).catch((_error: unknown) => {
+            // Report the detected byte limit even if stream cancellation fails.
+          })
+          throw failure
+        }
+        chunks.push(value)
+      }
+    } finally {
+      reader.releaseLock()
+    }
   }
 
   private async runNativeAlphaSlot(slot: MutableSlot, run: SlotRun): Promise<void> {
@@ -1078,7 +1198,7 @@ export class ImageGenerationService extends Service {
         images: slotImage,
         aspectRatio: run.aspectRatio,
         imageSize: run.imageSize ?? '1K',
-      }, run.transportSignal)
+      }, run.deadline, run.transportSignal, run.signal)
       const image = result.images[0]
       if (image === undefined) {
         this.recordSlotFailure(slot, classifyFailure(new Error('供应商未返回图片')))
@@ -1103,6 +1223,7 @@ export class ImageGenerationService extends Service {
 
   /**
    * Split one stored image into an opaque background and aligned transparent foregrounds.
+   * Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.
    * @param source - admitted source image to send to Nano Banana 3.
    * @param signal - optional cancellation for the request and attachment read.
    * @returns committed layers in back-to-front order and the provider that rendered them.
@@ -1111,17 +1232,20 @@ export class ImageGenerationService extends Service {
     readonly layers: readonly ImageAttachmentRef[]
     readonly provider: 'grsai' | 'google'
   }> {
-    const budget = deadlineSignal(Date.now() + this.resolved.timeoutMs, signal)
+    const timeoutMs = this.resolved.timeoutMs === DEFAULT_TIMEOUT_MS ? NANO_LAYER_DEFAULT_TIMEOUT_MS : this.resolved.timeoutMs
+    const deadline = Date.now() + timeoutMs
+    const budget = deadlineSignal(deadline, signal)
     try {
       const stored = await this.ctx.attachments.readImage(source, budget.signal)
       const result = await this.nanoNative({
         operation: 'layers',
-        prompt: 'Decompose this image into separate PNG raster layers. Return one opaque inpainted background first. '
+        prompt: 'Decompose this image into three to five separate full-canvas PNG raster layers. Return one opaque inpainted background first. '
           + 'Then return the prominent foreground subjects, graphic text and decorations as separate transparent layers '
-          + 'in back-to-front order. Keep each layer on the same canvas, at its original position and scale.',
+          + 'in back-to-front order. Keep related small elements together. Preserve text, position and scale. '
+          + 'Return each layer as its own PNG. Do not return a collage or composite preview.',
         images: [`data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`],
         imageSize: '2K',
-      }, budget.signal)
+      }, deadline, budget.signal, signal)
       budget.signal.throwIfAborted()
       const layers = await this.ctx.attachments.saveImages(result.images.map((data, index) => ({
         data,
@@ -1184,11 +1308,29 @@ export class ImageGenerationService extends Service {
    * One vendor attempt: submit, extract a direct URL or poll the async result.
    * @param onTask - told the async task id the moment the vendor accepts one, before polling starts.
    */
-  private async runSingleGeneration(
+  private runSingleGeneration(
     run: SlotRun,
     slotIndex: number,
     onTask: (taskId: string) => Promise<void>,
   ): Promise<string> {
+    return this.runVendorRequest({
+      model: run.model,
+      prompt: run.prompt,
+      images: run.slotImages[slotIndex],
+      aspectRatio: run.aspectRatio,
+      imageSize: run.imageSize,
+      quality: run.quality,
+      background: run.background,
+      replyType: run.replyType,
+    }, run, extractImageUrl, onTask)
+  }
+
+  private async runVendorRequest<Result>(
+    payload: VendorImagePayload,
+    run: PollRun,
+    extractResult: (data: Record<string, unknown>) => Result | undefined,
+    onTask?: (taskId: string) => Promise<void>,
+  ): Promise<Result> {
     const generateUrl = endpointUrl(run.baseUrl, this.resolved.generatePath)
     let response: Response
     try {
@@ -1199,21 +1341,12 @@ export class ImageGenerationService extends Service {
           'content-type': 'application/json',
           authorization: `Bearer ${run.apiKey}`,
         },
-        body: JSON.stringify({
-          model: run.model,
-          prompt: run.prompt,
-          images: run.slotImages[slotIndex],
-          aspectRatio: run.aspectRatio,
-          ...run.imageSize === undefined ? {} : { imageSize: run.imageSize },
-          ...run.quality === undefined ? {} : { quality: run.quality },
-          ...run.background === undefined ? {} : { background: run.background },
-          replyType: run.replyType,
-        }),
+        body: JSON.stringify(payload),
         signal: run.transportSignal,
       })
     } catch (error: unknown) {
       if (run.signal?.aborted) throw error
-      if (run.replyType === 'async') {
+      if (payload.replyType === 'async') {
         throw new VendorFailure('图片请求接单结果未知；请检查已有任务后手动重试', undefined, 'submission-outcome-unknown')
       }
       if (run.transportSignal.aborted) throw run.transportSignal.reason
@@ -1225,38 +1358,44 @@ export class ImageGenerationService extends Service {
       data = await this.readJson(response)
     } catch (error: unknown) {
       if (run.signal?.aborted) throw error
-      if (run.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商响应未能读取', undefined, 'submission-outcome-unknown')
+      if (payload.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商响应未能读取', undefined, 'submission-outcome-unknown')
       throw error
     }
-    if (response.ok && data === null && run.replyType === 'async') {
+    if (response.ok && data === null && payload.replyType === 'async') {
       throw new VendorFailure('图片请求接单结果未知；供应商未返回有效任务记录', undefined, 'submission-outcome-unknown')
     }
-    if (run.replyType === 'async' && (response.status >= 500 || response.status === 408)) {
+    if (payload.replyType === 'async' && (response.status >= 500 || response.status === 408)) {
       throw new VendorFailure('图片请求接单结果未知；供应商或代理未能确认接单', undefined, 'submission-outcome-unknown')
     }
     const terminal = vendorTaskFailure(response, data)
     if (terminal !== undefined) {
-      if (terminal.taskId !== undefined) await onTask(terminal.taskId)
+      if (terminal.taskId !== undefined) await onTask?.(terminal.taskId)
       throw terminal.error
     }
     if (!response.ok || data === null) {
       const vendorMessage = data === null ? undefined : extractVendorErrorMessage(data)
       throw new VendorFailure(vendorFailureMessage(response.status, vendorMessage), vendorMessage, 'vendor-rejected',
-        data === null ? undefined : rawVendorBody(data))
+        data === null ? undefined : rawVendorBody(data),
+        data === null || extractTaskId(data) === undefined ? response.status : undefined)
     }
     const taskId = extractTaskId(data)
-    if (taskId !== undefined) await onTask(taskId)
-    const imageUrl = extractImageUrl(data)
-    if (imageUrl !== undefined) return imageUrl
+    if (taskId !== undefined) await onTask?.(taskId)
+    const result = extractResult(data)
+    if (result !== undefined) return result
     if (taskId === undefined) {
-      if (run.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商未返回图片或任务 ID', undefined, 'submission-outcome-unknown')
+      if (payload.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商未返回图片或任务 ID', undefined, 'submission-outcome-unknown')
       throw new Error('图片生成服务没有返回图片或任务 ID')
     }
-    return await this.pollResult(taskId, run)
+    return await this.pollResult(taskId, run, extractResult)
   }
 
-  /** Poll until a URL appears or the budget ends; expired resumes make one final query. */
-  private async pollResult(taskId: string, run: PollRun, once = false): Promise<string> {
+  /** Poll until the selected result appears or the budget ends. Expired resumes make one final query. */
+  private async pollResult<Result>(
+    taskId: string,
+    run: PollRun,
+    extractResult: (data: Record<string, unknown>) => Result | undefined,
+    once = false,
+  ): Promise<Result> {
     const resultEndpoint = endpointUrl(run.baseUrl, this.resolved.resultPath)
     const pollDeadline = run.deadline
     let failures = 0
@@ -1306,8 +1445,8 @@ export class ImageGenerationService extends Service {
       }
       failures = 0
       queryAuthStatus = undefined
-      const url = extractImageUrl(result)
-      if (url !== undefined) return url
+      const selected = extractResult(result)
+      if (selected !== undefined) return selected
       if (once) break
     }
     if (queryAuthStatus !== undefined) {

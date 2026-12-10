@@ -278,7 +278,7 @@ describe('Image2TemplateTrack', () => {
     expect((onReorder.mock.calls[0] as [readonly string[]])[0].slice(0, 3))
       .toEqual(['tpl-miniso-logo', 'tpl-transparent', 'tpl-ecommerce'])
     // The first card cannot move further back, and a plain arrow is navigation.
-    const logo = screen.getByRole('button', { name: '添加Logo' })
+    const logo = screen.getByRole('button', { name: '批量 Logo 处理' })
     fireEvent.keyDown(logo, { key: 'ArrowLeft', altKey: true })
     fireEvent.keyDown(logo, { key: 'ArrowRight' })
     expect(onReorder).toHaveBeenCalledTimes(1)

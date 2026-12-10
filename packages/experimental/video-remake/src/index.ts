@@ -22,13 +22,13 @@ export const inject = ['webServer', 'connection', 'attachments', 'sessions', 'se
 
 const eventsPath = '/api/internal/video-remake/events'
 const jobStatusSchema = z.discriminatedUnion('stage', [
-  z.object({ jobId: z.string(), mode: z.enum(['product', 'both']), stage: z.literal('submitted') }),
-  z.object({ jobId: z.string(), mode: z.enum(['product', 'both']), stage: z.literal('rejected') }),
-  z.object({ jobId: z.string(), mode: z.enum(['product', 'both']), stage: z.literal('delivered'), filename: z.string(), directory: z.string() }),
+  z.object({ jobId: z.string(), mode: z.enum(['product', 'person', 'both']), stage: z.literal('submitted') }),
+  z.object({ jobId: z.string(), mode: z.enum(['product', 'person', 'both']), stage: z.literal('rejected') }),
+  z.object({ jobId: z.string(), mode: z.enum(['product', 'person', 'both']), stage: z.literal('delivered'), filename: z.string(), directory: z.string() }),
 ])
 const replyRecordSchema = z.object({
   jobId: z.string(),
-  mode: z.enum(['product', 'both']),
+  mode: z.enum(['product', 'person', 'both']),
   stage: z.literal('reply'),
   replyId: z.string(),
   message: z.string(),

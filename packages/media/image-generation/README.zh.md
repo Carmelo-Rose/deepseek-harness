@@ -30,6 +30,8 @@ kind: "package-reference"
 | `generate(request, options?)` | 返回运行句柄：全部槽位结束后 `result` 以终态快照 resolve；`cancel()` 软取消。`options.signal` 硬中止在飞厂商请求并令 `result` reject；`options.onUpdate` 在每次槽位变化后收到新快照。 |
 | `resume(request, options?)` | 使用 `request.model` 轮询已检查点保存的 `request.taskId`，不重新提交 generate 请求，然后保存恢复的图片或返回终态失败快照。原截止时间已过时，只进行一次有界结果查询；任务仍处理中就保留 ID 并失败。 |
 
+Image2 也可使用[商品套图服务](../product-pipeline/README.zh.md#service)提供的可选 `ctx.imageLogoRemoval`。它接收已验证的附件字节并返回处理后的 PNG 或 JPEG。识别不确定或修补失败时，该图片处理失败。
+
 `resolveImageReferenceDispatch`（来自 `@deepseek-ai/dsh-image-generation/reference-dispatch` 子路径）把一条提示词和原图数量读成 `joint`、`each` 或 `clarify`。它不调用厂商。Image2 和 `generate_image` 在组装内核请求前使用它。两张及以上原图的普通修改是 `each`，与调用方选的张数无关：每张原图出一张。明确的合成、海报或共同参考是 `joint`，同时说出版本也一样。一张图作用到另一张图上的提示词也是 `joint`，与逐图读法出现之前所有多图请求一致：用图号或位置指图（`图1`、`图片2`、`第二张`、`另一张`）、把商品或衣服放到另一张图上（`换到`、`放到`、`穿上`、`身上`），或参考某张图的样子。共同参考（`一起参考`）可以同时带修改。这两类提示词同时又说每张各自修改（`每张`、`分别`）时是 `clarify`。没有这些说法的版本要求，或互相冲突的提示词，是 `clarify`。`clarify` 带原因：提示词本身冲突是 `conflict`，逐图修改又要求参考模型是 `reference-models`；`imageReferenceClarifyText` 对两种原因各有一句给用户的话。带 `slotReferenceImages` 的请求可以用 1 到 8 的任意 `variants`，因为每个槽位各自调用一次厂商；共享参考图的请求仍只接受 `VARIANT_COUNTS` 里的值。
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重；设置 `slotReferenceImages` 时须省略）、可选 `slotReferenceImages`（每个变体槽一张列表，每张最多 6 张；槽 `i` 发送列表 `i`）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
@@ -79,7 +81,7 @@ kind: "package-reference"
 
 Nano Banana 3 透明生图使用 Gemini 格式接口，结果须为含实际透明像素的 PNG。Grsai Gemini 兼容接口沿用 MONO_IMAGE 鉴权配置。若 Grsai 模型名与 `gemini-nano-banana-3` 不同，通过 `MONO_IMAGE_NANO_GRSAI_MODEL` 配置。
 
-`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 分别接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口，只在供应商明确返回接口或字段不受支持时切到 Google。两条原生接口都由 Host 等待返回结果。普通 Nano Banana 3 生图使用原 Grsai JSON 或异步接口。
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口。若提交时明确拒绝该接口且尚未接单，可切到 Google。Grsai 拆层通过 `/v1/api/generate` 提交 `nano-banana-3` 2K 请求并收取完整的异步结果。Host 将唯一的不透明 PNG 放到底层，保留透明前景的相对顺序。生图超时为默认的 180 秒时，拆层超时为 360 秒。另行配置的超时也适用于拆层。
 
 使用 Google 时配置 `GOOGLE_CLOUD_PROJECT`，为服务进程配置可访问 Vertex AI 的 Google 应用默认凭据。可选的 `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` 将图层写入已有 Cloud Storage 桶的 `dsh-image2-layers/` 前缀。为服务账号授予对象读写权限，并为该前缀配置生命周期清理。
 

@@ -8,11 +8,13 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type {
-  Image2Effort, Image2HdSize, Image2InspirationUse, Image2ModelChoice, Image2ReferenceModelChoice,
+  Image2Effort, Image2HdSize, Image2InspirationUse, Image2LogoOperation, Image2ModelChoice,
+  Image2ReferenceModelChoice,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import {
-  IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID,
-  image2SelectionForNewRun, resolveImage2Model,
+  IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_REMOVE_LOGO_OPERATION,
+  IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID,
+  image2SelectionForNewRun, isImage2LogoOperation, resolveImage2Model,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
@@ -120,7 +122,19 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | 'logo' | null
+
+function image2LogoOperationTranslationKey(operation: Image2LogoOperation):
+  'logoTemplate.operation.miniso-logo' | 'logoTemplate.operation.remove-logo' {
+  return operation === IMAGE2_MINISO_LOGO_OPERATION
+    ? 'logoTemplate.operation.miniso-logo'
+    : 'logoTemplate.operation.remove-logo'
+}
+
+const IMAGE2_LOGO_OPERATIONS = [
+  IMAGE2_MINISO_LOGO_OPERATION,
+  IMAGE2_REMOVE_LOGO_OPERATION,
+] as const satisfies readonly Image2LogoOperation[]
 
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
@@ -144,6 +158,7 @@ export function Image2Chip({
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
   const transparentTemplate = templateId === IMAGE2_TRANSPARENT_TEMPLATE_ID
+  const logoOperation = useStore(s => s.logoOperation ?? IMAGE2_MINISO_LOGO_OPERATION)
   const storedModel = useStore(s => s.model)
   const vendorStatus = useModelStatus(snapshot => snapshot)
   const storedIncludeReferenceModels = useStore(s => s.includeReferenceModels)
@@ -223,9 +238,9 @@ export function Image2Chip({
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
   type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
-    & { active: boolean; template: Image2TemplateCard | undefined }
+    & { active: boolean; template: Image2TemplateCard | undefined; logoOperation: Image2LogoOperation }
   const sendState: Image2SendState = {
-    active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode,
+    active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode, logoOperation,
     referenceModels: transparentTemplate ? null : storedReferenceModels,
   }
   const stateRef = useRef(sendState)
@@ -295,9 +310,11 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
-        const prompt = request.text.trim() === ''
-          ? (selected?.prompt ?? '')
-          : request.text
+        const builtin = image2Template(selected?.id)
+        const operation = selected?.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? state.logoOperation : undefined
+        const prompt = operation === IMAGE2_MINISO_LOGO_OPERATION ? (builtin?.prompt ?? '')
+          : operation === IMAGE2_REMOVE_LOGO_OPERATION ? t('logoTemplate.operation.remove-logo')
+            : request.text.trim() === '' ? (selected?.prompt ?? '') : request.text
         if (prompt.trim() === '') {
           return { kind: 'error', text: t('submit.error.promptRequired') }
         }
@@ -308,12 +325,11 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.minImages', { count: selected.minImages }) }
         }
         // A blank draft filled from the template carries no chips of its own.
-        const fromTemplate = request.text.trim() === ''
+        const fromTemplate = operation !== undefined || request.text.trim() === ''
         // The template track is an empty state: a committed submit retires it
         // right away, without waiting for the vendor run to settle. Templates
         // stay reachable from the chip's template menu.
         actions.markGenerated()
-        const builtin = image2Template(selected?.id)
         const baseImages = builtin?.baseImages
         const edgeMasters = builtin?.edgeMasters
         const outcome = await submit({
@@ -326,6 +342,7 @@ export function Image2Chip({
           referenceModels: state.referenceModels,
           aspectRatio: state.template?.id === 'tpl-viral-hero' ? '1:1' : state.aspectRatio,
           variants: builtin?.variants ?? state.variants,
+          ...operation === undefined ? {} : { logoOperation: operation },
           ...selected === undefined ? {} : {
             inspiration: { id: selected.id, origin: selected.kind, name: selected.title },
           },
@@ -613,9 +630,30 @@ export function Image2Chip({
           )}
         </>)}
         {logoTemplate && (
-          <span className={css.logoCount} aria-live="polite">
-            {t('logoTemplate.count', { count: imageIds.length })}
-          </span>
+          <>
+            <QuickMenu
+              open={open === 'logo'}
+              label={t('logoTemplate.operation.label')}
+              value={t(image2LogoOperationTranslationKey(logoOperation))}
+              selectedId={logoOperation}
+              items={IMAGE2_LOGO_OPERATIONS.map(id => ({
+                id,
+                label: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true
+                  ? t('logoTemplate.operation.unavailable') : t(image2LogoOperationTranslationKey(id)),
+                disabled: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true,
+              }))}
+              onOpenChange={(next) => { setOpen(next ? 'logo' : null) }}
+              onSelect={(id) => {
+                if (!isImage2LogoOperation(id)) return
+                actions.setLogoOperation(id)
+                inputActions?.setDraft(t(image2LogoOperationTranslationKey(id)))
+                setOpen(null)
+              }}
+            />
+            <span className={css.logoCount} aria-live="polite">
+              {t('logoTemplate.count', { count: imageIds.length })}
+            </span>
+          </>
         )}
         {!logoTemplate && (lockedVariants === undefined ? (
           <QuickMenu
@@ -674,7 +712,7 @@ function QuickMenu({
   open: boolean
   label: string
   value: string
-  icon: ReactNode
+  icon?: ReactNode
   selectedId?: string
   /** Independent option groups (e.g. a model row plus its own tier) — checked alongside `selectedId`. */
   selectedIds?: readonly string[]

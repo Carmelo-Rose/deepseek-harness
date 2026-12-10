@@ -46,7 +46,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 | `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
 | `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-对于内置的 `tpl-miniso-logo` 灵感模板，`generate` 无需调用模型，即可为每张已接收的原图叠加固定红色字标。部署环境的附件限制仍然适用；每个 Image2 任务最多保存八张结果，因此一次提交可能开启多个任务。设置 `returnOnStart` 时，响应返回第一个任务，其余任务事件各自携带任务 ID。成功图片和单张失败信息都会保留在结果与历史中。`regenerate` 重复固定叠加；该任务不支持单槽重试。
+对于内置的 `tpl-miniso-logo` 灵感模板，`generate` 逐张处理已接收的原图。`logoOperation: remove-logo` 使用 Host 的 `imageLogoRemoval` 服务，默认操作 `miniso-logo` 叠加固定红色字标。附件限制仍适用，每个 Image2 任务最多保存八张结果。设置 `returnOnStart` 时，响应返回第一个任务，后续事件各自携带任务 ID。成功图片和逐张失败信息保留在 Image2 历史中。`regenerate` 对原参考图重复已保存的操作。
 
 对于内置灵感模板 `tpl-transparent`，Host 将新请求解析为 4K 透明出图，并跳过参考对照。具有 Image2 生图权限的账号默认使用 Nano Banana 3。此路径使用已配置的 Nano Banana 3 和 4K 每日额度与常规张数上限。其他模型仍按普通模型和分辨率权限准入。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。
 

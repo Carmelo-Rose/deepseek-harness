@@ -439,22 +439,20 @@ function factsOf(row: ReportRow) {
   }
 }
 
-/** Shop, payment band, and the board's extra counts, folded behind one control. */
+/** Shop, payment band, and the board's extra counts. */
 function ProductDetails(props: { row: ReportRow; t: Copy['t'] }) {
   const { row, t } = props
-  const [open, setOpen] = useState(true)
   const category = row.leafCategory || row.category
   const extras: Array<[ReportKey, string]> = 'priceRange' in row
     ? [['detail.clicks', row.clicks], ['detail.orders', row.cardOrderCount]]
     : []
   return <div className={css.detail}>
-    <button type="button" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>{t('details')}</button>
-    {open && <dl>
+    <dl>
       <div><dt>{t('detail.shop')}</dt><dd>{row.shop === '' ? '—' : row.shop}</dd></div>
       <div><dt>{t('detail.pay')}</dt><dd>{row.payAmount === '' ? '—' : compactBand(row.payAmount)}</dd></div>
       {category !== '' && <div><dt>{t('detail.category')}</dt><dd>{category}</dd></div>}
       {extras.map(([key, value]) => value === '' ? null : <div key={key}><dt>{t(key)}</dt><dd>{value}</dd></div>)}
-    </dl>}
+    </dl>
   </div>
 }
 

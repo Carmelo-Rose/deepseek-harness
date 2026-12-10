@@ -44,6 +44,7 @@ function topModes(t: PropsLocale<'videoRemake'>['t'], generationLabel: string): 
 function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
   return [
     { id: 'product', label: t('product'), icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
+    { id: 'person', label: t('person'), icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
     { id: 'both', label: t('both'), icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
   ]
 }
@@ -94,11 +95,11 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exi
     <Menu open={open === 'submode' && !busy} onClose={() => { setOpen(null) }} portal side="top" listClassName={css.menu}
       selectedId={mode} items={remakeModes(t)} autoFocus
       onSelect={(id) => {
-        if ((id === 'product' || id === 'both') && select(id)) setOpen(null)
+        if ((id === 'product' || id === 'person' || id === 'both') && select(id)) setOpen(null)
       }}
       anchor={<ModeChip.Segment kind="param" label={t(mode)} expanded={open === 'submode' && !busy} disabled={busy}
         onClick={() => { setOpen(current => current === 'submode' ? null : 'submode') }}>
-        <span className={css.submodeLabel}>{t(mode === 'both' ? 'bothShort' : 'product')}</span>
+        <span className={css.submodeLabel}>{t(mode === 'both' ? 'bothShort' : mode)}</span>
       </ModeChip.Segment>} />
     <ModeChip.Exit label={t('close')} onClick={() => { setOpen(null); exit() }} />
   </ModeChip>
@@ -165,14 +166,14 @@ export function RemakeAttachments({
       <div className={css.materialGrid} data-remake-materials data-both={draft.mode === 'both' || undefined}
         role="group" aria-label={t('materials')}>
         <MaterialTile role="source" files={visible.filter(item => item.role === 'source')} {...{ replace, busy, t }} />
-        <MaterialTile role="product" files={visible.filter(item => item.role === 'product')} {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />
-        {draft.mode === 'both' && <MaterialTile role="person" files={visible.filter(item => item.role === 'person')} {...{ replace, moveImage, busy, t }} />}
+        {draft.mode !== 'person' && <MaterialTile role="product" files={visible.filter(item => item.role === 'product')} {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />}
+        {draft.mode !== 'product' && <MaterialTile role="person" files={visible.filter(item => item.role === 'person')} {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />}
       </div>
       {pendingImages.map(item => <div key={item.id} className={css.dropChoice} role={item.status === 'failed' ? 'alert' : 'status'}>
         <span>{item.file.name}: {t(item.status === 'failed' ? 'classificationFailed' : 'classifying')}</span>
         {item.status === 'failed' && <>
           <button type="button" disabled={busy} onClick={() => { retryImage(item.id) }}>{t('retryClassification')}</button>
-          {(['product', ...(draft.mode === 'both' ? ['person' as const] : [])] as const).map(role => <button key={role} type="button" disabled={busy}
+          {(draft.mode === 'both' ? ['product', 'person'] as const : [draft.mode === 'person' ? 'person' : 'product'] as const).map(role => <button key={role} type="button" disabled={busy}
             onClick={() => { assignImage(item.id, role) }}>{t(materialLabels[role])}</button>)}
         </>}
         <button type="button" disabled={busy} onClick={() => { removePendingImage(item.id) }}>{t('cancelDrop')}</button>
