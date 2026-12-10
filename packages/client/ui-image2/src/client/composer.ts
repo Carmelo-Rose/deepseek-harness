@@ -813,11 +813,6 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId) => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
-      regenerate: (jobId: Parameters<typeof ctx.remote.image2.regenerate>[0]['jobId']) =>
-        ctx.remote.image2.regenerate({ sessionId, jobId }).then((result) => {
-          if (!result.ok) throw new Error(transportFailureText(result.error))
-          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
-        }),
       saveTemplate,
       retrySlot: (
         jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'],

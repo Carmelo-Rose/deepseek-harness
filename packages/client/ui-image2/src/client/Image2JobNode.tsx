@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { IconEditOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEditOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { IMAGE2_MINISO_LOGO_OPERATION } from '@deepseek-ai/dsh-image2-mode/types'
@@ -29,11 +29,6 @@ export interface Image2JobInjected extends GenerateImageFace {
    */
   retrySlot: (jobId: Image2JobId, index: number, model?: Image2ModelSelection) => Promise<void>
   /**
-   * Re-roll this whole job on its recorded parameters. The results arrive as
-   * their own job card; this one keeps its images.
-   */
-  regenerate: (jobId: Image2JobId) => Promise<void>
-  /**
    * Fill the composer from this job's history row and focus Image2.
    * Does not send. A second call with `replace` overwrites an occupied composer.
    */
@@ -57,18 +52,16 @@ export type Image2JobNodeProps =
   & PropsLocale<'image2'>
 
 /**
- * Conversation Node for one Image2 job: prompt-titled batch header, the
- * whole-batch re-roll and save-as-template actions once it settles, edit again
- * once it has settled at least once, and the live slot gallery — every
- * requested slot holds its place from the first frame, so the run is watched
- * here instead of appearing only at the end.
+ * Conversation Node for one Image2 job. The gallery reserves each slot from
+ * the first frame. The header exposes template saving and re-edit after the
+ * job settles.
  *
  * There is no stop control. A soft stop only blocks slots that have not
  * started, and Image2 opens every slot of a run at once, so the vendor
  * finishes the work either way and the button only claimed otherwise.
  */
 export function Image2JobNode({
-  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split, splitLayers,
+  node, loadImage, retrySlot, reedit, useAsReference, saveTemplate, split, splitLayers,
   recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
@@ -78,12 +71,10 @@ export function Image2JobNode({
   const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
-  const [rerolling, setRerolling] = useState(false)
   const [editing, setEditing] = useState(false)
   const [confirmReedit, setConfirmReedit] = useState(false)
   const [saving, setSaving] = useState(false)
-  // The last in-place action refusal (a deleted history row, an expired
-  // Session); without it a retry or re-roll that the Host refused does nothing.
+  // Surface action refusals such as a deleted history row or expired Session.
   const [actionError, setActionError] = useState<string | null>(null)
   const runAction = (action: Promise<void>): Promise<void> => {
     setActionError(null)
@@ -111,14 +102,10 @@ export function Image2JobNode({
               variants,
               ratio: aspectRatio,
             })
-  // Whole-batch header actions stay on the current settled status. Per-slot
-  // re-runs stay available after the first settle so siblings remain actionable
-  // while one slot is regenerating in place (status flips back to running).
+  // Template saving requires a settled snapshot. Re-edit and sibling slot
+  // actions remain available during an in-place re-run.
   const settled = status === 'completed'
   const slotActionsReady = settledOnce && !logoJob
-  // Edit again stays after the first settle, including a failed run and an
-  // in-place retry that flips status back to running. Re-roll stays on the
-  // current settled status.
   const showReedit = settledOnce && !logoJob
   const firstImage = snapshot.slots.find(slot => slot.image !== undefined)?.image
   const savedRatio = image2AspectRatioOf(aspectRatio)
@@ -127,14 +114,6 @@ export function Image2JobNode({
     model: jobModel,
     ...savedRatio === undefined ? {} : { aspectRatio: savedRatio },
     ...firstImage === undefined ? {} : { thumbnail: firstImage },
-  }
-  // A re-roll starts its own job card; this one is done being waited on, so the
-  // pending flag only covers the moment between the click and that card
-  // appearing.
-  const reroll = (): void => {
-    recordUiAction('image2', 'regenerate', jobId)
-    setRerolling(true)
-    void runAction(regenerate(jobId)).finally(() => { setRerolling(false) })
   }
   // Edit again only fills the composer. An occupied composer asks first.
   // A deleted row and a list failure are reported above the composer.
@@ -205,18 +184,6 @@ export function Image2JobNode({
                 >
                   <IconEditOutlineRegular />
                   {t('job.reedit')}
-                </button>
-              )}
-              {settled && (
-                <button
-                  type="button"
-                  className={jobCss.action}
-                  disabled={rerolling}
-                  data-image2-regenerate="job"
-                  onClick={reroll}
-                >
-                  <IconRefreshOutlineRegular />
-                  {t('job.regenerate')}
                 </button>
               )}
             </span>

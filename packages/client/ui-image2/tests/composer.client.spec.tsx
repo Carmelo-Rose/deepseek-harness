@@ -220,7 +220,7 @@ const standard: StandardPropsOf<'conversation.input.left'> = {
 
 /** The seats an Image2 job render inherits unchanged: framework standard, Chat Node owner, and inject hooks. */
 type JobNodeSeats = Omit<Image2JobNodeProps,
-  'node' | 'loadImage' | 'retrySlot' | 'regenerate' | 'reedit' | 'useAsReference' | 'saveTemplate' | 'split' | 't'
+  'node' | 'loadImage' | 'retrySlot' | 'reedit' | 'useAsReference' | 'saveTemplate' | 'split' | 't'
 >
 
 const nodeSeats: JobNodeSeats = {
@@ -266,7 +266,6 @@ function jobNodeProps(
     node: jobNodeView(data, key, id),
     loadImage: vi.fn(async () => 'blob:job'),
     retrySlot: vi.fn(async () => undefined),
-    regenerate: vi.fn(async () => undefined),
     reedit: vi.fn(async () => ({ kind: 'filled' as const, skippedReferences: 0 })),
     useAsReference: vi.fn(async () => undefined),
     saveTemplate: vi.fn(async () => undefined),
@@ -1043,12 +1042,10 @@ describe('Image2JobNode', () => {
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
   })
 
-  it('re-rolls the whole settled batch and re-runs one committed slot in place', async () => {
-    const regenerate = vi.fn(async () => undefined)
+  it('re-runs a committed slot in place without a batch action', async () => {
     const retrySlot = vi.fn(async () => undefined)
-    render(<Image2JobNode {...jobNode({ regenerate, retrySlot }, 'completed')} />)
-    fireEvent.click(screen.getByRole('button', { name: '重新生成' }))
-    expect(regenerate).toHaveBeenCalledWith('job-1')
+    render(<Image2JobNode {...jobNode({ retrySlot }, 'completed')} />)
+    expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
     await waitFor(() => { expect(screen.getByAltText('生成图片')).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: '重新生成第 1 张' }))
     expect(retrySlot).toHaveBeenCalledWith('job-1', 0)
@@ -2658,7 +2655,6 @@ describe('composer inject closures', () => {
     const list = vi.fn()
     const setFavorite = vi.fn()
     const deleteRemote = vi.fn()
-    const regenerate = vi.fn()
     const retrySlot = vi.fn()
     const listTemplates = vi.fn(async (): Promise<{
       ok: boolean
@@ -2692,7 +2688,7 @@ describe('composer inject closures', () => {
       remote: {
         $on: () => () => undefined,
         image2: {
-          generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
+          generate, list, setFavorite, delete: deleteRemote, retrySlot,
           listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
         },
       },
@@ -2709,7 +2705,6 @@ describe('composer inject closures', () => {
       deleteJob: (jobId: string) => Promise<void>
       attachImages: (refs: readonly ImageAttachmentRef[]) => Promise<void>
       loadImage: (attachment: ImageAttachmentRef, variant: string) => Promise<string>
-      regenerate: (jobId: string) => Promise<void>
       retrySlot: (jobId: string, index: number, model?: Image2ModelSelection) => Promise<void>
       useAsReference: (images: readonly ImageAttachmentRef[]) => Promise<void>
     }
@@ -2883,7 +2878,7 @@ describe('composer inject closures', () => {
       remote: {
         $on: () => () => undefined,
         image2: {
-          generate, list, setFavorite, delete: deleteRemote, regenerate, retrySlot,
+          generate, list, setFavorite, delete: deleteRemote, retrySlot,
           listTemplates, saveTemplate, renameTemplate, deleteTemplate, setTemplateOrder,
         },
       },
@@ -2902,11 +2897,6 @@ describe('composer inject closures', () => {
       options.name === 'conversation.chat.node')?.[0]
     const face = node?.inject?.('s1') as InjectedFace
     await face.loadImage(ref, 'display')
-    regenerate.mockResolvedValueOnce({ ok: false, error: { code: 'session-not-found' } })
-    await expect(face.regenerate('job-1')).rejects.toThrow('session-not-found')
-    regenerate.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-2' } } })
-    await face.regenerate('job-1')
-    expect(regenerate).toHaveBeenLastCalledWith({ sessionId: 's1', jobId: 'job-1' })
     retrySlot.mockResolvedValueOnce({ ok: false, error: { code: 'slot-not-found' } })
     await expect(face.retrySlot('job-1', 1)).rejects.toThrow('slot-not-found')
     retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: true, value: { jobId: 'job-1' } } })
@@ -2921,10 +2911,6 @@ describe('composer inject closures', () => {
     // A Host refusal inside a successful carrier reply reaches the card as a sentence.
     retrySlot.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'slot-not-found' } } })
     await expect(face.retrySlot('job-1', 1)).rejects.toThrow('这张图已不在记录中，无法重试')
-    regenerate.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'job-not-found' } } })
-    await expect(face.regenerate('job-1')).rejects.toThrow('这组图的记录已被删除，无法重试或重新生成')
-    regenerate.mockResolvedValueOnce({ ok: false, error: { code: 'transport', message: 'boom' } })
-    await expect(face.regenerate('job-1')).rejects.toThrow('操作失败：boom')
     // The same refusal on Send keeps the draft instead of reporting success.
     generate.mockResolvedValueOnce({ ok: true, value: { ok: false, error: { code: 'session-not-found' } } })
     await expect(left.submit(request)).resolves.toEqual({
