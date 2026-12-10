@@ -24,7 +24,7 @@ Image2 browser surface: keyed `generate_image` toolview (prompt-titled batch row
 <a id="use-this-package"></a>
 ## Use this package
 
-The **Add logo** inspiration template adds the fixed red MINISO wordmark to every uploaded image. Its top-left position and size scale with image width; the result count follows the uploaded images, subject to the deployment’s attachment limits. The Host composites PNG results without calling a model, stores them in Image2 history, and displays each at its original ratio for individual or ZIP download.
+Open **Batch logo editing** in the inspiration templates, choose **Add logo** or **Remove logo**, and select one or more images. Add logo places the fixed red MINISO wordmark in the top-left corner, scaled by image width. Remove logo uses the [product pipeline](../../media/product-pipeline/README.md#service) to repair the fixed red corner mark. The attachment limits apply to both modes. Progress, per-image results, and failures appear in Image2. Successful images keep their aspect ratio and can be downloaded individually or as a ZIP.
 
 When the Host mounts [`grsai-model-status`](../../media/grsai-model-status/README.md), the model picker marks fresh maintenance beside the model name with a wrench emoji and disables that quality route. Normal models show only their names. Failed or expired observations show unknown status and allow selection. The first mounted chip seat reads the observation, and a forwarded catalog change republishes it.
 

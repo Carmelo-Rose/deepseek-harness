@@ -123,6 +123,31 @@ afterEach(async () => {
 })
 
 describe('Image2ModeService', () => {
+  it('records and reuses the removal mode after a partially completed batch', async () => {
+    const session = ctx.sessions.create(SessionId('logo-removal-partial'))
+    const remove = vi.fn()
+      .mockResolvedValueOnce({ data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' })
+      .mockRejectedValueOnce(new Error('Logo location is uncertain; image was not changed'))
+      .mockResolvedValue({ data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' })
+    ctx.provide('imageLogoRemoval', { remove })
+    const vendor = vi.spyOn(ctx.imageGeneration, 'generate')
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '去 Logo', aspectRatio: '1:1', variants: 1,
+      images: ['one.png', 'two.png'].map(name => ({ mediaType: 'image/png' as const, name, data: 'AQID' })),
+      inspiration: { id: 'tpl-miniso-logo', origin: 'builtin' }, logoOperation: 'remove-logo',
+    })
+    if (!result.ok) throw new Error('logo removal job was refused')
+    expect(result.value.snapshot.model).toBe('remove-logo')
+    expect(result.value.snapshot.slots[0]?.image?.name).toBe('one-no-logo.png')
+    expect(result.value.snapshot.slots[1]).toMatchObject({ status: 'failed', error: expect.stringContaining('uncertain') })
+    const history = await ctx.image2.list({})
+    expect(history.ok && history.value.items[0]?.snapshot).toMatchObject({ model: 'remove-logo', succeeded: 1, failed: 1 })
+    const regenerated = await ctx.image2.regenerate({ sessionId: session.id, jobId: result.value.jobId })
+    expect(regenerated.ok && regenerated.value.snapshot).toMatchObject({ model: 'remove-logo', succeeded: 2 })
+    expect(remove).toHaveBeenCalledTimes(4)
+    expect(vendor).not.toHaveBeenCalled()
+  })
+
   it('keeps successful logo images when another source fails', async () => {
     const session = ctx.sessions.create(SessionId('logo-partial-failure'))
     storedBytes = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ffffff' } }).png().toBuffer()

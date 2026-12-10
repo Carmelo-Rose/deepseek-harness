@@ -28,7 +28,7 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 <a id="use-this-package"></a>
 ## 使用本包
 
-「添加Logo」灵感模板为上传的每张图片添加固定的红色 MINISO 字标。字标位于左上角，位置和尺寸按图片宽度等比缩放；结果张数由上传图数决定，并受部署环境的附件限制约束。Host 无需调用模型即可合成 PNG 结果，将其保存到 Image2 历史，并按原图比例显示，支持逐张下载或打包为 ZIP。
+在灵感模板中打开「批量 Logo 处理」，选择「加 Logo」或「去 Logo」，再选一张或多张图片。加 Logo 在左上角叠加固定红色 MINISO 字标，位置和尺寸按图片宽度缩放。去 Logo 通过[商品套图服务](../../media/product-pipeline/README.zh.md#service)修补左上角的固定红色标识。两种操作共用附件限制，进度、逐张结果和失败信息都在图片生成内显示。成功图片按原比例展示，可逐张或打包为 ZIP 下载。
 
 当 Host 挂载 [`grsai-model-status`](../../media/grsai-model-status/README.zh.md) 时，模型选择器在模型名同一行以扳手 emoji 标注有效的维护，并禁用该清晰度线路。正常模型只显示名称。检查失败或结果过期时显示状态未知，允许选择。第一个挂载的 chip seat 读取该观察，收到转发的目录变更时重新发布。
 

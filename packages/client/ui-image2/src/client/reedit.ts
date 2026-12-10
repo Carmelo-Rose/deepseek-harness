@@ -6,6 +6,7 @@
 
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Image2HistoryItem, Image2InspirationUse, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, isImage2LogoOperation } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID, IMAGE2_VARIANT_COUNTS } from './constants.ts'
 import type { Image2ModeState } from './stores.ts'
 
@@ -22,7 +23,7 @@ export interface Image2ComposerOccupancy {
 /** Settings {@link Image2ModeState} restores from one history row. */
 export type Image2RefillSettings = Pick<
   Image2ModeState,
-  'templateId' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'
+  'templateId' | 'logoOperation' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'
 >
 
 /** Notice the caller shows above the composer. */
@@ -220,6 +221,8 @@ export async function refillImage2Composer(
     : null
   deps.restore({
     templateId,
+    ...(templateId === IMAGE2_MINISO_LOGO_TEMPLATE_ID && isImage2LogoOperation(item.snapshot.model)
+      ? { logoOperation: item.snapshot.model } : {}),
     model: item.model,
     includeReferenceModels: item.includeReferenceModels === true,
     referenceModels: item.referenceModels ?? null,

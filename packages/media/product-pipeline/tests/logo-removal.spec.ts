@@ -273,6 +273,20 @@ describe('logo removal batch', () => {
     return batch
   }
 
+  it('removes a solid corner logo from an attachment and refuses an uncertain mark', async () => {
+    const service = await open()
+    const signal = new AbortController().signal
+    const source = await rasterFile(120, 100, 'png', rgba => { fill(rgba, 120, 8, 8, 24, 20, [220, 20, 30]) })
+    const result = await service.removeImage({ data: source, mediaType: 'image/png' }, signal)
+    const raster = await decodeLogoRaster(result.data)
+    expect(result.mediaType).toBe('image/png')
+    expect([raster.width, raster.height]).toEqual([120, 100])
+    expect(detectLogo(raster.rgba, raster.width, raster.height)).toBeNull()
+    const uncertain = await rasterFile(120, 100, 'png', rgba => { fill(rgba, 120, 8, 8, 2, 2, [220, 20, 30]) })
+    await expect(service.removeImage({ data: uncertain, mediaType: 'image/png' }, signal))
+      .rejects.toMatchObject({ code: 'needs-confirm' })
+  })
+
   it('repairs a solid PNG and JPEG inside the box and leaves the outside within the published limits', async () => {
     let calls = 0
     const batch = await open(async (crop) => {

@@ -1,6 +1,6 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type {
-  Image2AspectRatio, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
+  Image2AspectRatio, Image2LogoOperation, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
@@ -14,6 +14,8 @@ import type { Image2EdgeMode } from './templates.ts'
 export interface Image2ModeState {
   /** Built-in template id, saved-template id, or null for a free-form prompt. */
   templateId: string | null
+  /** The batch logo template adds the wordmark unless the user chooses removal. */
+  logoOperation?: Image2LogoOperation
   /** Model + quality the next run uses; the Host resolves the vendor variant. */
   model: Image2ModelSelection
   /** Whether the next run also calls selected reference models. */
@@ -37,6 +39,7 @@ export interface Image2ModeState {
 
 type Image2Actions = {
   setTemplateId: (draft: Image2ModeState, templateId: string | null) => void
+  setLogoOperation: (draft: Image2ModeState, operation: Image2LogoOperation) => void
   setModel: (draft: Image2ModeState, model: Image2ModelSelection) => void
   setIncludeReferenceModels: (draft: Image2ModeState, include: boolean) => void
   setReferenceModels: (draft: Image2ModeState, models: readonly Image2ReferenceModelChoice[]) => void
@@ -92,7 +95,11 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // v11: `viralDegree` left the shape; a v10 blob would rehydrate with it.
     persist: 'dsh.image2.mode.v11',
     actions: {
-      setTemplateId: (d, templateId: string | null) => { d.templateId = templateId },
+      setTemplateId: (d, templateId: string | null) => {
+        d.templateId = templateId
+        delete d.logoOperation
+      },
+      setLogoOperation: (d, operation: Image2LogoOperation) => { d.logoOperation = operation },
       setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
       setIncludeReferenceModels: (d, include: boolean) => { d.includeReferenceModels = include },
       setReferenceModels: (d, models: readonly Image2ReferenceModelChoice[]) => { d.referenceModels = models },
@@ -102,8 +109,10 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },
-      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'>) => {
+      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'logoOperation' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'>) => {
         d.templateId = next.templateId
+        if (next.logoOperation === undefined) delete d.logoOperation
+        else d.logoOperation = next.logoOperation
         d.model = image2SelectionForNewRun(next.model)
         d.includeReferenceModels = next.includeReferenceModels
         d.referenceModels = next.referenceModels
