@@ -6,6 +6,9 @@ const jobId = '51111111-2222-4333-8444-555555555555'
 const secondJobId = '61111111-2222-4333-8444-555555555555'
 
 describe('remake and operator reply records', () => {
+  it('reads person-only status records', () => {
+    expect(readRemakeRecord({ jobId, mode: 'person', stage: 'submitted' })).toEqual({ jobId, mode: 'person', stage: 'submitted' })
+  })
   it('validates reply records in readRemakeRecord and rejects malformed payloads', () => {
     expect(readRemakeRecord({
       jobId,
