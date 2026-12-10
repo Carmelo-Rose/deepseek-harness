@@ -652,7 +652,7 @@ describe('Image2Chip', () => {
     expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 Sunburst' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K' })
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
@@ -2278,9 +2278,9 @@ describe('Image2JobNode actions', () => {
     }, { retrySlot })
     expect(screen.getByText('2 张因供应商模型不稳定而失败')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '切换模型重试' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 · 标准' }))
-    expect(retrySlot).toHaveBeenCalledWith('job-1', 0, { model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
-    expect(retrySlot).toHaveBeenCalledWith('job-1', 1, { model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 · 标准' }))
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 0, { model: 'gpt-image-2.5', quality: 'standard' })
+    expect(retrySlot).toHaveBeenCalledWith('job-1', 1, { model: 'gpt-image-2.5', quality: 'standard' })
   })
 
   it('never offers a downgrade for a stable model, even with failures', () => {

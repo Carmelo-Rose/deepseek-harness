@@ -2104,7 +2104,7 @@ describe('Image2 saved templates', () => {
     expect(saved.value).toMatchObject({
       title: '夜间直闪',
       prompt: '把这张照片变成夜间直闪风格',
-      model: { model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
       aspectRatio: '3:4',
       thumbnail,
     })
