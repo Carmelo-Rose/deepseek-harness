@@ -1744,7 +1744,17 @@ export class Image2ModeService extends TypertRemoteService {
     const charges = image2Charges(selection)
     const denial = this.entitlements?.check(charges, 1)
     if (denial !== undefined) return rejected({ code: 'layer-split-failed', message: denial.message })
-    const source = isAttachmentRef(request.image) ? request.image : (await admitEncodedImages(this.ctx.attachments, [request.image]))[0]!
+    let source: ImageAttachmentRef
+    if (isAttachmentRef(request.image)) {
+      source = request.image
+    } else {
+      const admitted = await admitEncodedImages(this.ctx.attachments, [request.image])
+      const upload = admitted[0]
+      if (upload === undefined) {
+        return rejected({ code: 'layer-split-failed', message: '无法保存上传图片' })
+      }
+      source = upload
+    }
     const key = `${request.sessionId}:${source.attachmentId}`
     const active = this.activeLayerSplits.get(key)
     if (active !== undefined) return active

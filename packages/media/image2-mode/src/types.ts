@@ -439,8 +439,10 @@ export function image2SelectionForNewRun(selection: Image2ModelSelection): Image
     const effort = selection.effort === 'xhigh' || selection.effort === 'max' ? 'high' : selection.effort
     return { ...selection, model: 'gpt-image-2.6-sunburst', ...effort === undefined ? {} : { effort } }
   }
-  if ((selection.model === 'nano-banana-2.1' && selection.quality === 'standard')
-    || (selection.model === 'nano-banana-3' && selection.size === '1K')) {
+  if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') {
+    return { ...selection, quality: 'hd', size: '2K' }
+  }
+  if (selection.model === 'nano-banana-3' && selection.quality === 'hd' && selection.size === '1K') {
     return { ...selection, quality: 'hd', size: '2K' }
   }
   return selection

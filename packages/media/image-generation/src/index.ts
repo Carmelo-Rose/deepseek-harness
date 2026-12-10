@@ -1064,16 +1064,28 @@ export class ImageGenerationService extends Service {
     }
     slot.attempt = 1
     run.notify()
+    const slotImage = run.slotImages[slot.index]
+    if (slotImage === undefined) {
+      this.recordSlotFailure(slot, { message: '缺少槽位参考图', source: 'local' })
+      run.notify()
+      return
+    }
     let data: Uint8Array
     try {
       const result = await this.nanoNative({
         operation: 'transparent',
         prompt: run.prompt,
-        images: run.slotImages[slot.index]!,
+        images: slotImage,
         aspectRatio: run.aspectRatio,
         imageSize: run.imageSize ?? '1K',
       }, run.transportSignal)
-      data = result.images[0]!
+      const image = result.images[0]
+      if (image === undefined) {
+        this.recordSlotFailure(slot, classifyFailure(new Error('供应商未返回图片')))
+        run.notify()
+        return
+      }
+      data = image
     } catch (error: unknown) {
       if (run.signal?.aborted) throw callerAbortError(run.signal)
       const failure = error instanceof NanoNativeFailure
@@ -1116,7 +1128,8 @@ export class ImageGenerationService extends Service {
         mediaType: 'image/png',
         name: `layer-${String(index).padStart(2, '0')}.png`,
       })))
-      const background = layers[0]!
+      const background = layers[0]
+      if (background === undefined) throw new Error('供应商未返回背景图层')
       if (layers.some(layer => layer.width !== background.width || layer.height !== background.height)) {
         throw new Error('保存后的图层尺寸不一致')
       }
