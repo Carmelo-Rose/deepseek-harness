@@ -1,6 +1,7 @@
 /**
- * Local HTTP stand-in that records generation requests and serves the
- * asynchronous layer stack in foreground-first order.
+ * Local HTTP stand-in that records outgoing generation settings before
+ * refusing the request, and serves the asynchronous layer stack in
+ * foreground-first order.
  */
 
 import { createServer } from 'node:http'
@@ -12,7 +13,7 @@ export const name = 'image2-vendor-stub'
 const background = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP89esXAwMDAA60AvChdriEAAAAAElFTkSuQmCC', 'base64')
 const foreground = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGO4w8Dwn4GBgQEAC+QB3AurgmQAAAAASUVORK5CYII=', 'base64')
 
-/** @type {{ path: string, imageCount: number, model?: string, imageSize?: string }[]} */
+/** @type {{ path: string, imageCount: number, model?: string, imageSize?: string, background?: string, mimeType?: string }[]} */
 const posts = []
 
 /** Replace the workspace observation. The snapshot compares these exact bytes. */
@@ -47,11 +48,20 @@ export function apply(ctx) {
     request.on('end', () => {
       /** @type {(typeof posts)[number]} */
       const post = { path: request.url ?? '', imageCount: -1 }
+      const native = post.path.endsWith(':generateContent')
       try {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         post.imageCount = Array.isArray(body.images) ? body.images.length : 0
         if (typeof body.model === 'string') post.model = body.model
         if (typeof body.imageSize === 'string') post.imageSize = body.imageSize
+        if (native) {
+          const parts = body.contents?.[0]?.parts
+          const config = body.generationConfig?.imageConfig
+          post.imageCount = Array.isArray(parts) ? parts.filter(part => part.inlineData || part.fileData).length : 0
+          if (typeof config?.imageSize === 'string') post.imageSize = config.imageSize
+          if (typeof config?.background === 'string') post.background = config.background
+          if (typeof config?.imageOutputOptions?.mimeType === 'string') post.mimeType = config.imageOutputOptions.mimeType
+        }
       } catch (error) {
         void error
       }
@@ -62,8 +72,9 @@ export function apply(ctx) {
         response.end(JSON.stringify({ id: 'fixture-layer-task', status: 'running' }))
         return
       }
-      response.writeHead(500, { 'content-type': 'application/json' })
-      response.end(JSON.stringify({ error: 'local stub refuses vendor generation' }))
+      const message = 'local stub refuses vendor generation'
+      response.writeHead(native ? 403 : 500, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ error: native ? { message } : message }))
     })
   })
   ctx.effect(async () => {

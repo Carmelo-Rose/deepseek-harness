@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSlidersTwoOutlineRegular,
-  IconLayersOutlineRegular, IconSparkleRegular, Menu, ModeChip,
+  IconCloseOutlineRegular, IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular,
+  IconSlidersTwoOutlineRegular, IconSparkleRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
-import type { Image2Effort, Image2HdSize, Image2LogoOperation, Image2ModelChoice, Image2ReferenceModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
+import type {
+  Image2Effort, Image2HdSize, Image2InspirationUse, Image2LogoOperation, Image2ModelChoice,
+  Image2ReferenceModelChoice,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_REMOVE_LOGO_OPERATION,
-  image2SelectionForNewRun, image2SupportsBackground, isImage2LogoOperation, resolveImage2Model,
+  IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID,
+  image2SelectionForNewRun, isImage2LogoOperation, resolveImage2Model,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
@@ -24,9 +28,11 @@ import {
 } from './constants.ts'
 import {
   image2ClampVariants, image2EntitlementsOf, image2FallbackSelection, image2PermittedReferenceChoices,
-  image2SelectPermittedModel, isImage2SelectionPermitted,
+  image2SelectPermittedModel, image2TransparentModelChoices, isImage2SelectionPermitted,
 } from './entitlements.ts'
-import { image2QualityTierLabel, image2SelectEffort, image2SelectModel, image2SelectQuality } from './models.ts'
+import {
+  image2QualityTierLabel, image2SelectEffort, image2SelectModel, image2SelectQuality, image2SelectTransparentModel,
+} from './models.ts'
 import { RatioGlyph } from './RatioGlyph.tsx'
 import type { Image2SubjectBlock } from './subjects.ts'
 import type { createImage2Store, Image2ModeState } from './stores.ts'
@@ -77,6 +83,7 @@ export interface Image2ChipInjected {
     referenceModels: readonly Image2ReferenceModelChoice[] | null
     aspectRatio: Image2ModeState['aspectRatio']
     variants: Image2ModeState['variants']
+    inspiration?: Image2InspirationUse
     baseImages?: readonly EncodedImageAttachment[]
     edge?: {
       mode: Image2ModeState['edgeMode']
@@ -115,7 +122,7 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | 'background' | 'logo' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | 'logo' | null
 
 function image2LogoOperationTranslationKey(operation: Image2LogoOperation):
   'logoTemplate.operation.miniso-logo' | 'logoTemplate.operation.remove-logo' {
@@ -150,29 +157,38 @@ export function Image2Chip({
   const focusedId = useToolFocus(id => id)
   const active = focusedId === IMAGE2_TOOL_ID
   const templateId = useStore(s => s.templateId)
+  const transparentTemplate = templateId === IMAGE2_TRANSPARENT_TEMPLATE_ID
   const logoOperation = useStore(s => s.logoOperation ?? IMAGE2_MINISO_LOGO_OPERATION)
   const storedModel = useStore(s => s.model)
-  const model = image2SelectionForNewRun(storedModel)
   const vendorStatus = useModelStatus(snapshot => snapshot)
   const storedIncludeReferenceModels = useStore(s => s.includeReferenceModels)
   const storedReferenceModels = useStore(s => s.referenceModels)
   const aspectRatio = useStore(s => s.aspectRatio)
   const variants = useStore(s => s.variants)
   const edgeMode = useStore(s => s.edgeMode)
+  const draftHasContent = useInput(state => state.draft.trim() !== '')
   const attachmentIds = useInput(state => state.attachmentIds)
   const imageIds = imageAttachmentIds(attachmentIds)
   // Permitted option sets for this account. Absent projection = unrestricted,
   // so a composition without an entitlement policy renders every menu whole.
   const entitlements = image2EntitlementsOf(useProjection('entitlements'))
+  const modelChoices = transparentTemplate ? image2TransparentModelChoices(entitlements) : entitlements.models
+  const migratedModel = image2SelectionForNewRun(storedModel)
+  const model = transparentTemplate
+    ? modelChoices.includes(migratedModel.model)
+      ? image2SelectTransparentModel(migratedModel, migratedModel.model)
+      : IMAGE2_TRANSPARENT_MODEL
+    : migratedModel
   const canSplitLayers = splitLayers !== undefined
     && isImage2SelectionPermitted({ model: 'nano-banana-3', quality: 'hd', size: '2K' }, entitlements)
   const layerFileInput = useRef<HTMLInputElement>(null)
   const layerFlow = useImage2Layers(loadImage, t)
-  const availableReferences = image2PermittedReferenceChoices(model.model, entitlements)
+  const availableReferences = transparentTemplate ? [] : image2PermittedReferenceChoices(model.model, entitlements)
   const selectedReferences = availableReferences.filter(choice => storedReferenceModels === null || storedReferenceModels.includes(choice))
   const referenceCount = selectedReferences.length
   const includeReferenceModels = storedIncludeReferenceModels && referenceCount > 0
   useEffect(() => {
+    if (transparentTemplate) return
     if (storedIncludeReferenceModels && availableReferences.length === 0) actions.setIncludeReferenceModels(false)
     if (storedReferenceModels !== null) {
       const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice))
@@ -181,23 +197,18 @@ export function Image2Chip({
         if (allowed.length === 0) actions.setIncludeReferenceModels(false)
       }
     }
-  }, [storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
-  // A stored selection can outlive the entitlement that allowed it — a
-  // downgraded account still has last week's model in local storage — or name
-  // a size the model no longer lists. Rewrite that size to the model's own
-  // default before falling back to another model. Clamping here and not in
-  // the store is deliberate: the permitted set is per-account session state
-  // the store cannot see, and bumping the persist key would reset every
-  // account's preference to fix a few.
+  }, [transparentTemplate, storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
+  // A stored route may outlive its entitlement or a listed size. The
+  // template's dedicated route stays available when ordinary access narrows.
   useEffect(() => {
-    const offered = model.quality !== 'hd'
-      || IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.includes(model.size)
-    const candidate = offered ? model : image2SelectQuality(model, model.size)
-    if (candidate !== storedModel && isImage2SelectionPermitted(candidate, entitlements)) {
-      actions.setModel(candidate)
-    } else if (!isImage2SelectionPermitted(candidate, entitlements)) {
-      const fallback = image2FallbackSelection(entitlements)
-      if (fallback !== undefined) actions.setModel(fallback)
+    if (transparentTemplate) {
+      if (model !== storedModel) actions.setModel(model)
+    } else {
+      const candidate = model.quality === 'hd' && !IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes.includes(model.size)
+        ? image2SelectQuality(model, model.size)
+        : model
+      const next = isImage2SelectionPermitted(candidate, entitlements) ? candidate : image2FallbackSelection(entitlements)
+      if (next !== undefined && next !== storedModel) actions.setModel(next)
     }
     const lockedVariants = image2Template(templateId)?.variants
     if (templateId === 'tpl-viral-hero' && aspectRatio !== '1:1') actions.setAspectRatio('1:1')
@@ -207,13 +218,16 @@ export function Image2Chip({
     }
     const clamped = image2ClampVariants(variants, entitlements)
     if (clamped !== undefined && clamped !== variants) actions.setVariants(clamped)
-  }, [model, storedModel, variants, aspectRatio, entitlements, actions, templateId])
+  }, [model, storedModel, variants, aspectRatio, entitlements, actions, templateId, transparentTemplate])
   const saved = useSavedTemplates(state => state)
   const cards = useMemo(
     () => image2TemplateCards({ saved: saved.items, order: saved.order, t }),
     [saved.items, saved.order, t],
   )
   const [open, setOpen] = useState<OpenMenu>(null)
+  const previewModel = (choice: Image2ModelChoice) => transparentTemplate
+    ? image2SelectTransparentModel(model, choice)
+    : image2SelectModel(model, choice)
   const statusOf = (selection: Image2ModeState['model']) => {
     if (vendorStatus === null) return undefined
     if (vendorStatus.unknown) return 'unknown'
@@ -224,11 +238,10 @@ export function Image2Chip({
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
   type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
-    & { active: boolean; template: Image2TemplateCard | undefined; transparentReady: boolean; logoOperation: Image2LogoOperation }
+    & { active: boolean; template: Image2TemplateCard | undefined; logoOperation: Image2LogoOperation }
   const sendState: Image2SendState = {
-    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode, logoOperation,
-    transparentReady: model.background === 'transparent' && image2SupportsBackground(model)
-      && isImage2SelectionPermitted(model, entitlements),
+    active, template, model, includeReferenceModels, aspectRatio, variants, edgeMode, logoOperation,
+    referenceModels: transparentTemplate ? null : storedReferenceModels,
   }
   const stateRef = useRef(sendState)
   stateRef.current = sendState
@@ -297,9 +310,6 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
-        if (selected?.kind === 'builtin' && selected.id === 'tpl-transparent' && !state.transparentReady) {
-          return { kind: 'error', text: t('submit.error.transparentUnavailable') }
-        }
         const builtin = image2Template(selected?.id)
         const operation = selected?.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? state.logoOperation : undefined
         const prompt = operation === IMAGE2_MINISO_LOGO_OPERATION ? (builtin?.prompt ?? '')
@@ -418,6 +428,7 @@ export function Image2Chip({
               setModel: actions.setModel,
               setVariants: actions.setVariants,
               setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
+              draftHasContent,
             })
             setOpen(null)
           }}
@@ -430,7 +441,7 @@ export function Image2Chip({
               expanded={open === 'template'}
               onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
             >
-              {template?.title ?? t('chip.label')}
+              {transparentTemplate ? t('chip.label') : (template?.title ?? t('chip.label'))}
             </ModeChip.Segment>
           )}
         />
@@ -443,40 +454,43 @@ export function Image2Chip({
               compact
               listClassName={css.modelMenu}
               selectedIds={[
-                ...(model.effort !== undefined
-                  ? [model.model, `${model.model}:${model.effort}`]
-                  // No stored effort is `auto` for a route whose flyout lists it.
-                  : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
-                    ? [model.model, `${model.model}:auto`]
-                    : [model.model]),
+                ...(() => {
+                  const effort = 'effort' in model ? model.effort : undefined
+                  return effort !== undefined
+                    ? [model.model, `${model.model}:${effort}`]
+                    // No stored effort is `auto` for a route whose flyout lists it.
+                    : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
+                      ? [model.model, `${model.model}:auto`]
+                      : [model.model]
+                })(),
                 ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
                 ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
               ]}
-              items={entitlements.models.map(choice => ({
-                id: choice,
-                label: (
-                  <span className={css.modelLabel}>
-                    {t(`model.${choice}`)}
-                    {statusOf(image2SelectModel(model, choice)) === 'maintenance' ? (
-                      <span className={css.maintenanceTag}>{t('status.maintenance')}</span>
-                    ) : statusOf(image2SelectModel(model, choice)) === 'unknown' ? (
-                      <span className={css.menuDesc}>{t('status.unknown')}</span>
-                    ) : null}
-                  </span>
-                ),
-                disabled: statusOf(image2SelectModel(model, choice)) === 'maintenance',
-                // A plain click always selects the model on its own (carrying the
-                // current effort across when the target's own tier list still takes
-                // it, per `image2SelectModel`/`axesFor`) — hovering a model with
-                // tiers of its own additionally opens a flyout to set one explicitly.
-                ...(statusOf(image2SelectModel(model, choice)) !== 'maintenance' && IMAGE2_MODEL_EFFORT_TIERS[choice].length > 0 ? {
-                  selectableWithSubmenu: true,
-                  submenu: IMAGE2_MODEL_EFFORT_TIERS[choice].map(tier => ({
-                    id: `${choice}:${tier}`,
-                    label: t(`effort.${tier}`),
-                  })),
-                } : {}),
-              }))}
+              items={modelChoices.map((choice) => {
+                const status = statusOf(previewModel(choice))
+                const tiers = IMAGE2_MODEL_EFFORT_TIERS[choice]
+                return {
+                  id: choice,
+                  label: (
+                    <span className={css.modelLabel}>
+                      {t(`model.${choice}`)}
+                      {status === 'maintenance' ? (
+                        <span className={css.maintenanceTag}>{t('status.maintenance')}</span>
+                      ) : status === 'unknown' ? (
+                        <span className={css.menuDesc}>{t('status.unknown')}</span>
+                      ) : null}
+                    </span>
+                  ),
+                  disabled: status === 'maintenance',
+                  ...status !== 'maintenance' && tiers.length > 0 ? {
+                    selectableWithSubmenu: true,
+                    submenu: tiers.map(tier => ({
+                      id: `${choice}:${tier}`,
+                      label: t(`effort.${tier}`),
+                    })),
+                  } : {},
+                }
+              })}
               footer={availableReferences.length > 0 ? [
                 {
                   id: INCLUDE_REFERENCE_MODELS_ID,
@@ -508,13 +522,12 @@ export function Image2Chip({
                   return
                 }
                 const sep = id.indexOf(':')
-                if (sep === -1) {
-                  actions.setModel(image2SelectPermittedModel(model, id as Image2ModelChoice, entitlements))
-                } else {
-                  const choice = id.slice(0, sep) as Image2ModelChoice
-                  const tier = id.slice(sep + 1) as Image2Effort
-                  actions.setModel(image2SelectEffort(image2SelectPermittedModel(model, choice, entitlements), tier))
-                }
+                const choice = (sep === -1 ? id : id.slice(0, sep)) as Image2ModelChoice
+                if (!modelChoices.includes(choice)) return
+                const next = transparentTemplate
+                  ? image2SelectTransparentModel(model, choice)
+                  : image2SelectPermittedModel(model, choice, entitlements)
+                actions.setModel(sep === -1 ? next : image2SelectEffort(next, id.slice(sep + 1) as Image2Effort))
                 setOpen(null)
               }}
               onClose={() => { setOpen(null) }}
@@ -535,7 +548,11 @@ export function Image2Chip({
               <span className={css.referenceBadge} aria-hidden="true">+{referenceCount}</span>
             ) : null}
           </span>
-          <QuickMenu
+          {transparentTemplate ? (
+            <ModeChip.Segment kind="param" label={t('control.quality')} icon={<IconFullscreenOutlineRegular />}>
+              {t('quality.hd', { size: '4K' })}
+            </ModeChip.Segment>
+          ) : <QuickMenu
             open={open === 'quality'}
             label={t('control.quality')}
             value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
@@ -554,25 +571,19 @@ export function Image2Chip({
               actions.setModel(image2SelectQuality(model, id as 'standard' | Image2HdSize))
               setOpen(null)
             }}
-          />
-          {model.model === 'nano-banana-3' && (
-            <QuickMenu
-              open={open === 'background'}
-              label={t('control.background')}
-              icon={<IconLayersOutlineRegular />}
-              value={t(model.background === 'transparent' ? 'background.transparent' : 'background.auto')}
-              selectedId={model.background ?? 'auto'}
-              items={[
-                { id: 'auto', label: t('background.auto') },
-                { id: 'transparent', label: t('background.transparent') },
-              ]}
-              onOpenChange={(next) => { setOpen(next ? 'background' : null) }}
-              onSelect={(id) => {
-                const { background: _background, ...base } = model
-                actions.setModel(id === 'transparent' ? { ...base, background: 'transparent' } : base)
+          />}
+          {model.background === 'transparent' && (
+            <ModeChip.Segment
+              kind="param"
+              label={t('background.clear')}
+              icon={<IconCloseOutlineRegular size={14} />}
+              onClick={() => {
+                actions.clearTransparency()
                 setOpen(null)
               }}
-            />
+            >
+              {t('background.transparent')}
+            </ModeChip.Segment>
           )}
           {hasEdgeChoice ? (
             <QuickMenu
@@ -674,6 +685,7 @@ export function Image2Chip({
           label={t('chip.on.aria')}
           onClick={() => {
             setOpen(null)
+            if (transparentTemplate) actions.clearTransparency()
             setFocus(null)
           }}
         />

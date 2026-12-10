@@ -30,6 +30,8 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 
 在灵感模板中打开「批量 Logo 处理」，选择「加 Logo」或「去 Logo」，再选一张或多张图片。加 Logo 在左上角叠加固定红色 MINISO 字标，位置和尺寸按图片宽度缩放。去 Logo 通过[商品套图服务](../../media/product-pipeline/README.zh.md#service)修补左上角的固定红色标识。两种操作共用附件限制，进度、逐张结果和失败信息都在图片生成内显示。成功图片按原比例展示，可逐张或打包为 ZIP 下载。
 
+选择「透明背景」灵感模板可生成 4K 透明 PNG。模板保留输入框里的提示词和参考图，提示词为空时填入可编辑的示例。模板默认使用 Nano Banana 3，并列出账号获准使用且支持 4K 透明出图的其他模型。启用模板期间，Image2 会暂停参考对照。取消模板后恢复之前的模型、清晰度和对照设置。
+
 当 Host 挂载 [`grsai-model-status`](../../media/grsai-model-status/README.zh.md) 时，模型选择器在模型名同一行以扳手 emoji 标注有效的维护，并禁用该清晰度线路。正常模型只显示名称。检查失败或结果过期时显示状态未知，允许选择。第一个挂载的 chip seat 读取该观察，收到转发的目录变更时重新发布。
 
 在 Web 组合中挂载客户端插件。`generate_image` 工具卡无条件注册；组图工具 chip 与 dock 需要 Host 挂载 `image2` 以及共享的 locale 基础设施。
@@ -83,7 +85,7 @@ Image2 的浏览器侧表面：带 key 的 `generate_image` toolview——按提
 
 ### 模型、清晰度、精细度与背景
 
-输入框提供 GPT Image 2.5、GPT Image 2.5 Sunburst、GPT Image 2.6、GPT Image 2.6 Sunburst、Nano Banana 2.1 和 Nano Banana 3。获准时默认选 GPT Image 2.5 标准档。分辨率控件只列型号与账号共同允许的档位。获准时，Nano Banana 3 切入默认高清 2K 和默认背景，也可选高清 4K 和透明背景。两款 Sunburst 模型在选中时默认高清 2K，并提供精细度子菜单。**透明底图**模板使用 GPT Image 2.5 Sunburst 高清 4K，并设置透明背景。模型下拉菜单提供获准的参考对照，可自选型号或关闭对照。使用其他主模型时，具有 Nano Banana 3 参考模型权限和 2K 权限的账号可以选择 Nano Banana 3 对照。输入框标出额外生成的张数，每个任务将参考结果集中显示在主图下方。可以将已生成的参考结果送回输入框继续使用。已有任务保留原模型和尺寸标签。**重新编辑**恢复提示词、参考图和生成设置，已停用的模型与尺寸会换成可用于新生成的档位。
+输入框提供 GPT Image 2.5、GPT Image 2.5 Sunburst、GPT Image 2.6、GPT Image 2.6 Sunburst、Nano Banana 2.1 和 Nano Banana 3。获准时默认选 GPT Image 2.5 标准档。普通生图的分辨率控件只列型号与账号共同允许的档位。获准时，Nano Banana 3 默认高清 2K。两款 Sunburst 模型在选中时默认高清 2K，并提供精细度子菜单。模型下拉菜单提供获准的参考对照，可自选型号或关闭对照。使用其他主模型时，具有 Nano Banana 3 参考模型权限和 2K 权限的账号可以选择 Nano Banana 3 对照。输入框标出额外生成的张数，每个任务将参考结果集中显示在主图下方。可以将已生成的参考结果送回输入框继续使用。已有任务保留原模型和尺寸标签。**重新编辑**恢复提示词、参考图和生成设置，已停用的模型与尺寸会换成可用于新生成的档位。
 
 ### 比例、张数与它们的图形
 

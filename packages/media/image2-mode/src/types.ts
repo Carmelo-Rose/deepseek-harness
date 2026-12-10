@@ -26,6 +26,9 @@ export type Image2AspectRatio = (typeof IMAGE2_ASPECT_RATIOS)[number]
 /** Built-in template for the fixed MINISO wordmark. */
 export const IMAGE2_MINISO_LOGO_TEMPLATE_ID = 'tpl-miniso-logo'
 
+/** Built-in template for generating 4K images with a transparent background. */
+export const IMAGE2_TRANSPARENT_TEMPLATE_ID = 'tpl-transparent'
+
 /** Snapshot marker for deterministic MINISO wordmark jobs. */
 export const IMAGE2_MINISO_LOGO_OPERATION = 'miniso-logo'
 
@@ -247,11 +250,7 @@ export function image2SlotReferences(
   return [master, ...references.slice(slotMasterCount)]
 }
 
-/**
- * Vendor model ids that accept `background: 'transparent'` (the VIP tier). Only
- * GPT Image 2 VIP and sunburst accept this in the current model set.
- * `image2SupportsBackground` resolves a selection and tests this.
- */
+/** Vendor routes that accept a transparent background. */
 const IMAGE2_BACKGROUND_VENDOR_MODELS: ReadonlySet<string> = new Set([
   'gpt-image-2-vip', 'gpt-image-2.5-sunburst', 'nano-banana-3',
 ])
@@ -316,13 +315,13 @@ export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
   quality: 'standard',
 })
 
-/** The GPT Image 2.5 Sunburst route used by the transparent-background template. */
-export const IMAGE2_TRANSPARENT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2.5-sunburst',
+/** Default Nano Banana 3 route for the transparent-background template. */
+export const IMAGE2_TRANSPARENT_MODEL = Object.freeze({
+  model: 'nano-banana-3',
   quality: 'hd',
   size: '4K',
   background: 'transparent',
-})
+} as const satisfies Image2ModelSelection)
 
 /** One selection resolved to the vendor call it makes. */
 export interface Image2ResolvedModel {

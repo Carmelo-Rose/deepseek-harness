@@ -1,7 +1,7 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
 import {
   IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
-  IMAGE2_TRANSPARENT_MODEL, image2SelectionForNewRun,
+  IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, image2SelectionForNewRun,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
@@ -21,7 +21,7 @@ import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 export const IMAGE2_TEMPLATE_IDS = [
   IMAGE2_MINISO_LOGO_TEMPLATE_ID,
   'tpl-ecommerce',
-  'tpl-transparent',
+  IMAGE2_TRANSPARENT_TEMPLATE_ID,
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
@@ -127,7 +127,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     prompt: '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。',
   },
   {
-    id: 'tpl-transparent',
+    id: IMAGE2_TRANSPARENT_TEMPLATE_ID,
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
@@ -202,10 +202,8 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
- * Apply one template card to the composer mode: id, optional aspect, model,
- * and count overrides, and draft prompt. Built-in templates and the cards a
- * reader saved apply through this one path, so a saved prompt reaches the
- * composer exactly as a shipped one does.
+ * Apply the template's settings and prompt. The transparent-background card
+ * leaves an existing prompt in the editor.
  * @param template - the selected card's id, prompt, and forced settings.
  * @param write - store and draft writers.
  * @returns nothing; writers run synchronously.
@@ -224,6 +222,7 @@ export function applyImage2Template(
     setModel?: (model: Image2ModelSelection) => void
     setVariants?: (count: Image2VariantCount) => void
     setDraft?: (prompt: string) => void
+    draftHasContent?: boolean
   },
 ): void {
   write.setTemplateId(template.id)
@@ -233,5 +232,7 @@ export function applyImage2Template(
   // applies — a template naming a tier-taking model never opens without a tier.
   if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(image2SelectionForNewRun(template.model)))
   if (template.variants !== undefined) write.setVariants?.(template.variants)
-  write.setDraft?.(template.prompt)
+  if (template.id !== IMAGE2_TRANSPARENT_TEMPLATE_ID || !write.draftHasContent) {
+    write.setDraft?.(template.prompt)
+  }
 }

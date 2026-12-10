@@ -2,7 +2,9 @@ import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-sto
 import type {
   Image2AspectRatio, Image2LogoOperation, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, image2SelectionForNewRun,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_DEFAULT_MODEL } from './constants.ts'
 import type { Image2EdgeMode } from './templates.ts'
 
@@ -18,7 +20,9 @@ export interface Image2ModeState {
   logoOperation?: Image2LogoOperation
   /** Model + quality the next run uses; the Host resolves the vendor variant. */
   model: Image2ModelSelection
-  /** Whether the next run also calls selected reference models. */
+  /** The model and resolution to restore after leaving the transparency template. */
+  modelBeforeTransparent?: Image2ModelSelection
+  /** Whether to call reference models when the transparency template is inactive. */
   includeReferenceModels: boolean
   /** Null means the user has not customized the list; [] means none. */
   referenceModels: readonly Image2ReferenceModelChoice[] | null
@@ -39,6 +43,7 @@ export interface Image2ModeState {
 
 type Image2Actions = {
   setTemplateId: (draft: Image2ModeState, templateId: string | null) => void
+  clearTransparency: (draft: Image2ModeState) => void
   setLogoOperation: (draft: Image2ModeState, operation: Image2LogoOperation) => void
   setModel: (draft: Image2ModeState, model: Image2ModelSelection) => void
   setIncludeReferenceModels: (draft: Image2ModeState, include: boolean) => void
@@ -51,8 +56,26 @@ type Image2Actions = {
   markGenerated: (draft: Image2ModeState) => void
   restore: (
     draft: Image2ModeState,
-    next: Pick<Image2ModeState, 'templateId' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'>,
+    next: Pick<
+      Image2ModeState,
+      'templateId' | 'logoOperation' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'
+    >,
   ) => void
+}
+
+function setTemplateId(draft: Image2ModeState, templateId: string | null): void {
+  const wasTransparent = draft.templateId === IMAGE2_TRANSPARENT_TEMPLATE_ID
+  const isTransparent = templateId === IMAGE2_TRANSPARENT_TEMPLATE_ID
+  if (isTransparent && !wasTransparent) {
+    const { background: _background, ...normal } = draft.model
+    draft.modelBeforeTransparent = normal
+    draft.model = IMAGE2_TRANSPARENT_MODEL
+  } else if (wasTransparent && !isTransparent) {
+    draft.model = image2SelectionForNewRun(draft.modelBeforeTransparent ?? IMAGE2_DEFAULT_MODEL)
+    delete draft.modelBeforeTransparent
+  }
+  draft.templateId = templateId
+  delete draft.logoOperation
 }
 
 /**
@@ -95,9 +118,14 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
     // v11: `viralDegree` left the shape; a v10 blob would rehydrate with it.
     persist: 'dsh.image2.mode.v11',
     actions: {
-      setTemplateId: (d, templateId: string | null) => {
-        d.templateId = templateId
-        delete d.logoOperation
+      setTemplateId,
+      clearTransparency: (d) => {
+        if (d.templateId === IMAGE2_TRANSPARENT_TEMPLATE_ID) {
+          setTemplateId(d, null)
+        } else {
+          const { background: _background, ...normal } = d.model
+          d.model = normal
+        }
       },
       setLogoOperation: (d, operation: Image2LogoOperation) => { d.logoOperation = operation },
       setModel: (d, model: Image2ModelSelection) => { d.model = image2SelectionForNewRun(model) },
@@ -109,13 +137,18 @@ export function createImage2Store(): EngineStoreHandle<Image2ModeState, Image2Ac
       setHistoryOpen: (d, historyOpen: boolean) => { d.historyOpen = historyOpen },
       setTemplatesOpen: (d, templatesOpen: boolean) => { d.templatesOpen = templatesOpen },
       markGenerated: (d) => { d.generated = true },
-      restore: (d, next: Pick<Image2ModeState, 'templateId' | 'logoOperation' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'>) => {
-        d.templateId = next.templateId
+      restore: (d, next: Pick<
+        Image2ModeState,
+        'templateId' | 'logoOperation' | 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants'
+      >) => {
+        setTemplateId(d, next.templateId)
         if (next.logoOperation === undefined) delete d.logoOperation
         else d.logoOperation = next.logoOperation
         d.model = image2SelectionForNewRun(next.model)
-        d.includeReferenceModels = next.includeReferenceModels
-        d.referenceModels = next.referenceModels
+        if (next.templateId !== IMAGE2_TRANSPARENT_TEMPLATE_ID) {
+          d.includeReferenceModels = next.includeReferenceModels
+          d.referenceModels = next.referenceModels
+        }
         d.aspectRatio = next.aspectRatio
         d.variants = next.variants
         d.historyOpen = false

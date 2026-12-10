@@ -34,8 +34,9 @@ import {
   IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_REMOVE_LOGO_OPERATION,
   IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices, image2ReferenceSize,
-  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
-  image2SlotReferences, image2SelectionForNewRun, isImage2LogoOperation, isImage2ModelSelection, isImage2StoredModelSelection,
+  IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, IMAGE2_VARIANT_COUNTS,
+  image2JobEventDataOf, image2JobEventValueOf, image2SlotReferences, image2SelectionForNewRun,
+  image2SupportsBackground, isImage2LogoOperation, isImage2ModelSelection, isImage2StoredModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
 } from './types.ts'
 import type {
@@ -498,6 +499,41 @@ function resolveOptionalSelection(model: Image2ModelSelection | undefined): Imag
   return current
 }
 
+/** Test the built-in template identity used for transparent generation. */
+function isTransparentTemplate(inspiration: Image2InspirationUse | undefined): boolean {
+  return inspiration?.origin === 'builtin' && inspiration.id === IMAGE2_TRANSPARENT_TEMPLATE_ID
+}
+
+function isTransparent4K(selection: Image2ModelSelection): boolean {
+  return selection.quality === IMAGE2_TRANSPARENT_MODEL.quality
+    && selection.size === IMAGE2_TRANSPARENT_MODEL.size
+    && selection.background === IMAGE2_TRANSPARENT_MODEL.background
+    && image2SupportsBackground(selection)
+}
+
+/** The template grants only the native Nano Banana 3 transparent 4K route. */
+function hasTransparentTemplateGrant(selection: Image2ModelSelection, inspiration: Image2InspirationUse | undefined): boolean {
+  return isTransparentTemplate(inspiration) && selection.model === IMAGE2_TRANSPARENT_MODEL.model && isTransparent4K(selection)
+}
+
+/**
+ * Bring a chosen model to the template's 4K transparent route before admission.
+ * @param selection - a validated selection, or absence to use Nano Banana 3.
+ * @returns the template selection sent to the kernel and stored with the job.
+ */
+function transparentTemplateSelection(selection: Image2ModelSelection | undefined): Image2ModelSelection {
+  if (selection === undefined || selection.model === IMAGE2_TRANSPARENT_MODEL.model) return IMAGE2_TRANSPARENT_MODEL
+  const candidate = Object.freeze({
+    ...IMAGE2_TRANSPARENT_MODEL,
+    model: selection.model,
+    ...selection.effort === undefined ? {} : { effort: selection.effort },
+  })
+  if (!isImage2ModelSelection(candidate) || !image2SupportsBackground(candidate)) {
+    throw new Error('image2: the transparent background template requires a model with 4K transparency')
+  }
+  return withDefaultImage2Effort(candidate)
+}
+
 /**
  * The kernel-call fields a resolved selection contributes beyond `model`:
  * `imageSize` for a high-definition route, and the vendor `quality` / `background`
@@ -753,15 +789,30 @@ export class Image2ModeService extends TypertRemoteService {
    * @param variants - slots the request asks for.
    * @param eachImage - the slot count is the source-image count, not a chosen
    *   `image2.variants` value, so only the quota applies to it.
+   * @param inspiration - the built-in template identity when its grant applies to this run.
    * @returns the quota text when the daily limit is spent, otherwise `undefined`.
    */
-  private admitEntitlements(selection: Image2ModelSelection, variants: number, eachImage = false): string | undefined {
+  private admitEntitlements(
+    selection: Image2ModelSelection,
+    variants: number,
+    eachImage = false,
+    inspiration?: Image2InspirationUse,
+  ): string | undefined {
     const policy = this.entitlements
     if (policy === undefined) return undefined
     if (!eachImage && !policy.isAllowed('image2.variants', variants as Image2VariantCount)) {
       throw new Error(`image2: ${variants} images per run is not available on this account`)
     }
-    const denial = policy.check(image2Charges(selection), variants)
+    const charges = image2Charges(selection)
+    if (hasTransparentTemplateGrant(selection, inspiration)) {
+      if (!policy.allowedOf('image2.model').some(model => IMAGE2_ACTIVE_MODEL_CHOICES.includes(model))) {
+        throw new Error('image2: this account has no image model available')
+      }
+      return charges.some(charge => (policy.remainingOf(charge) ?? Infinity) < variants)
+        ? quotaDenialText()
+        : undefined
+    }
+    const denial = policy.check(charges, variants)
     if (denial === undefined) return undefined
     if (denial.reason === 'not-allowed') throw new Error(`image2: ${denial.message}`)
     return quotaDenialText()
@@ -1090,23 +1141,27 @@ export class Image2ModeService extends TypertRemoteService {
       || !request.referenceModels.every(model => IMAGE2_REFERENCE_MODEL_CHOICES.some(choice => choice === model)))) {
       throw new Error('image2: invalid reference model selection')
     }
+    const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
+    const transparent = isTransparentTemplate(inspiration)
+    const selection = transparent
+      ? transparentTemplateSelection(resolveOptionalSelection(request.model))
+      : resolveSelection(request.model, this.entitlements)
     const references = await this.admitImages(request.images, request.slotMasterCount)
     signal?.throwIfAborted()
-    const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
     return this.startJob({
       session,
       sessionId: request.sessionId,
       prompt: request.prompt,
       generationPrompt: request.generationPrompt ?? request.prompt,
-      selection: resolveSelection(request.model, this.entitlements),
+      selection,
       aspectRatio: request.aspectRatio,
       // admitImages caps the list at MAX_REFERENCE_IMAGES, inside Image2SlotCount.
       variants: eachImage ? references.length as Image2SlotCount : request.variants,
       ...eachImage ? { eachImage: true as const } : {},
       references,
       ...inspiration === undefined ? {} : { inspiration },
-      ...(request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
-      ...request.referenceModels === undefined ? {} : { referenceModels: request.referenceModels },
+      ...(!transparent && request.includeReferenceModels === true ? { includeReferenceModels: true } : {}),
+      ...(!transparent && request.referenceModels !== undefined ? { referenceModels: request.referenceModels } : {}),
       ...request.slotMasterCount === undefined ? {} : { slotMasterCount: request.slotMasterCount },
     }, onStart, signal)
   }
@@ -1180,7 +1235,7 @@ export class Image2ModeService extends TypertRemoteService {
     const input = { ...job, ...activeReferences === undefined ? {} : { referenceModels: activeReferences } }
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
-    const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true)
+    const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true, input.inspiration)
     const resolved = resolveImage2Model(selection)
     const jobId = randomUUID() as Image2JobId
     const createdAt = Date.now()
@@ -1480,8 +1535,11 @@ export class Image2ModeService extends TypertRemoteService {
       // account may no longer run: an override picks one directly, and a plain
       // replay inherits the row's, which a downgraded tenant must not keep
       // running off an old history row.
-      const selection = image2SelectionForNewRun(override ?? row.model)
-      const slotModel = override ?? (selection === row.model ? undefined : selection)
+      const selection = override !== undefined && isTransparentTemplate(row.inspiration) && isTransparent4K(row.model)
+        ? transparentTemplateSelection(override)
+        : image2SelectionForNewRun(override ?? row.model)
+      const slotModel = override !== undefined || selection !== row.model ? selection : undefined
+      const inspiration = hasTransparentTemplateGrant(row.model, row.inspiration) ? row.inspiration : undefined
       const resolved = resolveImage2Model(selection)
       const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
         jobId: request.jobId,
@@ -1495,7 +1553,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...row.eachImage === true ? { eachImage: true as const } : {},
         snapshot,
       })
-      const quotaDenial = this.admitEntitlements(selection, 1)
+      const quotaDenial = this.admitEntitlements(selection, 1, false, inspiration)
       if (quotaDenial !== undefined) {
         const denied = mergeSlot(row.snapshot, request.index, quotaDeniedSnapshot(1, selection, quotaDenial), slotModel)
         session.append('image2/job-end', payload(denied))
