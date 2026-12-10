@@ -2087,7 +2087,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: \'grsai\' | \'google\' }>',
-        description: 'Split one stored image into an opaque background and aligned transparent foregrounds.',
+        description: 'Split one stored image into an opaque background and aligned transparent foregrounds. Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.',
         parameters: [{ name: 'source', description: 'admitted source image to send to Nano Banana 3.' }, { name: 'signal', description: 'optional cancellation for the request and attachment read.' }],
         returns: 'committed layers in back-to-front order and the provider that rendered them.',
       },

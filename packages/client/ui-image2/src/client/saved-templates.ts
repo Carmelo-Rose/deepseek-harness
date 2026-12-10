@@ -12,6 +12,8 @@ export interface Image2SavedTemplatesState {
   items: readonly Image2SavedTemplate[]
   /** The reader's card arrangement, built-in ids included. */
   order: readonly string[]
+  /** Whether the Host provides the removal mode of the logo template. */
+  logoRemovalAvailable?: boolean
   /** False until the first list lands, so an empty track is not read as "none saved". */
   loaded: boolean
 }
@@ -19,7 +21,7 @@ export interface Image2SavedTemplatesState {
 type Image2SavedTemplatesActions = {
   load: (
     draft: Image2SavedTemplatesState,
-    next: Pick<Image2SavedTemplatesState, 'items' | 'order'>,
+    next: Pick<Image2SavedTemplatesState, 'items' | 'order' | 'logoRemovalAvailable'>,
   ) => void
 }
 
@@ -32,9 +34,10 @@ EngineStoreHandle<Image2SavedTemplatesState, Image2SavedTemplatesActions> {
   return defineStore({
     init: (): Image2SavedTemplatesState => ({ items: [], order: [], loaded: false }),
     actions: {
-      load: (d, next: Pick<Image2SavedTemplatesState, 'items' | 'order'>) => {
+      load: (d, next: Pick<Image2SavedTemplatesState, 'items' | 'order' | 'logoRemovalAvailable'>) => {
         d.items = next.items
         d.order = next.order
+        d.logoRemovalAvailable = next.logoRemovalAvailable === true
         d.loaded = true
       },
     },

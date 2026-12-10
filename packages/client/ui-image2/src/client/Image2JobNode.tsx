@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { IconEditOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { IMAGE2_MINISO_LOGO_OPERATION } from '@deepseek-ai/dsh-image2-mode/types'
+import { isImage2LogoOperation } from '@deepseek-ai/dsh-image2-mode/types'
 import type { Image2JobId, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
@@ -65,10 +65,12 @@ export function Image2JobNode({
   recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
-  const logoJob = snapshot.model === IMAGE2_MINISO_LOGO_OPERATION
-  const displayPrompt = logoJob && (prompt === '添加 MINISO Logo' || prompt === '添加Logo')
-    ? t('template.tpl-miniso-logo.title') : prompt
-  const jobModel = model ?? IMAGE2_DEFAULT_MODEL
+  const logoOperation = isImage2LogoOperation(snapshot.model) ? snapshot.model : undefined
+  const logoJob = logoOperation !== undefined
+  const displayPrompt = logoOperation === undefined ? prompt : t(`logoTemplate.operation.${logoOperation}`)
+  const jobModel: Image2ModelSelection = model ?? (snapshot.model === 'gpt-image-2.5'
+    ? { model: 'gpt-image-2.5', quality: 'standard' }
+    : IMAGE2_DEFAULT_MODEL)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
   const [editing, setEditing] = useState(false)
@@ -92,7 +94,7 @@ export function Image2JobNode({
           : gallery.failedSlots.length > 0 ? 'partial'
             : 'ok'
   const summary = status === 'running'
-    ? t('row.progress', { done: snapshot.succeeded, total: variants })
+    ? t('row.progress', { done: snapshot.succeeded + (logoJob ? snapshot.failed : 0), total: variants })
     : reading === 'stopped' ? t('row.stopped')
       : reading === 'failed' ? t('row.failed')
         : reading === 'partial' ? t('row.partial')

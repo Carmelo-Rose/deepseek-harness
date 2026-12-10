@@ -409,9 +409,24 @@ export interface ImageGenerationRun {
   cancel(): void
 }
 
+/** Optional processor for the fixed red corner logo on admitted images. */
+export interface ImageLogoRemoval {
+  /**
+   * Remove the corner logo, or reject if it cannot be removed confidently.
+   * @param input - verified attachment bytes and their media type.
+   * @param signal - cancels queued or in-flight repair.
+   * @returns encoded image bytes and their media type.
+   */
+  remove(input: { readonly data: Uint8Array; readonly mediaType: ImageMediaType }, signal: AbortSignal): Promise<{
+    readonly data: Uint8Array
+    readonly mediaType: 'image/png' | 'image/jpeg'
+  }>
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     imageGeneration: ImageGenerationService
+    imageLogoRemoval: ImageLogoRemoval
   }
   interface Events {
     /**

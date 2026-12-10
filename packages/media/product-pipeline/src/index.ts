@@ -974,6 +974,15 @@ export class ProductPipeline extends Service {
       perFolderCutouts: this.resolved.perFolderCutouts,
     })
     this.folders = new ProductFolderGate(this.resolved.activeFolders)
+    if (this.resolved.logoStoreDir !== undefined || this.resolved.detailRoot) {
+      ctx.provide('imageLogoRemoval', {
+        remove: (input, signal) => {
+          const service = this.openLogoRemoval()
+          if (service === undefined) throw new Error('product-pipeline: logo removal storage is not configured')
+          return service.removeImage(input, signal)
+        },
+      })
+    }
     this.registerRoutes()
     this.ctx.inject(['storageDomain'], (storageCtx) => {
       this.storageContext = storageCtx

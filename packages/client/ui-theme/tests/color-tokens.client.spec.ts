@@ -16,6 +16,7 @@ const EXEMPT_FILES: Record<string, string> = {
   'packages/client/ui-generate-video/src/client/GenerateVideoRow.module.css': 'video letterbox behind the contained frame',
   'packages/experimental/video-remake/src/client/operator-card.module.css': 'video letterbox behind the contained frame',
   'packages/experimental/video-remake/src/client/remake.module.css': 'video letterbox behind the contained frame',
+  'packages/experimental/video-remake/src/client/video-preview.module.css': 'video letterbox behind the contained frame',
 }
 
 /** Alpha masks and box-shadow ink are geometry, not themed surface or label colors. */

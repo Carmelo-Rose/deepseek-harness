@@ -46,7 +46,7 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 | `deleteTemplate` | `{ id }` | `{ absent: true }` | — |
 | `setTemplateOrder` | `{ ids }` | `{ ids }` | — |
 
-For the built-in `tpl-miniso-logo` inspiration, `generate` composites the fixed red wordmark onto each admitted source without calling a model. The deployment attachment limits apply; each Image2 job stores up to eight results, so one submission can open several jobs. With `returnOnStart`, the response names the first job; subsequent job events carry their own ids. Successful images and individual failures remain in the results and history. `regenerate` repeats the fixed overlay; slot retry is unavailable.
+For the built-in `tpl-miniso-logo` inspiration, `generate` edits each admitted source independently. `logoOperation: remove-logo` uses the Host's `imageLogoRemoval` provider. The default `miniso-logo` composites the fixed red wordmark. Attachment limits apply, and each Image2 job stores up to eight results. With `returnOnStart`, the response names the first job and later events carry their own job IDs. Results and per-image failures stay in Image2 history. `regenerate` repeats the stored operation on the original references.
 
 Profile shutdown and Session disposal stop admitted generation, regeneration, and slot retries and wait for their terminal records before closing their resources. A terminal-record failure after an early acknowledgement remains a shutdown failure until the same job writes a complete terminal history snapshot and flushes its Session events. Forced process termination or direct root disposal without the profile shutdown preparation can interrupt that work.
 

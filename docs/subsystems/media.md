@@ -369,6 +369,7 @@ resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions
 
 /**
  * Split one stored image into an opaque background and aligned transparent foregrounds.
+ * Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.
  * @param source - admitted source image to send to Nano Banana 3.
  * @param signal - optional cancellation for the request and attachment read.
  * @returns committed layers in back-to-front order and the provider that rendered them.
