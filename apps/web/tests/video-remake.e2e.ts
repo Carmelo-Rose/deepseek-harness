@@ -182,6 +182,16 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         expect(await output.innerText()).toContain('16:9')
         await chooseRemake()
         await page.getByRole('button', { name: 'Replace product', exact: true }).click()
+        await menu.getByRole('menuitem', { name: 'Replace person', exact: true }).click()
+        const personMaterials = page.locator('[data-composer-card]').getByRole('group', { name: 'Remake materials' })
+        await personMaterials.getByRole('button', { name: 'Person photos', exact: true }).waitFor()
+        expect(await personMaterials.getByRole('button', { name: 'Product images', exact: true }).count()).toBe(0)
+        await personMaterials.locator('input[aria-label="Person photos"]').setInputFiles({ name: 'person-only.png', mimeType: 'image/png', buffer: pixel })
+        await personMaterials.getByText('person-only.png', { exact: true }).waitFor()
+        await page.getByRole('button', { name: 'Replace person', exact: true }).click()
+        await menu.getByRole('menuitem', { name: 'Replace product', exact: true }).click()
+        expect(await personMaterials.getByText('person-only.png', { exact: true }).count()).toBe(0)
+        await page.getByRole('button', { name: 'Replace product', exact: true }).click()
         await menu.getByRole('menuitem', { name: 'Replace person and product', exact: true }).waitFor()
         expect(await menu.getByText('Generation workflow', { exact: true }).count()).toBe(0)
         const product = await menu.getByRole('menuitem', { name: 'Replace product', exact: true }).boundingBox()
@@ -414,6 +424,59 @@ it('submits chosen video and product assets, then reopens the authorized deliver
     }
   } finally {
     vi.unstubAllEnvs()
+    await rm(root, { force: true, recursive: true })
+  }
+}, 120_000)
+
+it('submits a person-only remake from the browser', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-web-person-remake-'))
+  const overlay = join(root, 'video-remake.overlay.yml')
+  try {
+    await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
+    const videoModels = fileURLToPath(new URL('./video-models.overlay.yml', import.meta.url))
+    const scaffold = await launchWebScaffold({ extraOverlayPath: [overlay, videoModels], extraInstallAnchors: [workspacePackage] })
+    try {
+      const browser = await chromium.launch()
+      try {
+        const page = await newEnglishPage(browser)
+        const requests: Array<{ path: string; body: unknown }> = []
+        await page.route('**/api/video-remake/**', async (route) => {
+          const path = new URL(route.request().url()).pathname
+          if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
+          if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: [] } }); return }
+          requests.push({ path, body: path.endsWith('/jobs') ? route.request().postDataJSON() : undefined })
+          await route.fulfill({ json: { stage: path.endsWith('/submit') ? 'pending' : 'staging' } })
+        })
+        await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video workspace')
+        await page.goto(scaffold.authenticatedUrl)
+        const tools = page.locator('[data-composer-shortcuts]')
+        await tools.waitFor()
+        const enable = page.getByRole('button', { name: 'Open video generation', exact: true })
+        if (await enable.isVisible()) await enable.click()
+        else {
+          await tools.getByRole('button', { name: 'More', exact: true }).click()
+          await page.getByRole('menuitem', { name: 'Generate video', exact: true }).click()
+        }
+        await page.getByRole('button', { name: 'Generate video', exact: true }).click()
+        await page.getByRole('menuitem', { name: 'Video remake', exact: true }).click()
+        await page.getByRole('button', { name: 'Replace product', exact: true }).click()
+        await page.getByRole('menuitem', { name: 'Replace person', exact: true }).click()
+        const materials = page.getByRole('group', { name: 'Remake materials' })
+        await materials.locator('input[aria-label="Original video"]').setInputFiles({ name: 'source.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') })
+        await materials.locator('input[aria-label="Person photos"]').setInputFiles({ name: 'person.png', mimeType: 'image/png', buffer: await readFile(imageFixture) })
+        await page.getByRole('button', { name: 'Send message', exact: true }).click()
+        await expect.poll(() => requests.some(request => request.path.endsWith('/submit'))).toBe(true)
+        expect(requests.find(request => request.path.endsWith('/jobs'))?.body).toMatchObject({ mode: 'person', files: [
+          { role: 'source', name: 'source.mp4' }, { role: 'person', name: 'person.png' },
+        ] })
+        expect(requests.filter(request => /\/files\/\d+$/u.test(request.path))).toHaveLength(2)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await scaffold.close()
+    }
+  } finally {
     await rm(root, { force: true, recursive: true })
   }
 }, 120_000)
