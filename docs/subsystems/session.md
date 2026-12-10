@@ -656,6 +656,16 @@ declare class Session {
     ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []
     ): SessionEvent<T>;
   /**
+   * Record optional product state that an earlier reader may skip.
+   * @param type - declared log-only event type.
+   * @param data - payload to snapshot and commit.
+   * @returns the committed event with its ignorable envelope marker.
+   */
+  appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(
+    type: T,
+    data: SessionEventMap[T],
+  ): SessionEvent<T>;
+  /**
    * The {@link EpochHeader} in force after the log's last header event — the
    * header the NEXT request will be compared against — or undefined before
    * the first `request/header` snapshot. The live, incrementally-maintained

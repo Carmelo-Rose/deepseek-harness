@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import type { ImageGenerationRequest, ReplyType } from '@deepseek-ai/dsh-image-generation'
 
 const API_KEY_ENV = 'MONO_IMAGE_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
@@ -338,6 +339,51 @@ describe('imageGeneration vendor flow', () => {
       model: 'gpt-image-2.5', quality: 'high', background: 'transparent', replyType: 'async',
     })
     expect(snapshot).toMatchObject({ model: 'gpt-image-2.5', quality: 'high', background: 'transparent' })
+  })
+
+  it.each<{
+    name: string
+    request: Partial<ImageGenerationRequest>
+    partOfBatch?: boolean
+    configured?: ReplyType
+    expected: ReplyType
+  }>([
+    { name: 'ordinary 1K', request: { model: 'nano-banana-3', imageSize: '1K' }, expected: 'json' },
+    { name: 'ordinary 2K', request: { imageSize: '2K' }, expected: 'json' },
+    { name: '4K', request: { model: 'nano-banana-3', imageSize: '4K' }, expected: 'async' },
+    { name: '4K with pixel dimensions', request: { model: 'gpt-image-2-vip', imageSize: '4K' }, expected: 'async' },
+    { name: 'multiple slots', request: { variants: 2 }, expected: 'async' },
+    { name: 'one request in a batch', request: {}, partOfBatch: true, expected: 'async' },
+    { name: 'deployment pins JSON', request: { imageSize: '4K' }, configured: 'json', expected: 'json' },
+    { name: 'request overrides the deployment', request: { replyType: 'async' }, configured: 'json', expected: 'async' },
+    { name: 'request pins JSON instead of auto', request: { variants: 2, replyType: 'json' }, expected: 'json' },
+  ])('uses $expected for $name and collects each image', async ({ request, partOfBatch = false, configured, expected }) => {
+    if (configured !== undefined) {
+      await fiber.dispose()
+      fiber = await mount({ replyType: configured })
+    }
+    let taskCount = 0
+    const queried: string[] = []
+    const direct = directResult('https://cdn.example/out.png')
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) {
+        return expected === 'async' ? jsonResponse({ id: `task-${String(++taskCount)}` }) : jsonResponse(direct)
+      }
+      if (url.pathname.endsWith('/result')) {
+        queried.push(url.searchParams.get('id') ?? '')
+        return jsonResponse(direct)
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const generation = { ...REQUEST, ...request }
+    const snapshot = await ctx.imageGeneration.generate(generation, { partOfBatch }).result
+    const bodies = generateBodies(fetchMock)
+    expect(snapshot.succeeded).toBe(generation.variants)
+    expect(bodies.map(body => body.replyType)).toEqual(Array(snapshot.succeeded).fill(expected))
+    expect(queried.sort()).toEqual(expected === 'async'
+      ? Array.from({ length: snapshot.succeeded }, (_, index) => `task-${String(index + 1)}`) : [])
   })
 
   it('omits quality and background from the body when the request carries neither', async () => {
@@ -848,13 +894,23 @@ describe('durable asynchronous collection', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('never re-submits a known task when the vendor declares it failed', async () => {
-    const fetchMock = vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
-      ? jsonResponse({ id: 'failed-task' }) : jsonResponse({ status: 'failed', error: 'invalid reference' }))
+  it.each([
+    { phase: 'poll', httpStatus: 200, status: 'failed', code: 'vendor-task-failed', taskId: 'failed-task' },
+    { phase: 'poll', httpStatus: 400, status: 'failed', code: 'vendor-task-failed', taskId: 'failed-task' },
+    { phase: 'poll', httpStatus: 200, status: 'violation', code: 'vendor-task-violation', taskId: 'failed-task' },
+    { phase: 'poll', httpStatus: 400, status: 'violation', code: 'vendor-task-violation', taskId: 'failed-task' },
+    { phase: 'submit', httpStatus: 400, status: 'violation', code: 'vendor-task-violation', taskId: 'failed-task' },
+    { phase: 'submit', httpStatus: 200, status: 'violation', code: 'vendor-task-violation', taskId: undefined },
+  ])('ends at $phase and never re-submits after HTTP $httpStatus reports $status', async ({ phase, httpStatus, status, code, taskId }) => {
+    const responseBody = JSON.stringify({ id: taskId, status, error: 'invalid reference' })
+    const fetchMock = vi.fn(async (input: string | URL) => phase === 'poll' && String(input).endsWith('/generate')
+      ? jsonResponse({ id: taskId }) : new Response(responseBody, { status: httpStatus }))
     vi.stubGlobal('fetch', fetchMock)
     const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }).result
-    expect(snapshot.slots[0]).toMatchObject({ taskId: 'failed-task', errorCode: 'vendor-task-failed', attempt: 1 })
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', errorCode: code, attempt: 1, errorRaw: responseBody })
+    expect(snapshot.slots[0]?.taskId).toBe(taskId)
     expect(generateBodies(fetchMock)).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(phase === 'poll' ? 2 : 1)
   })
 
   it.each([401, 403])('collects the same accepted task after HTTP %i query authentication is repaired', async (status) => {

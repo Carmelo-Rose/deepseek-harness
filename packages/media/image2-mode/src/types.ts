@@ -45,18 +45,21 @@ export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 export type Image2SlotCount = Image2VariantCount | 3 | 5 | 7
 
 /**
- * The models Image2 shows, in display order. These are UI identities, not
- * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
- * model (`-vip` variants included), so the UI never has to name a variant the
- * user did not ask for.
+ * Model identities accepted in saved selections and entitlement policies.
+ * Active selection uses {@link IMAGE2_ACTIVE_MODEL_CHOICES}. Vendor variants
+ * are resolved by {@link resolveImage2Model}.
  */
 export const IMAGE2_MODEL_CHOICES = [
   'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-sunburst', 'gpt-image-2.6',
-  'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'nano-banana-2.1',
+  'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'nano-banana-2.1', 'nano-banana-3',
 ] as const
 
-/** One model the Image2 UI offers. */
+/** One current or historical Image2 model identity. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
+
+/** Primary models available for new Image2 generations, in display order. */
+export const IMAGE2_ACTIVE_MODEL_CHOICES: readonly Image2ModelChoice[] =
+  IMAGE2_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'gpt-image-2.5-sunburst')
 
 /** Reference ids accepted by snapshots and entitlements, including retired ids. */
 export const IMAGE2_REFERENCE_MODEL_CHOICES = [
@@ -66,28 +69,21 @@ export const IMAGE2_REFERENCE_MODEL_CHOICES = [
 /** One reference id accepted in current or historical Image2 results. */
 export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number]
 
+/** Reference models available for new Image2 comparisons, in result order. */
+export const IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES: readonly Image2ReferenceModelChoice[] =
+  IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'nano-banana-2')
+
 /**
- * Active reference models one primary comparison calls, in result order.
- * Every primary omits itself. GPT Image 2 additionally keeps GPT Image 2.5;
- * GPT Image 2.5 and GPT Image 2.6 keep each other. A variant that shares a
- * family route omits that family's reference id instead of itself: GPT Image
- * 2.5 Sunburst omits GPT Image 2.5, and the GPT Image 2.6 Flare and Sunburst
- * routes omit GPT Image 2.6. All of them also call Nano Banana Fast, Nano
- * Banana 2 Lite, and Nano Banana 2.1, except a Nano Banana 2.1 primary, which
- * omits itself. The Sunburst and Flare variants are not reference ids. The
- * retired Nano Banana 2 id remains accepted for historical results but is not
- * called.
+ * Omit the primary from its reference comparison. GPT Image 2.6 Flare and
+ * Sunburst omit the GPT Image 2.6 reference for their family.
  * @param primary - the job's primary model.
- * @returns the reference models this run calls.
+ * @returns the reference models this run can call.
  */
 export function image2ReferenceChoices(primary: Image2ModelChoice): readonly Image2ReferenceModelChoice[] {
-  const excluded =
-    primary === 'gpt-image-2.5-sunburst'
-      ? 'gpt-image-2.5'
-      : primary === 'gpt-image-2.6-flare' || primary === 'gpt-image-2.6-sunburst'
-        ? 'gpt-image-2.6'
-        : primary
-  return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'nano-banana-2' && model !== excluded)
+  const excluded = primary === 'gpt-image-2.6-flare' || primary === 'gpt-image-2.6-sunburst'
+    ? 'gpt-image-2.6'
+    : primary
+  return IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES.filter(model => model !== excluded)
 }
 
 /**
@@ -106,8 +102,8 @@ export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
  * (2K/4K), `gpt-image-2.6` is HD-only at 1K, `gpt-image-2.6-flare` and
  * `gpt-image-2.6-sunburst` are HD-only at 2K/4K (pixel-dimension routes, like
  * Sunburst; 1K is not a legal size for them), and `nano-banana-2.1` offers HD
- * 2K/4K. Durable readers separately accept older Nano Banana 2.1 standard
- * selections.
+ * 2K/4K, as does Nano Banana 3. Durable readers accept older Nano Banana
+ * 2.1 standard and Nano Banana 3 1K selections.
  */
 export interface Image2ModelCapability {
   /** True when standard quality is legal for this model. */
@@ -125,6 +121,7 @@ export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image
   'gpt-image-2.6-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'gpt-image-2.6-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'nano-banana-2.1': { supportsStandard: false, hdSizes: ['2K', '4K'] },
+  'nano-banana-3': { supportsStandard: false, hdSizes: ['2K', '4K'] },
 }
 
 /**
@@ -169,6 +166,7 @@ export const IMAGE2_MODEL_EFFORT_TIERS: Readonly<Record<Image2ModelChoice, reado
   'gpt-image-2.6-flare': ['auto', 'low', 'medium', 'high'],
   'gpt-image-2.6-sunburst': ['auto', 'low', 'medium', 'high'],
   'nano-banana-2.1': [],
+  'nano-banana-3': [],
 }
 
 /**
@@ -226,7 +224,7 @@ export function image2SlotReferences(
  * `image2SupportsBackground` resolves a selection and tests this.
  */
 const IMAGE2_BACKGROUND_VENDOR_MODELS: ReadonlySet<string> = new Set([
-  'gpt-image-2-vip', 'gpt-image-2.5-sunburst',
+  'gpt-image-2-vip', 'gpt-image-2.5-sunburst', 'nano-banana-3',
 ])
 
 /**
@@ -279,10 +277,23 @@ export type Image2JobEventModelV5 =
   | ({ readonly model: Image2JobEventModelChoiceV5; readonly quality: 'standard' } & Image2ModelAxes)
   | ({ readonly model: Image2JobEventModelChoiceV5; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes)
 
-/** The Image2 default: GPT Image 2.5 at standard quality, opaque, vendor-default effort. */
+/** Nano Banana 3 selections stored in `modelV6`. */
+export type Image2JobEventModelV6 =
+  { readonly model: 'nano-banana-3'; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes
+
+/** The Image2 default is GPT Image 2.6 at 1K. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2.5',
-  quality: 'standard',
+  model: 'gpt-image-2.6',
+  quality: 'hd',
+  size: '1K',
+})
+
+/** The GPT Image 2 VIP route used by the transparent-background template. */
+export const IMAGE2_TRANSPARENT_MODEL: Image2ModelSelection = Object.freeze({
+  model: 'gpt-image-2',
+  quality: 'hd',
+  size: '4K',
+  background: 'transparent',
 })
 
 /** One selection resolved to the vendor call it makes. */
@@ -306,6 +317,7 @@ const IMAGE2_STANDARD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefi
   'gpt-image-2.6-flare': undefined,
   'gpt-image-2.6-sunburst': undefined,
   'nano-banana-2.1': 'nano-banana-2.1',
+  'nano-banana-3': undefined,
 }
 
 /** Vendor model id for one UI model at HD quality; absent when it has none. */
@@ -317,6 +329,7 @@ const IMAGE2_HD_VENDOR: Readonly<Record<Image2ModelChoice, string | undefined>> 
   'gpt-image-2.6-flare': 'gpt-image-2.6-flare',
   'gpt-image-2.6-sunburst': 'gpt-image-2.6-sunburst',
   'nano-banana-2.1': 'nano-banana-2.1',
+  'nano-banana-3': 'nano-banana-3',
 }
 
 /**
@@ -386,7 +399,7 @@ export function isImage2ModelSelection(selection: unknown): selection is Image2M
 }
 
 /**
- * Validate a durable selection, including the retired Nano Banana 2.1 standard route.
+ * Validate a durable selection, including retired models and resolution tiers.
  * @param selection - candidate stored selection.
  * @returns whether a history row, template, or event may carry it.
  */
@@ -394,11 +407,11 @@ export function isImage2StoredModelSelection(selection: unknown): selection is I
   return isImage2SelectionRoute(selection, true)
 }
 
-/** Read-time validation also accepts the retired Nano Banana 2.1 standard route. */
 function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
   const { model, quality, size, background, effort } = selection as Record<string, unknown>
-  if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
+  const models = acceptLegacy ? IMAGE2_MODEL_CHOICES : IMAGE2_ACTIVE_MODEL_CHOICES
+  if (typeof model !== 'string' || !models.some(choice => choice === model)) return false
   // The optional axes are validated by value only — support is model-dependent
   // and the capability lists are provisional, so the wire stays permissive.
   if (background !== undefined && background !== 'transparent') return false
@@ -409,18 +422,30 @@ function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): sele
     return (capability.supportsStandard || (acceptLegacy && model === 'nano-banana-2.1')) && size === undefined
   }
   if (quality !== 'hd') return false
-  return typeof size === 'string' && (capability.hdSizes as readonly string[]).includes(size)
+  return (acceptLegacy && model === 'nano-banana-3' && size === '1K')
+    || (typeof size === 'string' && (capability.hdSizes as readonly string[]).includes(size))
 }
 
 /**
- * Convert a stored Nano Banana 2.1 standard selection to its current 2K route.
- * Other selections and optional axes are preserved.
+ * Move retired selections to a current model or resolution for a new run.
+ * A retired transparent Sunburst selection uses the transparent template route.
  * @param selection - selection from a current request or durable record.
  * @returns the selection permitted for a new generation.
  */
 export function image2SelectionForNewRun(selection: Image2ModelSelection): Image2ModelSelection {
-  if (selection.model !== 'nano-banana-2.1' || selection.quality !== 'standard') return selection
-  return { ...selection, quality: 'hd', size: '2K' }
+  if (selection.model === 'gpt-image-2.5') return IMAGE2_DEFAULT_MODEL
+  if (selection.model === 'gpt-image-2.5-sunburst' && selection.quality === 'hd') {
+    if (selection.background === 'transparent') return IMAGE2_TRANSPARENT_MODEL
+    const effort = selection.effort === 'xhigh' || selection.effort === 'max' ? 'high' : selection.effort
+    return { ...selection, model: 'gpt-image-2.6-sunburst', ...effort === undefined ? {} : { effort } }
+  }
+  if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') {
+    return { ...selection, quality: 'hd', size: '2K' }
+  }
+  if (selection.model === 'nano-banana-3' && selection.quality === 'hd' && selection.size === '1K') {
+    return { ...selection, quality: 'hd', size: '2K' }
+  }
+  return selection
 }
 
 /** Live state of one variant slot, identical to the kernel snapshot field. */
@@ -487,6 +512,7 @@ export type Image2JobEventSlot = Omit<Image2JobSlot, 'model' | 'errorSource'> & 
   readonly modelV3?: Image2JobEventModelV3
   readonly modelV4?: Image2JobEventModelV4
   readonly modelV5?: Image2JobEventModelV5
+  readonly modelV6?: Image2JobEventModelV6
 }
 
 /** Image2 job checkpoint stored in the Session log. */
@@ -577,6 +603,8 @@ export interface Image2JobEventData {
   readonly modelV4?: Image2JobEventModelV4
   /** GPT Image 2.6 Flare and Sunburst selections. Older readers ignore this optional field. */
   readonly modelV5?: Image2JobEventModelV5
+  /** Nano Banana 3 selections. Older readers ignore this optional field. */
+  readonly modelV6?: Image2JobEventModelV6
   /** Whether this run also called the reference models from {@link image2ReferenceChoices}. */
   readonly includeReferenceModels?: boolean
   /** Requested reference subset; absent on older clients means all applicable models. */
@@ -594,8 +622,8 @@ export interface Image2JobEventData {
   readonly snapshot: Image2JobEventSnapshot
 }
 
-/** Current Image2 job-event value with both persisted model fields normalized. */
-export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 'modelV2' | 'modelV3' | 'modelV4' | 'modelV5' | 'snapshot'> {
+/** Current Image2 job-event value with the persisted model fields normalized. */
+export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 'modelV2' | 'modelV3' | 'modelV4' | 'modelV5' | 'modelV6' | 'snapshot'> {
   readonly model?: Image2ModelSelection
   readonly snapshot: Image2JobSnapshot
 }
@@ -603,8 +631,8 @@ export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 
 /**
  * Encode current Image2 job state while retaining the original event fields.
  * GPT Image 2 uses `modelV2`. Nano Banana 2.1 uses `modelV3`. GPT Image 2.6
- * uses `modelV4`. GPT Image 2.6 Flare and Sunburst use `modelV5`. GPT Image 2.5
- * and Sunburst keep using `model`.
+ * uses `modelV4`. GPT Image 2.6 Flare and Sunburst use `modelV5`. Nano Banana 3
+ * uses `modelV6`. GPT Image 2.5 and Sunburst keep using `model`.
  * @param value - current job data and checkpoint.
  * @returns an immutable Session-event payload.
  */
@@ -636,21 +664,23 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
  * @returns current job data for rendering and restart recovery.
  */
 export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventValue {
-  const { model, modelV2, modelV3, modelV4, modelV5, snapshot, ...fields } = data
+  const { model, modelV2, modelV3, modelV4, modelV5, modelV6, snapshot, ...fields } = data
   const { referenceModels, referenceModelsV2, referenceModelsV3, referenceModelsV4, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
     const {
-      model: slotModel, modelV2: slotModelV2, modelV3: slotModelV3, modelV4: slotModelV4, modelV5: slotModelV5,
+      model: slotModel, modelV2: slotModelV2, modelV3: slotModelV3, modelV4: slotModelV4, modelV5: slotModelV5, modelV6: slotModelV6,
       ...slotFields
     } = slot
-    const selection = image2ModelSelectionOf(slotModelV5)
+    const selection = image2ModelSelectionOf(slotModelV6)
+      ?? image2ModelSelectionOf(slotModelV5)
       ?? image2ModelSelectionOf(slotModelV4)
       ?? image2ModelSelectionOf(slotModelV3)
       ?? image2ModelSelectionOf(slotModelV2)
       ?? image2ModelSelectionOf(slotModel)
     return Object.freeze({ ...slotFields, ...selection === undefined ? {} : { model: selection } })
   })
-  const selection = image2ModelSelectionOf(modelV5)
+  const selection = image2ModelSelectionOf(modelV6)
+    ?? image2ModelSelectionOf(modelV5)
     ?? image2ModelSelectionOf(modelV4)
     ?? image2ModelSelectionOf(modelV3)
     ?? image2ModelSelectionOf(modelV2)
@@ -708,6 +738,11 @@ function jobEventReferenceFields(
   return { referenceModelsV4: results }
 }
 
+/** True when this selection is stored in `modelV6`. */
+function isJobEventModelV6(selection: Image2ModelSelection): selection is Image2JobEventModelV6 {
+  return selection.model === 'nano-banana-3' && selection.quality === 'hd'
+}
+
 /** True when this selection is stored in `modelV5`. */
 function isJobEventModelV5(selection: Image2ModelSelection): selection is Image2JobEventModelV5 {
   return selection.model === 'gpt-image-2.6-flare' || selection.model === 'gpt-image-2.6-sunburst'
@@ -735,9 +770,6 @@ function isJobEventModelV1(selection: Image2ModelSelection): selection is Image2
 
 /**
  * Select the event field whose literal set holds this selection.
- * GPT Image 2 uses `modelV2`. Nano Banana 2.1 uses `modelV3`. GPT Image 2.6
- * uses `modelV4`. GPT Image 2.6 Flare and Sunburst use `modelV5`. GPT Image 2.5
- * and Sunburst keep using `model`.
  */
 function jobEventModelFields(
   selection: Image2ModelSelection | undefined,
@@ -747,8 +779,10 @@ function jobEventModelFields(
   readonly modelV3?: Image2JobEventModelV3
   readonly modelV4?: Image2JobEventModelV4
   readonly modelV5?: Image2JobEventModelV5
+  readonly modelV6?: Image2JobEventModelV6
 } {
   if (selection === undefined) return {}
+  if (isJobEventModelV6(selection)) return { modelV6: selection }
   if (isJobEventModelV5(selection)) return { modelV5: selection }
   if (isJobEventModelV4(selection)) return { modelV4: selection }
   if (isJobEventModelV3(selection)) return { modelV3: selection }
@@ -812,11 +846,40 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param data - branded split id, the source collage, and the cut panels.
      */
     'image2/split': Image2SplitEventData
+    /**
+     * Records a completed semantic decomposition of one source image.
+     * @param data - source and committed layers in back-to-front order.
+     */
+    'image2/layers': Image2LayerSplit
   }
 }
 
 /** One reference image: a wire upload or an already-admitted attachment. */
 export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef
+
+/** One image to decompose in the current Session. */
+export interface Image2LayerSplitRequest {
+  readonly sessionId: SessionId
+  readonly image: Image2GenerateImage
+}
+
+/** A durable stack of aligned image attachments. Index zero is the background. */
+export interface Image2LayerSplit {
+  readonly splitId: Image2SplitId
+  readonly source: ImageAttachmentRef
+  readonly layers: readonly ImageAttachmentRef[]
+  readonly provider: 'grsai' | 'google'
+}
+
+interface Image2LayerSplitFailure {
+  readonly code: 'layer-split-failed'
+  readonly message: string
+}
+
+/** The split result or a failure before the stack was committed. */
+export type Image2LayerSplitResult = Image2Success<Image2LayerSplit> | Image2Rejected<
+  Image2SessionNotFound | Image2LayerSplitFailure
+>
 
 /** Start one Image2 generation in a live Session. */
 export interface Image2GenerateRequest {
@@ -1144,6 +1207,7 @@ export type Image2Failure =
   | Image2JobNotFound
   | Image2SlotNotFound
   | Image2TemplateNotFound
+  | Image2LayerSplitFailure
 
 /** Successful public operation result. */
 export interface Image2Success<T> {

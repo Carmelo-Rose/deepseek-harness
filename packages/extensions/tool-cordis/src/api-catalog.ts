@@ -2059,6 +2059,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'live Session, the stored image, and the boxes to cut.' }],
         returns: 'the committed panels in box order, or `session-not-found`.',
       },
+      {
+        signature: '@Remote(\'splitLayers\') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>',
+        description: 'Decompose an existing or uploaded image and commit one layer stack to the Session.',
+        parameters: [{ name: 'request', description: 'owning Session and the image to split.' }],
+        returns: 'the stack in back-to-front order or a failure before it was committed.',
+      },
     ],
   },
   {
@@ -2078,6 +2084,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed when its collection budget runs out. An expired original deadline permits one bounded result query; a pending task retains its id and fails.',
         parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation, progress and the original deadline. An expired deadline permits one result query and an image download under a fresh configured timeout; no polling follows. Omit deadline to use the configured collection budget.' }],
         returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
+      },
+      {
+        signature: 'async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: \'grsai\' | \'google\' }>',
+        description: 'Split one stored image into an opaque background and aligned transparent foregrounds.',
+        parameters: [{ name: 'source', description: 'admitted source image to send to Nano Banana 3.' }, { name: 'signal', description: 'optional cancellation for the request and attachment read.' }],
+        returns: 'committed layers in back-to-front order and the provider that rendered them.',
       },
     ],
   },
@@ -8274,7 +8286,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound;',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound | Image2LayerSplitFailure;',
   },
   {
     name: 'Image2GenerateImage',
@@ -8319,6 +8331,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Image2JobSnapshot',
     declaration: 'export interface Image2JobSnapshot {\n    readonly slots: readonly Image2JobSlot[];\n    readonly succeeded: number;\n    readonly failed: number;\n    readonly stopped: boolean;\n    readonly model: string;\n    readonly imageSize?: Image2HdSize;\n    readonly referenceModels?: readonly Image2ReferenceModelResult[];\n}',
+  },
+  {
+    name: 'Image2LayerSplit',
+    declaration: 'export interface Image2LayerSplit {\n    readonly splitId: Image2SplitId;\n    readonly source: ImageAttachmentRef;\n    readonly layers: readonly ImageAttachmentRef[];\n    readonly provider: \'grsai\' | \'google\';\n}',
+  },
+  {
+    name: 'Image2LayerSplitRequest',
+    declaration: 'export interface Image2LayerSplitRequest {\n    readonly sessionId: SessionId;\n    readonly image: Image2GenerateImage;\n}',
+  },
+  {
+    name: 'Image2LayerSplitResult',
+    declaration: 'export type Image2LayerSplitResult = Image2Success<Image2LayerSplit> | Image2Rejected<Image2SessionNotFound | Image2LayerSplitFailure>;',
   },
   {
     name: 'Image2ListRequest',
@@ -8494,7 +8518,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationErrorCode',
-    declaration: 'export type ImageGenerationErrorCode = \'submission-outcome-unknown\' | \'task-checkpoint-failed\' | \'vendor-rejected\' | \'vendor-task-failed\' | \'query-auth-failed\' | \'deadline-exceeded\' | \'persistence-failed\';',
+    declaration: 'export type ImageGenerationErrorCode = \'submission-outcome-unknown\' | \'task-checkpoint-failed\' | \'vendor-rejected\' | \'vendor-task-failed\' | \'vendor-task-violation\' | \'query-auth-failed\' | \'deadline-exceeded\' | \'persistence-failed\';',
   },
   {
     name: 'ImageGenerationRequest',
@@ -8510,7 +8534,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRunOptions',
-    declaration: 'export interface ImageGenerationRunOptions {\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
+    declaration: 'export interface ImageGenerationRunOptions {\n    readonly partOfBatch?: boolean;\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
   },
   {
     name: 'ImageGenerationSlot',
@@ -10474,7 +10498,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Session',
-    declaration: 'export class Session {\n    registerDisposalTask(stop: () => Promise<void>): () => void;\n    prepareDisposal(): Promise<void> | undefined;\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    get currentBatchPublication(): SessionEvent | undefined;\n    append(inputs: readonly SessionEventInput[]): readonly SessionEvent[];\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [\n        opts: SurfaceIntent<T>\n    ] : [\n    ]): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestC /* …truncated — full shape in source */',
+    declaration: 'export class Session {\n    registerDisposalTask(stop: () => Promise<void>): () => void;\n    prepareDisposal(): Promise<void> | undefined;\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    get currentBatchPublication(): SessionEvent | undefined;\n    append(inputs: readonly SessionEventInput[]): readonly SessionEvent[];\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [\n        opts: SurfaceIntent<T>\n    ] : [\n    ]): SessionEvent<T>;\n    appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(t /* …truncated — full shape in source */',
   },
   {
     name: 'SessionAccess',

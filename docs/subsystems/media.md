@@ -69,7 +69,7 @@ interface ImageGenerationRequest {
   readonly quality?: ImageQuality
   /**
    * Background treatment. Omit for an ordinary opaque scene; `transparent`
-   * asks for an alpha background and is VIP-model only. Forwarded as-is.
+   * asks for an alpha background on a model that supports it.
    */
   readonly background?: ImageBackground
 }
@@ -78,6 +78,8 @@ interface ImageGenerationRequest {
 ```ts type-equiv
 /** Options for one run. */
 interface ImageGenerationRunOptions {
+  /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
+  readonly partOfBatch?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -142,7 +144,7 @@ interface ImageGenerationRun {
 
 ## Vendor contract and slot lifecycle
 
-One request expands into `variants` parallel slots. Each slot submits `POST {baseUrl}{generatePath}` with the prompt, references, model, ratio, and resolved `replyType`; `replyType` and `maxAttempts` may be overridden per request. Pixel-dimension models encode output size in `aspectRatio` and omit `imageSize`. A direct URL ends collection; an accepted task id is collected through `{baseUrl}{resultPath}?id=`. Transient polling failures use bounded backoff through `pollBackoffMaxMs` within the original deadline and never submit another generation request.
+One request expands into `variants` parallel slots. Each submits `POST {baseUrl}{generatePath}` with the prompt, references, model, ratio, and resolved `replyType`. The default strategy uses `async` for 4K, multiple slots, or `partOfBatch`, and `json` for other single images. A request can override the configured `replyType` or `maxAttempts`. Pixel-dimension models encode output size in `aspectRatio`. A direct URL ends collection. An accepted task ID is collected through `{baseUrl}{resultPath}?id=`. Transient poll failures use bounded backoff within the deadline. A confirmed `failed` or `violation` response ends collection immediately.
 
 Before polling or downloading an accepted task, the kernel awaits `onTaskAccepted` so its consumer can commit the checkpoint durably. A failed checkpoint returns `task-checkpoint-failed` with the task id retained. Failed collection also retains the id for `resume`; a successful attachment commit clears it. Query authentication denials continue bounded polling and report `query-auth-failed` if unresolved by the original deadline; they do not confirm task failure. An async submission whose acceptance cannot be confirmed returns `submission-outcome-unknown` and is not automatically retried. The [package README](../../packages/media/image-generation/README.md) owns failure details and recovery usage.
 
@@ -323,6 +325,13 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
  * @returns the committed panels in box order, or `session-not-found`.
  */
 @Remote('splitPanels') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>
+
+/**
+ * Decompose an existing or uploaded image and commit one layer stack to the Session.
+ * @param request - owning Session and the image to split.
+ * @returns the stack in back-to-front order or a failure before it was committed.
+ */
+@Remote('splitLayers') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>
 ```
 
 Source: [`packages/media/image2-mode/src/index.ts`](../../packages/media/image2-mode/src/index.ts)
@@ -357,7 +366,17 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
  */
 resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
+
+/**
+ * Split one stored image into an opaque background and aligned transparent foregrounds.
+ * @param source - admitted source image to send to Nano Banana 3.
+ * @param signal - optional cancellation for the request and attachment read.
+ * @returns committed layers in back-to-front order and the provider that rendered them.
+ */
+async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: 'grsai' | 'google' }>
 ```
+
+Types: [ImageAttachmentRef](attachment.md)
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 

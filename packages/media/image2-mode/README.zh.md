@@ -13,7 +13,7 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 ## 概述
 
-使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成、重新生成与重试图片任务，把一张生成出来的拼图裁成它所包含的各个分镜，并把好用的提示词沉淀成灵感模板。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。 调用方可为每次任务选择获准的并行参考模型子集，重新生成沿用该子集。
+使用 Image2 组图器 Remote（`ctx.image2`）从 Web 组图器经共享的 image-generation 内核生成、重新生成与重试图片任务，把一张生成出来的拼图裁成它所包含的各个分镜，并把好用的提示词沉淀成灵感模板。进度以可忽略的 `image2/job-*` 会话事件传递而非轮询，工作区级历史保存在 storage-domain。Web 组图器只通过 API remotes 客户端调用本包。Image2 结果不进入模型上下文，因此任务不会改变模型请求。 调用方可为每次任务选择获准的并行参考模型子集，重新生成沿用该子集。内核选择回复模式时，将主图槽位和获准的参考模型视为同一批次。
 
 ## 目录
 
@@ -64,16 +64,15 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 |---|---|---|---|
 | GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
 | GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K` |
-| GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
-| GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
 | GPT Image 2.6 | 高清 1K（界面：标准） | `gpt-image-2.6` | `1K` |
 | GPT Image 2.6 Flare | 高清 2K / 4K | `gpt-image-2.6-flare` | `2K` / `4K` |
 | GPT Image 2.6 Sunburst | 高清 2K / 4K | `gpt-image-2.6-sunburst` | `2K` / `4K` |
 | Nano Banana 2.1 | 高清 2K / 4K | `nano-banana-2.1` | `2K` / `4K` |
+| Nano Banana 3 | 高清 2K / 高清 4K | `nano-banana-3` | `2K` / `4K` |
 
-`gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`gpt-image-2.6` 保存为高清 1K；Image2 控件把这一档标成标准，厂商请求仍发送 `imageSize: '1K'`；`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 只有高清档（2K/4K），选中时默认 2K；请求里的 1K 会被拒绝。内核像 Sunburst 一样把它们换成 `宽x高` 像素尺寸发送，这两个 id 的选择写入可选的 `modelV5` 事件字段；`nano-banana-2.1` 只提供高清 2K/4K（发送该尺寸）；旧的标准档历史和模板仍可读取，复用时选高清 2K。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 以及 2.6 Flare / Sunburst 路由上且非 `auto` 时透传（后两者只接受 `auto` / `low` / `medium` / `high`）。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用已记录的参数补齐缺口；旧的 Nano Banana 2.1 标准档改用高清 2K，调用方也可以为这一格单独传入 `model` 覆盖。
+默认模型为 GPT Image 2.6 的 1K 档。输入框显示「标准」，请求发送 `imageSize: '1K'`。GPT Image 2 提供标准和高清 4K。其 4K VIP 路由默认使用中等算力，支持透明背景。GPT Image 2.6 Flare 和 Sunburst 提供 2K 和 4K，选中时默认 2K，支持 `auto`、`low`、`medium` 和 `high` 算力档。内核以 `宽x高` 发送尺寸。Nano Banana 2.1 和 Nano Banana 3 提供 2K 和 4K。Nano Banana 3 也支持透明背景。历史记录保留原模型和尺寸。复用旧设置时，GPT Image 2.5 改用 GPT Image 2.6 1K，2.5 Sunburst 改用同尺寸的 2.6 Sunburst，透明图改用 GPT Image 2 高清 4K。旧 Nano Banana 2.1 标准和 Nano Banana 3 1K 选择改用 2K。`retrySlot` 复用已记录的提示词、比例和参考图，也可用可选的 `model` 为该槽位指定模型。
 
-`includeReferenceModels` 缺省关闭。开启后，Host 按请求的 `referenceModels` 子集与主任务并行生成参考图；省略清单沿用原有的适用模型全选，显式空清单不生成参考图。Host 先按当前模型、1K 和 2K 权限筛选，再逐项检查额度，仅对已提交的图计量。适用模型为：除 GPT Image 2.6 自己以及 GPT Image 2.6 的 Flare / Sunburst 路由以外的主模型都会调用 GPT Image 2.6。主模型为 GPT Image 2 时保留 Image 2.5；主模型为 Image 2.5 与 Image 2.6 时互相保留；GPT Image 2.5 Sunburst 保留 Image 2，并因其走同一路由而排除 Image 2.5；GPT Image 2.6 的 Flare / Sunburst 路由同样排除 Image 2.6；Image 2.6 只排除自身。另外分别调用 Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1；主模型为 Nano Banana 2.1 时只排除自身，并同时调用 GPT Image 2.5。Sunburst 与 Flare 变体不是参考 id。不受限制时，每个主模型都有五个候选。它们共用编译后的提示词、比例和参考图，按槽位分配母版时都使用主结果第一个槽位的参考图。GPT Image 2.6 收到 `imageSize: '1K'`。Nano Banana 2.1 收到 `imageSize: '2K'`。其他参考调用省略此字段。任务快照分别记录每个模型的生成中、成功或失败状态；单个失败不影响其余调用。权益按参考模型单独准入；仅已提交的图片扣额度。GPT Image 2.6 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `1K` 额度。Nano Banana 2.1 参考结果扣 `image2.referenceModel` 和 `image2.hdSize` 的 `2K` 额度。Nano Banana 2.1 主模型扣 `image2.model`，并按 `2K` 或 `4K` 扣 `image2.hdSize`。`nano-banana-2` 这个 id 仍可出现在历史结果中，但不再调用。
+`includeReferenceModels` 默认关闭。开启后，Host 按 `referenceModels` 指定的子集与主任务并行生成。省略子集表示生成全部获准的对照图，空清单表示跳过。可用参考模型为 GPT Image 2、GPT Image 2.6、Nano Banana Fast、Nano Banana 2 Lite 和 Nano Banana 2.1。主模型及 GPT Image 2.6 的各变体会排除自身所属的参考系列。旧参考模型仍可在历史结果中查看。参考图共用编译后的提示词、比例和参考图，按槽位分配母版时使用第一个槽位的参考图。GPT Image 2.6 与 Nano Banana 2.1 对照分别使用 1K 和 2K。每个参考结果有独立状态，按各自的模型和尺寸权益准入，仅对已提交的图片计量。
 
 ```yaml
 - id: image2-mode
@@ -94,7 +93,13 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 <a id="session-events"></a>
 ## 会话事件
 
-每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段，GPT Image 2.6 使用可选的 `modelV4` 字段；原有 `model`、`modelV2` 与 `modelV3` 的字面量集合保持不变，旧读取方可以忽略扩展字段。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 GPT Image 2.6 参考的任务写入 `referenceModelsV4`。含 Nano Banana 2.1 参考且不含 GPT Image 2.6 的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含这两个 id 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV4`、`referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这些可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段，GPT Image 2.6 使用可选的 `modelV4` 字段；原有 `model`、`modelV2` 与 `modelV3` 的字面量集合保持不变，旧读取方可以忽略扩展字段。Nano Banana 3 使用任务或重试槽位上的可选字段 `modelV6`。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 GPT Image 2.6 参考的任务写入 `referenceModelsV4`。含 Nano Banana 2.1 参考且不含 GPT Image 2.6 的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含这两个 id 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV4`、`referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这些可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
+
+## 拆分图片图层
+
+在 Image2 组图模式下，从已有结果选择「拆分图层」，或从 Image2 菜单选择「上传图片拆分」。两个入口都通过 `splitLayers` 提交一张源图。Host 核对 Nano Banana 3 的 2K 权益，检查图层透明度并保存对齐的图层。读者可在原图、叠放效果和单层之间切换，并逐层导出 PNG。图层组及实际供应商写入可忽略的 `image2/layers` 会话事件，重开会话后可以查看。「拆分分镜」用于将拼图裁成分镜。
+
+生成全新的透明图时，在 Nano Banana 3 的「背景」菜单选择「透明背景」。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。
 
 <a id="model-experience"></a>
 ## 模型体验

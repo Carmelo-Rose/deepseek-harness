@@ -39,6 +39,7 @@ export function apply(ctx) {
       await ctx.image2.generate({
         sessionId: session.id,
         prompt: SCARF_PROMPT,
+        model: { model: 'nano-banana-3', quality: 'hd', size: '2K' },
         aspectRatio: '1:1',
         variants: 1,
         images: [image, second],

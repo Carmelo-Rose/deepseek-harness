@@ -5,7 +5,7 @@ import {
 import { createPortal } from 'react-dom'
 import { zipSync } from 'fflate/browser'
 import {
-  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
+  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
@@ -25,8 +25,9 @@ import {
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
-import { image2RatioShape } from './constants.ts'
-import { image2ModelLabel, image2SelectModel } from './models.ts'
+import { useImage2Layers, type SplitImage2Layers } from './Image2Layers.tsx'
+import { IMAGE2_DEFAULT_MODEL, image2RatioShape } from './constants.ts'
+import { image2ModelLabel } from './models.ts'
 import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -125,7 +126,7 @@ interface LightboxFrame {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, sourceIndex, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
-  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge,
+  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge, onSplitLayers,
 }: {
   image: GeneratedImage
   /** Position used to open this tile in the lightbox. */
@@ -141,6 +142,8 @@ function GalleryImage({
   onUseAsReference?: (image: GeneratedImage) => void
   /** Open the panel-split confirmation for this image; absent hides the action. */
   onSplit?: (image: GeneratedImage) => void
+  /** Open the layer split for this committed image. */
+  onSplitLayers?: ((image: GeneratedImage) => void) | undefined
   /** Re-run this slot in place on the same prompt; absent hides the action. */
   onRegenerate?: () => void
   /** Long-form results use a scrollable preview. */
@@ -319,6 +322,13 @@ function GalleryImage({
                 onClick={() => { onSplit(image) }}
               >
                 <IconPanelLeftOutlineRegular size={14} />
+              </button>
+            )}
+            {onSplitLayers !== undefined && (
+              <button type="button" className={css.tileAction}
+                title={t('layers.action')} aria-label={t('layers.actionNamed', { name })}
+                onClick={() => { onSplitLayers(image) }}>
+                <IconLayersOutlineRegular size={14} />
               </button>
             )}
             <button
@@ -722,36 +732,17 @@ function FailedTile({ slot, onRetry, t }: {
   )
 }
 
-/**
- * Vendor models unstable enough that a batch failure there should offer a
- * downgrade, rather than only the ordinary per-slot retry.
- */
-const UNSTABLE_MODELS: ReadonlySet<string> = new Set(['gpt-image-2.5-sunburst'])
-
-/** Downgrade targets offered when an unstable model's batch has failures — standard-quality only. */
-const DOWNGRADE_TARGETS = ['gpt-image-2.5'] as const
-
-/**
- * Offered when the job's own model is in {@link UNSTABLE_MODELS} and at least
- * one slot has failed: names the two steadier fallback models and, on
- * selection, hands every currently-failed index off to `onDowngrade` for an
- * in-place re-run — same prompt, references, and ratio, just a different model.
- */
-function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
-  jobModel: Image2ModelSelection
+/** Retry the failed slots of a retired Sunburst job with the standard model. */
+function DowngradeBanner({ failedIndices, onDowngrade, t }: {
   failedIndices: readonly number[]
   onDowngrade: (indices: readonly number[], selection: Image2ModelSelection) => void
   t: TranslateNS<'image2'>
 }) {
   const [open, setOpen] = useState(false)
-  const candidates = useMemo(
-    () => DOWNGRADE_TARGETS.map(model => image2SelectModel(jobModel, model)),
-    [jobModel],
-  )
-  const items: MenuEntry[] = candidates.map(candidate => ({
-    id: candidate.model,
-    label: image2ModelLabel(candidate, t),
-  }))
+  const items: MenuEntry[] = [{
+    id: IMAGE2_DEFAULT_MODEL.model,
+    label: image2ModelLabel(IMAGE2_DEFAULT_MODEL, t),
+  }]
   return (
     <div className={css.downgradeBanner}>
       <span className={css.downgradeBannerText}>{t('downgrade.banner', { count: failedIndices.length })}</span>
@@ -760,10 +751,9 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
         portal
         compact
         items={items}
-        onSelect={(id) => {
+        onSelect={() => {
           setOpen(false)
-          const selection = candidates.find(candidate => candidate.model === id)
-          if (selection !== undefined) onDowngrade(failedIndices, selection)
+          onDowngrade(failedIndices, IMAGE2_DEFAULT_MODEL)
         }}
         onClose={() => { setOpen(false) }}
         anchor={(
@@ -789,7 +779,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  */
 export function Image2SlotGallery({
   slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
-  preserveImageRatio = false, jobModel, onDowngrade, recordUiAction = () => undefined, t,
+  preserveImageRatio = false, jobModel, onDowngrade, splitLayers, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
@@ -806,6 +796,8 @@ export function Image2SlotGallery({
   onUseAsReference: (images: readonly GeneratedImage[]) => void
   /** Host verbs behind the panel split, offered on every committed tile. */
   split: Image2SplitVerbs
+  /** Decompose one committed image into aligned raster layers. */
+  splitLayers?: SplitImage2Layers | undefined
   /** Stable id for this job card in the feed-wide selection map. */
   selectionScope: string
   /** Display each committed image at its own ratio. */
@@ -841,6 +833,7 @@ export function Image2SlotGallery({
     }]), [selectionScope, slots])
   const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t)
   const { begin: beginSplit, dialog: splitDialog } = useImage2SplitFlow(split, loadImage, t)
+  const layerFlow = useImage2Layers(loadImage, t)
   const localSelected = useMemo((): GallerySelectionItem[] => committed
     .filter(entry => localKeys.has(entry.key))
     .map(entry => ({
@@ -877,14 +870,14 @@ export function Image2SlotGallery({
     () => slots.filter(slot => slot.status === 'failed').map(slot => slot.index),
     [slots],
   )
-  const showDowngrade = jobModel !== undefined && onDowngrade !== undefined
-    && UNSTABLE_MODELS.has(jobModel.model) && failedIndices.length > 0
+  const showDowngrade = jobModel?.model === 'gpt-image-2.5-sunburst' && jobModel.background !== 'transparent'
+    && onDowngrade !== undefined && failedIndices.length > 0
 
   return (
     <div className={css.body}>
       {dock}
       {showDowngrade && (
-        <DowngradeBanner jobModel={jobModel} failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
+        <DowngradeBanner failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
       )}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
         {slots.map(slot => slot.image !== undefined
@@ -903,6 +896,9 @@ export function Image2SlotGallery({
               onSplit={(image) => {
                 recordUiAction('image2', 'storyboard', selectionScope)
                 beginSplit(image)
+              }}
+              onSplitLayers={splitLayers === undefined ? undefined : (image) => {
+                layerFlow.start(() => splitLayers(image))
               }}
               onDownload={() => { recordUiAction('image2', 'download', selectionScope) }}
               {...onRegenerate === undefined
@@ -951,6 +947,7 @@ export function Image2SlotGallery({
       </div>
       {lightbox}
       {splitDialog}
+      {layerFlow.dialog}
     </div>
   )
 }

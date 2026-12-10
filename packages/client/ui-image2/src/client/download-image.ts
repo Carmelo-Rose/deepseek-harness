@@ -73,6 +73,24 @@ export async function imageForArchive(src: string, filename: string, mediaType: 
 }
 
 /**
+ * Download an attachment in PNG format, preserving transparency.
+ * @param src - resolved original attachment URL.
+ * @param filename - preferred layer name.
+ * @param mediaType - stored attachment format.
+ * @returns once the browser starts the save.
+ */
+export async function downloadPng(src: string, filename: string, mediaType: string): Promise<void> {
+  const name = pngFilenameOf(filename.replace(/\.[^./\\]+$/u, ''))
+  if (mediaType === 'image/png') {
+    saveUrl(src, name)
+    return
+  }
+  const url = URL.createObjectURL(await convertToPng(src))
+  saveUrl(url, name)
+  setTimeout(() => { URL.revokeObjectURL(url) }, OBJECT_URL_RELEASE_MS)
+}
+
+/**
  * Save one stored image. The generation vendor occasionally hands back WebP, which
  * Windows cannot preview and many upload forms reject, so a WebP is saved as a PNG;
  * every other format is saved untouched. If the conversion fails the original WebP is

@@ -13,11 +13,7 @@ import type {
 import { IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_DEFAULT_EFFORT, IMAGE2_MODEL_EFFORT_TIERS } from './constants.ts'
 
 /**
- * Label for one quality tier. HD 1K is GPT Image 2.6's only size; the control
- * and history badge call that tier standard. The stored selection stays
- * `{ quality: 'hd', size: '1K' }`, which is what the vendor request sends.
- * HD 2K and 4K keep the high-definition label. GPT Image 2.6 Flare and
- * Sunburst do not list 1K, so that label is not offered there.
+ * GPT Image 2.6 and historical Nano Banana 3 1K results display as standard.
  * @param tier - `standard`, or an HD size.
  * @param t - the `image2` dictionary.
  * @param model - the model the tier belongs to.
@@ -28,7 +24,7 @@ export function image2QualityTierLabel(
   t: TranslateNS<'image2'>,
   model: Image2ModelChoice,
 ): string {
-  return tier === 'standard' || (tier === '1K' && model === 'gpt-image-2.6')
+  return tier === 'standard' || (tier === '1K' && (model === 'gpt-image-2.6' || model === 'nano-banana-3'))
     ? t('quality.standard')
     : t('quality.hd', { size: tier })
 }
@@ -68,15 +64,15 @@ function axesFor(model: Image2ModelChoice, current: Image2ModelSelection): Image
  * its first HD size. `current`'s optional axes ride across where legal.
  * @param model - the target model.
  * @param capability - its quality capability.
- * @param current - the live selection whose axes carry across.
+ * @param current - optional selection whose axes carry across.
  * @returns a legal selection for it.
  */
 function defaultSelectionFor(
   model: Image2ModelChoice,
   capability: Image2ModelCapability,
-  current: Image2ModelSelection,
+  current?: Image2ModelSelection,
 ): Image2ModelSelection {
-  const axes = axesFor(model, current)
+  const axes = current === undefined ? {} : axesFor(model, current)
   if (capability.supportsStandard) return { model, quality: 'standard', ...axes }
   const size = capability.hdSizes[0]
   /* v8 ignore next -- every HD-only model lists a non-empty hdSizes in the capability table */
@@ -89,6 +85,7 @@ function defaultSelectionFor(
  * accepts it; otherwise clamp to the target's default. An HD size the target
  * does not offer falls back to that model's default, not a guessed size. The
  * optional `background` / `effort` axes carry across where the target takes them.
+ * Switching into Nano Banana 3 starts with that model's default size and background.
  * @param current - the live selection.
  * @param model - the model the user picked.
  * @returns a legal selection for `model`.
@@ -98,6 +95,7 @@ export function image2SelectModel(
   model: Image2ModelChoice,
 ): Image2ModelSelection {
   const capability = IMAGE2_MODEL_CAPABILITIES[model]
+  if (model === 'nano-banana-3' && current.model !== model) return defaultSelectionFor(model, capability)
   if (current.quality === 'hd' && capability.hdSizes.includes(current.size)) {
     return { model, quality: 'hd', size: current.size, ...axesFor(model, current) }
   }

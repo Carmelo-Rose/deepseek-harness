@@ -105,9 +105,14 @@
       config:
         baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
         apiKeyEnv: MONO_IMAGE_API_KEY
-        replyType: !!js process.env.MONO_IMAGE_REPLY_TYPE || 'json'
+        replyType: !!js process.env.MONO_IMAGE_REPLY_TYPE || 'auto'
         timeoutMs: !!js Number(process.env.MONO_IMAGE_TIMEOUT_MS || 180000)
         maxAttempts: !!js Number(process.env.MONO_IMAGE_MAX_ATTEMPTS || 3)
+        nanoAlphaProvider: !!js process.env.MONO_IMAGE_NANO_ALPHA_PROVIDER || 'auto'
+        nanoLayersProvider: !!js process.env.MONO_IMAGE_NANO_LAYERS_PROVIDER || 'auto'
+        nanoGrsaiModel: !!js process.env.MONO_IMAGE_NANO_GRSAI_MODEL || 'gemini-nano-banana-3'
+        nanoGoogleProject: !!js process.env.GOOGLE_CLOUD_PROJECT
+        nanoGoogleOutputBucket: !!js process.env.MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET
 
     - id: grsai-model-status
       name: '@deepseek-ai/dsh-grsai-model-status'

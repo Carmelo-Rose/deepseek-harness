@@ -229,17 +229,21 @@ it('reserves a new sample when vendor inputs, source hashes or explicit sample k
   expect(Object.keys([...f.table.entries()][0]?.[1].samples ?? {})).toHaveLength(6)
 })
 
-it.each(['vendor-rejected', 'vendor-task-failed'] as const)('retains %s as a known failure instead of spending another attempt', async (errorCode) => {
+it.each(['vendor-rejected', 'vendor-task-failed', 'vendor-task-violation'] as const)('retains %s as a known failure instead of spending another attempt', async (errorCode) => {
   const f = await fixture()
   const external = vendor()
   vi.mocked(external.generate).mockReturnValue({
-    result: Promise.resolve({ ...success, succeeded: 0, failed: 1, slots: [{ index: 0, status: 'failed', attempt: 1, error: 'rejected', errorCode }] }), cancel: vi.fn(),
+    result: Promise.resolve({ ...success, succeeded: 0, failed: 1, slots: [{
+      index: 0, status: 'failed', attempt: 1, error: 'rejected', errorCode,
+      ...(errorCode === 'vendor-rejected' ? {} : { taskId: 'accepted-task' }),
+    }] }), cancel: vi.fn(),
   })
   const bound = f.ledger.vendor(external, context)
   await expect(bound.generate(request).result).rejects.toMatchObject({ code: 'generation-failed' })
   await expect(f.ledger.vendor(external, { ...context, manifestHash: '9'.repeat(64) }).generate(request).result)
     .rejects.toMatchObject({ code: 'generation-failed' })
   expect(external.generate).toHaveBeenCalledTimes(1)
+  expect(external.resume).not.toHaveBeenCalled()
 })
 
 it('refuses a stored submitting record without a task id after a crash', async () => {

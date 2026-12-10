@@ -15,7 +15,7 @@ import type {} from '@deepseek-ai/dsh-entitlement-policy/types'
 import type {
   Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, image2ReferenceChoices } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
   image2WithDefaultEffort,
@@ -65,7 +65,7 @@ function narrow<T>(view: Image2EntitlementView, key: string, vocabulary: readonl
 export function image2EntitlementsOf(view: Image2EntitlementView): Image2Entitlements {
   return {
     models: narrow(view, 'image2.model', IMAGE2_MODEL_CHOICES),
-    referenceModels: narrow(view, 'image2.referenceModel', IMAGE2_REFERENCE_MODEL_CHOICES),
+    referenceModels: narrow(view, 'image2.referenceModel', IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES),
     hdSizes: narrow(view, 'image2.hdSize', IMAGE2_HD_SIZES),
     variants: narrow(view, 'image2.variants', IMAGE2_VARIANT_COUNTS),
   }
