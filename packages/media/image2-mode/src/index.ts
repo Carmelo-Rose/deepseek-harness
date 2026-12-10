@@ -30,9 +30,9 @@ import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import { addMinisoLogo } from './miniso-logo.ts'
 import {
-  IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
-  IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices,
+  IMAGE2_ACTIVE_MODEL_CHOICES, IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_DEFAULT_MODEL,
+  IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices, image2ReferenceSize,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
   image2SlotReferences, image2SelectionForNewRun, isImage2ModelSelection, isImage2StoredModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
@@ -62,6 +62,9 @@ import type {
   Image2JobId,
   Image2JobSlot,
   Image2JobSnapshot,
+  Image2LayerSplit,
+  Image2LayerSplitRequest,
+  Image2LayerSplitResult,
   Image2ListRequest,
   Image2ListResult,
   Image2ListTemplatesRequest,
@@ -313,21 +316,16 @@ function image2Charges(selection: Image2ModelSelection): readonly EntitlementCha
 
 /** Hidden-model and HD-size charges for one reference image. */
 function referenceModelCharges(model: Image2ReferenceModelChoice): readonly EntitlementCharge[] {
+  const size = image2ReferenceSize(model)
   return Object.freeze([
     { key: 'image2.referenceModel' as const, value: model },
-    ...model === 'gpt-image-2.6' ? [{ key: 'image2.hdSize' as const, value: '1K' }] : [],
-    ...model === 'nano-banana-2' ? [{ key: 'image2.hdSize' as const, value: '4K' }] : [],
-    ...model === 'nano-banana-2.1' ? [{ key: 'image2.hdSize' as const, value: '2K' }] : [],
+    ...size === undefined ? [] : [{ key: 'image2.hdSize' as const, value: size }],
   ])
 }
 
 /**
- * Resolve the default selection this composition may actually run. The shipped
- * default is `gpt-image-2.5` at standard quality; a composition that forbids that
- * model would otherwise have `resolveSelection(undefined)` hand back a value
- * the very next check refuses, so the default follows the permitted set: the
- * first permitted model, at standard quality when it takes one, otherwise at
- * its first permitted HD size.
+ * Prefer GPT Image 2.5 Standard when the account can run it. Otherwise choose
+ * the first active model at its first permitted quality.
  * @param policy - the composition's entitlement policy, absent when unmounted.
  * @returns a selection the composition permits, or the shipped default when unrestricted.
  */
@@ -336,7 +334,7 @@ function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): 
   if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)) return IMAGE2_DEFAULT_MODEL
   const models = policy.allowedOf('image2.model')
   const hdSizes = policy.allowedOf('image2.hdSize')
-  for (const model of IMAGE2_MODEL_CHOICES) {
+  for (const model of IMAGE2_ACTIVE_MODEL_CHOICES) {
     if (!models.includes(model)) continue
     const capability = IMAGE2_MODEL_CAPABILITIES[model]
     if (capability.supportsStandard) return Object.freeze({ model, quality: 'standard' as const })
@@ -687,6 +685,8 @@ export class Image2ModeService extends TypertRemoteService {
   modelStatus(): GrsaiModelStatusSnapshot | null {
     return this.ctx.get('grsaiModelStatus')?.snapshot() ?? null
   }
+
+  private readonly activeLayerSplits = new Map<string, Promise<Image2LayerSplitResult>>()
 
   /** Json storage directory that holds `image_inspiration_template_usage.json`. */
   private usageDirectory = ''
@@ -1136,7 +1136,7 @@ export class Image2ModeService extends TypertRemoteService {
    * @param input - the live Session and the already-resolved run parameters.
    * @returns the terminal snapshot of the new job.
    */
-  private async startJob(input: {
+  private async startJob({ referenceModels, ...job }: {
     session: Session
     sessionId: SessionId
     prompt: string
@@ -1151,6 +1151,8 @@ export class Image2ModeService extends TypertRemoteService {
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
+    const activeReferences = referenceModels?.filter(model => IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES.includes(model))
+    const input = { ...job, ...activeReferences === undefined ? {} : { referenceModels: activeReferences } }
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
     const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true)
@@ -1254,20 +1256,32 @@ export class Image2ModeService extends TypertRemoteService {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
     const policy = this.entitlements
-    const referenceChoices = image2ReferenceChoices(selection.model).filter(model =>
-      (input.referenceModels === undefined || input.referenceModels.includes(model))
-      && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
-        && (model !== 'gpt-image-2.6' || policy.isAllowed('image2.hdSize', '1K'))
-        && (model !== 'nano-banana-2.1' || policy.isAllowed('image2.hdSize', '2K')))),
-    )
+    const referenceChoices = image2ReferenceChoices(selection.model).filter((model) => {
+      const size = image2ReferenceSize(model)
+      return (input.referenceModels === undefined || input.referenceModels.includes(model))
+        && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
+          && (size === undefined || policy.isAllowed('image2.hdSize', size))))
+    })
+    // Primary slots and comparisons can draw from the same size quota.
+    const reservedSizes = new Map<Image2HdSize, number>()
+    if (mainDenial === undefined && selection.quality === 'hd') reservedSizes.set(selection.size, input.variants)
     const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
-      const denial = this.entitlements?.check(referenceModelCharges(model), 1)
-      if (denial === undefined) return { model, status: 'generating' as const }
+      const size = image2ReferenceSize(model)
+      const sizeCount = size === undefined ? 0 : (reservedSizes.get(size) ?? 0) + 1
+      const modelDenial = policy?.check([{ key: 'image2.referenceModel', value: model }], 1)
+      const denial = modelDenial ?? (size === undefined ? undefined
+        : policy?.check([{ key: 'image2.hdSize', value: size }], sizeCount))
+      if (denial === undefined) {
+        if (size !== undefined) reservedSizes.set(size, sizeCount)
+        return { model, status: 'generating' as const }
+      }
       // `quota` is not shown as a vendor or local tag. A forbidden model is config.
       return denial.reason === 'quota-exhausted'
         ? { model, status: 'failed' as const, error: quotaDenialText(), errorSource: 'quota' as const }
         : { model, status: 'failed' as const, error: denial.message, errorSource: 'local' as const }
     })
+    const partOfBatch = referenceModels.filter(model => model.status === 'generating').length
+      + (mainDenial === undefined ? input.variants : 0) > 1
     let main = mainDenial === undefined
       ? runningSnapshot(input.variants, selection)
       : quotaDeniedSnapshot(input.variants, selection, mainDenial)
@@ -1320,6 +1334,7 @@ export class Image2ModeService extends TypertRemoteService {
       let terminal: Image2JobSnapshot
       try {
         run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
+          partOfBatch,
           ...signal === undefined ? {} : { signal },
           onUpdate: (source) => {
             main = snapshotOf(source)
@@ -1344,6 +1359,7 @@ export class Image2ModeService extends TypertRemoteService {
       if (initialResult === undefined || initialResult.status === 'failed') return
       await recordOnce()
       const slotRefs = image2SlotReferences(input.references, input.slotMasterCount, 0)
+      const imageSize = image2ReferenceSize(model)
       let run: ImageGenerationRun | undefined
       let terminal: ImageGenerationSnapshot
       try {
@@ -1352,11 +1368,10 @@ export class Image2ModeService extends TypertRemoteService {
           aspectRatio: input.aspectRatio,
           variants: 1,
           model,
-          ...(model === 'gpt-image-2.6' ? { imageSize: '1K' as const } : {}),
-          ...(model === 'nano-banana-2' ? { imageSize: '4K' as const } : {}),
-          ...(model === 'nano-banana-2.1' ? { imageSize: '2K' as const } : {}),
+          ...imageSize === undefined ? {} : { imageSize },
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
         }, {
+          partOfBatch,
           ...signal === undefined ? {} : { signal },
           // Only the vendor task id is worth a checkpoint here: it is what a
           // restart needs to collect this image instead of losing it.
@@ -1719,6 +1734,60 @@ export class Image2ModeService extends TypertRemoteService {
       splitId,
       panels: Object.freeze([...panels]),
     }))
+  }
+
+  /**
+   * Decompose an existing or uploaded image and commit one layer stack to the Session.
+   * @param request - owning Session and the image to split.
+   * @returns the stack in back-to-front order or a failure before it was committed.
+   */
+  @Remote('splitLayers')
+  async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const selection = { model: 'nano-banana-3', quality: 'hd', size: '2K' } as const
+    const charges = image2Charges(selection)
+    const denial = this.entitlements?.check(charges, 1)
+    if (denial !== undefined) return rejected({ code: 'layer-split-failed', message: denial.message })
+    let source: ImageAttachmentRef
+    if (isAttachmentRef(request.image)) {
+      source = request.image
+    } else {
+      const admitted = await admitEncodedImages(this.ctx.attachments, [request.image])
+      const upload = admitted[0]
+      if (upload === undefined) {
+        return rejected({ code: 'layer-split-failed', message: '无法保存上传图片' })
+      }
+      source = upload
+    }
+    const key = `${request.sessionId}:${source.attachmentId}`
+    const active = this.activeLayerSplits.get(key)
+    if (active !== undefined) return active
+    const operation = this.trackOperation(session, async (signal): Promise<Image2LayerSplitResult> => {
+      const currentDenial = this.entitlements?.check(charges, 1)
+      if (currentDenial !== undefined) return rejected({ code: 'layer-split-failed', message: currentDenial.message })
+      let result: Awaited<ReturnType<typeof this.ctx.imageGeneration.splitNanoLayers>>
+      try {
+        result = await this.ctx.imageGeneration.splitNanoLayers(source, signal)
+      } catch (error: unknown) {
+        return rejected({
+          code: 'layer-split-failed',
+          message: error instanceof Error ? error.message : '拆分图层失败',
+        })
+      }
+      signal.throwIfAborted()
+      const stack: Image2LayerSplit = Object.freeze({
+        splitId: randomUUID() as Image2SplitId,
+        source,
+        layers: Object.freeze([...result.layers]),
+        provider: result.provider,
+      })
+      session.appendIgnorable('image2/layers', stack)
+      await this.consumeEntitlements(selection, 1)
+      return success(stack)
+    }).finally(() => { this.activeLayerSplits.delete(key) })
+    this.activeLayerSplits.set(key, operation)
+    return operation
   }
 
   /**

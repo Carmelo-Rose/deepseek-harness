@@ -1,26 +1,138 @@
-/** Operator controls for a single ready or delivered video remake task. */
+/** Operator controls for a single video remake task. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import {
+  Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular,
+  IconImageOutlineRegular, IconUserOutlineRegular, ImageLightbox, Input, PathLabel, Tag, Tooltip,
+  useClipboardCopy, writeClipboard,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from './operator-definition.ts'
+import { matchesOperatorFilter, type OperatorFilter } from './operator-workspace.ts'
+import { VideoPreview } from './VideoPreview.tsx'
 import css from './operator-card.module.css'
 
 const roleLabel = { source: 'source', product: 'productImage', person: 'personImage' } as const
 type DeliveryFeedback = 'delivering' | 'awaitingUpdate' | 'taskUnavailable' | 'deliveryFailed'
+type ReplyFeedback = 'replySent' | 'replyUnavailable' | 'replyFailed'
+type RejectionFeedback = 'rejecting' | 'rejectAccepted' | 'rejectFailed'
 
-/** Show the received files, local handoff prompt, and explicit final delivery action.
- * @param props - replayed task state and locale.
- * @returns a task card whose delivered status follows the saved conversation record.
+function formatClock(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+}
+
+function TenantHeading({ taskUrl, submitter, tenantName, label }: {
+  readonly taskUrl: string | undefined
+  readonly submitter: string
+  readonly tenantName: string | undefined
+  readonly label: string
+}) {
+  const [displayName, setDisplayName] = useState<string>()
+  useEffect(() => {
+    if (taskUrl === undefined || (tenantName !== undefined && tenantName !== submitter)) return
+    const request = new AbortController()
+    void fetch(taskUrl, { signal: request.signal }).then(async response => {
+      if (!response.ok) return
+      const job: unknown = await response.json()
+      if (!request.signal.aborted && typeof job === 'object' && job !== null && 'tenantDisplayName' in job
+        && typeof job.tenantDisplayName === 'string' && job.tenantDisplayName.trim() !== '') {
+        setDisplayName(job.tenantDisplayName)
+      }
+    }).catch(() => { /* The saved account label remains visible if lookup fails. */ })
+    return () => { request.abort() }
+  }, [taskUrl, submitter, tenantName])
+  const tenant = displayName ?? tenantName ?? submitter
+  return <span className={css.identity}>
+    <span className={css.meta}>{label}</span>
+    <strong className={css.tenantName}>{tenant}</strong>
+    {tenant !== submitter && <span className={css.meta}>{submitter}</span>}
+  </span>
+}
+
+function ImageTile({ src, role, name, previewLabel, onOpen }: {
+  src: string
+  role: 'product' | 'person'
+  name: string
+  previewLabel: string
+  onOpen: () => void
+}) {
+  const [broken, setBroken] = useState(false)
+  const Fallback = role === 'person' ? IconUserOutlineRegular : IconImageOutlineRegular
+  return <button type="button" className={css.thumbButton} aria-label={previewLabel} onClick={onOpen}>
+    {broken
+      ? <span className={css.thumbFallback}><Fallback size={20} aria-hidden /></span>
+      : <img src={src} alt={name} loading="lazy" onError={() => { setBroken(true) }} />}
+  </button>
+}
+
+function MediaName({ waiting, url, name }: { waiting: boolean; url: string; name: string }) {
+  return waiting
+    ? <span className={css.mediaLabel}>{name}</span>
+    : <a className={css.mediaLink} href={url} target="_blank" rel="noreferrer">{name}</a>
+}
+
+function PathStrip({ label, path, copyLabel, copiedLabel }: {
+  label: string
+  path: string
+  copyLabel: string
+  copiedLabel: string
+}) {
+  const { copied, onCopy } = useClipboardCopy(path)
+  return <div className={css.pathRow}>
+    <span className={css.pathKind}>{label}</span>
+    <PathLabel path={path} className={css.pathText} />
+    <Tooltip label={copied ? copiedLabel : copyLabel} portal side="top">
+      <Button variant="ghost" size="sm" className={css.copyBtn} aria-label={copyLabel} onClick={onCopy}
+        icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} />
+    </Tooltip>
+  </div>
+}
+
+/** Show received files with previews, compact path copy, optional reply, and delivery action.
+ * @param props - replayed task state, active session filter, and locale.
+ * @returns a task card hidden only when filtered out by the daily footer bar.
  */
-export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node', 'video-remake-operator'> & PropsLocale<'videoRemakeOperator'>) {
-  const { task, delivery } = node.data
+export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.chat.node', 'video-remake-operator'>
+  & PropsLocale<'videoRemakeOperator'>
+  & InjectFace<{ hooks: { filter: ObservableSnapshot<OperatorFilter> } }>) {
+  const { task, delivery, rejected, replies } = node.data
+  const filter = useFilter(value => value)
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyFailed'>()
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
+  const [confirmReject, setConfirmReject] = useState(false)
+  const [rejectionFeedback, setRejectionFeedback] = useState<RejectionFeedback>()
+  const [replyOpen, setReplyOpen] = useState(false)
+  const [replyDraft, setReplyDraft] = useState('')
+  const [replyBusy, setReplyBusy] = useState(false)
+  const [replyFeedback, setReplyFeedback] = useState<ReplyFeedback>()
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const settled = delivery !== undefined || rejected === true
+  const [toggleState, setToggleState] = useState({ settled, open: !settled })
+  const expanded = toggleState.settled === settled ? toggleState.open : !settled
   const pending = useRef<AbortController>()
-  useEffect(() => () => { pending.current?.abort() }, [])
+  const replyRequest = useRef<AbortController>()
+  useEffect(() => () => {
+    pending.current?.abort()
+    replyRequest.current?.abort()
+  }, [])
+  if (!matchesOperatorFilter(filter, delivery !== undefined, rejected)) return null
+
   const endpoint = `api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
+  const waiting = task.stage === 'waiting'
+  const status = rejected === true ? 'rejected' : delivery === undefined ? task.stage : 'delivered'
+  const statusTone = status === 'delivered' ? 'success' : status === 'ready' ? 'warning' : 'neutral'
+  const deliveryBusy = deliveryFeedback === 'delivering' || deliveryFeedback === 'awaitingUpdate'
+  const rejectionBusy = rejectionFeedback === 'rejecting' || rejectionFeedback === 'rejectAccepted'
+
+  const indexedFiles = task.files.map((file, index) => ({
+    file, index, url: `${endpoint}/files/${index}?inline=1`,
+  }))
+  const videos = indexedFiles.filter(entry => entry.file.role === 'source')
+  const images = indexedFiles.filter((entry): entry is typeof entry & { file: { role: 'product' | 'person' } } =>
+    entry.file.role === 'product' || entry.file.role === 'person')
+
   const submitDelivery = async (): Promise<void> => {
-    if (pending.current !== undefined || delivery !== undefined) return
+    if (pending.current !== undefined || settled || confirmReject || rejectionBusy) return
     const request = new AbortController()
     pending.current = request
     setDeliveryFeedback('delivering')
@@ -39,6 +151,52 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
       pending.current = undefined
     }
   }
+
+  const rejectTask = async (): Promise<void> => {
+    if (pending.current !== undefined || settled || deliveryBusy || rejectionBusy || replyRequest.current !== undefined) return
+    const request = new AbortController()
+    pending.current = request
+    setConfirmReject(false)
+    setRejectionFeedback('rejecting')
+    try {
+      const response = await fetch(`${endpoint}/reject`, { method: 'POST', signal: request.signal })
+      setRejectionFeedback(response.ok ? 'rejectAccepted' : 'rejectFailed')
+    } catch {
+      if (!request.signal.aborted) setRejectionFeedback('rejectFailed')
+    } finally {
+      pending.current = undefined
+    }
+  }
+
+  const submitReply = async (): Promise<void> => {
+    const message = replyDraft.trim()
+    if (replyBusy || message === '') return
+    const request = new AbortController()
+    replyRequest.current = request
+    setReplyBusy(true)
+    setReplyFeedback(undefined)
+    try {
+      const response = await fetch(`${endpoint}/reply`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message }),
+        signal: request.signal,
+      })
+      if (response.ok) {
+        setReplyDraft('')
+        setReplyOpen(false)
+        setReplyFeedback('replySent')
+      } else {
+        setReplyFeedback(response.status === 404 || response.status === 501 ? 'replyUnavailable' : 'replyFailed')
+      }
+    } catch {
+      if (!request.signal.aborted) setReplyFeedback('replyFailed')
+    } finally {
+      replyRequest.current = undefined
+      setReplyBusy(false)
+    }
+  }
+
   const copyTask = (): void => {
     const text = t(task.tenantName === undefined ? 'prompt' : 'tenantPrompt', {
       jobId: task.jobId, mode: t(task.mode), manifest: task.requestManifest ?? `${task.workDirectory}\\request.json`,
@@ -47,41 +205,132 @@ export function OperatorCard({ node, t }: PropsRuntime<'conversation.chat.node',
     })
     void writeClipboard(text).then((ok) => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
   }
-  const busy = deliveryFeedback === 'delivering'
-  const status = delivery === undefined ? task.stage : 'delivered'
-  return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId}>
-    <details key={delivery === undefined ? 'active' : 'delivered'} open={delivery === undefined ? true : undefined}>
-      <summary className={css.summary}>
-        <span className={css.heading}><strong>{t(task.mode)}</strong><span className={css.meta}>{task.submitter} · <time dateTime={task.submittedAt}>{new Date(task.submittedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</time></span></span>
-        <span className={css.status} data-stage={status}>{t(status)}</span>
+
+  const currentLightbox = lightboxIndex !== null && !waiting ? images[lightboxIndex] : undefined
+
+  return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId} data-stage={status}>
+    <details key={settled ? 'settled' : 'active'} open={expanded}>
+      <summary className={css.summary} onClick={(event) => {
+        event.preventDefault()
+        setToggleState({ settled, open: !expanded })
+      }}>
+        <span className={css.heading}>
+          <span className={css.titleRow}>
+            <TenantHeading key={task.jobId} taskUrl={waiting ? undefined : endpoint}
+              submitter={task.submitter} tenantName={task.tenantName} label={t('tenantLabel')} />
+            <Tag tone="neutral">{t(task.mode)}</Tag>
+            <time className={css.meta} dateTime={task.submittedAt}>{formatClock(task.submittedAt)}</time>
+          </span>
+          {delivery !== undefined && !expanded && <span className={css.collapsedFile}>{delivery.filename}</span>}
+        </span>
+        <span className={css.summaryEnd}>
+          <span data-stage={status}><Tag tone={statusTone}>{t(status)}</Tag></span>
+          <IconChevronDownOutlineRegular size={14} className={css.chevron} aria-hidden />
+        </span>
       </summary>
+
       <div className={css.content}>
-        <ul className={css.files}>
-          {task.files.map((file, index) => <li key={`${file.role}/${index}`}>
-            <span>{t(roleLabel[file.role])}</span>
-            {task.stage === 'waiting' ? <span>{file.name}</span>
-              : <a href={`${endpoint}/files/${index}?inline=1`} target="_blank" rel="noreferrer">{file.name}</a>}
-          </li>)}
-        </ul>
         {task.notes !== '' && <p className={css.notes}>{task.notes}</p>}
-        <div className={css.handoff}>
-          <div className={css.path}><span>{t('workDirectory')}</span><code>{task.workDirectory}</code></div>
-          <div className={css.actions}>
-            <Button variant="outline" size="sm" disabled={task.stage === 'waiting'} onClick={copyTask}>{t('copyTask')}</Button>
-            {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
-          </div>
+
+        <div className={css.mediaGrid}>
+          {videos.map(({ file, index, url }) => <div key={`${file.role}/${index}`} className={css.videoTile}>
+            <div className={css.thumbFrame}>
+              <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
+              {waiting || !expanded
+                ? <span className={css.thumbFallback} />
+                : <VideoPreview key={url} className={css.sourcePreview} src={url} name={file.name}
+                  play={t('playVideo')} unavailable={t('videoUnavailable')} retry={t('retryVideo')} />}
+            </div>
+            <MediaName waiting={waiting} url={url} name={file.name} />
+          </div>)}
+
+          {images.map(({ file, index, url }, imageIndex) => <div key={`${file.role}/${index}`} className={css.imageTile}>
+            <div className={css.thumbFrame}>
+              {waiting
+                ? <span className={css.thumbFallback}><IconImageOutlineRegular size={20} aria-hidden /></span>
+                : <ImageTile src={url} role={file.role} name={file.name}
+                  previewLabel={t('previewImage', { name: file.name })}
+                  onOpen={() => { setLightboxIndex(imageIndex) }} />}
+              <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
+            </div>
+            <MediaName waiting={waiting} url={url} name={file.name} />
+          </div>)}
         </div>
-        {delivery === undefined ? <div className={css.delivery}>
-          <div className={css.path}><span>{t(task.stage === 'waiting' ? 'waitingHint' : 'deliveryHint')}</span><code>{task.deliveryDirectory}</code></div>
-          <div className={css.actions}>
-            <Button variant="outline" size="sm" disabled={task.stage === 'waiting' || busy || deliveryFeedback === 'awaitingUpdate'}
-              onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
-          </div>
-          {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
-        </div> : <div className={css.delivery}>
-          <strong>{delivery.filename}</strong><code>{delivery.directory}</code>
+
+        <div className={css.paths}>
+          <PathStrip label={t('workDirectory')} path={task.workDirectory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />
+          {delivery === undefined
+            ? (waiting && rejected !== true
+              ? <div className={css.waitingHint}>{t('waitingHint')}</div>
+              : task.deliveryDirectory !== task.workDirectory && <PathStrip
+                label={t('deliveryDirectory')} path={task.deliveryDirectory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />)
+            : <PathStrip label={delivery.filename} path={delivery.directory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />}
+        </div>
+
+        {replies.length > 0 && <div className={css.replies}>
+          {replies.map(reply => <div key={reply.replyId} className={css.replyItem}>
+            <span>{reply.message}</span>
+            <time className={css.meta} dateTime={reply.repliedAt}>{formatClock(reply.repliedAt)}</time>
+          </div>)}
         </div>}
+
+        {replyOpen && rejected !== true && <div className={css.replyForm}>
+          <Input aria-label={t('reply')} placeholder={t('replyPlaceholder')} value={replyDraft} disabled={replyBusy}
+            className={css.replyInput}
+            onChange={(event) => { setReplyDraft(event.currentTarget.value) }}
+            onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void submitReply() }} />
+          <Button variant="primary" size="sm" disabled={replyBusy || replyDraft.trim() === ''}
+            onClick={() => { void submitReply() }}>{t(replyBusy ? 'sendingReply' : 'sendReply')}</Button>
+          <Button variant="ghost" size="sm" disabled={replyBusy} onClick={() => { setReplyOpen(false) }}>{t('cancelReply')}</Button>
+        </div>}
+
+        <div className={css.footer}>
+          {rejected !== true && <div className={css.actions}>
+            <Button variant="outline" size="sm" disabled={waiting}
+              icon={<IconCopyOutlineRegular size={16} />} onClick={copyTask}>{t('copyTask')}</Button>
+            <Button variant="ghost" size="sm" disabled={waiting || rejectionBusy || confirmReject}
+              onClick={() => { setReplyOpen(open => !open); setReplyFeedback(undefined) }}>{t('reply')}</Button>
+            {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
+            {replyFeedback !== undefined && <span role="status" className={css.meta}>{t(replyFeedback)}</span>}
+          </div>}
+          {!settled && <div className={css.actions}>
+            {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
+            {rejectionFeedback !== undefined && <span role="status" className={css.meta}>{t(rejectionFeedback)}</span>}
+            {confirmReject
+              ? <>
+                <span className={css.meta}>{t('rejectHint')}</span>
+                <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
+                <Button variant="outline" size="sm" disabled={replyBusy}
+                  onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
+              </>
+              : <Button variant="ghost" size="sm" disabled={deliveryBusy || rejectionBusy || replyBusy}
+                onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>}
+            <Button variant="primary" size="sm"
+              disabled={waiting || deliveryBusy || confirmReject || rejectionBusy}
+              onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
+          </div>}
+        </div>
       </div>
     </details>
+
+    {currentLightbox !== undefined && lightboxIndex !== null && <ImageLightbox
+      src={currentLightbox.url}
+      alt={currentLightbox.file.name}
+      onClose={() => { setLightboxIndex(null) }}
+      onPrev={() => { setLightboxIndex((lightboxIndex - 1 + images.length) % images.length) }}
+      onNext={() => { setLightboxIndex((lightboxIndex + 1) % images.length) }}
+      {...(images.length > 1 ? { thumbnails: images.map(item => ({ src: item.url, label: item.file.name })) } : {})}
+      thumbnailIndex={lightboxIndex}
+      onSelectThumbnail={setLightboxIndex}
+      labels={{
+        dialog: t('lightboxDialog'),
+        title: `${t(roleLabel[currentLightbox.file.role])} · ${currentLightbox.file.name}`,
+        close: t('lightboxClose'),
+        prev: t('lightboxPrev'),
+        next: t('lightboxNext'),
+        failed: t('lightboxFailed'),
+        position: t('lightboxPosition', { current: lightboxIndex + 1, total: images.length }),
+      }}
+    />}
   </section>
 }

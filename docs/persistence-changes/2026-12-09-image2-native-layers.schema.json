@@ -1,0 +1,26 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {"key":"event:image2/layers","kind":"event","event":"image2/layers","surface":false,"digest":"879dd8068190ae64277b6d13594115138bbd5c1f41d0b54d1183325d06309bbb"}
+  ],
+  "types": [],
+  "nodes": {
+    "01aa9de6e735aac0": {"kind":"array","element":"b0b0eb1b16490f6b"},
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "0f46153645c29784": {"kind":"object","properties":[{"name":"height","type":"0657d3ca5ac4e7bf","optional":false},{"name":"width","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "294bf03b996e4160": {"kind":"literal","value":"grsai"},
+    "2f1e6a7ebace43d7": {"kind":"union","types":["3f74ba74acd10644","58f94390b982f8a5","de30b1fa12c75f81","ebb768d85ec87fb6"]},
+    "3f74ba74acd10644": {"kind":"literal","value":"image/jpeg"},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "58f94390b982f8a5": {"kind":"literal","value":"image/png"},
+    "7eb2b779dcdf6e97": {"kind":"union","types":["294bf03b996e4160","cc49b01a88d2ecaa"]},
+    "847f15ae7595055c": {"kind":"object","properties":[{"name":"layers","type":"01aa9de6e735aac0","optional":false},{"name":"provider","type":"7eb2b779dcdf6e97","optional":false},{"name":"source","type":"b0b0eb1b16490f6b","optional":false},{"name":"splitId","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "879dd8068190ae64": {"kind":"object","properties":[{"name":"data","type":"847f15ae7595055c","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"b20c7d19bffecf8b","optional":false}],"indices":[]},
+    "b0b0eb1b16490f6b": {"kind":"object","properties":[{"name":"attachmentId","type":"4cd48f3e5108bd6e","optional":false},{"name":"bytes","type":"0657d3ca5ac4e7bf","optional":false},{"name":"height","type":"0657d3ca5ac4e7bf","optional":false},{"name":"mediaType","type":"2f1e6a7ebace43d7","optional":false},{"name":"name","type":"4cd48f3e5108bd6e","optional":true},{"name":"originalDimensions","type":"0f46153645c29784","optional":true},{"name":"width","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "b20c7d19bffecf8b": {"kind":"literal","value":"image2/layers"},
+    "cc49b01a88d2ecaa": {"kind":"literal","value":"google"},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "de30b1fa12c75f81": {"kind":"literal","value":"image/gif"},
+    "ebb768d85ec87fb6": {"kind":"literal","value":"image/webp"}
+  }
+}

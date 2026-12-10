@@ -3,12 +3,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ComposerSubmitInterceptor, ComposerSubmitRequest, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { OwnerOf, StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { apply } from '../src/client/index.ts'
 import { VideoChip, type VideoChipProps } from '../src/client/VideoChip.tsx'
-import { VideoDock } from '../src/client/VideoDock.tsx'
 import { VideoUsePrompt } from '../src/client/VideoUsePrompt.tsx'
 import { VIDEO_TOOL_ID, audioReferences, createVideoStore, videoDraftOf } from '../src/client/settings.ts'
 import { GENERATE_VIDEO_REFERENCE_SOURCE } from '../src/client/video-reference-source.ts'
@@ -82,7 +81,7 @@ describe('video composer', () => {
     expect(h.focus.getSnapshot()).toBeNull()
   })
 
-  it('uses the leading attachment layout and opens the model and duration menus separately', () => {
+  it('uses the leading attachment layout and one output menu for ratio, resolution, and duration', () => {
     const h = harness()
     h.focus.set(null)
     render(<VideoChip {...h.seats} />)
@@ -93,43 +92,63 @@ describe('video composer', () => {
     expect(h.focus.getSnapshot()).toBe(VIDEO_TOOL_ID)
     expect(h.setPresentation).toHaveBeenCalledWith({ kind: 'leading' })
     expect(h.setPlaceholder).toHaveBeenCalledWith(zh['composer.placeholder'])
-    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
-    const wan = screen.getByRole('button', { name: /Wan 3.0/u })
+    const modelMenu = screen.getByRole('button', { name: zh['models.label'] })
+    fireEvent.click(modelMenu)
+    fireEvent.click(modelMenu)
+    expect(screen.queryByRole('menuitem', { name: 'Wan 3.0' })).toBeNull()
+    fireEvent.click(modelMenu)
+    const wan = screen.getByRole('menuitem', { name: 'Wan 3.0' })
     expect(wan).toBeTruthy()
-    expect(screen.queryByRole('spinbutton', { name: zh['duration.custom'] })).toBeNull()
+    expect(screen.queryByText(zh['models.upTo'].replace('{n}', '15'))).toBeNull()
     fireEvent.keyDown(wan, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
-    fireEvent.click(screen.getByRole('button', { name: /MiniMax H3/u }))
+    fireEvent.click(modelMenu)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
     expect(h.store.getSnapshot().model).toBe('minimax-h3')
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.queryByRole('combobox', { name: zh['composer.duration'] })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    const duration = screen.getByRole('combobox', { name: zh['composer.duration'] })
+    const settings = screen.getByRole('button', { name: zh['composer.settings'] })
+    expect(settings.textContent).toContain('9:16')
+    expect(settings.textContent).toContain('768p')
+    fireEvent.click(settings)
+    fireEvent.click(settings)
+    expect(screen.queryByRole('slider', { name: zh['composer.duration'] })).toBeNull()
+    fireEvent.click(settings)
+    const duration = screen.getByRole('slider', { name: zh['composer.duration'] })
     expect(duration).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Wan 3.0/u })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Wan 3.0' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: zh['parameters.workflow'] })).toBeNull()
+    expect(screen.queryByText(zh['composer.templates'])).toBeNull()
+    expect(screen.queryByRole('button', { name: '添加素材' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '9:16' }))
+    fireEvent.click(screen.getByRole('tab', { name: '1080p' }))
     fireEvent.keyDown(duration, { key: 'ArrowLeft' })
     fireEvent.keyDown(duration, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: zh['materials.mode'] }))
-    const materialMode = screen.getByRole('combobox', { name: zh['materials.mode'] })
-    fireEvent.keyDown(materialMode, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: zh['materials.mode'] }))
-    act(() => { h.store.actions.setUseImages(false) })
-    fireEvent.click(screen.getByRole('button', { name: zh['materials.add'] }))
-    const arm = vi.mocked(h.seats.pickAttachments).mock.calls[0]?.[0]
-    arm?.({ ids: [], remove: () => undefined })
-    expect(h.store.getSnapshot().useImages).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
-    fireEvent.change(screen.getByRole('combobox', { name: zh['composer.orientation'] }), { target: { value: '9:16' } })
-    fireEvent.change(screen.getByRole('combobox', { name: zh['composer.resolution'] }), { target: { value: '1080p' } })
-    fireEvent.change(screen.getByRole('textbox', { name: zh['parameters.seed'] }), { target: { value: '7' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: zh['parameters.optimize'] }))
-    expect(h.store.getSnapshot()).toMatchObject({ aspectRatio: '9:16', resolution: '1080p', seed: '7', promptSkill: false })
-    fireEvent.click(screen.getByRole('button', { name: zh['template.use'] }))
-    expect(setDraft).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
+    expect(h.store.getSnapshot()).toMatchObject({ aspectRatio: '9:16', resolution: '1080p' })
     fireEvent.click(screen.getByRole('button', { name: zh['composer.close'] }))
     expect(h.setPresentation).toHaveBeenLastCalledWith({ kind: 'rail' })
+  })
+
+  it('opens the identity menu from the video chip', () => {
+    const h = harness()
+    const isVideoIdentity = (key: string, owner: object): owner is OwnerOf<'conversation.video-generation.identity'> =>
+      key === 'conversation.video-generation.identity' && 'onToggle' in owner
+    const renderSlotChain: VideoChipProps['renderSlotChain'] = (key, owner, options) => {
+      if (!isVideoIdentity(key, owner)) return options?.fallback
+      return <>
+        <button type="button" aria-expanded={owner.expanded} onClick={owner.onToggle}>identity</button>
+        <button type="button" onClick={owner.onClose}>close identity</button>
+      </>
+    }
+    render(<VideoChip {...h.seats} renderSlotChain={renderSlotChain} />)
+    const identity = screen.getByRole('button', { name: 'identity' })
+    expect(identity.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(identity)
+    expect(screen.getByRole('button', { name: 'identity' }).getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'identity' }))
+    expect(screen.getByRole('button', { name: 'identity' }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: 'identity' }))
+    fireEvent.click(screen.getByRole('button', { name: 'close identity' }))
+    expect(screen.getByRole('button', { name: 'identity' }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    expect(screen.getByRole('button', { name: 'identity' }).getAttribute('aria-expanded')).toBe('false')
   })
 
   it('does not capture another mode’s Send or submit after leaving video mode', async () => {
@@ -141,16 +160,14 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('confirms incompatible output settings before switching models and keeps materials', async () => {
+  it('applies a model immediately and keeps materials when the resolution changes', async () => {
     const h = harness()
     h.store.actions.setResolution('768p')
     h.store.actions.setAudioUrls('https://example.com/voice.mp3')
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
-    fireEvent.click(screen.getByRole('button', { name: /Wan 3.0/u }))
-    expect(h.store.getSnapshot().model).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
-    // Wan has no 768p; apply keeps materials and lands on Wan's default resolution.
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Wan 3.0' }))
+    // Wan has no 768p; the switch keeps materials and lands on Wan's default resolution.
     expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', resolution: '720p', audioUrls: 'https://example.com/voice.mp3' })
     await h.submit()
     expect(h.send.mock.calls[0]?.[1]).toMatchObject({ model: 'wan-3.0', duration: 5, resolution: '720p' })
@@ -178,14 +195,13 @@ describe('video composer', () => {
 
   it('retains an invalid duration for correction instead of sending an older value', async () => {
     const h = harness()
-    // Seed an out-of-range duration; the select keeps an empty/invalid choice instead of silently clamping.
+    // Seed an out-of-range duration; the slider marks invalid until corrected instead of silently clamping.
     h.store.actions.setDuration(16)
     render(<VideoChip {...h.seats} />)
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    const duration = screen.getByRole('combobox', { name: zh['composer.duration'] })
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
+    const duration = screen.getByRole('slider', { name: zh['composer.duration'] })
     expect(duration.getAttribute('aria-invalid')).toBe('true')
-    expect((duration as HTMLSelectElement).value).toBe('')
-    expect(screen.getByRole('option', { name: zh['duration.choose'] })).toBeTruthy()
+    expect(screen.getByText(zh['duration.choose'])).toBeTruthy()
     expect(h.store.getSnapshot().duration).toBe(16)
     expect(await h.submit()).toMatchObject({ kind: 'error' })
     expect(h.send).not.toHaveBeenCalled()
@@ -194,13 +210,50 @@ describe('video composer', () => {
     expect(await h.submit()).toEqual({ kind: 'success' })
   })
 
-  it('retains video materials when switching to an unsupported model', async () => {
+  it('supports fixed single-second duration models on the slider', () => {
+    const h = harness()
+    const base = videoModel('minimax-h3')
+    const fixedModel = {
+      ...base,
+      resolutions: [{ id: '768p' as const, minSeconds: 5, maxSeconds: 5 }],
+    }
+    const fixedCatalog: VideoModelCatalog = { ...catalog, models: [fixedModel] }
+    render(<VideoChip {...h.seats}
+      useResource={(() => ({ status: 'live', value: fixedCatalog, failure: undefined })) as VideoChipProps['useResource']} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
+    const duration = screen.getByRole('slider', { name: zh['composer.duration'] }) as HTMLInputElement
+    expect(duration.style.getPropertyValue('--dsh-slider-pct')).toBe('100%')
+  })
+
+  it('returns video-reference mode to references when switching to H3', async () => {
     const h = harness()
     h.store.actions.setModel(videoModel('wan-3.0'))
     h.store.actions.setInputMode('video-reference')
-    h.store.actions.setModel(videoModel('minimax-h3'))
+    h.store.actions.setStartSeconds(3)
+    h.store.actions.setRequireAudio(true)
     render(<VideoChip {...h.seats} />)
-    expect(h.store.getSnapshot().inputMode).toBe('video-reference')
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
+    expect(h.store.getSnapshot()).toMatchObject({
+      model: 'minimax-h3', inputMode: 'references', startSeconds: 0, requireAudio: false,
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(await h.submit()).toEqual({ kind: 'success' })
+  })
+
+  it('retains unsupported mode when switching to a model without reference materials', async () => {
+    const h = harness()
+    const framesOnly = { ...videoModel('minimax-h3'), inputModes: ['frames'] as const }
+    const limitedCatalog: VideoModelCatalog = { ...catalog, models: [framesOnly, videoModel('wan-3.0')] }
+    h.store.actions.setModel(videoModel('wan-3.0'))
+    const useResource = (() => ({
+      status: 'live', value: limitedCatalog, failure: undefined,
+    })) as VideoChipProps['useResource']
+    render(<VideoChip {...h.seats} useResource={useResource} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
+    expect(h.store.getSnapshot().inputMode).toBe('references')
+    expect(screen.getByRole('alert').textContent).toBe(zh['materials.unsupported'])
     expect(await h.submit()).toEqual({ kind: 'error', text: zh['materials.unsupported'] })
   })
 
@@ -221,6 +274,32 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
+  it('refuses a second cited video', async () => {
+    const h = harness()
+    h.store.actions.setModel(videoModel('wan-3.0'))
+    render(<VideoChip {...h.seats} />)
+    const cited = { source: GENERATE_VIDEO_REFERENCE_SOURCE, ref: 'clip', offset: 0, length: 9, serializedText: '@clip.mp4' }
+    expect(await h.submit({ references: [cited, { ...cited, ref: 'other', serializedText: '@other.mp4' }] })).toEqual({ kind: 'error', text: zh['mention.one'] })
+    expect(h.send).not.toHaveBeenCalled()
+  })
+
+  it('does not mount the duplicate paperclip segment inside the chip', () => {
+    const h = harness()
+    const draft = createSnapshotStore({ ...input, attachmentIds: ['clip' as DraftAttachmentId] })
+    render(<VideoChip {...h.seats} useInput={bindSnapshotSelector(draft)} />)
+    expect(screen.queryByRole('button', { name: '添加素材' })).toBeNull()
+  })
+
+  it('leaves the draft unchanged when the chosen model is no longer listed', () => {
+    const h = harness()
+    const models = [...catalog.models]
+    render(<VideoChip {...h.seats} useResource={(() => ({ status: 'live', value: { ...catalog, models }, failure: undefined })) as VideoChipProps['useResource']} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    models.splice(0, models.length)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Wan 3.0' }))
+    expect(h.store.getSnapshot().model).toBeNull()
+  })
+
   it('refuses a cited video while first and last frames are selected', async () => {
     const h = harness()
     h.store.actions.setModel(videoModel('wan-3.0'))
@@ -231,18 +310,26 @@ describe('video composer', () => {
     expect(h.send).not.toHaveBeenCalled()
   })
 
-  it('switches reference materials to reference video when Wan can use the cited MP4', () => {
+  it('switches reference materials for a cited MP4 and resets when cleared or switching to H3', () => {
     const h = harness()
     h.store.actions.setModel(videoModel('wan-3.0'))
-    const draft = createSnapshotStore({
-      ...input,
-      occurrences: [{
-        occurrenceId: 1, source: GENERATE_VIDEO_REFERENCE_SOURCE, ref: 'clip', offset: 0, length: 9,
-        label: 'clip.mp4', clipboardText: '@clip.mp4',
-      }],
-    })
+    const cited = {
+      occurrenceId: 1, source: GENERATE_VIDEO_REFERENCE_SOURCE, ref: 'clip', offset: 0, length: 9,
+      label: 'clip.mp4', clipboardText: '@clip.mp4',
+    }
+    const draft = createSnapshotStore({ ...input, occurrences: [cited] })
     render(<VideoChip {...h.seats} useInput={bindSnapshotSelector(draft)} />)
     expect(h.store.getSnapshot().inputMode).toBe('video-reference')
+    act(() => { draft.set({ ...input, occurrences: [] }) })
+    expect(h.store.getSnapshot().inputMode).toBe('references')
+    act(() => { draft.set({ ...input, occurrences: [cited] }) })
+    expect(h.store.getSnapshot().inputMode).toBe('video-reference')
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
+    expect(h.store.getSnapshot().inputMode).toBe('references')
+    expect(screen.getByRole('alert').textContent).toBe(zh['materials.unsupported'])
+    act(() => { draft.set({ ...input, occurrences: [] }) })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('keeps reference materials when the selected model cannot use a reference video', () => {
@@ -256,6 +343,21 @@ describe('video composer', () => {
     })
     render(<VideoChip {...h.seats} useInput={bindSnapshotSelector(draft)} />)
     expect(h.store.getSnapshot().inputMode).toBe('references')
+    expect(screen.getByRole('alert').textContent).toBe(zh['materials.unsupported'])
+  })
+
+  it('resets historical material mode when restoring a past video request for editing', async () => {
+    const h = harness()
+    const restored = videoDraftOf(
+      '{"prompt":"video","model":"wan-3.0","inputMode":"video-reference","startSeconds":3,"requireAudio":true}',
+    )!
+    h.store.actions.restore(restored)
+    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', inputMode: 'references', startSeconds: 0, requireAudio: false })
+    render(<VideoChip {...h.seats} />)
+    fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(await h.submit()).toEqual({ kind: 'success' })
   })
 
   it('captures the model and material options before asynchronous sending', async () => {
@@ -295,23 +397,10 @@ describe('video composer', () => {
   it('refuses submission while the model catalog is unavailable', async () => {
     const h = harness()
     render(<VideoChip {...h.seats} useResource={() => ({ status: 'loading', value: undefined, failure: undefined })} />)
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.duration'] }))
-    expect(screen.getByText(zh['models.unavailable'])).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: zh['composer.format'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['composer.settings'] }))
     expect(screen.queryByRole('combobox', { name: zh['composer.orientation'] })).toBeNull()
     expect(await h.submit()).toEqual({ kind: 'error', text: zh['models.unavailable'] })
     expect(h.send).not.toHaveBeenCalled()
-  })
-
-  it('shows audio validation and video controls only in their respective material modes', () => {
-    const h = harness()
-    const view = render(<VideoDock useStore={h.seats.useStore} actions={h.seats.actions} t={t} pickAttachments={vi.fn()} model={videoModel('wan-3.0')} attachmentCount={0} />)
-    fireEvent.change(screen.getByRole('textbox', { name: zh['composer.audio'] }), { target: { value: 'file:///private.mp3' } })
-    expect(screen.getByRole('alert').textContent).toBe(t('materials.audioInvalid', { n: 5 }))
-    act(() => { h.store.actions.setAudioUrls(''); h.store.actions.setInputMode('video-reference') })
-    expect(screen.getByRole('checkbox', { name: zh['materials.sound'] })).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: zh['composer.audio'] })).toBeNull()
-    view.unmount()
   })
 
   it('stages a reverse prompt without generating and releases the interceptor on unmount', () => {
@@ -354,11 +443,7 @@ describe('video composer', () => {
     h.store.actions.setAspectRatio('1:1')
     render(<VideoChip {...h.seats} />)
     fireEvent.click(screen.getByRole('button', { name: zh['models.label'] }))
-    fireEvent.click(screen.getByRole('button', { name: /MiniMax H3/u }))
-    // Confirm preview uses MiniMax defaults (9:16 · 768p · 5); materials stay until apply.
-    expect(screen.getByText(t('models.adjust', { model: 'MiniMax H3', ratio: '9:16', resolution: '768p', duration: 5 }))).toBeTruthy()
-    expect(h.store.getSnapshot()).toMatchObject({ model: 'wan-3.0', aspectRatio: '1:1' })
-    fireEvent.click(screen.getByRole('button', { name: zh['models.apply'] }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MiniMax H3' }))
     expect(h.store.getSnapshot()).toMatchObject({ model: 'minimax-h3', aspectRatio: '9:16', resolution: '768p', duration: 5 })
   })
 

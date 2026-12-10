@@ -45,6 +45,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'image2/job-end',
   'image2/job-progress',
   'image2/job-start',
+  'image2/layers',
   'image2/split',
   'inventory/reconciliation',
   'job/registered',

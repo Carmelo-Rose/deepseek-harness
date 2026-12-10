@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-09-image-generation-reply-strategy.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-09-image-generation-reply-strategy.md
+/agent-note-select-asynchronous-image-collection-by-request:
+  en: 704d5103a374673d
+  zh: 31038742b645e315
+/agent-note-select-asynchronous-image-collection-by-request/problem:
+  en: 8cfe7b5a7f2dd4ad
+  zh: cf5365cc253fc570
+/agent-note-select-asynchronous-image-collection-by-request/decision:
+  en: e9f7ab2734b9ab57
+  zh: c363badf9047da5f
+/agent-note-select-asynchronous-image-collection-by-request/alternatives-considered:
+  en: d6fc643d18855883
+  zh: a0c78a79d3630e62
+/agent-note-select-asynchronous-image-collection-by-request/consequences:
+  en: 6ae5ead92145c646
+  zh: e0963e3a5a1d4529

@@ -14,6 +14,8 @@ const EXEMPT_FILES: Record<string, string> = {
   'packages/client/web/src/base.css': 'shell fallbacks before ui-theme loads',
   'packages/client/ui-gateway-account/src/client/AccountAction.module.css': 'generated avatar hue palette',
   'packages/client/ui-generate-video/src/client/GenerateVideoRow.module.css': 'video letterbox behind the contained frame',
+  'packages/experimental/video-remake/src/client/operator-card.module.css': 'video letterbox behind the contained frame',
+  'packages/experimental/video-remake/src/client/remake.module.css': 'video letterbox behind the contained frame',
 }
 
 /** Alpha masks and box-shadow ink are geometry, not themed surface or label colors. */

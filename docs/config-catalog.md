@@ -616,43 +616,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-account-notifications -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
-<a id="deepseek-aidsh-client-ui-feature-request"></a>
-
-## `@deepseek-ai/dsh-client-ui-feature-request`
-
-- `inject`: `connection` · `credentials`
-- `source`: [`packages/client/ui-feature-request/src/index.ts:15`](../packages/client/ui-feature-request/src/index.ts)
-
-```ts config-catalog
-/** Deployment-owned request submission policy. */
-export interface Config {
-  /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
-  enabled: boolean
-  /** Server-owned GitHub owner/repository destination, never accepted from a browser. */
-  repository: string
-  /** Existing target-repository label applied to every new Issue. */
-  issueLabel: string
-  /** Existing credential reference name; never a token value. */
-  credentialRef?: string
-  /** Title limit in UTF-16 code units. */
-  titleLimit: number
-  /** Description limit in UTF-16 code units. */
-  descriptionLimit: number
-  /** GitHub write and response deadline in milliseconds. */
-  timeoutMs: number
-  /** Global admission window for this deployment's single operator. */
-  rateWindowMs: number
-  /** Maximum new writes per admission window. */
-  maxSubmissions: number
-  /** Exact-content success deduplication window; successful ids remain reserved until unload. */
-  dedupeMs: number
-  /** Maximum retained request ids; successful and uncertain writes persist until unload. */
-  maxRecords: number
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-inventory-reconciliation -->
 <a id="deepseek-aidsh-client-ui-inventory-reconciliation"></a>
 
@@ -2385,7 +2348,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:152`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:155`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -2410,11 +2373,11 @@ export interface Config {
   /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
-   * Vendor `replyType` for the generate call: `json` (synchronous, the
-   * default) or `async` (task id + kernel-driven polling). Set `async` when a
-   * proxy read timeout is shorter than a slow render.
+   * Reply strategy. `auto` (default) polls for 4K or batched output and uses
+   * synchronous JSON for other single images. `json` and `async` pin the
+   * vendor mode unless the caller supplies a per-request override.
    */
-  replyType?: ReplyType
+  replyType?: (typeof REPLY_STRATEGIES)[number]
   /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
@@ -2423,10 +2386,20 @@ export interface Config {
   pollBackoffMaxMs?: number
   /** Vendor attempts per slot. Defaults to 3. */
   maxAttempts?: number
+  /** Provider selection for Nano Banana 3 transparent output. */
+  nanoAlphaProvider?: NanoNativeProvider
+  /** Provider selection for Nano Banana 3 raster layers. */
+  nanoLayersProvider?: NanoNativeProvider
+  /** Model name exposed by the Grsai Gemini-compatible endpoint. */
+  nanoGrsaiModel?: string
+  /** Google Cloud project for Nano Banana 3 on Vertex AI, using Application Default Credentials. */
+  nanoGoogleProject?: string
+  /** Optional Google Cloud Storage bucket for Vertex AI layer output. */
+  nanoGoogleOutputBucket?: string
 }
 
-/** One accepted vendor `replyType`. */
-export type ReplyType = (typeof REPLY_TYPES)[number]
+/** Nano Banana 3 routing for one native operation. */
+export type NanoNativeProvider = 'auto' | 'grsai' | 'google'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-image-generation -->
 

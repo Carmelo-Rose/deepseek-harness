@@ -52,6 +52,45 @@ async function convertToPng(src: string): Promise<Blob> {
 }
 
 /**
+ * Prepare an image for inclusion in a download archive.
+ * @param src - resolved URL of the stored image.
+ * @param filename - preferred file name.
+ * @param mediaType - the stored image's verified media type.
+ * @returns image bytes and a name matching their format; WebP is converted to PNG when possible.
+ */
+export async function imageForArchive(src: string, filename: string, mediaType: string): Promise<{ blob: Blob; filename: string }> {
+  const storedName = `${filename.replace(/\.[^./\\]+$/u, '')}.${extensionOf(mediaType)}`
+  if (mediaType === 'image/webp') {
+    try {
+      return { blob: await convertToPng(src), filename: pngFilenameOf(storedName) }
+    } catch (_error: unknown) {
+      // Preserve the original if this browser cannot convert the image.
+    }
+  }
+  const response = await fetch(src)
+  if (!response.ok) throw new Error(`Image download failed: ${String(response.status)}`)
+  return { blob: await response.blob(), filename: storedName }
+}
+
+/**
+ * Download an attachment in PNG format, preserving transparency.
+ * @param src - resolved original attachment URL.
+ * @param filename - preferred layer name.
+ * @param mediaType - stored attachment format.
+ * @returns once the browser starts the save.
+ */
+export async function downloadPng(src: string, filename: string, mediaType: string): Promise<void> {
+  const name = pngFilenameOf(filename.replace(/\.[^./\\]+$/u, ''))
+  if (mediaType === 'image/png') {
+    saveUrl(src, name)
+    return
+  }
+  const url = URL.createObjectURL(await convertToPng(src))
+  saveUrl(url, name)
+  setTimeout(() => { URL.revokeObjectURL(url) }, OBJECT_URL_RELEASE_MS)
+}
+
+/**
  * Save one stored image. The generation vendor occasionally hands back WebP, which
  * Windows cannot preview and many upload forms reject, so a WebP is saved as a PNG;
  * every other format is saved untouched. If the conversion fails the original WebP is

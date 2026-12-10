@@ -537,9 +537,11 @@ function snapshotAppend(
 }
 
 /** Construct and validate one live event from detached inputs. */
-function createAppendEvent(snapshot: ReturnType<typeof snapshotAppend>, seq: SessionSeq): SessionEvent {
+function createAppendEvent(snapshot: ReturnType<typeof snapshotAppend>, seq: SessionSeq, ignorable = false): SessionEvent {
   const { type, data, surface } = snapshot
-  const event = deepFreeze({ type, seq, time: Date.now(), data, ...surface } as SessionEvent)
+  const event = deepFreeze({
+    type, seq, time: Date.now(), data, ...surface, ...ignorable ? { ignorable: true } : {},
+  } as SessionEvent)
   validateSessionEventData(event, `session event "${type}" at seq ${seq}`)
   return event
 }
@@ -895,11 +897,33 @@ export class Session {
     ...opts: [opts?: SurfaceIntent]
   ): SessionEvent | readonly SessionEvent[] {
     if (typeof type !== 'string') return this.#appendEvents(type)
+    return this.#appendOne(type, data, opts[0], false)
+  }
+
+  /**
+   * Record optional product state that an earlier reader may skip.
+   * @param type - declared log-only event type.
+   * @param data - payload to snapshot and commit.
+   * @returns the committed event with its ignorable envelope marker.
+   */
+  appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(
+    type: T,
+    data: SessionEventMap[T],
+  ): SessionEvent<T> {
+    return this.#appendOne(type, data, undefined, true) as SessionEvent<T>
+  }
+
+  #appendOne(
+    type: SessionEventType,
+    data: SessionEventMap[SessionEventType] | undefined,
+    intent: SurfaceIntent | undefined,
+    ignorable: boolean,
+  ): SessionEvent {
     this.publicationEntry()
-    const snapshot = snapshotAppend(type, data, opts[0], `session event "${type}"`)
+    const snapshot = snapshotAppend(type, data, intent, `session event "${type}"`)
     // Payload getters can detach the Session while the snapshots are read.
     const entry = this.publicationEntry()
-    const event = createAppendEvent(snapshot, SessionSeq(this.log.length))
+    const event = createAppendEvent(snapshot, SessionSeq(this.log.length), ignorable)
     this.commit(event, entry)
     return event
   }

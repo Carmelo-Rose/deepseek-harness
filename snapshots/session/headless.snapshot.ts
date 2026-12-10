@@ -601,6 +601,7 @@ async function verifyImage2NumberedJoint(log: string, cwd: string): Promise<void
   const start = starts[0]!.data
   expect(start.prompt, 'image2-numbered-joint: prompt').toBe(IMAGE2_SCARF_PROMPT)
   expect(start.variants, 'image2-numbered-joint: variants').toBe(1)
+  expect(start.modelV6).toEqual({ model: 'nano-banana-3', quality: 'hd', size: '2K' })
   expect(start.eachImage, 'image2-numbered-joint: joint request has no eachImage').toBeUndefined()
   expect(start.includeReferenceModels, 'image2-numbered-joint: reference models stay off').toBeUndefined()
   const ends = events.filter(event => event.type === 'image2/job-end')
@@ -613,7 +614,7 @@ async function verifyImage2NumberedJoint(log: string, cwd: string): Promise<void
   expect(slots[0]?.status).toBe('failed')
   expect(slots[0]?.errorSource).toBe('vendor')
   expect(JSON.parse(await readFile(join(cwd, 'vendor-posts.json'), 'utf8'))).toEqual([
-    { path: '/v1/api/generate', imageCount: 2 },
+    { path: '/v1/api/generate', imageCount: 2, model: 'nano-banana-3', imageSize: '2K' },
   ])
 }
 

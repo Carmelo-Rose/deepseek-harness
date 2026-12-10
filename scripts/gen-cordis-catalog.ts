@@ -583,6 +583,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   Image2SessionNotFound: 'media.md',
   Image2SetFavoriteRequest: 'media.md',
   Image2SetFavoriteResult: 'media.md',
+  Image2LayerSplitRequest: 'media.md',
+  Image2LayerSplitResult: 'media.md',
   Image2SplitPanelsRequest: 'media.md',
   Image2SplitPanelsResult: 'media.md',
   Image2SplitPanelsValue: 'media.md',

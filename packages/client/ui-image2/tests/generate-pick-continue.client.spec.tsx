@@ -185,7 +185,6 @@ function jobProps(
     },
     loadImage: vi.fn(async () => 'blob:job'),
     retrySlot: vi.fn(async () => undefined),
-    regenerate: vi.fn(async () => undefined),
     reedit: vi.fn(async () => ({ kind: 'filled' as const, skippedReferences: 0 })),
     useAsReference,
     saveTemplate: vi.fn(async () => undefined),

@@ -1,5 +1,8 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  IMAGE2_TRANSPARENT_MODEL, image2SelectionForNewRun,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
@@ -128,8 +131,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
-    // Transparent output targets sunburst at HD 4K, which accepts `background`.
-    model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
+    model: IMAGE2_TRANSPARENT_MODEL,
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
   {

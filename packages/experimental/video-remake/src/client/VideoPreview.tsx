@@ -1,0 +1,67 @@
+/** A paused video frame with a direct play target and an inline retry state. */
+import { useEffect, useRef, useState } from 'react'
+import { Button, IconPlayOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import css from './video-preview.module.css'
+
+/** Load a preview near the viewport and reveal native controls when playback starts.
+ * @param props - same-origin video URL, player size, and accessible labels.
+ * @returns the inline player or retry state within the same media area.
+ */
+export function VideoPreview({ src, className, name, play, unavailable, retry }: {
+  readonly src: string
+  readonly className: string | undefined
+  readonly name: string
+  readonly play: string
+  readonly unavailable: string
+  readonly retry: string
+}) {
+  const frame = useRef<HTMLDivElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  const [nearby, setNearby] = useState(false)
+  const [started, setStarted] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (frame.current === null) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting !== true) return
+      setNearby(true)
+      observer.disconnect()
+    }, { rootMargin: '120px' })
+    observer.observe(frame.current)
+    return () => { observer.disconnect() }
+  }, [])
+
+  useEffect(() => {
+    if (started && !failed) video.current?.focus()
+  }, [started, failed])
+
+  const start = (): void => {
+    const player = video.current
+    if (player === null) return
+    setStarted(true)
+    void player.play().catch((error: unknown) => {
+      if (video.current !== player) return
+      if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'NotAllowedError')) return
+      setFailed(true)
+    })
+  }
+
+  return <div ref={frame} className={`${css.preview} ${className ?? ''}`} data-video-remake-preview tabIndex={-1}>
+    {failed ? <div className={css.error}>
+      <p role="status">{unavailable}</p>
+      <Button size="sm" variant="outline" onClick={() => {
+        frame.current?.focus()
+        setStarted(false)
+        setFailed(false)
+      }}>{retry}</Button>
+    </div> : <>
+      {nearby && <video ref={video} className={css.video} src={src} aria-label={name}
+        aria-hidden={!started} controls={started} controlsList="nodownload" playsInline preload="auto" tabIndex={started ? 0 : -1}
+        onError={() => { setFailed(true) }} />}
+      {nearby && !started && <button type="button" className={css.play} aria-label={play} onClick={start}>
+        <span><IconPlayOutlineRegular size={24} aria-hidden /></span>
+      </button>}
+    </>}
+  </div>
+}

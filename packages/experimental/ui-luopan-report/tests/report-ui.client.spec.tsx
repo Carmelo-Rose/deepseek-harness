@@ -362,16 +362,10 @@ describe('Luopan report sidebar', () => {
     expect(screen.queryByText(/上轮/)).toBeNull()
     expect(screen.getByText('¥21–44.8')).toBeTruthy()
     const article = screen.getByText('↑165').closest('article')
-    const details = within(article!).getByRole('button', { name: '详情' })
-    expect(details.getAttribute('aria-expanded')).toBe('true')
+    expect(within(article!).queryByRole('button', { name: '详情' })).toBeNull()
     expect(within(article!).getByText('梵奇烈服配')).toBeTruthy()
     expect(within(article!).getByText('5k–7.5k')).toBeTruthy()
     expect(within(article!).getByText('支付金额')).toBeTruthy()
-    fireEvent.click(details)
-    expect(details.getAttribute('aria-expanded')).toBe('false')
-    expect(within(article!).queryByText('梵奇烈服配')).toBeNull()
-    fireEvent.click(details)
-    expect(within(article!).getByText('梵奇烈服配')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '名次' }))
     await waitFor(() => {

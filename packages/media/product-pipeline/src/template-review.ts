@@ -295,7 +295,7 @@ export class TemplateReviewLedger {
         throw new ProductPipelineStateFailure('template review accepted-task checkpoint', new Error(reason))
       }
       const state = slot?.errorCode === 'submission-outcome-unknown' ? 'unknown'
-        : taskId === undefined || slot?.errorCode === 'vendor-task-failed' ? 'failed' : 'accepted'
+        : taskId === undefined || slot?.errorCode === 'vendor-task-failed' || slot?.errorCode === 'vendor-task-violation' ? 'failed' : 'accepted'
       await save({ ...sample, state, ...(taskId === undefined ? {} : { taskId }), reason })
       if (state === 'unknown') throw new TemplateReviewFailure('submission-outcome-unknown', 'template sample acceptance is unknown; investigate the original task without resubmitting')
       throw new TemplateReviewFailure('generation-failed', reason)

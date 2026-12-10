@@ -41,7 +41,7 @@ export async function submitRemake(sessionId: string, submission: RemakeSubmissi
   const staged: unknown = await stage.json()
   if (typeof staged !== 'object' || staged === null || !('stage' in staged)) throw new Error('invalid video remake staging result')
   switch (staged.stage) {
-    case 'pending': case 'claimed': case 'delivering': case 'delivered': return
+    case 'pending': case 'claimed': case 'delivering': case 'delivered': case 'rejected': return
     case 'submitting': break
     case 'staging': {
       for (const [index, { file }] of files.entries()) {

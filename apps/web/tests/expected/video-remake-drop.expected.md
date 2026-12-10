@@ -7,10 +7,11 @@
   - button "Person photos": Person photos drop-person.png
   - button "Move to product images"
   - button "Remove Person photos"
-- textbox "Describe what you want to build, / commands, @ files or sessions":
+- textbox "Additional instructions (optional)":
   - paragraph
 - button "Add"
+- button "Video remake"
 - button "Replace person and product": Person + product
-- button "Back to video generation"
+- button "Exit video remake"
 - button "More"
 - button "Send message"

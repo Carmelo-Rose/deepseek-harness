@@ -1,21 +1,25 @@
 - region "Video remake task":
   - group:
-    - strong: Replace product
-    - text: tester ·
+    - text: Tenant
+    - strong: 测试租户
+    - text: tester Replace product
     - time: {{clock}}
-    - text: Delivered ›
-    - list:
-      - listitem:
-        - text: Original video
-        - link "original.mp4":
-          - /url: api/video-remake/jobs/{{uuid}}/files/0?inline=1
-      - listitem:
-        - text: Product image
-        - link "product.png":
-          - /url: api/video-remake/jobs/{{uuid}}/files/1?inline=1
+    - text: Delivered
     - paragraph: Keep the original framing.
-    - text: Materials folder
-    - code: P:\Baoluo\Remakes\work\{{uuid}}
+    - text: Original video
+    - button "Play"
+    - link "original.mp4":
+      - /url: api/video-remake/jobs/{{uuid}}/files/0?inline=1
+    - button "Preview product.png":
+      - img "product.png"
+    - text: Product image
+    - link "product.png":
+      - /url: api/video-remake/jobs/{{uuid}}/files/1?inline=1
+    - text: Materials folder P:\Baoluo\Remakes\work\{{uuid}}
+    - button "Copy path"
+    - text: final.mp4 P:\Baoluo\Remakes
+    - button "Copy path"
+    - text: Adjusting edge mask
+    - time: {{clock}}
     - button "Copy task prompt"
-    - strong: final.mp4
-    - code: P:\Baoluo\Remakes
+    - button "Reply"

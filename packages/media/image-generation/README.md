@@ -36,7 +36,7 @@ The request carries `prompt` (1..8000), `aspectRatio` (`1:1` / `3:4` / `9:16` / 
 
 An omitted `imageSize` selects the vendor default for other models; Nano Banana 2.1 instead defaults to HD 2K, including when it is the configured default model. For every HD model except `gpt-image-2-vip`, `imageSize` is written into the vendor body as-is beside the `aspectRatio` tag. `gpt-image-2-vip`, `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` have no `imageSize` field and reject ratio tags, so the kernel converts the `aspectRatio` tag plus `imageSize` into that model's `WIDTHxHEIGHT` string and sends no `imageSize`. The `-flare` and `-sunburst` ids were added to this list on the vendor doc's word, not a live probe. `quality` and `background` are forwarded verbatim only when present — an omitted `quality` sends no field (the vendor's own default), and support for either is model-dependent (the kernel never infers or checks). The terminal snapshot echoes the `model` actually sent, plus effective `imageSize`, `quality`, and `background` when present. Which vendor model a UI-facing model name resolves to is the consumer's business: the Image2 mode maps its two visible models onto `gpt-image-2.5` / `gpt-image-2.5-sunburst`, and this kernel only sends what it is handed.
 
-Per slot: up to `maxAttempts` vendor submissions, with per-request `maxAttempts` and `replyType` overrides that leave the service configuration unchanged. Once the vendor returns a task id, a failed poll or download never submits another generate request. Normal result polls use `pollIntervalMs`; transient transport, HTTP, or malformed-response failures back off to `pollBackoffMaxMs`. Generate, polling, response-body reads, and downloads share one deadline. Soft cancel blocks the next submission or unstarted slot while accepted work finishes. Result bytes are committed via `ctx.attachments.saveImage` with a separate persistence retry loop; an image above attachment admission limits fails its slot.
+In `auto` mode, single 1K, 2K, and vendor-default outputs use `json`. A 4K request, a request with multiple slots, or a caller-marked `partOfBatch` run uses `async`. Each slot submits independently, up to `maxAttempts`. A per-request `replyType` or `maxAttempts` overrides the service configuration. Once the vendor returns a task ID, a failed poll or download never submits another generate request. Normal result polls use `pollIntervalMs` and transient failures back off to `pollBackoffMaxMs`. Generate, polling, response-body reads, and downloads share one deadline. Soft cancel blocks the next submission or unstarted slot while accepted work finishes. Result bytes are committed via `ctx.attachments.saveImage` with a separate persistence retry loop. An image above attachment admission limits fails its slot.
 
 A slot the vendor failed keeps the vendor's own message in `errorDetail` and its raw JSON failure body, cut at 2000 code units, in `errorRaw`, for both an HTTP rejection and a task the vendor reports as `failed`. `errorRaw` is absent when the vendor answered with a non-JSON body or the failure is local.
 
@@ -46,7 +46,7 @@ New generation passes the resolved model and base URL through the `image-generat
 
 For `async` vendor replies, `options.onTaskAccepted({ slotIndex, taskId, model, deadline })` must resolve after the consumer's durable write before the kernel polls or downloads. A rejected checkpoint ends the slot with `errorCode: 'task-checkpoint-failed'` and retains its task id. Failed collection also retains the id; successful attachment commit clears it. After a restart, `resume({ taskId, model }, { deadline })` collects that same task under its original absolute epoch-millisecond deadline. If the deadline has passed, one bounded result query can collect an image already returned by the vendor; the query and image download use a fresh configured timeout, then a pending or unconfirmed response fails with the task id retained and no further polling. Omitting `deadline` uses the configured run budget.
 
-Result-query HTTP 401/403 responses do not establish that an accepted task failed. Before the original deadline, the kernel continues bounded polling and resolves its configured credential again for each query. After that deadline, `resume` makes one bounded result query; a 401/403 response ends that call with `errorCode: 'query-auth-failed'` and retains the task id. The consumer can fix the credentials and call `resume` again without submitting a new task. A slot whose query window ends with a 401/403 retains its task id with `errorCode: 'query-auth-failed'`; the consumer must report an unconfirmed outcome and preserve its recovery state. Only a successful query explicitly reporting `status: 'failed'` returns `vendor-task-failed`.
+Result-query HTTP 401/403 responses leave acceptance intact. Before the original deadline, the kernel continues bounded polling and resolves its configured credential again for each query. After that deadline, `resume` makes one bounded result query. When the query window ends with a 401/403, the slot retains its task ID and returns `query-auth-failed`. The consumer must report the unconfirmed outcome and preserve recovery state so it can call `resume` again after repairing credentials. A generate or result response with HTTP 2xx or 400 and status `failed` or `violation` settles as `vendor-task-failed` or `vendor-task-violation`, respectively.
 
 An async submission whose response is lost or lacks a usable image or task id settles with `errorCode: 'submission-outcome-unknown'`, without automatic resubmission. The caller owns the visible report and manual retry decision because acceptance and billing are unknown. Admission and request-validation failures still reject before submission. Other machine-readable failure codes distinguish a rejected vendor request, failed accepted task, exhausted deadline, and failed persistence.
 
@@ -64,7 +64,7 @@ An async submission whose response is lost or lacks a usable image or task id se
 | `timeoutMs` | `180000` | Whole-run budget (ms) across every slot and attempt. |
 | `pollIntervalMs` | `3000` | Interval between vendor result polls (ms). |
 | `pollBackoffMaxMs` | `30000` | Maximum interval after transient poll failures (ms), never shorter than `pollIntervalMs`. |
-| `replyType` | `json` | Vendor `replyType` for the generate call: `json` (synchronous) or `async` (task id, then kernel-driven polling). Set `async` when a proxy read timeout is shorter than a slow high-quality render. |
+| `replyType` | `auto` | Choose by size and batch. Set `json` to pin synchronous replies or `async` to pin task ID collection. Web Host reads `MONO_IMAGE_REPLY_TYPE`. |
 | `maxAttempts` | `3` | Vendor attempts per slot. |
 
 ```yaml
@@ -74,6 +74,14 @@ An async submission whose response is lost or lacks a usable image or task id se
     baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
     apiKeyEnv: MONO_IMAGE_API_KEY
 ```
+
+## Nano Banana 3 transparency and layers
+
+Nano Banana 3 transparent generation uses the Gemini-format API and requires a PNG with actual transparency. The Grsai Gemini-compatible API uses the existing MONO_IMAGE credentials. Set `MONO_IMAGE_NANO_GRSAI_MODEL` if the Grsai model name differs from `gemini-nano-banana-3`.
+
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` and `MONO_IMAGE_NANO_LAYERS_PROVIDER` accept `auto`, `grsai`, or `google`. Auto tries the configured Grsai route first and can move to Google if the submission explicitly rejects the route before accepting a task. Grsai layer splitting submits `nano-banana-3` at 2K through `/v1/api/generate` and collects the complete async result. The Host puts the sole opaque PNG first and preserves the order of the transparent foregrounds. With the standard 180-second generation timeout, layer splitting has 360 seconds. A different configured timeout also applies to layer splitting.
+
+For Google, set `GOOGLE_CLOUD_PROJECT` and configure Application Default Credentials for Vertex AI on the service process. The optional `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` stores layers in the `dsh-image2-layers/` prefix of an existing Cloud Storage bucket. Grant the service account permission to write and read those objects, and configure lifecycle cleanup for the prefix.
 
 <a id="model-experience"></a>
 ## Model Experience

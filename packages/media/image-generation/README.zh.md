@@ -36,7 +36,7 @@ kind: "package-reference"
 
 其他模型省略 `imageSize` 时使用厂商默认分辨率；Nano Banana 2.1 则默认高清 2K，包括它被设为默认模型时。除 `gpt-image-2-vip` 外的高清模型，`imageSize` 原样写入厂商请求体，与 `aspectRatio` 比例标签并列。`gpt-image-2-vip`、`gpt-image-2.5-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 没有 `imageSize` 字段、也不接受比例标签，所以内核把 `aspectRatio` 标签加 `imageSize` 换算成该模型要的 `宽x高` 字符串，并不再发送 `imageSize`。`-flare` 与 `-sunburst` 这几个 id 是按厂商文档加进这份清单的，没有做过真实调用探测。`quality` 与 `background` 只在存在时原样透传——省略 `quality` 就不发这个字段（用厂商默认）；两者是否被支持取决于模型（内核不推断、不校验）。终态快照会回显实际发送的 `model`，以及生效的 `imageSize` / `quality` / `background`（若存在）。UI 上的模型名解析成哪个厂商模型由消费方决定：Image2 模式把它可见的两个模型映射到 `gpt-image-2.5` / `gpt-image-2.5-sunburst`，内核只发送拿到的值。
 
-每个槽位最多提交 `maxAttempts` 次厂商请求；单次请求可以覆盖 `maxAttempts` 和 `replyType`，不改变服务配置。厂商返回任务 ID 后，轮询或下载失败都不会再次提交 generate 请求。正常轮询使用 `pollIntervalMs`；瞬时传输、HTTP 或无效响应失败会退避，最长间隔为 `pollBackoffMaxMs`。generate、轮询、响应体读取和下载共用一个截止时间。软取消阻止下一次提交或尚未启动的槽位，已经接单的任务继续完成。结果字节经 `ctx.attachments.saveImage` 提交，使用独立的保存重试循环；超出附件准入限制的图片按准入错误判定该槽失败。
+`auto` 模式下，单张 1K、2K 或厂商默认尺寸使用 `json`。4K、多槽位请求或调用方标记了 `partOfBatch` 的请求使用 `async`。每个槽位独立提交，最多 `maxAttempts` 次。单次请求的 `replyType` 或 `maxAttempts` 优先于服务配置。厂商返回任务 ID 后，轮询或下载失败都不会再次提交 generate 请求。正常轮询使用 `pollIntervalMs`，瞬时失败会退避，最长间隔为 `pollBackoffMaxMs`。generate、轮询、响应体读取和下载共用一个截止时间。软取消阻止下一次提交或尚未启动的槽位，已接单的任务继续完成。结果字节经 `ctx.attachments.saveImage` 提交，使用独立的保存重试循环。超出附件准入限制的图片会使该槽失败。
 
 厂商导致失败的槽位，把厂商自己的消息保存在 `errorDetail`，并把厂商返回的原始 JSON 失败体（截断到 2000 个代码单元）保存在 `errorRaw`；HTTP 拒绝和厂商报告为 `failed` 的任务都适用。厂商返回非 JSON 响应体或失败来自本地时，不存在 `errorRaw`。
 
@@ -46,7 +46,7 @@ kind: "package-reference"
 
 对于 `async` 厂商响应，`options.onTaskAccepted({ slotIndex, taskId, model, deadline })` 必须等消费方持久写入完成后才兑现，内核随后才开始轮询或下载。检查点写入拒绝时，该槽以 `errorCode: 'task-checkpoint-failed'` 结束，并保留任务 ID。取结果失败也会保留 ID；附件成功提交后才清除。进程重启后，`resume({ taskId, model }, { deadline })` 会按原有的绝对 epoch 毫秒截止时间收集同一个任务。原截止时间已过时，可以通过一次有界结果查询收取供应商已返回的图片；查询和图片下载使用新的配置时限。若仍处理中或查询结果不确定，则保留任务 ID 并失败，不再轮询。省略 `deadline` 时使用配置的整轮预算。
 
-结果查询返回 HTTP 401/403，不能据此认定已接单任务失败。原时限内，内核会持续有限轮询，并在每次查询时重新解析配置的凭据。原时限过后， `resume` 只进行一次有界结果查询；若返回 401/403，本次调用会以 `errorCode: 'query-auth-failed'` 结束并保留任务 ID。消费方可以修复凭据后再次调用 `resume`，不提交新任务。查询时限结束且收到 401/403 的槽位会保留任务 ID，并返回 `errorCode: 'query-auth-failed'`；消费方必须报告结果尚未确认并保留恢复状态。只有成功查询明确返回 `status: 'failed'` 才使用 `vendor-task-failed`。
+查询返回 HTTP 401/403 时，任务仍视为已接单。原时限内，内核会持续有限轮询，并在每次查询时重新解析配置的凭据。原时限过后，`resume` 只进行一次有界结果查询。查询时限以 401/403 结束时，槽位保留任务 ID 并返回 `query-auth-failed`。调用方必须报告结果尚未确认并保留恢复状态，以便修复凭据后再次调用 `resume`。提交或查询返回 HTTP 2xx 或 400 且状态为 `failed` 或 `violation` 时，分别以 `vendor-task-failed` 或 `vendor-task-violation` 结算。
 
 异步提交的响应丢失，或响应没有可用图片及任务 ID 时，以 `errorCode: 'submission-outcome-unknown'` 结算，不自动重新提交。消费方负责明确报告并决定是否手动重试，因为是否接单和计费尚不明确。准入和请求校验失败仍在提交前拒绝兑现。其他稳定错误码区分厂商请求拒绝、已接受任务失败、截止时间耗尽及保存失败。
 
@@ -64,7 +64,7 @@ kind: "package-reference"
 | `timeoutMs` | `180000` | 覆盖全部槽位与尝试的整轮预算（毫秒）。 |
 | `pollIntervalMs` | `3000` | 厂商 result 轮询间隔（毫秒）。 |
 | `pollBackoffMaxMs` | `30000` | 瞬时轮询失败后的最长间隔（毫秒），不短于 `pollIntervalMs`。 |
-| `replyType` | `json` | generate 调用的厂商 `replyType`：`json`（同步）或 `async`（返回任务 id，再由内核轮询）。当代理读超时短于慢速高清渲染时设为 `async`。 |
+| `replyType` | `auto` | 按尺寸和批次选择。设为 `json` 固定使用同步响应，设为 `async` 固定使用任务 ID 收取。Web Host 读取 `MONO_IMAGE_REPLY_TYPE`。 |
 | `maxAttempts` | `3` | 每个槽位的厂商尝试次数。 |
 
 ```yaml
@@ -74,6 +74,14 @@ kind: "package-reference"
     baseUrl: !!js process.env.MONO_IMAGE_BASE_URL
     apiKeyEnv: MONO_IMAGE_API_KEY
 ```
+
+## Nano Banana 3 透明背景与图层
+
+Nano Banana 3 透明生图使用 Gemini 格式接口，结果须为含实际透明像素的 PNG。Grsai Gemini 兼容接口沿用 MONO_IMAGE 鉴权配置。若 Grsai 模型名与 `gemini-nano-banana-3` 不同，通过 `MONO_IMAGE_NANO_GRSAI_MODEL` 配置。
+
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口。若提交时明确拒绝该接口且尚未接单，可切到 Google。Grsai 拆层通过 `/v1/api/generate` 提交 `nano-banana-3` 2K 请求并收取完整的异步结果。Host 将唯一的不透明 PNG 放到底层，保留透明前景的相对顺序。生图超时为默认的 180 秒时，拆层超时为 360 秒。另行配置的超时也适用于拆层。
+
+使用 Google 时配置 `GOOGLE_CLOUD_PROJECT`，为服务进程配置可访问 Vertex AI 的 Google 应用默认凭据。可选的 `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` 将图层写入已有 Cloud Storage 桶的 `dsh-image2-layers/` 前缀。为服务账号授予对象读写权限，并为该前缀配置生命周期清理。
 
 <a id="model-experience"></a>
 ## 模型体验

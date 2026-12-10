@@ -102,7 +102,6 @@
     { "path": "./packages/experimental/client-ui-forge/tsconfig.client.json" },
     { "path": "./packages/client/hmr" },
     { "path": "./packages/client/connection/tsconfig.client.json" },
-    { "path": "./packages/client/ui-feature-request/tsconfig.client.json" },
     { "path": "./packages/client/ui-release-notes" },
     { "path": "./packages/client/file-upload/tsconfig.client.json" },
     { "path": "./packages/typert/registry" },

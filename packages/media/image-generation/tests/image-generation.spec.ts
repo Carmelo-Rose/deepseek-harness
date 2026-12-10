@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import type { ImageGenerationRequest, ReplyType } from '@deepseek-ai/dsh-image-generation'
 
 const API_KEY_ENV = 'MONO_IMAGE_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
@@ -90,6 +92,68 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   Reflect.deleteProperty(process.env, API_KEY_ENV)
   vi.useRealTimers()
+})
+
+describe('Grsai layer splitting', () => {
+  const source: ImageAttachmentRef = {
+    attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),
+    mediaType: 'image/png',
+    bytes: 3,
+    width: 2,
+    height: 1,
+  }
+  const backgroundUrl = 'https://file4.aitohumanize.com/background.png'
+  const firstUrl = 'https://file1.aitohumanize.com/first.png'
+  const secondUrl = 'https://file6.aitohumanize.com/second.png'
+
+  it('collects the complete async stack and moves only the opaque background to the bottom', async () => {
+    const background = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const first = await sharp(new Uint8Array([255, 0, 0, 255, 0, 0, 0, 0]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const second = await sharp(new Uint8Array([0, 0, 0, 0, 0, 0, 255, 255]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ id: 'layer-task', status: 'running' }))
+      .mockResolvedValueOnce(jsonResponse({ status: 'running', results: [{ url: firstUrl }] }))
+      .mockResolvedValueOnce(jsonResponse({
+        status: 'succeeded', results: [{ url: firstUrl }, { url: backgroundUrl }, { url: secondUrl }],
+      }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(first)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(background)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(second)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await ctx.imageGeneration.splitNanoLayers(source)
+
+    expect(result.provider).toBe('grsai')
+    expect(requestBody(fetchMock)).toMatchObject({
+      model: 'nano-banana-3', imageSize: '2K', aspectRatio: 'auto', replyType: 'async',
+      images: ['data:image/png;base64,AQID'],
+    })
+    expect(fetchMock.mock.calls.map(([url]) => {
+      if (typeof url === 'string') return url
+      return url instanceof URL ? url.href : url.url
+    })).toEqual([
+      `${BASE_URL}/v1/api/generate`, `${BASE_URL}/v1/api/result?id=layer-task`, `${BASE_URL}/v1/api/result?id=layer-task`,
+      firstUrl, backgroundUrl, secondUrl,
+    ])
+    expect(result.layers.map(layer => layer.name)).toEqual(['layer-00.png', 'layer-01.png', 'layer-02.png'])
+    expect(savedImages.map(image => Buffer.from(image.data))).toEqual([background, first, second])
+    expect(fetchMock.mock.calls.slice(3).map(([, options]) => options?.headers)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('rejects a completed stack with multiple opaque images before saving layers', async () => {
+    const opaque = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ status: 'succeeded', results: [{ url: firstUrl }, { url: backgroundUrl }] }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(opaque)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(opaque))))
+
+    await expect(ctx.imageGeneration.splitNanoLayers(source)).rejects.toThrow('多个不透明背景图层')
+    expect(savedImages).toEqual([])
+  })
 })
 
 describe('imageGeneration request validation', () => {
@@ -338,6 +402,51 @@ describe('imageGeneration vendor flow', () => {
       model: 'gpt-image-2.5', quality: 'high', background: 'transparent', replyType: 'async',
     })
     expect(snapshot).toMatchObject({ model: 'gpt-image-2.5', quality: 'high', background: 'transparent' })
+  })
+
+  it.each<{
+    name: string
+    request: Partial<ImageGenerationRequest>
+    partOfBatch?: boolean
+    configured?: ReplyType
+    expected: ReplyType
+  }>([
+    { name: 'ordinary 1K', request: { model: 'nano-banana-3', imageSize: '1K' }, expected: 'json' },
+    { name: 'ordinary 2K', request: { imageSize: '2K' }, expected: 'json' },
+    { name: '4K', request: { model: 'nano-banana-3', imageSize: '4K' }, expected: 'async' },
+    { name: '4K with pixel dimensions', request: { model: 'gpt-image-2-vip', imageSize: '4K' }, expected: 'async' },
+    { name: 'multiple slots', request: { variants: 2 }, expected: 'async' },
+    { name: 'one request in a batch', request: {}, partOfBatch: true, expected: 'async' },
+    { name: 'deployment pins JSON', request: { imageSize: '4K' }, configured: 'json', expected: 'json' },
+    { name: 'request overrides the deployment', request: { replyType: 'async' }, configured: 'json', expected: 'async' },
+    { name: 'request pins JSON instead of auto', request: { variants: 2, replyType: 'json' }, expected: 'json' },
+  ])('uses $expected for $name and collects each image', async ({ request, partOfBatch = false, configured, expected }) => {
+    if (configured !== undefined) {
+      await fiber.dispose()
+      fiber = await mount({ replyType: configured })
+    }
+    let taskCount = 0
+    const queried: string[] = []
+    const direct = directResult('https://cdn.example/out.png')
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) {
+        return expected === 'async' ? jsonResponse({ id: `task-${String(++taskCount)}` }) : jsonResponse(direct)
+      }
+      if (url.pathname.endsWith('/result')) {
+        queried.push(url.searchParams.get('id') ?? '')
+        return jsonResponse(direct)
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const generation = { ...REQUEST, ...request }
+    const snapshot = await ctx.imageGeneration.generate(generation, { partOfBatch }).result
+    const bodies = generateBodies(fetchMock)
+    expect(snapshot.succeeded).toBe(generation.variants)
+    expect(bodies.map(body => body.replyType)).toEqual(Array(snapshot.succeeded).fill(expected))
+    expect(queried.sort()).toEqual(expected === 'async'
+      ? Array.from({ length: snapshot.succeeded }, (_, index) => `task-${String(index + 1)}`) : [])
   })
 
   it('omits quality and background from the body when the request carries neither', async () => {
@@ -848,13 +957,23 @@ describe('durable asynchronous collection', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('never re-submits a known task when the vendor declares it failed', async () => {
-    const fetchMock = vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
-      ? jsonResponse({ id: 'failed-task' }) : jsonResponse({ status: 'failed', error: 'invalid reference' }))
+  it.each([
+    { phase: 'poll', httpStatus: 200, status: 'failed', code: 'vendor-task-failed', taskId: 'failed-task' },
+    { phase: 'poll', httpStatus: 400, status: 'failed', code: 'vendor-task-failed', taskId: 'failed-task' },
+    { phase: 'poll', httpStatus: 200, status: 'violation', code: 'vendor-task-violation', taskId: 'failed-task' },
+    { phase: 'poll', httpStatus: 400, status: 'violation', code: 'vendor-task-violation', taskId: 'failed-task' },
+    { phase: 'submit', httpStatus: 400, status: 'violation', code: 'vendor-task-violation', taskId: 'failed-task' },
+    { phase: 'submit', httpStatus: 200, status: 'violation', code: 'vendor-task-violation', taskId: undefined },
+  ])('ends at $phase and never re-submits after HTTP $httpStatus reports $status', async ({ phase, httpStatus, status, code, taskId }) => {
+    const responseBody = JSON.stringify({ id: taskId, status, error: 'invalid reference' })
+    const fetchMock = vi.fn(async (input: string | URL) => phase === 'poll' && String(input).endsWith('/generate')
+      ? jsonResponse({ id: taskId }) : new Response(responseBody, { status: httpStatus }))
     vi.stubGlobal('fetch', fetchMock)
     const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }).result
-    expect(snapshot.slots[0]).toMatchObject({ taskId: 'failed-task', errorCode: 'vendor-task-failed', attempt: 1 })
+    expect(snapshot.slots[0]).toMatchObject({ status: 'failed', errorCode: code, attempt: 1, errorRaw: responseBody })
+    expect(snapshot.slots[0]?.taskId).toBe(taskId)
     expect(generateBodies(fetchMock)).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(phase === 'poll' ? 2 : 1)
   })
 
   it.each([401, 403])('collects the same accepted task after HTTP %i query authentication is repaired', async (status) => {

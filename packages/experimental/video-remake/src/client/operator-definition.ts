@@ -1,15 +1,23 @@
-/** Place a task once in its daily conversation and update it at delivery. */
+/** Place a task once in its daily conversation and update it on replies and delivery. */
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { operatorRecordSchema, operatorRecordType, type OperatorRecord } from '../operator-record.ts'
+import {
+  operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply,
+} from '../operator-record.ts'
 
-type Ready = Exclude<OperatorRecord, { stage: 'delivered' }>
+type Ready = Extract<OperatorRecord, { stage: 'waiting' | 'ready' }>
 type Delivered = Extract<OperatorRecord, { stage: 'delivered' }>
-type OperatorCard = { readonly task: Ready; readonly delivery?: Delivered }
+/** State folded for one operator job card, including optional delivery and reply messages. */
+export type OperatorCardState = {
+  readonly task: Ready
+  readonly delivery?: Delivered
+  readonly rejected?: true
+  readonly replies: readonly OperatorReply[]
+}
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   interface ChatNodeDataMap {
-    /** Material and delivery controls for the assigned video remake operator. */
-    'video-remake-operator': OperatorCard
+    /** Material, reply, and delivery controls for the assigned video remake operator. */
+    'video-remake-operator': OperatorCardState
   }
 }
 
@@ -18,22 +26,35 @@ function record(event: { readonly type: string; readonly data: unknown; readonly
   return operatorRecordSchema.safeParse(event.data).data
 }
 
-/** Fold an operator's ready and delivered records into one task card. */
-export const operatorDefinition: ConversationNodeDefinition<OperatorCard> = {
+function appendReply(replies: readonly OperatorReply[], next: OperatorReply): readonly OperatorReply[] {
+  if (replies.some(item => item.replyId === next.replyId)) return replies
+  return [...replies, next]
+}
+
+/** Fold an operator's ready, reply, and delivered records into one task card. */
+export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> = {
   kind: 'video-remake-operator', target: 'chat',
   match(event) {
     const job = record(event)
-    return job === undefined ? null : { id: job.jobId, role: job.stage === 'delivered' ? 'update' : 'start' }
+    return job === undefined ? null : { id: job.jobId, role: job.stage === 'ready' || job.stage === 'waiting' ? 'start' : 'update' }
   },
   start(_context, match) {
     const job = record(match.event)
-    if (job === undefined || job.stage === 'delivered') throw new Error('video-remake: missing operator task')
-    return { task: job }
+    if (job?.stage !== 'waiting' && job?.stage !== 'ready') {
+      throw new Error('video-remake: missing operator task')
+    }
+    return { task: job, replies: [] }
   },
   update(context, match) {
     const job = record(match.event)
-    if (job?.stage === 'delivered') return { task: context.state.task, delivery: job }
-    return job?.stage === 'ready' ? { task: job } : context.state
+    if (job?.stage === 'delivered') {
+      return { ...context.state, delivery: job }
+    }
+    if (job?.stage === 'rejected') return { ...context.state, rejected: true }
+    if (job?.stage === 'reply') {
+      return { ...context.state, replies: appendReply(context.state.replies, job) }
+    }
+    return job?.stage === 'ready' ? { ...context.state, task: job } : context.state
   },
   buildViewNode(context) {
     if (context.state === undefined || context.start === undefined) return null

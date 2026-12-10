@@ -330,7 +330,6 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
     useGroupAction: () => { throw new Error('unused group action') },
     loadImage: async () => 'blob:job',
     retrySlot: async () => undefined,
-    regenerate: async () => undefined,
     reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),
     useAsReference: async () => undefined,
     saveTemplate,

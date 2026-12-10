@@ -77,6 +77,11 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setModel: (draft, model) => {
         draft.model = model.id
         draft.requireModelSelection = false
+        if (!model.inputModes.includes(draft.inputMode) && model.inputModes.includes('references')) {
+          draft.inputMode = 'references'
+          draft.startSeconds = 0
+          draft.requireAudio = false
+        }
         if (draft.aspectRatio === null || !model.aspectRatios.includes(draft.aspectRatio)) draft.aspectRatio = model.defaults.aspectRatio
         const range = model.resolutions.find(value => value.id === draft.resolution)
           ?? model.resolutions.find(value => value.id === model.defaults.resolution)
@@ -99,7 +104,10 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
       setSeed: (draft, value) => { draft.seed = value },
       setPromptSkill: (draft, value) => { draft.promptSkill = value },
       restore: (draft, value) => {
-        Object.assign(draft, value, { requireModelSelection: value.model === null, template: 'standard', workflow: 'standard', useImages: true, audioUrls: '' })
+        Object.assign(draft, value, {
+          requireModelSelection: value.model === null, template: 'standard', workflow: 'standard',
+          useImages: true, audioUrls: '', inputMode: 'references', startSeconds: 0, requireAudio: false,
+        })
       },
     },
   })

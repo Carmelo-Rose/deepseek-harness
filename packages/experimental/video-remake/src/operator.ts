@@ -1,4 +1,4 @@
-/** Receive and persist ready and delivered jobs in the operator's daily Session. */
+/** Persist task progress in the operator's daily Session. */
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -33,7 +33,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
  */
 export async function registerOperatorCallback(ctx: Context, expected: Buffer): Promise<void> {
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeOperatorJobs', stateVersion: 1, stateSchema: z.array(operatorRecordSchema).readonly(),
+    key: 'videoRemakeOperatorJobs', stateVersion: 2, stateSchema: z.array(operatorRecordSchema).readonly(),
     init: (): readonly OperatorRecord[] => [],
     apply(records, event) {
       const entry = pluginRecordOf(event)
@@ -65,6 +65,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
           const input = deliveryEnvelope.safeParse(await readBody(req))
           if (!input.success) { reply(400, { error: 'invalid video remake operator record' }); return }
           const { workspaceId, date, record } = input.data
+            const startsTask = record.stage === 'waiting' || record.stage === 'ready'
           const result = queue.then(async () => {
             lifetime.signal.throwIfAborted()
             const workspace = ctx.workspaceRegistry.list().find(item => item.id === workspaceId)
@@ -73,7 +74,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
             let session = ctx.sessions.get(sessionId)
             if (session === undefined) {
               if (await ctx.sessionPersistence.stat(sessionId) === undefined) {
-                if (record.stage === 'delivered') { reply(409, { error: 'operator task not recorded' }); return }
+                if (!startsTask) { reply(409, { error: 'operator task not recorded' }); return }
                 await ctx.sessionController.create({ sessionId, workspaceId: workspace.id })
                 session = ctx.sessions.get(sessionId)
               } else {
@@ -89,13 +90,18 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
               await workspace.attachSession(sessionId)
             }
             const records = projection.stateOf(session).filter(job => job.jobId === record.jobId)
-            const existing = records.find(job => job.stage === record.stage)
-            if (records.some(job => job.mode !== record.mode) || (record.stage === 'delivered' && records.length === 0)
+            const existing = record.stage === 'reply'
+              ? records.find(job => job.stage === 'reply' && job.replyId === record.replyId)
+              : records.find(job => job.stage === record.stage)
+            const terminal = records.find(job => job.stage === 'delivered' || job.stage === 'rejected')
+            if (records.some(job => job.mode !== record.mode)
+              || (!startsTask && records.length === 0)
+              || (existing === undefined && terminal !== undefined && record.stage !== 'reply')
               || (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(record))) {
               reply(409, { error: 'operator task conflicts with recorded job' }); return
             }
             if (existing === undefined) {
-              if (record.stage !== 'delivered') {
+              if (startsTask && records.length === 0) {
                 const titles = ctx.get('sessionTitle')
                 if (titles !== undefined && titles.get(session) === undefined) titles.rename(session, date)
                 await ctx.workspaceRegistry.unarchiveSession(sessionId)
