@@ -52,14 +52,19 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
-function referencePart(url: string) {
+async function referencePart(url: string) {
   const inline = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/u.exec(url)
   if (inline !== null) {
+    const payload = inline[2]
+    if (payload === undefined) {
+      throw new Error('Nano Banana 3 requires an admitted image or public HTTPS reference')
+    }
     const mimeType = inline[1] === 'image/gif' ? 'image/png' : inline[1]
-    return inline[1] === 'image/gif'
-      ? sharp(Buffer.from(inline[2]!, 'base64'), { failOn: 'error' }).png().toBuffer()
-        .then(data => ({ inlineData: { mimeType, data: data.toString('base64') } }))
-      : { inlineData: { mimeType, data: inline[2] } }
+    if (inline[1] === 'image/gif') {
+      const data = await sharp(Buffer.from(payload, 'base64'), { failOn: 'error' }).png().toBuffer()
+      return { inlineData: { mimeType, data: data.toString('base64') } }
+    }
+    return { inlineData: { mimeType, data: payload } }
   }
   const location = new URL(url)
   if (location.protocol !== 'https:' || location.username !== '' || location.password !== '') {
@@ -91,8 +96,12 @@ async function readResultPart(
     || outputPrefix === undefined || !file.fileUri.startsWith(outputPrefix)) {
     throw new NanoNativeFailure('供应商返回了无法读取的图层文件', 'result')
   }
-  const [bucket, ...object] = file.fileUri.slice('gs://'.length).split('/')
-  const url = `${STORAGE_HOST}/storage/v1/b/${encodeURIComponent(bucket!)}/o/${encodeURIComponent(object.join('/'))}?alt=media`
+  const objectPath = file.fileUri.slice('gs://'.length)
+  const slash = objectPath.indexOf('/')
+  if (slash === -1) throw new NanoNativeFailure('供应商返回了无法读取的图层文件', 'result')
+  const bucket = objectPath.slice(0, slash)
+  const objectName = objectPath.slice(slash + 1)
+  const url = `${STORAGE_HOST}/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectName)}?alt=media`
   const response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, redirect: 'error', signal })
   if (!response.ok) throw new NanoNativeFailure(`图层文件无法读取（HTTP ${response.status}）`, 'result')
   return Buffer.from(await response.arrayBuffer())
@@ -173,7 +182,8 @@ async function submit(
   const candidate = Array.isArray(candidates) ? record(candidates[0]) : undefined
   const finishReason = candidate?.finishReason
   if (finishReason !== undefined && finishReason !== 'STOP') {
-    throw new NanoNativeFailure(`Nano Banana 3 未完成图片输出（${String(finishReason)}）`, 'rejected')
+    const label = typeof finishReason === 'string' ? finishReason : 'unexpected finish reason'
+    throw new NanoNativeFailure(`Nano Banana 3 未完成图片输出（${label}）`, 'rejected')
   }
   const resultParts = record(candidate?.content)?.parts
   const images: Buffer[] = []

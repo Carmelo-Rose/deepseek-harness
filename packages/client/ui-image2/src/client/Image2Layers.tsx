@@ -62,15 +62,15 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
   useEffect(() => {
     let live = true
     void Promise.all([stack.source, ...stack.layers].map(ref => loadImage(ref, 'display'))).then(
-      next => { if (live) setUrls(next) },
+      (next) => { if (live) setUrls(next) },
       () => { if (live) setLoadFailed(true) },
     )
     return () => { live = false }
   }, [stack, loadImage])
   const previewUrls = urls === null ? []
-    : view === 'original' ? [urls[0]!]
+    : view === 'original' ? (urls[0] !== undefined ? [urls[0]] : [])
       : view === 'composite' ? urls.slice(1)
-        : [urls[view + 1]!]
+        : (urls[view + 1] !== undefined ? [urls[view + 1]] : [])
   const currentLabel = typeof view === 'number' ? layerLabel(view, t) : (view === 'original' ? t('layers.original') : t('layers.composite'))
   const select = (next: LayerView): void => {
     setView(next)
@@ -137,7 +137,7 @@ export function useImage2Layers(loadImage: GenerateImageFace['loadImage'], t: Tr
     const current = ++sequence.current
     setPreview({ kind: 'pending' })
     void task().then(
-      stack => { if (sequence.current === current) setPreview({ kind: 'ready', stack }) },
+      (stack) => { if (sequence.current === current) setPreview({ kind: 'ready', stack }) },
       (error: unknown) => {
         if (sequence.current === current) {
           setPreview({ kind: 'failed', message: error instanceof Error ? error.message : '' })

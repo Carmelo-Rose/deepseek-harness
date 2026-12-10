@@ -20,7 +20,7 @@ function layersOf(event: { readonly type: string; readonly data: unknown }): Ima
 export const image2LayersDefinition: ConversationNodeDefinition<Image2LayerSplit> = {
   kind: 'image2-layers',
   target: 'chat',
-  match: event => {
+  match: (event) => {
     const stack = layersOf(event)
     return stack === undefined ? null : { id: String(stack.splitId), role: 'start' }
   },
@@ -30,7 +30,7 @@ export const image2LayersDefinition: ConversationNodeDefinition<Image2LayerSplit
     return stack
   },
   update: context => context.state,
-  buildViewNode: context => {
+  buildViewNode: (context) => {
     const first = context.start
     const stack = context.state
     if (first === undefined || stack === undefined) return null
@@ -40,7 +40,7 @@ export const image2LayersDefinition: ConversationNodeDefinition<Image2LayerSplit
       id: context.id,
       target: 'chat',
       anchorSeq: first.event.seq,
-      location: first.location ?? { kind: 'unresolved' },
+      location: first.location,
       visibility: 'visible',
       data: stack,
     }
