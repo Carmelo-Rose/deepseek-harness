@@ -82,17 +82,19 @@ describe('available reference models', () => {
       .toEqual(['gpt-image-2', 'nano-banana-2.1'])
   })
 
-  it('never offers the retired Nano Banana 2 reference and requires 2K for Nano Banana 2.1', () => {
+  it('requires 2K for Nano Banana 2.1 and 3 references and omits retired Nano Banana 2', () => {
+    const references = ['nano-banana-2', 'nano-banana-2.1', 'nano-banana-3']
     const entitlements = image2EntitlementsOf({
-      'image2.referenceModel': ['nano-banana-2', 'nano-banana-2.1'],
+      'image2.referenceModel': references,
       'image2.hdSize': ['2K', '4K'],
     })
-    expect(image2PermittedReferenceChoices('gpt-image-2', entitlements)).toEqual(['nano-banana-2.1'])
+    expect(image2PermittedReferenceChoices('gpt-image-2', entitlements)).toEqual(['nano-banana-2.1', 'nano-banana-3'])
+    expect(image2PermittedReferenceChoices('nano-banana-3', entitlements)).toEqual(['nano-banana-2.1'])
     expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
       'image2.referenceModel': ['nano-banana-2'],
     }))).toEqual([])
     expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
-      'image2.referenceModel': ['nano-banana-2.1'], 'image2.hdSize': ['4K'],
+      'image2.referenceModel': references, 'image2.hdSize': ['4K'],
     }))).toEqual([])
   })
 

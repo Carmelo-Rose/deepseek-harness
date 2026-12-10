@@ -547,13 +547,13 @@ describe('Image2Chip', () => {
     expect(screen.queryByRole('button', { name: '同时出参考模型（额外 5 个）' })).toBeNull()
     expect(document.querySelector('[class*="referenceBadge"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +4' })
-    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +4')
+    const referenceModelsToggle = screen.getByRole('menuitem', { name: '同时出参考 · +5' })
+    expect(referenceModelsToggle.textContent).toBe('同时出参考 · +5')
     fireEvent.click(referenceModelsToggle)
     expect(store.getState().includeReferenceModels).toBe(true)
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     // Toggle stays in the open model menu and shows as selected.
-    expect(screen.getByRole('menuitem', { name: '同时出参考 · +4' }).className).toMatch(/selected/)
+    expect(screen.getByRole('menuitem', { name: '同时出参考 · +5' }).className).toMatch(/selected/)
     fireEvent.click(screen.getByRole('button', { name: '模型' })) // close
     expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '退出生成图片模式' })).toBeTruthy()
@@ -583,7 +583,7 @@ describe('Image2Chip', () => {
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
       .toEqual([
         'GPT Image 2', 'GPT Image 2.6',
-        'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', 'Nano Banana 3', '同时出参考 · +4',
+        'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', 'Nano Banana 3', '同时出参考 · +5',
       ])
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
@@ -620,7 +620,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
     expect(store.getState().model).toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     fireEvent.click(screen.getByRole('menuitem', { name: '高清 2K' }))
@@ -641,7 +641,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+5')
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getByRole('button', { name: '清晰度' }).textContent).toContain('标准')
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
@@ -693,12 +693,12 @@ describe('Image2Chip', () => {
     // One accepted run retires the template track for the rest of the session.
     expect(store.getState().generated).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    const refs = screen.getByRole('menuitem', { name: '同时出参考 · +4' })
+    const refs = screen.getByRole('menuitem', { name: '同时出参考 · +5' })
     hoverMenuRow(refs)
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
     expect(store.getState().referenceModels).not.toContain('nano-banana-fast')
-    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+3')
-    for (const label of ['GPT Image 2', 'Nano Banana 2 Lite', 'Nano Banana 2.1']) {
+    expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
+    for (const label of ['GPT Image 2', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Nano Banana 3']) {
       hoverMenuRow(refs)
       fireEvent.click(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: label }))
     }
@@ -1427,18 +1427,25 @@ describe('Image2Chip intercept branches', () => {
     expect(ownNames).not.toContain('GPT Image 2.5')
   })
 
-  it('recomputes reference availability when the primary model changes', () => {
+  it('offers Nano Banana 3 as a reference for another primary with 2K permission', () => {
     const store = makeStore('reference-primary-switch')
+    store.actions.setReferenceModels(['nano-banana-3'])
     store.actions.setIncludeReferenceModels(true)
-    const view = render(<Image2Chip {...chipProps({
+    let sizes = ['1K', '2K']
+    const props = chipProps({
       ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
       registerSubmitInterceptor: () => () => {},
-      useProjection: () => ({ 'image2.referenceModel': ['nano-banana-2.1'] }),
-    })} />)
+      useProjection: () => ({ 'image2.referenceModel': ['nano-banana-3'], 'image2.hdSize': sizes }),
+    })
+    const view = render(<Image2Chip {...props} />)
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 2.1' }))
+    const primary = screen.getByRole('menuitem', { name: 'Nano Banana 3' })
+    hoverMenuRow(screen.getByRole('menuitem', { name: '同时出参考 · +1' }))
+    expect(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: 'Nano Banana 3' })).toBeTruthy()
+    fireEvent.click(primary)
+    expect(store.getState().model).toEqual({ model: 'nano-banana-3', quality: 'hd', size: '2K' })
     expect(store.getState().includeReferenceModels).toBe(false)
+    expect(store.getState().referenceModels).toEqual(['nano-banana-3'])
     expect(view.container.querySelector('[class*="referenceBadge"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
@@ -1446,6 +1453,11 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getByRole('menuitem', { name: '同时出参考 · +1' })).toBeTruthy()
     expect(store.getState().includeReferenceModels).toBe(false)
+
+    sizes = ['1K']
+    view.rerender(<Image2Chip {...props} />)
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    expect(store.getState().referenceModels).toEqual([])
   })
 
   it('requires a permitted transparent route when sending the transparent-background template', async () => {
@@ -1947,7 +1959,11 @@ describe('Image2JobNode readings', () => {
     expect(emptyOk.container.querySelector('[data-state="ok"]')).not.toBeNull()
   })
 
-  it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('shows %s in four reference results beside a multi-slot result', async (reference) => {
+  it.each([
+    ['gpt-image-2', 'GPT Image 2'],
+    ['gpt-image-2.5', 'GPT Image 2.5'],
+    ['nano-banana-3', 'Nano Banana 3'],
+  ] as const)('shows %s in four reference results beside a multi-slot result', async (reference, label) => {
     const useAsReference = vi.fn(async () => undefined)
     const references: readonly Image2ReferenceModelResult[] = (
       [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] as const
@@ -1977,7 +1993,7 @@ describe('Image2JobNode readings', () => {
     expect(region.querySelector('summary')?.textContent).toBe('参考模型 · 4/4 成功')
     expect(region.querySelectorAll('[data-image2-reference-model]')).toHaveLength(4)
     expect(region.querySelector(`[data-image2-reference-model="${reference}"] strong`)?.textContent)
-      .toBe(reference === 'gpt-image-2' ? 'GPT Image 2' : 'GPT Image 2.5')
+      .toBe(label)
     fireEvent.click(region.querySelector('summary') as HTMLElement)
     expect(region.querySelector('h3')).toBeNull()
     await waitFor(() => { expect(region.querySelectorAll('img')).toHaveLength(4) })

@@ -113,14 +113,14 @@ afterEach(async () => {
 describe('generate admission', () => {
   it('omits disallowed references before opening results while retaining allowed references', async () => {
     const ctx = await mount({ allow: {
-      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2.1'],
+      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2.1', 'nano-banana-3'],
       'image2.hdSize': ['1K', '4K'],
     } })
     const session = ctx.sessions.create(SessionId('e-reference-subset'))
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
       includeReferenceModels: true,
-      referenceModels: ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2.1'],
+      referenceModels: ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2.1', 'nano-banana-3'],
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -470,8 +470,9 @@ describe('reference-model entitlement and usage', () => {
           'nano-banana-2-lite': 1,
           'nano-banana-2': 1,
           'nano-banana-2.1': 1,
+          'nano-banana-3': 1,
         },
-        'image2.hdSize': { '1K': 2, '2K': 1, '4K': 1 },
+        'image2.hdSize': { '1K': 2, '2K': 2, '4K': 1 },
       },
     })
     const session = ctx.sessions.create(SessionId('e-reference-metered'))
@@ -488,10 +489,10 @@ describe('reference-model entitlement and usage', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(2)
-    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(4).fill('succeeded'))
+    expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
     const reference = primary === 'gpt-image-2' ? 'gpt-image-2.6' : 'gpt-image-2'
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: primary })).toBe(1)
-    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
+    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-3'] as const) {
       expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
     }
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'gpt-image-2.5' })).toBe(1)
@@ -505,7 +506,7 @@ describe('reference-model entitlement and usage', () => {
   it('omits unauthorized references and fails authorized references with exhausted 2K quota', async () => {
     const ctx = await mount({
       allow: {
-        'image2.referenceModel': ['gpt-image-2', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1'],
+        'image2.referenceModel': ['gpt-image-2', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1', 'nano-banana-3'],
       },
       dailyLimits: { 'image2.hdSize': { '2K': 0, '4K': 0 } },
     })
@@ -530,6 +531,7 @@ describe('reference-model entitlement and usage', () => {
       ['gpt-image-2', 'succeeded'],
       ['nano-banana-2-lite', 'succeeded'],
       ['nano-banana-2.1', 'failed'],
+      ['nano-banana-3', 'failed'],
     ])
     expect(bodies.map(body => body.model).sort()).toEqual([
       'gpt-image-2', 'gpt-image-2.6', 'nano-banana-2-lite',
@@ -542,13 +544,35 @@ describe('reference-model entitlement and usage', () => {
     expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('limit')
     expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('remaining')
     const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
-    const eventReferences = end?.type === 'image2/job-end'
-      ? end.data.snapshot.referenceModelsV4
-        ?? end.data.snapshot.referenceModelsV3
-        ?? end.data.snapshot.referenceModelsV2
-        ?? end.data.snapshot.referenceModels
-      : undefined
-    expect(eventReferences?.find(item => item.model === 'nano-banana-2.1')).not.toHaveProperty('errorSource')
+    expect(result.value.snapshot.referenceModels?.[3]).toMatchObject({
+      model: 'nano-banana-3', status: 'failed', errorSource: 'quota',
+    })
+    const eventReferences = end?.type === 'image2/job-end' ? end.data.snapshot.referenceModelsV5 : undefined
+    expect(eventReferences?.find(item => item.model === 'nano-banana-3')).toMatchObject({ status: 'failed' })
+    expect(eventReferences?.find(item => item.model === 'nano-banana-3')).not.toHaveProperty('errorSource')
+  })
+
+  it('assigns the remaining 2K quota to one reference when two need it', async () => {
+    const ctx = await mount({
+      allow: { 'image2.referenceModel': ['nano-banana-2.1', 'nano-banana-3'] },
+      dailyLimits: { 'image2.hdSize': { '2K': 1 } },
+    })
+    const session = ctx.sessions.create(SessionId('e-reference-shared-2k-quota'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '林间小屋', aspectRatio: '1:1', variants: 1, includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.succeeded).toBe(1)
+    expect(result.value.snapshot.referenceModels).toMatchObject([
+      { model: 'nano-banana-2.1', status: 'succeeded' },
+      { model: 'nano-banana-3', status: 'failed', errorSource: 'quota' },
+    ])
+    const requests = vi.mocked(fetch).mock.calls
+      .filter(([url]) => typeof url === 'string' && url.endsWith('/generate'))
+      .map(([, init]) => JSON.parse(String(init?.body)) as { model: string })
+    expect(requests.map(body => body.model).sort()).toEqual(['gpt-image-2.6', 'nano-banana-2.1'])
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
   })
 
   it('charges a legacy Nano Banana 2.1 standard request as HD 2K', async () => {

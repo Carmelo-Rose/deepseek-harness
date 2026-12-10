@@ -60,7 +60,7 @@ it('accepts another draft while images and reference models are still running', 
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
     await page.getByRole('button', { name: '打开生成图片模式', exact: true }).click()
     await page.getByRole('button', { name: '模型', exact: true }).click()
-    await page.getByRole('menuitem', { name: '同时出参考 · +4', exact: true }).click()
+    await page.getByRole('menuitem', { name: '同时出参考 · +5', exact: true }).click()
     await page.getByRole('button', { name: '模型', exact: true }).click()
     await page.getByRole('button', { name: '生成张数', exact: true }).click()
     await page.getByRole('menuitem', { name: '1 张', exact: true }).click()
@@ -75,7 +75,7 @@ it('accepts another draft while images and reference models are still running', 
       expect(await input.textContent()).toBe('')
       observations.push(`- job ${String(index + 1)} is running; the composer is editable and its sent draft is cleared`)
     }
-    await expect.poll(() => received.length).toBe(10)
+    await expect.poll(() => received.length).toBe(12)
     await expect.poll(() => page.locator('[data-image2-tile="committed"]').count()).toBe(2)
     expect(await page.locator('[data-image2-job][data-state="running"]').count()).toBe(2)
     observations.push('- both primary images appear while their reference models are still running')

@@ -108,7 +108,7 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
         return new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } })
       }
       init?.signal?.addEventListener('abort', () => { aborted.resolve(undefined) }, { once: true })
-      if (++requests === (includeReferenceModels ? 5 : 1)) entered.resolve(undefined)
+      if (++requests === (includeReferenceModels ? 6 : 1)) entered.resolve(undefined)
       await vendor.promise
       return new Response(JSON.stringify({ results: [{ url: 'https://image.example/out.png' }] }), {
         headers: { 'content-type': 'application/json' },
@@ -205,7 +205,7 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
       expect(['succeeded', 'failed']).toContain(end.data.snapshot.slots[0]?.status)
       if (includeReferenceModels) {
         const references = image2JobEventValueOf(end.data).snapshot.referenceModels
-        expect(references).toHaveLength(4)
+        expect(references).toHaveLength(5)
         expect(references?.every(reference => reference.status !== 'generating')).toBe(true)
       }
     }
@@ -222,7 +222,7 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
       const row = history.value.items.find(item => item.jobId === receipt.value.jobId)
       expect(['succeeded', 'failed']).toContain(row?.snapshot.slots[0]?.status)
       if (includeReferenceModels) {
-        expect(row?.snapshot.referenceModels).toHaveLength(4)
+        expect(row?.snapshot.referenceModels).toHaveLength(5)
         expect(row?.snapshot.referenceModels?.every(reference => reference.status !== 'generating')).toBe(true)
       }
     }

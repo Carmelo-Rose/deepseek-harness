@@ -61,10 +61,12 @@ export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 export const IMAGE2_ACTIVE_MODEL_CHOICES: readonly Image2ModelChoice[] =
   IMAGE2_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'gpt-image-2.5-sunburst')
 
-/** Reference ids accepted by snapshots and entitlements, including retired ids. */
-export const IMAGE2_REFERENCE_MODEL_CHOICES = [
+const IMAGE2_REFERENCE_MODEL_CHOICES_V4 = [
   'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1',
 ] as const
+
+/** Reference ids accepted by snapshots and entitlements, including retired ids. */
+export const IMAGE2_REFERENCE_MODEL_CHOICES = [...IMAGE2_REFERENCE_MODEL_CHOICES_V4, 'nano-banana-3'] as const
 
 /** One reference id accepted in current or historical Image2 results. */
 export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number]
@@ -95,6 +97,18 @@ export const IMAGE2_HD_SIZES = ['1K', '2K', '4K'] as const
 
 /** One accepted high-definition output size. */
 export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
+
+/**
+ * Size used by a reference model for generation and entitlement checks.
+ * @param model - Current or historical reference model.
+ * @returns The explicit size, or undefined for a vendor-default size.
+ */
+export function image2ReferenceSize(model: Image2ReferenceModelChoice): Image2HdSize | undefined {
+  if (model === 'gpt-image-2.6') return '1K'
+  if (model === 'nano-banana-2.1' || model === 'nano-banana-3') return '2K'
+  if (model === 'nano-banana-2') return '4K'
+  return undefined
+}
 
 /**
  * The quality tiers one model can take. `gpt-image-2` takes standard or 4K,
@@ -524,8 +538,10 @@ export type Image2JobEventSnapshot = Omit<Image2JobSnapshot, 'slots' | 'referenc
   readonly referenceModelsV2?: readonly Image2ReferenceModelResultV2[]
   /** Reference results including Nano Banana 2.1 and excluding GPT Image 2.6. */
   readonly referenceModelsV3?: readonly Image2ReferenceModelResultV3[]
-  /** Reference results including GPT Image 2.6. Older readers ignore this field. */
-  readonly referenceModelsV4?: readonly Image2ReferenceModelEventResult[]
+  /** Reference results including GPT Image 2.6 and excluding Nano Banana 3. */
+  readonly referenceModelsV4?: readonly Image2ReferenceModelResultV4[]
+  /** Full results when the comparison includes Nano Banana 3. */
+  readonly referenceModelsV5?: readonly Image2ReferenceModelEventResult[]
 }
 
 /** Reference-model ids accepted by `referenceModelsV2`. */
@@ -568,6 +584,12 @@ type Image2ReferenceModelResultV3 = Omit<Image2ReferenceModelEventResult, 'model
   readonly model: Image2ReferenceModelChoiceV3
 }
 
+type Image2ReferenceModelChoiceV4 = (typeof IMAGE2_REFERENCE_MODEL_CHOICES_V4)[number]
+
+type Image2ReferenceModelResultV4 = Omit<Image2ReferenceModelEventResult, 'model'> & {
+  readonly model: Image2ReferenceModelChoiceV4
+}
+
 /** Independent state and committed image for one hidden reference model. */
 export interface Image2ReferenceModelResult {
   readonly model: Image2ReferenceModelChoice
@@ -607,8 +629,10 @@ export interface Image2JobEventData {
   readonly modelV6?: Image2JobEventModelV6
   /** Whether this run also called the reference models from {@link image2ReferenceChoices}. */
   readonly includeReferenceModels?: boolean
-  /** Requested reference subset; absent on older clients means all applicable models. */
-  readonly referenceModels?: readonly Image2ReferenceModelChoice[]
+  /** Requested subset supported by older readers. Absence means all applicable models. */
+  readonly referenceModels?: readonly Image2ReferenceModelChoiceV4[]
+  /** Full requested subset when it includes Nano Banana 3. */
+  readonly referenceModelsV2?: readonly Image2ReferenceModelChoice[]
   /** Aspect ratio used for this run. */
   readonly aspectRatio: Image2AspectRatio
   /** Slot count used for this run. */
@@ -623,8 +647,11 @@ export interface Image2JobEventData {
 }
 
 /** Current Image2 job-event value with the persisted model fields normalized. */
-export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 'modelV2' | 'modelV3' | 'modelV4' | 'modelV5' | 'modelV6' | 'snapshot'> {
+export interface Image2JobEventValue extends Omit<Image2JobEventData,
+  'model' | 'modelV2' | 'modelV3' | 'modelV4' | 'modelV5' | 'modelV6' | 'referenceModels' | 'referenceModelsV2' | 'snapshot'
+> {
   readonly model?: Image2ModelSelection
+  readonly referenceModels?: readonly Image2ReferenceModelChoice[]
   readonly snapshot: Image2JobSnapshot
 }
 
@@ -637,8 +664,9 @@ export interface Image2JobEventValue extends Omit<Image2JobEventData, 'model' | 
  * @returns an immutable Session-event payload.
  */
 export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEventData {
-  const { model, snapshot, ...fields } = value
+  const { model, snapshot, referenceModels: requestedReferences, ...fields } = value
   const { referenceModels, ...snapshotFields } = snapshot
+  const legacyRequest = requestedReferences?.filter(isReferenceChoiceV4)
   const slots = snapshot.slots.map((slot) => {
     const { model: slotModel, errorSource, ...slotFields } = slot
     return Object.freeze({
@@ -650,6 +678,9 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
   return Object.freeze({
     ...fields,
     ...jobEventModelFields(model),
+    ...legacyRequest === undefined ? {} : { referenceModels: legacyRequest },
+    ...requestedReferences !== undefined && legacyRequest?.length !== requestedReferences.length
+      ? { referenceModelsV2: requestedReferences } : {},
     snapshot: Object.freeze({
       ...snapshotFields,
       ...jobEventReferenceFields(referenceModels),
@@ -664,8 +695,11 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
  * @returns current job data for rendering and restart recovery.
  */
 export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventValue {
-  const { model, modelV2, modelV3, modelV4, modelV5, modelV6, snapshot, ...fields } = data
-  const { referenceModels, referenceModelsV2, referenceModelsV3, referenceModelsV4, ...snapshotFields } = snapshot
+  const {
+    model, modelV2, modelV3, modelV4, modelV5, modelV6, snapshot,
+    referenceModels: legacyRequest, referenceModelsV2: requestedReferences, ...fields
+  } = data
+  const { referenceModels, referenceModelsV2, referenceModelsV3, referenceModelsV4, referenceModelsV5, ...snapshotFields } = snapshot
   const slots = snapshot.slots.map((slot) => {
     const {
       model: slotModel, modelV2: slotModelV2, modelV3: slotModelV3, modelV4: slotModelV4, modelV5: slotModelV5, modelV6: slotModelV6,
@@ -685,10 +719,12 @@ export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventV
     ?? image2ModelSelectionOf(modelV3)
     ?? image2ModelSelectionOf(modelV2)
     ?? image2ModelSelectionOf(model)
-  const references = referenceModelsV4 ?? referenceModelsV3 ?? referenceModelsV2 ?? referenceModels
+  const references = referenceModelsV5 ?? referenceModelsV4 ?? referenceModelsV3 ?? referenceModelsV2 ?? referenceModels
+  const requested = requestedReferences ?? legacyRequest
   return Object.freeze({
     ...fields,
     ...selection === undefined ? {} : { model: selection },
+    ...requested === undefined ? {} : { referenceModels: requested },
     snapshot: Object.freeze({
       ...snapshotFields,
       ...references === undefined ? {} : { referenceModels: references },
@@ -704,38 +740,49 @@ function eventReferenceOf(result: Image2ReferenceModelResult): Image2ReferenceMo
   return Object.freeze({ ...rest, errorSource })
 }
 
+function isReferenceChoiceV4(model: Image2ReferenceModelChoice): model is Image2ReferenceModelChoiceV4 {
+  return model !== 'nano-banana-3'
+}
+
+function isReferenceResultV4(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV4 {
+  return isReferenceChoiceV4(result.model)
+}
+
 /** True when one reference result still fits the original `referenceModels` field. */
-function isReferenceResultV1(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV1 {
+function isReferenceResultV1(result: Image2ReferenceModelResultV4): result is Image2ReferenceModelResultV1 {
   return result.model !== 'gpt-image-2.5'
     && result.model !== 'nano-banana-2.1'
     && result.model !== 'gpt-image-2.6'
 }
 
 /** True when one reference result still fits `referenceModelsV2`. */
-function isReferenceResultV2(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV2 {
+function isReferenceResultV2(result: Image2ReferenceModelResultV4): result is Image2ReferenceModelResultV2 {
   return result.model !== 'nano-banana-2.1' && result.model !== 'gpt-image-2.6'
 }
 
 /** True when one reference result still fits `referenceModelsV3`. */
-function isReferenceResultV3(result: Image2ReferenceModelEventResult): result is Image2ReferenceModelResultV3 {
+function isReferenceResultV3(result: Image2ReferenceModelResultV4): result is Image2ReferenceModelResultV3 {
   return result.model !== 'gpt-image-2.6'
 }
 
-/**
- * Keep the oldest reference field whose literal set can hold every result.
- * A GPT Image 2.6 result uses `referenceModelsV4`. A Nano Banana 2.1 result
- * uses `referenceModelsV3`. A GPT Image 2.5 result uses `referenceModelsV2`.
- * Every other list keeps `referenceModels`.
- */
-function jobEventReferenceFields(
-  referenceModels: readonly Image2ReferenceModelResult[] | undefined,
+/** Keep the oldest field that supports the known results for earlier readers. */
+function legacyJobEventReferenceFields(
+  results: readonly Image2ReferenceModelResultV4[],
 ): Pick<Image2JobEventSnapshot, 'referenceModels' | 'referenceModelsV2' | 'referenceModelsV3' | 'referenceModelsV4'> {
-  if (referenceModels === undefined) return {}
-  const results = referenceModels.map(eventReferenceOf)
   if (results.every(isReferenceResultV1)) return { referenceModels: results }
   if (results.every(isReferenceResultV2)) return { referenceModelsV2: results }
   if (results.every(isReferenceResultV3)) return { referenceModelsV3: results }
   return { referenceModelsV4: results }
+}
+
+function jobEventReferenceFields(
+  referenceModels: readonly Image2ReferenceModelResult[] | undefined,
+): Pick<Image2JobEventSnapshot, 'referenceModels' | 'referenceModelsV2' | 'referenceModelsV3' | 'referenceModelsV4' | 'referenceModelsV5'> {
+  if (referenceModels === undefined) return {}
+  const results = referenceModels.map(eventReferenceOf)
+  const legacy = results.filter(isReferenceResultV4)
+  const fields = legacyJobEventReferenceFields(legacy)
+  return legacy.length === results.length ? fields : { ...fields, referenceModelsV5: results }
 }
 
 /** True when this selection is stored in `modelV6`. */
