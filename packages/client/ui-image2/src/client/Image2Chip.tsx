@@ -437,12 +437,15 @@ export function Image2Chip({
               compact
               listClassName={css.modelMenu}
               selectedIds={[
-                ...(model.effort !== undefined
-                  ? [model.model, `${model.model}:${model.effort}`]
-                  // No stored effort is `auto` for a route whose flyout lists it.
-                  : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
-                    ? [model.model, `${model.model}:auto`]
-                    : [model.model]),
+                ...(() => {
+                  const effort = 'effort' in model ? model.effort : undefined
+                  return effort !== undefined
+                    ? [model.model, `${model.model}:${effort}`]
+                    // No stored effort is `auto` for a route whose flyout lists it.
+                    : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
+                      ? [model.model, `${model.model}:auto`]
+                      : [model.model]
+                })(),
                 ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
                 ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
               ]}
