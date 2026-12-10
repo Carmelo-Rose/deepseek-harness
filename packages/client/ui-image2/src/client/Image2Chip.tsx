@@ -117,6 +117,18 @@ export type Image2ChipProps =
 
 type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | 'background' | 'logo' | null
 
+function image2LogoOperationTranslationKey(operation: Image2LogoOperation):
+  'logoTemplate.operation.miniso-logo' | 'logoTemplate.operation.remove-logo' {
+  return operation === IMAGE2_MINISO_LOGO_OPERATION
+    ? 'logoTemplate.operation.miniso-logo'
+    : 'logoTemplate.operation.remove-logo'
+}
+
+const IMAGE2_LOGO_OPERATIONS = [
+  IMAGE2_MINISO_LOGO_OPERATION,
+  IMAGE2_REMOVE_LOGO_OPERATION,
+] as const satisfies readonly Image2LogoOperation[]
+
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
 const REFERENCE_MODEL_PREFIX = 'reference-model:'
@@ -613,19 +625,19 @@ export function Image2Chip({
             <QuickMenu
               open={open === 'logo'}
               label={t('logoTemplate.operation.label')}
-              value={t(`logoTemplate.operation.${logoOperation}`)}
+              value={t(image2LogoOperationTranslationKey(logoOperation))}
               selectedId={logoOperation}
-              items={[IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_REMOVE_LOGO_OPERATION].map(id => ({
+              items={IMAGE2_LOGO_OPERATIONS.map(id => ({
                 id,
                 label: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true
-                  ? t('logoTemplate.operation.unavailable') : t(`logoTemplate.operation.${id}`),
+                  ? t('logoTemplate.operation.unavailable') : t(image2LogoOperationTranslationKey(id)),
                 disabled: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true,
               }))}
               onOpenChange={next => { setOpen(next ? 'logo' : null) }}
               onSelect={id => {
                 if (!isImage2LogoOperation(id)) return
                 actions.setLogoOperation(id)
-                inputActions?.setDraft(t(`logoTemplate.operation.${id}`))
+                inputActions?.setDraft(t(image2LogoOperationTranslationKey(id)))
                 setOpen(null)
               }}
             />
