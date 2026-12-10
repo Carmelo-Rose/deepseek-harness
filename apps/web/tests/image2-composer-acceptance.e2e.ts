@@ -27,7 +27,7 @@ it('accepts another draft while images and reference models are still running', 
         }
         const body = JSON.parse(Buffer.concat(chunks).toString()) as { prompt: string; model: string }
         received.push(body.prompt)
-        if (body.model !== 'gpt-image-2.6') await vendor.promise
+        if (body.model !== 'gpt-image-2.5') await vendor.promise
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify({ results: [{ url: `http://127.0.0.1:${String(port)}/image.png` }] }))
       } else if (request.method === 'GET' && request.url === '/image.png') {
@@ -60,7 +60,7 @@ it('accepts another draft while images and reference models are still running', 
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
     await page.getByRole('button', { name: '打开生成图片模式', exact: true }).click()
     await page.getByRole('button', { name: '模型', exact: true }).click()
-    await page.getByRole('menuitem', { name: '同时出参考 · +4', exact: true }).click()
+    await page.getByRole('menuitem', { name: '同时出参考 · +5', exact: true }).click()
     await page.getByRole('button', { name: '模型', exact: true }).click()
     await page.getByRole('button', { name: '生成张数', exact: true }).click()
     await page.getByRole('menuitem', { name: '1 张', exact: true }).click()
@@ -75,7 +75,7 @@ it('accepts another draft while images and reference models are still running', 
       expect(await input.textContent()).toBe('')
       observations.push(`- job ${String(index + 1)} is running; the composer is editable and its sent draft is cleared`)
     }
-    await expect.poll(() => received.length).toBe(10)
+    await expect.poll(() => received.length).toBe(12)
     await expect.poll(() => page.locator('[data-image2-tile="committed"]').count()).toBe(2)
     expect(await page.locator('[data-image2-job][data-state="running"]').count()).toBe(2)
     observations.push('- both primary images appear while their reference models are still running')

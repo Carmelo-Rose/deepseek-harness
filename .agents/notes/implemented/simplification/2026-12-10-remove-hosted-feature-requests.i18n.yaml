@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-10-remove-hosted-feature-requests.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-12-10-remove-hosted-feature-requests.md
+/agent-note-remove-hosted-feature-requests:
+  en: 87c38ef8170b9161
+  zh: 0bfa2b48ce56b4c7
+/agent-note-remove-hosted-feature-requests/problem:
+  en: cd90a5d9ff1e8c95
+  zh: 60106b36114dec76
+/agent-note-remove-hosted-feature-requests/decision:
+  en: 65012bdf122b242f
+  zh: e6f93336ca81184a
+/agent-note-remove-hosted-feature-requests/alternatives-considered:
+  en: 8700f6e101404d85
+  zh: 941a704c6af2d83d
+/agent-note-remove-hosted-feature-requests/consequences:
+  en: 8a4160d7fda6aa3d
+  zh: 15f678b7c651f10a

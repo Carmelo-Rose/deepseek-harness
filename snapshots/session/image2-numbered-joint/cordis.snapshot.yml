@@ -98,6 +98,7 @@
         maxAttempts: 1
         replyType: json
         timeoutMs: 5000
+        pollIntervalMs: 5
     - id: image2-mode
       name: '@deepseek-ai/dsh-image2-mode'
     - id: image2-dispatch-driver

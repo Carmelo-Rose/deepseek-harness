@@ -81,7 +81,7 @@ Image2 也可使用[商品套图服务](../product-pipeline/README.zh.md#service
 
 Nano Banana 3 透明生图使用 Gemini 格式接口，结果须为含实际透明像素的 PNG。Grsai Gemini 兼容接口沿用 MONO_IMAGE 鉴权配置。若 Grsai 模型名与 `gemini-nano-banana-3` 不同，通过 `MONO_IMAGE_NANO_GRSAI_MODEL` 配置。
 
-`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 分别接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口，只在供应商明确返回接口或字段不受支持时切到 Google。两条原生接口都由 Host 等待返回结果。普通 Nano Banana 3 生图使用原 Grsai JSON 或异步接口。
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口。若提交时明确拒绝该接口且尚未接单，可切到 Google。Grsai 拆层通过 `/v1/api/generate` 提交 `nano-banana-3` 2K 请求并收取完整的异步结果。Host 将唯一的不透明 PNG 放到底层，保留透明前景的相对顺序。生图超时为默认的 180 秒时，拆层超时为 360 秒。另行配置的超时也适用于拆层。
 
 使用 Google 时配置 `GOOGLE_CLOUD_PROJECT`，为服务进程配置可访问 Vertex AI 的 Google 应用默认凭据。可选的 `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` 将图层写入已有 Cloud Storage 桶的 `dsh-image2-layers/` 前缀。为服务账号授予对象读写权限，并为该前缀配置生命周期清理。
 

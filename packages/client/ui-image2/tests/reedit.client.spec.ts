@@ -117,7 +117,7 @@ describe('refillImage2Composer', () => {
     expect(env.attached.map(ref => ref.attachmentId)).toEqual(['sha256:a', 'sha256:b'])
     expect(env.store.getSnapshot()).toMatchObject({
       templateId: 'tpl-design-to-photo',
-      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+      model: item.model,
       aspectRatio: '1:1',
       variants: 4,
       includeReferenceModels: true,

@@ -4,7 +4,7 @@ import { z } from 'zod'
 export const remakeRecordType = 'plugin:video-remake/status-v1'
 
 /** Replacement requested by the submitter. */
-export type RemakeMode = 'product' | 'both'
+export type RemakeMode = 'product' | 'person' | 'both'
 
 /** User-visible status, operator reply, or delivery location. */
 export type RemakeRecord = {
@@ -49,7 +49,7 @@ export function readRemakeRecord(value: unknown): RemakeRecord | undefined {
   if (!isObject(value)) return undefined
   const { jobId, mode, stage, filename, directory, replyId, message, repliedAt, sender } = value
   if (typeof jobId !== 'string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu.test(jobId)
-    || (mode !== 'product' && mode !== 'both')) return undefined
+    || (mode !== 'product' && mode !== 'person' && mode !== 'both')) return undefined
   if (stage === 'submitted' || stage === 'rejected') return { jobId, mode, stage }
   if (stage === 'reply') {
     if (typeof replyId !== 'string' || replyId.length < 1 || replyId.length > 128 || /[\u0000-\u001f\u007f]/u.test(replyId)) {

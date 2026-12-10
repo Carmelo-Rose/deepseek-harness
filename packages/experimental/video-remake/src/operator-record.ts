@@ -7,7 +7,7 @@ export const operatorRecordType = 'plugin:video-remake/operator-v1'
 
 const job = {
   jobId: z.string().regex(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu),
-  mode: z.enum(['product', 'both']),
+  mode: z.enum(['product', 'person', 'both']),
 }
 const directory = z.string().max(512).regex(/^[a-z]:\\[^\\\u0000-\u001f]+[^\u0000-\u001f]*$/iu)
 const basename = z.string().min(1).max(255).regex(/^[^\\/:*?"<>|\u0000-\u001f]+$/u)

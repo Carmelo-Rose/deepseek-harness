@@ -228,7 +228,6 @@
     "@deepseek-ai/dsh-managed-workspaces-local": "workspace:*",
     "commander": "^15.0.0",
     "open": "^11.0.2",
-    "@deepseek-ai/dsh-client-ui-feature-request": "workspace:*",
     "@deepseek-ai/dsh-client-ui-release-notes": "workspace:*"
   },
   "peerDependencies": {

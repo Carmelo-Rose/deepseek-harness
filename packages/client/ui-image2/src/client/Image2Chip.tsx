@@ -175,9 +175,7 @@ export function Image2Chip({
   useEffect(() => {
     if (storedIncludeReferenceModels && availableReferences.length === 0) actions.setIncludeReferenceModels(false)
     if (storedReferenceModels !== null) {
-      const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice)
-        && (choice !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
-        && (choice !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
+      const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice))
       if (allowed.length !== storedReferenceModels.length) {
         actions.setReferenceModels(allowed)
         if (allowed.length === 0) actions.setIncludeReferenceModels(false)
