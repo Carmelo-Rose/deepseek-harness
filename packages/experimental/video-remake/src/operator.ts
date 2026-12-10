@@ -65,7 +65,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
           const input = deliveryEnvelope.safeParse(await readBody(req))
           if (!input.success) { reply(400, { error: 'invalid video remake operator record' }); return }
           const { workspaceId, date, record } = input.data
-            const startsTask = record.stage === 'waiting' || record.stage === 'ready'
+          const startsTask = record.stage === 'waiting' || record.stage === 'ready'
           const result = queue.then(async () => {
             lifetime.signal.throwIfAborted()
             const workspace = ctx.workspaceRegistry.list().find(item => item.id === workspaceId)
