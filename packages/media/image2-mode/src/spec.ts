@@ -37,7 +37,6 @@ const imageRefSchema = z.object({
   name: z.string().min(1).optional(),
 }) as z.ZodType<ImageAttachmentRef>
 
-/** Stored selections include the retired Nano Banana 2.1 standard route. */
 /**
  * The optional axes every arm carries: `background` and the vendor `effort`
  * tier, validated by value only (support is model-dependent and provisional).
@@ -56,7 +55,8 @@ function modelSelectionArm(model: Image2ModelChoice): z.ZodType[] {
   if (capability.supportsStandard || model === 'nano-banana-2.1') {
     arms.push(z.object({ model: z.literal(model), quality: z.literal('standard'), ...modelAxes }))
   }
-  for (const size of capability.hdSizes) {
+  const sizes: readonly Image2HdSize[] = model === 'nano-banana-3' ? ['1K', ...capability.hdSizes] : capability.hdSizes
+  for (const size of sizes) {
     arms.push(z.object({ model: z.literal(model), quality: z.literal('hd'), size: z.literal(size), ...modelAxes }))
   }
   return arms

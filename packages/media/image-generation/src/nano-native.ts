@@ -107,16 +107,20 @@ async function readResultPart(
   return Buffer.from(await response.arrayBuffer())
 }
 
-function rejectRequest(status: number, data: unknown): never {
+function rejectRequest(provider: NanoNativeResult['provider'], status: number, data: unknown): never {
+  const label = provider === 'grsai' ? 'Grsai' : 'Google Vertex AI'
   const error = record(record(data)?.error)
   const detail = typeof error?.message === 'string' ? error.message.slice(0, 180) : undefined
   const unsupported = status === 404 || status === 405 || status === 501
-    || (status === 400 && detail !== undefined && /unknown name|unknown field|unrecognized field|model.+not supported/iu.test(detail))
-  if (unsupported) throw new NanoNativeFailure(`供应商不支持 Nano Banana 3 原生接口（HTTP ${status}）`, 'unsupported')
+    || (status === 400 && detail !== undefined
+      && /unknown name|unknown field|unrecognized field|\bmodel\s+not\s+found\b|model.+not supported/iu.test(detail))
+  if (unsupported) {
+    throw new NanoNativeFailure(`${label} 不支持 Nano Banana 3 原生接口（HTTP ${status}）`, 'unsupported')
+  }
   if (status === 408 || status >= 500) {
     throw new NanoNativeFailure(`Nano Banana 3 接单状态未知（HTTP ${status}）`, 'unknown')
   }
-  throw new NanoNativeFailure(`Nano Banana 3 拒绝请求（HTTP ${status}）${detail === undefined ? '' : `：${detail}`}`, 'rejected')
+  throw new NanoNativeFailure(`${label} 拒绝 Nano Banana 3 请求（HTTP ${status}）${detail === undefined ? '' : `：${detail}`}`, 'rejected')
 }
 
 async function validatePngs(images: readonly Buffer[], layers: boolean): Promise<void> {
@@ -142,6 +146,7 @@ async function validatePngs(images: readonly Buffer[], layers: boolean): Promise
 
 async function submit(
   request: NanoNativeRequest,
+  provider: NanoNativeResult['provider'],
   endpoint: URL,
   token: string,
   signal: AbortSignal,
@@ -176,7 +181,7 @@ async function submit(
     throw new NanoNativeFailure('Nano Banana 3 接单状态未知，请确认用量后再重试', 'unknown')
   }
   const data: unknown = await response.json().catch(() => undefined)
-  if (!response.ok) rejectRequest(response.status, data)
+  if (!response.ok) rejectRequest(provider, response.status, data)
   if (data === undefined) throw new NanoNativeFailure('Nano Banana 3 接单状态未知，响应无法读取', 'unknown')
   const candidates = record(data)?.candidates
   const candidate = Array.isArray(candidates) ? record(candidates[0]) : undefined
@@ -216,7 +221,7 @@ export async function generateNanoNative(
     await admit(grsai.baseUrl)
     try {
       const endpoint = new URL(`/v1beta/models/${encodeURIComponent(routes.grsaiModel)}:generateContent`, grsai.baseUrl)
-      const images = await submit(request, endpoint, grsai.apiKey, signal)
+      const images = await submit(request, 'grsai', endpoint, grsai.apiKey, signal)
       return { images, provider: 'grsai' }
     } catch (error: unknown) {
       if (routes.provider !== 'auto' || googleProject === undefined
@@ -236,6 +241,6 @@ export async function generateNanoNative(
   const outputPrefix = request.operation === 'layers' && googleOutputBucket !== undefined
     ? `gs://${googleOutputBucket}/dsh-image2-layers/${randomUUID()}/`
     : undefined
-  const images = await submit(request, endpoint, token, signal, outputPrefix)
+  const images = await submit(request, 'google', endpoint, token, signal, outputPrefix)
   return { images, provider: 'google' }
 }

@@ -106,8 +106,8 @@ export type Image2HdSize = (typeof IMAGE2_HD_SIZES)[number]
  * (2K/4K), `gpt-image-2.6` is HD-only at 1K, `gpt-image-2.6-flare` and
  * `gpt-image-2.6-sunburst` are HD-only at 2K/4K (pixel-dimension routes, like
  * Sunburst; 1K is not a legal size for them), and `nano-banana-2.1` offers HD
- * 2K/4K. Nano Banana 3 offers HD 1K/2K/4K. Durable readers accept older
- * Nano Banana 2.1 standard selections.
+ * 2K/4K, as does Nano Banana 3. Durable readers accept older Nano Banana
+ * 2.1 standard and Nano Banana 3 1K selections.
  */
 export interface Image2ModelCapability {
   /** True when standard quality is legal for this model. */
@@ -125,7 +125,7 @@ export const IMAGE2_MODEL_CAPABILITIES: Readonly<Record<Image2ModelChoice, Image
   'gpt-image-2.6-flare': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'gpt-image-2.6-sunburst': { supportsStandard: false, hdSizes: ['2K', '4K'] },
   'nano-banana-2.1': { supportsStandard: false, hdSizes: ['2K', '4K'] },
-  'nano-banana-3': { supportsStandard: false, hdSizes: ['1K', '2K', '4K'] },
+  'nano-banana-3': { supportsStandard: false, hdSizes: ['2K', '4K'] },
 }
 
 /**
@@ -394,7 +394,7 @@ export function isImage2ModelSelection(selection: unknown): selection is Image2M
 }
 
 /**
- * Validate a durable selection, including the retired Nano Banana 2.1 standard route.
+ * Validate a durable selection, including retired Nano Banana resolution tiers.
  * @param selection - candidate stored selection.
  * @returns whether a history row, template, or event may carry it.
  */
@@ -402,7 +402,6 @@ export function isImage2StoredModelSelection(selection: unknown): selection is I
   return isImage2SelectionRoute(selection, true)
 }
 
-/** Read-time validation also accepts the retired Nano Banana 2.1 standard route. */
 function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
   const { model, quality, size, background, effort } = selection as Record<string, unknown>
@@ -417,18 +416,22 @@ function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): sele
     return (capability.supportsStandard || (acceptLegacy && model === 'nano-banana-2.1')) && size === undefined
   }
   if (quality !== 'hd') return false
-  return typeof size === 'string' && (capability.hdSizes as readonly string[]).includes(size)
+  return (acceptLegacy && model === 'nano-banana-3' && size === '1K')
+    || (typeof size === 'string' && (capability.hdSizes as readonly string[]).includes(size))
 }
 
 /**
- * Convert a stored Nano Banana 2.1 standard selection to its current 2K route.
+ * Convert retired Nano Banana 2.1 standard and Nano Banana 3 1K selections to 2K.
  * Other selections and optional axes are preserved.
  * @param selection - selection from a current request or durable record.
  * @returns the selection permitted for a new generation.
  */
 export function image2SelectionForNewRun(selection: Image2ModelSelection): Image2ModelSelection {
-  if (selection.model !== 'nano-banana-2.1' || selection.quality !== 'standard') return selection
-  return { ...selection, quality: 'hd', size: '2K' }
+  if ((selection.model === 'nano-banana-2.1' && selection.quality === 'standard')
+    || (selection.model === 'nano-banana-3' && selection.size === '1K')) {
+    return { ...selection, quality: 'hd', size: '2K' }
+  }
+  return selection
 }
 
 /** Live state of one variant slot, identical to the kernel snapshot field. */

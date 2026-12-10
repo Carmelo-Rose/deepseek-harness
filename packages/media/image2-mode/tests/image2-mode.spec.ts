@@ -1457,6 +1457,8 @@ describe('Image2 model routing', () => {
     [{ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' }, 'gpt-image-2.6-sunburst', '4K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '2K' }, 'nano-banana-2.1', '2K', undefined],
     [{ model: 'nano-banana-2.1', quality: 'hd', size: '4K' }, 'nano-banana-2.1', '4K', undefined],
+    [{ model: 'nano-banana-3', quality: 'hd', size: '2K' }, 'nano-banana-3', '2K', undefined],
+    [{ model: 'nano-banana-3', quality: 'hd', size: '4K' }, 'nano-banana-3', '4K', undefined],
   ] as const
 
   it('maps every legal selection onto its vendor model and size', () => {
@@ -1473,6 +1475,7 @@ describe('Image2 model routing', () => {
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5', quality: 'hd', size: '1K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '1K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'nano-banana-2.1', quality: 'hd', size: '1K' })).toBe(false)
+    expect(isImage2ModelSelection({ model: 'nano-banana-3', quality: 'hd', size: '1K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'standard' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '2K' })).toBe(false)
     expect(isImage2ModelSelection({ model: 'gpt-image-2.6', quality: 'hd', size: '4K' })).toBe(false)

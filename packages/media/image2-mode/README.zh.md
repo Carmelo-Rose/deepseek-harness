@@ -70,7 +70,7 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 | GPT Image 2.6 Flare | 高清 2K / 4K | `gpt-image-2.6-flare` | `2K` / `4K` |
 | GPT Image 2.6 Sunburst | 高清 2K / 4K | `gpt-image-2.6-sunburst` | `2K` / `4K` |
 | Nano Banana 2.1 | 高清 2K / 4K | `nano-banana-2.1` | `2K` / `4K` |
-| Nano Banana 3 | 标准（1K）/ 高清 2K / 高清 4K | `nano-banana-3` | `1K` / `2K` / `4K` |
+| Nano Banana 3 | 高清 2K / 高清 4K | `nano-banana-3` | `2K` / `4K` |
 
 `gpt-image-2` 支持标准与高清 4K；其 VIP 路由会收到 `quality: 'medium'`。`gpt-image-2.5` 只有标准档；`gpt-image-2.5-sunburst` 只有高清档（2K/4K）；`gpt-image-2.6` 保存为高清 1K；Image2 控件把这一档标成标准，厂商请求仍发送 `imageSize: '1K'`；`gpt-image-2.6-flare` 与 `gpt-image-2.6-sunburst` 只有高清档（2K/4K），选中时默认 2K；请求里的 1K 会被拒绝。内核像 Sunburst 一样把它们换成 `宽x高` 像素尺寸发送，这两个 id 的选择写入可选的 `modelV5` 事件字段；`nano-banana-2.1` 只提供高清 2K/4K（发送该尺寸）；旧的标准档历史和模板仍可读取，复用时选高清 2K。高清分支仍带 `size`，好让历史行记录它跑的分辨率。每条分支还带两个可选轴（`Image2ModelAxes`）：`background: 'transparent'` 用于透明 alpha 画布（GPT Image 2 VIP 与 sunburst），以及 `effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），即厂商的算力质量字段，只在 sunburst 以及 2.6 Flare / Sunburst 路由上且非 `auto` 时透传（后两者只接受 `auto` / `low` / `medium` / `high`）。两者是否被支持取决于模型，边界只按取值校验、不校验搭配。省略 `model` 时默认 GPT Image 2.5 标准、不透明、厂商默认算力。`retrySlot` 重放历史行——它的 `generationPrompt`、`model`（含这两个轴）、比例和参考图——而不是 composer 当前的设置，所以重跑会用已记录的参数补齐缺口；旧的 Nano Banana 2.1 标准档改用高清 2K，调用方也可以为这一格单独传入 `model` 覆盖。
 
