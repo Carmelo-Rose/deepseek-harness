@@ -62,17 +62,16 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 
 | UI 模型 | 清晰度 | 厂商 `model` | `imageSize` |
 |---|---|---|---|
-| GPT Image 2 | 标准 | `gpt-image-2` | 省略 |
-| GPT Image 2 | 高清 4K | `gpt-image-2-vip` | `4K` |
+| GPT Image 2.5 | 标准 | `gpt-image-2.5` | 省略 |
+| GPT Image 2.5 Sunburst | 高清 2K / 4K | `gpt-image-2.5-sunburst` | `2K` / `4K` |
 | GPT Image 2.6 | 高清 1K（界面：标准） | `gpt-image-2.6` | `1K` |
-| GPT Image 2.6 Flare | 高清 2K / 4K | `gpt-image-2.6-flare` | `2K` / `4K` |
 | GPT Image 2.6 Sunburst | 高清 2K / 4K | `gpt-image-2.6-sunburst` | `2K` / `4K` |
 | Nano Banana 2.1 | 高清 2K / 4K | `nano-banana-2.1` | `2K` / `4K` |
 | Nano Banana 3 | 高清 2K / 高清 4K | `nano-banana-3` | `2K` / `4K` |
 
-默认模型为 GPT Image 2.6 的 1K 档。输入框显示「标准」，请求发送 `imageSize: '1K'`。GPT Image 2 提供标准和高清 4K。其 4K VIP 路由默认使用中等算力，支持透明背景。GPT Image 2.6 Flare 和 Sunburst 提供 2K 和 4K，选中时默认 2K，支持 `auto`、`low`、`medium` 和 `high` 算力档。内核以 `宽x高` 发送尺寸。Nano Banana 2.1 和 Nano Banana 3 提供 2K 和 4K。Nano Banana 3 也支持透明背景。历史记录保留原模型和尺寸。复用旧设置时，GPT Image 2.5 改用 GPT Image 2.6 1K，2.5 Sunburst 改用同尺寸的 2.6 Sunburst，透明图改用 GPT Image 2 高清 4K。旧 Nano Banana 2.1 标准和 Nano Banana 3 1K 选择改用 2K。`retrySlot` 复用已记录的提示词、比例和参考图，也可用可选的 `model` 为该槽位指定模型。
+默认模型为 GPT Image 2.5 标准档。GPT Image 2.5 Sunburst 支持透明背景，默认高算力。GPT Image 2.6 的 1K 档在输入框显示「标准」，请求发送 `imageSize: '1K'`。GPT Image 2.6 Sunburst 在选中时默认 2K，支持 `auto`、`low`、`medium` 和 `high` 算力档，内核以 `宽x高` 发送尺寸。Nano Banana 3 也支持透明背景。历史记录保留原模型和尺寸。复用 GPT Image 2 标准档时改用 GPT Image 2.5，高清档改用同尺寸、同背景的 2.5 Sunburst。GPT Image 2.6 Flare 改用同尺寸的 2.6 Sunburst。旧 Nano Banana 2.1 标准和 Nano Banana 3 1K 选择改用 2K。`retrySlot` 复用已记录的提示词、比例和参考图，也可用可选的 `model` 为该槽位指定模型。
 
-`includeReferenceModels` 默认关闭。开启后，Host 按 `referenceModels` 指定的子集与主任务并行生成。省略子集表示生成全部获准的对照图，空清单表示跳过。可用参考模型为 GPT Image 2、GPT Image 2.6、Nano Banana Fast、Nano Banana 2 Lite、Nano Banana 2.1 和 Nano Banana 3。主模型及 GPT Image 2.6 的各变体会排除自身所属的参考系列。旧参考模型仍可在历史结果中查看。参考图共用编译后的提示词、比例和参考图，按槽位分配母版时使用第一个槽位的参考图。GPT Image 2.6 对照使用 1K，Nano Banana 2.1 与 Nano Banana 3 对照使用 2K。每个参考结果有独立状态，按各自的模型和尺寸权益准入。同尺寸的主图槽位和对照图共用可用尺寸额度，仅对已提交的图片计量。
+`includeReferenceModels` 默认关闭。开启后，Host 按 `referenceModels` 指定的子集与主任务并行生成。省略子集表示生成全部获准的对照图，空清单表示跳过。可用参考模型为 GPT Image 2.5、GPT Image 2.6、Nano Banana Fast、Nano Banana 2 Lite、Nano Banana 2.1 和 Nano Banana 3。主模型及 GPT Image 2.6 的各变体会排除自身所属的参考系列。旧参考模型仍可在历史结果中查看。参考图共用编译后的提示词、比例和参考图，按槽位分配母版时使用第一个槽位的参考图。GPT Image 2.6 对照使用 1K，Nano Banana 2.1 与 Nano Banana 3 对照使用 2K。每个参考结果有独立状态，按各自的模型和尺寸权益准入。同尺寸的主图槽位和对照图共用可用尺寸额度，仅对已提交的图片计量。
 
 ```yaml
 - id: image2-mode

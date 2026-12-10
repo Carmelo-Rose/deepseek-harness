@@ -22,26 +22,26 @@ describe('reading the projection', () => {
   })
 
   it('treats a key the projection omits as unrestricted', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2'] })
-    expect(entitlements.models).toEqual(['gpt-image-2'])
+    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
+    expect(entitlements.models).toEqual(['gpt-image-2.5'])
     expect(entitlements.variants).toEqual([...IMAGE2_VARIANT_COUNTS])
     expect(entitlements.referenceModels).toEqual(IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES)
   })
 
   it('narrows in display order, not projection order', () => {
     const entitlements = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2.6-sunburst', 'gpt-image-2'],
+      'image2.model': ['gpt-image-2.6-sunburst', 'gpt-image-2.5'],
     })
-    expect(entitlements.models).toEqual(['gpt-image-2', 'gpt-image-2.6-sunburst'])
+    expect(entitlements.models).toEqual(['gpt-image-2.5', 'gpt-image-2.6-sunburst'])
   })
 
   it('omits retired model ids even when the account projection includes them', () => {
     const entitlements = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2.5', 'gpt-image-2.5-sunburst', 'gpt-image-2.6'],
-      'image2.referenceModel': ['gpt-image-2.5', 'nano-banana-2', 'nano-banana-2.1'],
+      'image2.model': ['gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-sunburst', 'gpt-image-2.6-flare'],
+      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2', 'nano-banana-2.1'],
     })
-    expect(entitlements.models).toEqual(['gpt-image-2.6'])
-    expect(entitlements.referenceModels).toEqual(['nano-banana-2.1'])
+    expect(entitlements.models).toEqual(['gpt-image-2.5', 'gpt-image-2.5-sunburst'])
+    expect(entitlements.referenceModels).toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
   })
 
   it('matches numeric counts through their stringified wire form', () => {
@@ -62,24 +62,24 @@ describe('available reference models', () => {
 
   it('keeps reference permissions separate from primary-model permissions and preserves result order', () => {
     const entitlements = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2'],
-      'image2.referenceModel': ['nano-banana-2.1', 'gpt-image-2'],
+      'image2.model': ['gpt-image-2.5'],
+      'image2.referenceModel': ['nano-banana-2.1', 'gpt-image-2.5'],
     })
     expect(image2PermittedReferenceChoices('gpt-image-2.6', entitlements))
-      .toEqual(['gpt-image-2', 'nano-banana-2.1'])
+      .toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
   })
 
   it('returns no references when the permission list is explicitly empty', () => {
-    expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
       'image2.referenceModel': [],
     }))).toEqual([])
   })
 
   it('excludes references that the current primary does not call', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'] })
-    expect(image2PermittedReferenceChoices('nano-banana-2.1', entitlements)).toEqual(['gpt-image-2'])
+    const entitlements = image2EntitlementsOf({ 'image2.referenceModel': ['gpt-image-2.5', 'nano-banana-2.1'] })
+    expect(image2PermittedReferenceChoices('nano-banana-2.1', entitlements)).toEqual(['gpt-image-2.5'])
     expect(image2PermittedReferenceChoices('gpt-image-2.6', entitlements))
-      .toEqual(['gpt-image-2', 'nano-banana-2.1'])
+      .toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
   })
 
   it('requires 2K for Nano Banana 2.1 and 3 references and omits retired Nano Banana 2', () => {
@@ -88,24 +88,24 @@ describe('available reference models', () => {
       'image2.referenceModel': references,
       'image2.hdSize': ['2K', '4K'],
     })
-    expect(image2PermittedReferenceChoices('gpt-image-2', entitlements)).toEqual(['nano-banana-2.1', 'nano-banana-3'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', entitlements)).toEqual(['nano-banana-2.1', 'nano-banana-3'])
     expect(image2PermittedReferenceChoices('nano-banana-3', entitlements)).toEqual(['nano-banana-2.1'])
-    expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
       'image2.referenceModel': ['nano-banana-2'],
     }))).toEqual([])
-    expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
       'image2.referenceModel': references, 'image2.hdSize': ['4K'],
     }))).toEqual([])
   })
 
   it('offers GPT Image 2.6 only when another model is selected and 1K is permitted', () => {
     const granted = image2EntitlementsOf({
-      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.6'],
+      'image2.referenceModel': ['gpt-image-2.5', 'gpt-image-2.6'],
       'image2.hdSize': ['1K', '2K', '4K'],
     })
-    expect(image2PermittedReferenceChoices('gpt-image-2', granted)).toEqual(['gpt-image-2.6'])
-    expect(image2PermittedReferenceChoices('gpt-image-2.6', granted)).toEqual(['gpt-image-2'])
-    expect(image2PermittedReferenceChoices('gpt-image-2', image2EntitlementsOf({
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', granted)).toEqual(['gpt-image-2.6'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.6', granted)).toEqual(['gpt-image-2.5'])
+    expect(image2PermittedReferenceChoices('gpt-image-2.5', image2EntitlementsOf({
       'image2.referenceModel': ['gpt-image-2.6'],
       'image2.hdSize': ['2K', '4K'],
     }))).toEqual([])
@@ -114,12 +114,12 @@ describe('available reference models', () => {
 
 describe('clamping a stored selection', () => {
   it('keeps a selection that is still permitted', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2'] })
-    expect(isImage2SelectionPermitted({ model: 'gpt-image-2', quality: 'standard' }, entitlements)).toBe(true)
+    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
+    expect(isImage2SelectionPermitted({ model: 'gpt-image-2.5', quality: 'standard' }, entitlements)).toBe(true)
   })
 
   it('rejects a model that is no longer permitted', () => {
-    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2'] })
+    const entitlements = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.5'] })
     expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' }, entitlements))
       .toBe(false)
   })
@@ -136,9 +136,9 @@ describe('clamping a stored selection', () => {
 
   it('falls back to the first permitted model at standard quality', () => {
     const entitlements = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2.6-sunburst', 'gpt-image-2'],
+      'image2.model': ['gpt-image-2.6-sunburst', 'gpt-image-2.5'],
     })
-    expect(image2FallbackSelection(entitlements)).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    expect(image2FallbackSelection(entitlements)).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
   })
 
   it('falls back to GPT Image 2.6 at 1K only when that size is permitted', () => {
@@ -156,21 +156,23 @@ describe('clamping a stored selection', () => {
     expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, withoutOneK)).toBe(false)
   })
 
-  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+  it.each(['gpt-image-2.5-sunburst', 'gpt-image-2.6-sunburst'] as const)(
     'defaults %s to 2K and does not treat 1K as runnable, while GPT Image 2.6 still is',
     (model) => {
+      const effort = model === 'gpt-image-2.5-sunburst' ? { effort: 'high' } : {}
+      const expected = { model, quality: 'hd', size: '2K', ...effort }
       const withOneK = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] })
-      expect(image2FallbackSelection(withOneK)).toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2FallbackSelection(withOneK)).toEqual(expected)
       expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '1K' }, withOneK)).toBe(false)
       expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '2K' }, withOneK)).toBe(true)
       const gpt26 = image2EntitlementsOf({ 'image2.model': ['gpt-image-2.6', model], 'image2.hdSize': ['1K', '2K', '4K'] })
       expect(isImage2SelectionPermitted({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, gpt26)).toBe(true)
       const onlyLarge = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': ['2K', '4K'] })
-      expect(image2FallbackSelection(onlyLarge)).toEqual({ model, quality: 'hd', size: '2K' })
-      expect(image2SelectPermittedModel({ model: 'gpt-image-2', quality: 'standard' }, model, onlyLarge))
-        .toEqual({ model, quality: 'hd', size: '2K' })
+      expect(image2FallbackSelection(onlyLarge)).toEqual(expected)
+      expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, model, onlyLarge))
+        .toEqual(expected)
       expect(image2SelectPermittedModel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, model, onlyLarge))
-        .toEqual({ model, quality: 'hd', size: '2K' })
+        .toEqual(expected)
       const none = image2EntitlementsOf({ 'image2.model': [model], 'image2.hdSize': [] })
       expect(image2FallbackSelection(none)).toBeUndefined()
       expect(isImage2SelectionPermitted({ model, quality: 'hd', size: '1K' }, onlyLarge)).toBe(false)
@@ -190,17 +192,17 @@ describe('clamping a stored selection', () => {
 
   it('selects an HD model at an allowed size without changing its model entitlement', () => {
     const fourKOnly = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2', 'nano-banana-2.1'],
+      'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
       'image2.hdSize': ['4K'],
     })
-    expect(image2SelectPermittedModel({ model: 'gpt-image-2', quality: 'standard' }, 'nano-banana-2.1', fourKOnly))
+    expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1', fourKOnly))
       .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })
 
     const twoKAvailable = image2EntitlementsOf({
-      'image2.model': ['gpt-image-2', 'nano-banana-2.1'],
+      'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
       'image2.hdSize': ['2K', '4K'],
     })
-    expect(image2SelectPermittedModel({ model: 'gpt-image-2', quality: 'standard' }, 'nano-banana-2.1', twoKAvailable))
+    expect(image2SelectPermittedModel({ model: 'gpt-image-2.5', quality: 'standard' }, 'nano-banana-2.1', twoKAvailable))
       .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })
     expect(image2SelectPermittedModel({ model: 'gpt-image-2', quality: 'hd', size: '4K' }, 'nano-banana-2.1', twoKAvailable))
       .toEqual({ model: 'nano-banana-2.1', quality: 'hd', size: '4K' })

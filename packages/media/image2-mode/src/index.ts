@@ -324,17 +324,14 @@ function referenceModelCharges(model: Image2ReferenceModelChoice): readonly Enti
 }
 
 /**
- * Prefer GPT Image 2.6 at 1K when the account can run it. Otherwise choose
+ * Prefer GPT Image 2.5 Standard when the account can run it. Otherwise choose
  * the first active model at its first permitted quality.
  * @param policy - the composition's entitlement policy, absent when unmounted.
  * @returns a selection the composition permits, or the shipped default when unrestricted.
  */
 function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): Image2ModelSelection {
   if (policy === undefined) return IMAGE2_DEFAULT_MODEL
-  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)
-    && (IMAGE2_DEFAULT_MODEL.quality === 'standard' || policy.isAllowed('image2.hdSize', IMAGE2_DEFAULT_MODEL.size))) {
-    return IMAGE2_DEFAULT_MODEL
-  }
+  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)) return IMAGE2_DEFAULT_MODEL
   const models = policy.allowedOf('image2.model')
   const hdSizes = policy.allowedOf('image2.hdSize')
   for (const model of IMAGE2_ACTIVE_MODEL_CHOICES) {

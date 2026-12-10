@@ -582,15 +582,13 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent))
       .toEqual([
-        'GPT Image 2', 'GPT Image 2.6',
-        'GPT Image 2.6 Flare', 'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', 'Nano Banana 3', '同时出参考 · +5',
+        'GPT Image 2.5', 'GPT Image 2.5 Sunburst', 'GPT Image 2.6',
+        'GPT Image 2.6 Sunburst', 'Nano Banana 2.1', 'Nano Banana 3', '同时出参考 · +5',
       ])
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
-    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准', '高清 4K'])
-    fireEvent.click(screen.getByRole('menuitem', { name: '高清 4K' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'hd', size: '4K' })
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6' }))
     expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
@@ -647,8 +645,8 @@ describe('Image2Chip', () => {
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['标准'])
     expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.6 Flare' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K', effort: 'high' })
     fireEvent.click(screen.getByRole('button', { name: '清晰度' }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['高清 2K', '高清 4K'])
     expect(screen.queryByRole('menuitem', { name: '高清 1K' })).toBeNull()
@@ -698,7 +696,7 @@ describe('Image2Chip', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana Fast' }))
     expect(store.getState().referenceModels).not.toContain('nano-banana-fast')
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+4')
-    for (const label of ['GPT Image 2', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Nano Banana 3']) {
+    for (const label of ['GPT Image 2.5', 'Nano Banana 2 Lite', 'Nano Banana 2.1', 'Nano Banana 3']) {
       hoverMenuRow(refs)
       fireEvent.click(within(screen.getAllByRole('menu').at(-1) as HTMLElement).getByRole('menuitem', { name: label }))
     }
@@ -1316,7 +1314,7 @@ describe('Image2Chip intercept branches', () => {
 
     act(() => { store.actions.restore({ ...store.getState(), includeReferenceModels: true }) })
     expect(store.getState().includeReferenceModels).toBe(false)
-    permitted = { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'] }
+    permitted = { 'image2.referenceModel': ['gpt-image-2.6', 'nano-banana-2.1'] }
     view.rerender(<Image2Chip {...props} />)
     expect(store.getState().includeReferenceModels).toBe(false)
     fireEvent.click(screen.getByRole('menuitem', { name: '同时出参考 · +2' }))
@@ -1335,7 +1333,7 @@ describe('Image2Chip intercept branches', () => {
 
   it('clears a retired reference selection without enabling other comparisons', () => {
     const store = makeStore('retired-reference-preference')
-    store.actions.setReferenceModels(['gpt-image-2.5'])
+    store.actions.setReferenceModels(['gpt-image-2'])
     store.actions.setIncludeReferenceModels(true)
     render(<Image2Chip {...chipProps({
       ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
@@ -1348,7 +1346,7 @@ describe('Image2Chip intercept branches', () => {
   it('keeps choices saved for another primary when the last visible reference is cleared', async () => {
     const scope = 'reference-hidden-primary'
     const store = makeStore(scope)
-    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
     store.actions.setIncludeReferenceModels(true)
     store.actions.setReferenceModels(['gpt-image-2.6', 'nano-banana-fast'])
     // The saved GPT Image 2.6 reference is hidden while that model is primary.
@@ -1385,8 +1383,8 @@ describe('Image2Chip intercept branches', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2' }))
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     expect(store.getState().referenceModels).toEqual(['gpt-image-2.6'])
     expect(document.querySelector('[class*="referenceBadge"]')?.textContent).toBe('+1')
 
@@ -1404,7 +1402,7 @@ describe('Image2Chip intercept branches', () => {
 
   it('lists GPT Image 2.6 as a reference for another model and hides it when 2.6 is selected', () => {
     const store = makeStore('reference-gpt-image-26')
-    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
     render(<Image2Chip {...chipProps({
       ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
       registerSubmitInterceptor: () => () => {},
@@ -1424,7 +1422,7 @@ describe('Image2Chip intercept branches', () => {
     hoverMenuRow(for26)
     const ownNames = within(screen.getAllByRole('menu').at(-1) as HTMLElement).getAllByRole('menuitem').map(item => item.textContent)
     expect(ownNames).not.toContain('GPT Image 2.6')
-    expect(ownNames).not.toContain('GPT Image 2.5')
+    expect(ownNames).toContain('GPT Image 2.5')
   })
 
   it('offers Nano Banana 3 as a reference for another primary with 2K permission', () => {
@@ -1489,25 +1487,25 @@ describe('Image2Chip intercept branches', () => {
     }))
   })
 
-  it('rewrites a stored Flare 1K selection to 2K and leaves the model when only 1K is entitled', async () => {
-    const kept = makeStore('flare-stored-1k')
-    kept.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' })
+  it('moves a stored Flare selection to Sunburst and falls back when its size is disallowed', async () => {
+    const kept = makeStore('flare-stored-4k')
+    kept.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K', effort: 'high' })
     const keptView = render(<Image2Chip {...chipProps({
       ...kept, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
       registerSubmitInterceptor: () => () => {},
     })} />)
     await waitFor(() => {
-      expect(kept.getState().model).toEqual({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '2K' })
+      expect(kept.getState().model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     })
     keptView.unmount()
 
     const dropped = makeStore('flare-only-1k-entitlement')
-    dropped.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '1K' })
+    dropped.actions.setModel({ model: 'gpt-image-2.6-flare', quality: 'hd', size: '4K', effort: 'high' })
     render(<Image2Chip {...chipProps({
       ...dropped, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
       registerSubmitInterceptor: () => () => {},
       useProjection: () => ({
-        'image2.model': ['gpt-image-2.6', 'gpt-image-2.6-flare'],
+        'image2.model': ['gpt-image-2.6', 'gpt-image-2.6-sunburst'],
         'image2.hdSize': ['1K'],
       }),
     })} />)
@@ -1518,12 +1516,12 @@ describe('Image2Chip intercept branches', () => {
 
   it('selects a permitted Nano Banana 2.1 size for a 4K-only account', async () => {
     const store = makeStore('nano-four-k-only')
-    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
     render(<Image2Chip {...chipProps({
       ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
       registerSubmitInterceptor: () => () => {},
       useProjection: () => ({
-        'image2.model': ['gpt-image-2', 'nano-banana-2.1'],
+        'image2.model': ['gpt-image-2.5', 'nano-banana-2.1'],
         'image2.hdSize': ['4K'],
       }),
     })} />)
@@ -1538,12 +1536,12 @@ describe('Image2Chip intercept branches', () => {
 
   it('does not apply Sunburst effort when no HD size is permitted', async () => {
     const store = makeStore('sunburst-no-hd-size')
-    store.actions.setModel({ model: 'gpt-image-2', quality: 'standard' })
+    store.actions.setModel({ model: 'gpt-image-2.5', quality: 'standard' })
     render(<Image2Chip {...chipProps({
       ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
       registerSubmitInterceptor: () => () => {},
       useProjection: () => ({
-        'image2.model': ['gpt-image-2', 'gpt-image-2.6-sunburst'],
+        'image2.model': ['gpt-image-2.5', 'gpt-image-2.6-sunburst'],
         'image2.hdSize': [],
       }),
     })} />)
@@ -1555,7 +1553,7 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '高' }))
 
     await waitFor(() => {
-      expect(store.getState().model).toEqual({ model: 'gpt-image-2', quality: 'standard' })
+      expect(store.getState().model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
     })
   })
 
@@ -1807,7 +1805,7 @@ describe('Image2Dock controls and history actions', () => {
     await waitFor(() => { expect(deleteJob).toHaveBeenCalledWith(item.jobId) })
     fireEvent.click(screen.getByRole('button', { name: '复用参数' }))
     await waitFor(() => { expect(store.getState().aspectRatio).toBe('16:9') })
-    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
     await waitFor(() => {
       expect(attachImages).toHaveBeenCalledWith([snapshot.slots[0]?.image])
     })
@@ -2788,7 +2786,7 @@ describe('composer inject closures', () => {
     expect(generate).toHaveBeenCalledWith({
       sessionId: 's1',
       prompt: 'p',
-      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
       returnOnStart: true,
@@ -2809,7 +2807,7 @@ describe('composer inject closures', () => {
     expect(generate).toHaveBeenCalledWith({
       sessionId: 's1',
       prompt: 'p',
-      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       aspectRatio: '9:16',
       variants: 1,
       returnOnStart: true,
@@ -3398,7 +3396,7 @@ describe('stores and templates', () => {
     const setModel = vi.fn()
     applyImage2Template(image2Template('tpl-transparent')!, { setTemplateId, setAspectRatio, setModel, setDraft })
     expect(setModel).toHaveBeenCalledWith({
-      model: 'gpt-image-2', quality: 'hd', size: '4K', background: 'transparent',
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
     })
     applyImage2Template({ id: 'old-nano', prompt: '旧模板', model: { model: 'nano-banana-2.1', quality: 'standard' } },
       { setTemplateId, setAspectRatio, setModel })

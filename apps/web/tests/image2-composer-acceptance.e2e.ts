@@ -27,7 +27,7 @@ it('accepts another draft while images and reference models are still running', 
         }
         const body = JSON.parse(Buffer.concat(chunks).toString()) as { prompt: string; model: string }
         received.push(body.prompt)
-        if (body.model !== 'gpt-image-2.6') await vendor.promise
+        if (body.model !== 'gpt-image-2.5') await vendor.promise
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify({ results: [{ url: `http://127.0.0.1:${String(port)}/image.png` }] }))
       } else if (request.method === 'GET' && request.url === '/image.png') {

@@ -59,7 +59,7 @@ export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
 
 /** Primary models available for new Image2 generations, in display order. */
 export const IMAGE2_ACTIVE_MODEL_CHOICES: readonly Image2ModelChoice[] =
-  IMAGE2_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'gpt-image-2.5-sunburst')
+  IMAGE2_MODEL_CHOICES.filter(model => model !== 'gpt-image-2' && model !== 'gpt-image-2.6-flare')
 
 const IMAGE2_REFERENCE_MODEL_CHOICES_V4 = [
   'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1',
@@ -73,7 +73,7 @@ export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)
 
 /** Reference models available for new Image2 comparisons, in result order. */
 export const IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES: readonly Image2ReferenceModelChoice[] =
-  IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'nano-banana-2')
+  IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'gpt-image-2' && model !== 'nano-banana-2')
 
 /**
  * Omit the primary from its reference comparison. GPT Image 2.6 Flare and
@@ -295,16 +295,15 @@ export type Image2JobEventModelV5 =
 export type Image2JobEventModelV6 =
   { readonly model: 'nano-banana-3'; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes
 
-/** The Image2 default is GPT Image 2.6 at 1K. */
+/** The Image2 default is GPT Image 2.5 at standard quality. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2.6',
-  quality: 'hd',
-  size: '1K',
+  model: 'gpt-image-2.5',
+  quality: 'standard',
 })
 
-/** The GPT Image 2 VIP route used by the transparent-background template. */
+/** The GPT Image 2.5 Sunburst route used by the transparent-background template. */
 export const IMAGE2_TRANSPARENT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2',
+  model: 'gpt-image-2.5-sunburst',
   quality: 'hd',
   size: '4K',
   background: 'transparent',
@@ -442,16 +441,22 @@ function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): sele
 
 /**
  * Move retired selections to a current model or resolution for a new run.
- * A retired transparent Sunburst selection uses the transparent template route.
+ * The GPT Image 2 VIP replacement preserves size and transparency.
  * @param selection - selection from a current request or durable record.
  * @returns the selection permitted for a new generation.
  */
 export function image2SelectionForNewRun(selection: Image2ModelSelection): Image2ModelSelection {
-  if (selection.model === 'gpt-image-2.5') return IMAGE2_DEFAULT_MODEL
-  if (selection.model === 'gpt-image-2.5-sunburst' && selection.quality === 'hd') {
-    if (selection.background === 'transparent') return IMAGE2_TRANSPARENT_MODEL
-    const effort = selection.effort === 'xhigh' || selection.effort === 'max' ? 'high' : selection.effort
-    return { ...selection, model: 'gpt-image-2.6-sunburst', ...effort === undefined ? {} : { effort } }
+  if (selection.model === 'gpt-image-2') {
+    if (selection.quality === 'standard') return IMAGE2_DEFAULT_MODEL
+    const { effort, ...route } = selection
+    return withDefaultImage2Effort({
+      ...route,
+      model: 'gpt-image-2.5-sunburst',
+      ...effort === undefined || effort === 'auto' ? {} : { effort },
+    })
+  }
+  if (selection.model === 'gpt-image-2.6-flare') {
+    return { ...selection, model: 'gpt-image-2.6-sunburst' }
   }
   if (selection.model === 'nano-banana-2.1' && selection.quality === 'standard') {
     return { ...selection, quality: 'hd', size: '2K' }

@@ -28,7 +28,7 @@ it.skipIf(designPath === undefined || photoPath === undefined || outputRoot === 
       const result = await scaffold.ctx.image2.generate({
         sessionId: session.id, prompt, images,
         aspectRatio: '1:1', variants: 1,
-        model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
       })
       if (!result.ok) throw new Error(result.error.code)
       const { snapshot, jobId } = result.value
