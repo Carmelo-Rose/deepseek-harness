@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.2/image2-retired-models/guide.md
+/:
+  en: 5537601f61d49787
+  zh: da4bc04523020dbd
+/migrate-image2-roles-from-gpt-image-2-5:
+  en: b0864ba652aa2726
+  zh: 6a05664ad3e74a68
+/migrate-image2-roles-from-gpt-image-2-5/change:
+  en: fc388ff309c5e488
+  zh: dc28547d8e183aa0
+/migrate-image2-roles-from-gpt-image-2-5/migration:
+  en: d0f979f1e0cec882
+  zh: b30f214c2d98abff

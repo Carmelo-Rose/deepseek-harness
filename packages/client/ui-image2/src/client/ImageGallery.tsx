@@ -26,8 +26,8 @@ import {
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
 import { useImage2Layers, type SplitImage2Layers } from './Image2Layers.tsx'
-import { image2RatioShape } from './constants.ts'
-import { image2ModelLabel, image2SelectModel } from './models.ts'
+import { IMAGE2_DEFAULT_MODEL, image2RatioShape } from './constants.ts'
+import { image2ModelLabel } from './models.ts'
 import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -732,36 +732,17 @@ function FailedTile({ slot, onRetry, t }: {
   )
 }
 
-/**
- * Vendor models unstable enough that a batch failure there should offer a
- * downgrade, rather than only the ordinary per-slot retry.
- */
-const UNSTABLE_MODELS: ReadonlySet<string> = new Set(['gpt-image-2.5-sunburst'])
-
-/** Downgrade targets offered when an unstable model's batch has failures — standard-quality only. */
-const DOWNGRADE_TARGETS = ['gpt-image-2.5'] as const
-
-/**
- * Offered when the job's own model is in {@link UNSTABLE_MODELS} and at least
- * one slot has failed: names the two steadier fallback models and, on
- * selection, hands every currently-failed index off to `onDowngrade` for an
- * in-place re-run — same prompt, references, and ratio, just a different model.
- */
-function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
-  jobModel: Image2ModelSelection
+/** Retry the failed slots of a retired Sunburst job with the standard model. */
+function DowngradeBanner({ failedIndices, onDowngrade, t }: {
   failedIndices: readonly number[]
   onDowngrade: (indices: readonly number[], selection: Image2ModelSelection) => void
   t: TranslateNS<'image2'>
 }) {
   const [open, setOpen] = useState(false)
-  const candidates = useMemo(
-    () => DOWNGRADE_TARGETS.map(model => image2SelectModel(jobModel, model)),
-    [jobModel],
-  )
-  const items: MenuEntry[] = candidates.map(candidate => ({
-    id: candidate.model,
-    label: image2ModelLabel(candidate, t),
-  }))
+  const items: MenuEntry[] = [{
+    id: IMAGE2_DEFAULT_MODEL.model,
+    label: image2ModelLabel(IMAGE2_DEFAULT_MODEL, t),
+  }]
   return (
     <div className={css.downgradeBanner}>
       <span className={css.downgradeBannerText}>{t('downgrade.banner', { count: failedIndices.length })}</span>
@@ -770,10 +751,9 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
         portal
         compact
         items={items}
-        onSelect={(id) => {
+        onSelect={() => {
           setOpen(false)
-          const selection = candidates.find(candidate => candidate.model === id)
-          if (selection !== undefined) onDowngrade(failedIndices, selection)
+          onDowngrade(failedIndices, IMAGE2_DEFAULT_MODEL)
         }}
         onClose={() => { setOpen(false) }}
         anchor={(
@@ -890,14 +870,14 @@ export function Image2SlotGallery({
     () => slots.filter(slot => slot.status === 'failed').map(slot => slot.index),
     [slots],
   )
-  const showDowngrade = jobModel !== undefined && onDowngrade !== undefined
-    && UNSTABLE_MODELS.has(jobModel.model) && failedIndices.length > 0
+  const showDowngrade = jobModel?.model === 'gpt-image-2.5-sunburst' && jobModel.background !== 'transparent'
+    && onDowngrade !== undefined && failedIndices.length > 0
 
   return (
     <div className={css.body}>
       {dock}
       {showDowngrade && (
-        <DowngradeBanner jobModel={jobModel} failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
+        <DowngradeBanner failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
       )}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
         {slots.map(slot => slot.image !== undefined

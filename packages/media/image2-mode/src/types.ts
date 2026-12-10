@@ -45,18 +45,21 @@ export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 export type Image2SlotCount = Image2VariantCount | 3 | 5 | 7
 
 /**
- * The models Image2 shows, in display order. These are UI identities, not
- * vendor model ids: `resolveImage2Model` maps one selection onto the vendor
- * model (`-vip` variants included), so the UI never has to name a variant the
- * user did not ask for.
+ * Model identities accepted in saved selections and entitlement policies.
+ * Active selection uses {@link IMAGE2_ACTIVE_MODEL_CHOICES}. Vendor variants
+ * are resolved by {@link resolveImage2Model}.
  */
 export const IMAGE2_MODEL_CHOICES = [
   'gpt-image-2', 'gpt-image-2.5', 'gpt-image-2.5-sunburst', 'gpt-image-2.6',
   'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'nano-banana-2.1', 'nano-banana-3',
 ] as const
 
-/** One model the Image2 UI offers. */
+/** One current or historical Image2 model identity. */
 export type Image2ModelChoice = (typeof IMAGE2_MODEL_CHOICES)[number]
+
+/** Primary models available for new Image2 generations, in display order. */
+export const IMAGE2_ACTIVE_MODEL_CHOICES: readonly Image2ModelChoice[] =
+  IMAGE2_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'gpt-image-2.5-sunburst')
 
 /** Reference ids accepted by snapshots and entitlements, including retired ids. */
 export const IMAGE2_REFERENCE_MODEL_CHOICES = [
@@ -66,28 +69,21 @@ export const IMAGE2_REFERENCE_MODEL_CHOICES = [
 /** One reference id accepted in current or historical Image2 results. */
 export type Image2ReferenceModelChoice = (typeof IMAGE2_REFERENCE_MODEL_CHOICES)[number]
 
+/** Reference models available for new Image2 comparisons, in result order. */
+export const IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES: readonly Image2ReferenceModelChoice[] =
+  IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'gpt-image-2.5' && model !== 'nano-banana-2')
+
 /**
- * Active reference models one primary comparison calls, in result order.
- * Every primary omits itself. GPT Image 2 additionally keeps GPT Image 2.5;
- * GPT Image 2.5 and GPT Image 2.6 keep each other. A variant that shares a
- * family route omits that family's reference id instead of itself: GPT Image
- * 2.5 Sunburst omits GPT Image 2.5, and the GPT Image 2.6 Flare and Sunburst
- * routes omit GPT Image 2.6. All of them also call Nano Banana Fast, Nano
- * Banana 2 Lite, and Nano Banana 2.1, except a Nano Banana 2.1 primary, which
- * omits itself. The Sunburst and Flare variants are not reference ids. The
- * retired Nano Banana 2 id remains accepted for historical results but is not
- * called.
+ * Omit the primary from its reference comparison. GPT Image 2.6 Flare and
+ * Sunburst omit the GPT Image 2.6 reference for their family.
  * @param primary - the job's primary model.
- * @returns the reference models this run calls.
+ * @returns the reference models this run can call.
  */
 export function image2ReferenceChoices(primary: Image2ModelChoice): readonly Image2ReferenceModelChoice[] {
-  const excluded =
-    primary === 'gpt-image-2.5-sunburst'
-      ? 'gpt-image-2.5'
-      : primary === 'gpt-image-2.6-flare' || primary === 'gpt-image-2.6-sunburst'
-        ? 'gpt-image-2.6'
-        : primary
-  return IMAGE2_REFERENCE_MODEL_CHOICES.filter(model => model !== 'nano-banana-2' && model !== excluded)
+  const excluded = primary === 'gpt-image-2.6-flare' || primary === 'gpt-image-2.6-sunburst'
+    ? 'gpt-image-2.6'
+    : primary
+  return IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES.filter(model => model !== excluded)
 }
 
 /**
@@ -285,10 +281,19 @@ export type Image2JobEventModelV5 =
 export type Image2JobEventModelV6 =
   { readonly model: 'nano-banana-3'; readonly quality: 'hd'; readonly size: Image2HdSize } & Image2ModelAxes
 
-/** The Image2 default: GPT Image 2.5 at standard quality, opaque, vendor-default effort. */
+/** The Image2 default is GPT Image 2.6 at 1K. */
 export const IMAGE2_DEFAULT_MODEL: Image2ModelSelection = Object.freeze({
-  model: 'gpt-image-2.5',
-  quality: 'standard',
+  model: 'gpt-image-2.6',
+  quality: 'hd',
+  size: '1K',
+})
+
+/** The GPT Image 2 VIP route used by the transparent-background template. */
+export const IMAGE2_TRANSPARENT_MODEL: Image2ModelSelection = Object.freeze({
+  model: 'gpt-image-2',
+  quality: 'hd',
+  size: '4K',
+  background: 'transparent',
 })
 
 /** One selection resolved to the vendor call it makes. */
@@ -394,7 +399,7 @@ export function isImage2ModelSelection(selection: unknown): selection is Image2M
 }
 
 /**
- * Validate a durable selection, including retired Nano Banana resolution tiers.
+ * Validate a durable selection, including retired models and resolution tiers.
  * @param selection - candidate stored selection.
  * @returns whether a history row, template, or event may carry it.
  */
@@ -405,7 +410,8 @@ export function isImage2StoredModelSelection(selection: unknown): selection is I
 function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): selection is Image2ModelSelection {
   if (typeof selection !== 'object' || selection === null) return false
   const { model, quality, size, background, effort } = selection as Record<string, unknown>
-  if (typeof model !== 'string' || !(IMAGE2_MODEL_CHOICES as readonly string[]).includes(model)) return false
+  const models = acceptLegacy ? IMAGE2_MODEL_CHOICES : IMAGE2_ACTIVE_MODEL_CHOICES
+  if (typeof model !== 'string' || !models.some(choice => choice === model)) return false
   // The optional axes are validated by value only — support is model-dependent
   // and the capability lists are provisional, so the wire stays permissive.
   if (background !== undefined && background !== 'transparent') return false
@@ -421,12 +427,18 @@ function isImage2SelectionRoute(selection: unknown, acceptLegacy: boolean): sele
 }
 
 /**
- * Convert retired Nano Banana 2.1 standard and Nano Banana 3 1K selections to 2K.
- * Other selections and optional axes are preserved.
+ * Move retired selections to a current model or resolution for a new run.
+ * A retired transparent Sunburst selection uses the transparent template route.
  * @param selection - selection from a current request or durable record.
  * @returns the selection permitted for a new generation.
  */
 export function image2SelectionForNewRun(selection: Image2ModelSelection): Image2ModelSelection {
+  if (selection.model === 'gpt-image-2.5') return IMAGE2_DEFAULT_MODEL
+  if (selection.model === 'gpt-image-2.5-sunburst' && selection.quality === 'hd') {
+    if (selection.background === 'transparent') return IMAGE2_TRANSPARENT_MODEL
+    const effort = selection.effort === 'xhigh' || selection.effort === 'max' ? 'high' : selection.effort
+    return { ...selection, model: 'gpt-image-2.6-sunburst', ...effort === undefined ? {} : { effort } }
+  }
   if ((selection.model === 'nano-banana-2.1' && selection.quality === 'standard')
     || (selection.model === 'nano-banana-3' && selection.size === '1K')) {
     return { ...selection, quality: 'hd', size: '2K' }

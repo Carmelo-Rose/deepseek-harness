@@ -30,8 +30,8 @@ import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import { addMinisoLogo } from './miniso-logo.ts'
 import {
-  IMAGE2_DEFAULT_MODEL, IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
-  IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
+  IMAGE2_ACTIVE_MODEL_CHOICES, IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_DEFAULT_MODEL,
+  IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
   image2SlotReferences, image2SelectionForNewRun, isImage2ModelSelection, isImage2StoredModelSelection,
@@ -325,21 +325,20 @@ function referenceModelCharges(model: Image2ReferenceModelChoice): readonly Enti
 }
 
 /**
- * Resolve the default selection this composition may actually run. The shipped
- * default is `gpt-image-2.5` at standard quality; a composition that forbids that
- * model would otherwise have `resolveSelection(undefined)` hand back a value
- * the very next check refuses, so the default follows the permitted set: the
- * first permitted model, at standard quality when it takes one, otherwise at
- * its first permitted HD size.
+ * Prefer GPT Image 2.6 at 1K when the account can run it. Otherwise choose
+ * the first active model at its first permitted quality.
  * @param policy - the composition's entitlement policy, absent when unmounted.
  * @returns a selection the composition permits, or the shipped default when unrestricted.
  */
 function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): Image2ModelSelection {
   if (policy === undefined) return IMAGE2_DEFAULT_MODEL
-  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)) return IMAGE2_DEFAULT_MODEL
+  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)
+    && (IMAGE2_DEFAULT_MODEL.quality === 'standard' || policy.isAllowed('image2.hdSize', IMAGE2_DEFAULT_MODEL.size))) {
+    return IMAGE2_DEFAULT_MODEL
+  }
   const models = policy.allowedOf('image2.model')
   const hdSizes = policy.allowedOf('image2.hdSize')
-  for (const model of IMAGE2_MODEL_CHOICES) {
+  for (const model of IMAGE2_ACTIVE_MODEL_CHOICES) {
     if (!models.includes(model)) continue
     const capability = IMAGE2_MODEL_CAPABILITIES[model]
     if (capability.supportsStandard) return Object.freeze({ model, quality: 'standard' as const })
@@ -1141,7 +1140,7 @@ export class Image2ModeService extends TypertRemoteService {
    * @param input - the live Session and the already-resolved run parameters.
    * @returns the terminal snapshot of the new job.
    */
-  private async startJob(input: {
+  private async startJob({ referenceModels, ...job }: {
     session: Session
     sessionId: SessionId
     prompt: string
@@ -1156,6 +1155,8 @@ export class Image2ModeService extends TypertRemoteService {
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
+    const activeReferences = referenceModels?.filter(model => IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES.includes(model))
+    const input = { ...job, ...activeReferences === undefined ? {} : { referenceModels: activeReferences } }
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
     const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true)

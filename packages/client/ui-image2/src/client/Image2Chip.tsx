@@ -8,7 +8,9 @@ import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepsee
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { EncodedImageAttachment, ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { Image2Effort, Image2HdSize, Image2ModelChoice, Image2ReferenceModelChoice } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun, resolveImage2Model } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun, image2SupportsBackground, resolveImage2Model,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type {
@@ -160,10 +162,12 @@ export function Image2Chip({
     if (storedIncludeReferenceModels && availableReferences.length === 0) actions.setIncludeReferenceModels(false)
     if (storedReferenceModels !== null) {
       const allowed = storedReferenceModels.filter(choice => entitlements.referenceModels.includes(choice)
-        && choice !== 'nano-banana-2'
         && (choice !== 'gpt-image-2.6' || entitlements.hdSizes.includes('1K'))
         && (choice !== 'nano-banana-2.1' || entitlements.hdSizes.includes('2K')))
-      if (allowed.length !== storedReferenceModels.length) actions.setReferenceModels(allowed)
+      if (allowed.length !== storedReferenceModels.length) {
+        actions.setReferenceModels(allowed)
+        if (allowed.length === 0) actions.setIncludeReferenceModels(false)
+      }
     }
   }, [storedIncludeReferenceModels, storedReferenceModels, availableReferences.length, entitlements, actions])
   // A stored selection can outlive the entitlement that allowed it — a
@@ -208,13 +212,14 @@ export function Image2Chip({
   // interceptor registration does not re-run on every parameter change.
   const template = image2TemplateCard(cards, templateId)
   type Image2SendState = Pick<Image2ModeState, 'model' | 'includeReferenceModels' | 'referenceModels' | 'aspectRatio' | 'variants' | 'edgeMode'>
-    & { active: boolean; template: Image2TemplateCard | undefined }
-  const stateRef = useRef<Image2SendState>({
+    & { active: boolean; template: Image2TemplateCard | undefined; transparentReady: boolean }
+  const sendState: Image2SendState = {
     active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
-  })
-  stateRef.current = {
-    active, template, model, includeReferenceModels, referenceModels: storedReferenceModels, aspectRatio, variants, edgeMode,
+    transparentReady: model.background === 'transparent' && image2SupportsBackground(model)
+      && isImage2SelectionPermitted(model, entitlements),
   }
+  const stateRef = useRef(sendState)
+  stateRef.current = sendState
   const structured = template?.structuredMode !== undefined
   const logoTemplate = templateId === IMAGE2_MINISO_LOGO_TEMPLATE_ID
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
@@ -280,6 +285,9 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
+        if (selected?.kind === 'builtin' && selected.id === 'tpl-transparent' && !state.transparentReady) {
+          return { kind: 'error', text: t('submit.error.transparentUnavailable') }
+        }
         const prompt = request.text.trim() === ''
           ? (selected?.prompt ?? '')
           : request.text
