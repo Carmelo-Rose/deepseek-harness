@@ -68,9 +68,7 @@ export function Image2JobNode({
   const logoJob = snapshot.model === IMAGE2_MINISO_LOGO_OPERATION
   const displayPrompt = logoJob && (prompt === '添加 MINISO Logo' || prompt === '添加Logo')
     ? t('template.tpl-miniso-logo.title') : prompt
-  const jobModel: Image2ModelSelection = model ?? (snapshot.model === 'gpt-image-2.5'
-    ? { model: 'gpt-image-2.5', quality: 'standard' }
-    : IMAGE2_DEFAULT_MODEL)
+  const jobModel = model ?? IMAGE2_DEFAULT_MODEL
   const cardRef = useRef<HTMLDivElement | null>(null)
   const revealed = useRef(false)
   const [editing, setEditing] = useState(false)

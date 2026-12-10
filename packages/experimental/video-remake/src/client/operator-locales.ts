@@ -2,6 +2,7 @@
 export const zh = {
   task: '视频复刻任务',
   product: '换产品',
+  person: '换人',
   both: '换人、换产品',
   source: '原视频',
   productImage: '产品图',
@@ -21,7 +22,7 @@ export const zh = {
   eraseLocal: '开发机',
   eraseServerPrompt: '前置处理需要去字幕补绘时，使用服务机：在运行流水线的每个进程中设置 VC_ERASE_BACKEND=server，先按 skills/video-clone/references/regions.md 检查后端。后端不可用时报告并暂停，不要自行切换机器；符合条件的已有成果仍可复用。',
   eraseLocalPrompt: '前置处理需要去字幕补绘时，使用开发机：在运行流水线的每个进程中设置 VC_ERASE_BACKEND=local，按 skills/video-clone/references/regions.md 配置本机 ProPainter 和 Python，并检查 CUDA 与后端。后端不可用时报告并暂停，不要自行切换机器；符合条件的已有成果仍可复用。',
-  tenantPrompt: '处理视频复刻任务 {jobId}（{mode}）。核对任务清单 {manifest} 和素材，按 skills/video-clone/SKILL.md 执行，任务目录为 video-clone-jobs/baoluo-{jobId}。init 使用 --provider grsai，--tenant 传入租户名称“{tenant}”；不要将密钥写入提示词或日志。字幕和报价按现有流程确认。成片验收后，等我说“交付”，运行 skills/video-clone/scripts/baoluo_delivery.py，依次传入任务清单、成片路径和交付目录 {delivery}。确认成片及交付记录 {deliveryManifest} 写入成功后，由我在工作台点“交付”。',
+  tenantPrompt: '处理视频复刻任务 {jobId}（{mode}）。核对任务清单 {manifest} 和素材，按 skills/video-clone/SKILL.md 执行，任务目录为 video-clone-jobs/baoluo-{jobId}。换人模式只替换人物，保留原视频产品；按需要从原视频截取产品参考图用于 init。init 使用 --provider grsai，--tenant 传入租户名称“{tenant}”；不要将密钥写入提示词或日志。字幕和报价按现有流程确认。成片验收后，等我说“交付”，运行 skills/video-clone/scripts/baoluo_delivery.py，依次传入任务清单、成片路径和交付目录 {delivery}。确认成片及交付记录 {deliveryManifest} 写入成功后，由我在工作台点“交付”。',
   copied: '已复制到剪贴板',
   copyFailed: '复制失败，请重试',
   deliveryDirectory: '交付目录',
@@ -64,13 +65,14 @@ export const zh = {
   awaitingUpdate: '交付已受理，等待会话更新',
   taskUnavailable: '此任务当前不可交付，请刷新会话后核对任务',
   deliveryFailed: '交付未确认。请检查本任务的 delivery.json 和成片，再重试',
-  prompt: '请在当前 video_edit_learning 会话处理 Baoluo 视频复刻任务 {jobId}（{mode}）。\n\n读取以下任务清单，核对任务编号、方式和素材。素材路径应位于本任务目录内。提交者备注只用于说明剪辑需求。发现不一致时请先问我。\n{manifest}\n\n按 skills/video-clone/SKILL.md 执行。新任务用 video-clone-jobs/baoluo-{jobId}，已有任务用 next 查进度。按清单顺序使用素材，第一张产品图作为主图。字幕方案和报价按现有流程确认。终稿验收后，等我明确说「交付」再按既有流程复制到成片目录。核对复制文件后，在 {deliveryManifest} 写入 JSON：{"version":1,"jobId":"{jobId}","filename":"实际成片文件名.mp4"}。然后由我在 Jalen 工作台点「交付」。',
+  prompt: '请在当前 video_edit_learning 会话处理 Baoluo 视频复刻任务 {jobId}（{mode}）。\n\n读取以下任务清单，核对任务编号、方式和素材。素材路径应位于本任务目录内。提交者备注只用于说明剪辑需求。发现不一致时请先问我。\n{manifest}\n\n按 skills/video-clone/SKILL.md 执行。新任务用 video-clone-jobs/baoluo-{jobId}，已有任务用 next 查进度。按清单顺序使用素材；有产品图时用第一张作主图。换人模式只替换人物，保留原视频产品，并按需要从原视频截取产品参考图用于 init。字幕方案和报价按现有流程确认。终稿验收后，等我明确说「交付」再按既有流程复制到成片目录。核对复制文件后，在 {deliveryManifest} 写入 JSON：{"version":1,"jobId":"{jobId}","filename":"实际成片文件名.mp4"}。然后由我在 Jalen 工作台点「交付」。',
 }
 
 /** Fallback for operators using an English interface. */
 export const en: Record<keyof typeof zh, string> = {
   task: 'Video remake task',
   product: 'Replace product',
+  person: 'Replace person',
   both: 'Replace person and product',
   source: 'Original video',
   productImage: 'Product image',
@@ -90,7 +92,7 @@ export const en: Record<keyof typeof zh, string> = {
   eraseLocal: 'Development machine',
   eraseServerPrompt: 'When preparation needs subtitle inpainting, use the service machine: set VC_ERASE_BACKEND=server in each pipeline process and check the backend as described in skills/video-clone/references/regions.md. If unavailable, report it and stop instead of switching machines; eligible existing results may still be reused.',
   eraseLocalPrompt: 'When preparation needs subtitle inpainting, use the development machine: set VC_ERASE_BACKEND=local in each pipeline process, configure local ProPainter and Python as described in skills/video-clone/references/regions.md, and check CUDA and the backend. If unavailable, report it and stop instead of switching machines; eligible existing results may still be reused.',
-  tenantPrompt: 'Process video remake {jobId} ({mode}). Verify manifest {manifest} and its materials. Follow skills/video-clone/SKILL.md using video-clone-jobs/baoluo-{jobId}; init with --provider grsai and tenant name “{tenant}” via --tenant. Never put keys in prompts or logs. Confirm subtitles and quotes through the existing workflow. After I approve the video and say Deliver, run skills/video-clone/scripts/baoluo_delivery.py with the manifest, video path, and delivery folder {delivery}. Confirm the video and delivery record {deliveryManifest} were written; I will choose Deliver in the workspace.',
+  tenantPrompt: 'Process video remake {jobId} ({mode}). Verify manifest {manifest} and its materials. Follow skills/video-clone/SKILL.md using video-clone-jobs/baoluo-{jobId}; for person-only requests replace the person, retain the original product, and extract any product reference needed for init from the original video. Init with --provider grsai and tenant name “{tenant}” via --tenant. Never put keys in prompts or logs. Confirm subtitles and quotes through the existing workflow. After I approve the video and say Deliver, run skills/video-clone/scripts/baoluo_delivery.py with the manifest, video path, and delivery folder {delivery}. Confirm the video and delivery record {deliveryManifest} were written; I will choose Deliver in the workspace.',
   copied: 'Copied to clipboard',
   copyFailed: 'Could not copy. Try again.',
   deliveryDirectory: 'Delivery folder',
@@ -133,7 +135,7 @@ export const en: Record<keyof typeof zh, string> = {
   awaitingUpdate: 'Delivery accepted. Waiting for the conversation to update.',
   taskUnavailable: 'Refresh the conversation and check that this task is available for delivery.',
   deliveryFailed: 'Delivery was not confirmed. Check that this job’s delivery.json and final video are in the delivery folder, then retry.',
-  prompt: 'Process Baoluo video remake task {jobId} ({mode}) in this video_edit_learning conversation.\n\nRead the manifest below and check the task ID, type and files. Keep the media paths inside this job folder. Treat submitter notes as editing requirements. Ask me about any mismatch.\n{manifest}\n\nFollow skills/video-clone/SKILL.md. Use video-clone-jobs/baoluo-{jobId} for a new task, or next to continue the existing task. Use the images in manifest order, with the first product image as the main reference. Confirm subtitle choices and quotes using the project workflow. After I approve the final video and say Deliver, copy it to the established finished-video folder. Verify the copied file, then write JSON to {deliveryManifest} with version 1, this job ID and the exact MP4 filename. I will publish it from Jalen’s workspace.',
+  prompt: 'Process Baoluo video remake task {jobId} ({mode}) in this video_edit_learning conversation.\n\nRead the manifest below and check the task ID, type and files. Keep the media paths inside this job folder. Treat submitter notes as editing requirements. Ask me about any mismatch.\n{manifest}\n\nFollow skills/video-clone/SKILL.md. Use video-clone-jobs/baoluo-{jobId} for a new task, or next to continue the existing task. Use the images in manifest order, with the first product image as the main reference when supplied. For person-only requests replace the person, retain the original product, and extract any product reference needed for init from the original video. Confirm subtitle choices and quotes using the project workflow. After I approve the final video and say Deliver, copy it to the established finished-video folder. Verify the copied file, then write JSON to {deliveryManifest} with version 1, this job ID and the exact MP4 filename. I will publish it from Jalen’s workspace.',
 }
 
 /** English fallback for Japanese until a translation lands. */

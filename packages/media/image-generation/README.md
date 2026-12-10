@@ -79,7 +79,7 @@ An async submission whose response is lost or lacks a usable image or task id se
 
 Nano Banana 3 transparent generation uses the Gemini-format API and requires a PNG with actual transparency. The Grsai Gemini-compatible API uses the existing MONO_IMAGE credentials. Set `MONO_IMAGE_NANO_GRSAI_MODEL` if the Grsai model name differs from `gemini-nano-banana-3`.
 
-`MONO_IMAGE_NANO_ALPHA_PROVIDER` and `MONO_IMAGE_NANO_LAYERS_PROVIDER` each accept `auto`, `grsai`, or `google`. Auto tries the configured Grsai route first and moves to Google only on an explicit unsupported-route response. The Host waits for results from either native provider. Ordinary Nano Banana 3 generation uses the standard Grsai JSON or async transport.
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` and `MONO_IMAGE_NANO_LAYERS_PROVIDER` accept `auto`, `grsai`, or `google`. Auto tries the configured Grsai route first and can move to Google if the submission explicitly rejects the route before accepting a task. Grsai layer splitting submits `nano-banana-3` at 2K through `/v1/api/generate` and collects the complete async result. The Host puts the sole opaque PNG first and preserves the order of the transparent foregrounds. With the standard 180-second generation timeout, layer splitting has 360 seconds. A different configured timeout also applies to layer splitting.
 
 For Google, set `GOOGLE_CLOUD_PROJECT` and configure Application Default Credentials for Vertex AI on the service process. The optional `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` stores layers in the `dsh-image2-layers/` prefix of an existing Cloud Storage bucket. Grant the service account permission to write and read those objects, and configure lifecycle cleanup for the prefix.
 

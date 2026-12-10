@@ -32,7 +32,7 @@ import { addMinisoLogo } from './miniso-logo.ts'
 import {
   IMAGE2_ACTIVE_MODEL_CHOICES, IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_DEFAULT_MODEL,
   IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
-  IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices,
+  IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices, image2ReferenceSize,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_VARIANT_COUNTS, image2JobEventDataOf, image2JobEventValueOf,
   image2SlotReferences, image2SelectionForNewRun, isImage2ModelSelection, isImage2StoredModelSelection,
   resolveImage2Model, withDefaultImage2Effort,
@@ -316,26 +316,22 @@ function image2Charges(selection: Image2ModelSelection): readonly EntitlementCha
 
 /** Hidden-model and HD-size charges for one reference image. */
 function referenceModelCharges(model: Image2ReferenceModelChoice): readonly EntitlementCharge[] {
+  const size = image2ReferenceSize(model)
   return Object.freeze([
     { key: 'image2.referenceModel' as const, value: model },
-    ...model === 'gpt-image-2.6' ? [{ key: 'image2.hdSize' as const, value: '1K' }] : [],
-    ...model === 'nano-banana-2' ? [{ key: 'image2.hdSize' as const, value: '4K' }] : [],
-    ...model === 'nano-banana-2.1' ? [{ key: 'image2.hdSize' as const, value: '2K' }] : [],
+    ...size === undefined ? [] : [{ key: 'image2.hdSize' as const, value: size }],
   ])
 }
 
 /**
- * Prefer GPT Image 2.6 at 1K when the account can run it. Otherwise choose
+ * Prefer GPT Image 2.5 Standard when the account can run it. Otherwise choose
  * the first active model at its first permitted quality.
  * @param policy - the composition's entitlement policy, absent when unmounted.
  * @returns a selection the composition permits, or the shipped default when unrestricted.
  */
 function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): Image2ModelSelection {
   if (policy === undefined) return IMAGE2_DEFAULT_MODEL
-  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)
-    && (IMAGE2_DEFAULT_MODEL.quality === 'standard' || policy.isAllowed('image2.hdSize', IMAGE2_DEFAULT_MODEL.size))) {
-    return IMAGE2_DEFAULT_MODEL
-  }
+  if (policy.isAllowed('image2.model', IMAGE2_DEFAULT_MODEL.model)) return IMAGE2_DEFAULT_MODEL
   const models = policy.allowedOf('image2.model')
   const hdSizes = policy.allowedOf('image2.hdSize')
   for (const model of IMAGE2_ACTIVE_MODEL_CHOICES) {
@@ -1260,15 +1256,25 @@ export class Image2ModeService extends TypertRemoteService {
     const { session, selection, generationPrompt } = input
     const mainDenial = this.admitEntitlements(selection, input.variants)
     const policy = this.entitlements
-    const referenceChoices = image2ReferenceChoices(selection.model).filter(model =>
-      (input.referenceModels === undefined || input.referenceModels.includes(model))
-      && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
-        && (model !== 'gpt-image-2.6' || policy.isAllowed('image2.hdSize', '1K'))
-        && (model !== 'nano-banana-2.1' || policy.isAllowed('image2.hdSize', '2K')))),
-    )
+    const referenceChoices = image2ReferenceChoices(selection.model).filter((model) => {
+      const size = image2ReferenceSize(model)
+      return (input.referenceModels === undefined || input.referenceModels.includes(model))
+        && (policy === undefined || (policy.isAllowed('image2.referenceModel', model)
+          && (size === undefined || policy.isAllowed('image2.hdSize', size))))
+    })
+    // Primary slots and comparisons can draw from the same size quota.
+    const reservedSizes = new Map<Image2HdSize, number>()
+    if (mainDenial === undefined && selection.quality === 'hd') reservedSizes.set(selection.size, input.variants)
     const referenceModels: Image2ReferenceModelResult[] = referenceChoices.map((model): Image2ReferenceModelResult => {
-      const denial = this.entitlements?.check(referenceModelCharges(model), 1)
-      if (denial === undefined) return { model, status: 'generating' as const }
+      const size = image2ReferenceSize(model)
+      const sizeCount = size === undefined ? 0 : (reservedSizes.get(size) ?? 0) + 1
+      const modelDenial = policy?.check([{ key: 'image2.referenceModel', value: model }], 1)
+      const denial = modelDenial ?? (size === undefined ? undefined
+        : policy?.check([{ key: 'image2.hdSize', value: size }], sizeCount))
+      if (denial === undefined) {
+        if (size !== undefined) reservedSizes.set(size, sizeCount)
+        return { model, status: 'generating' as const }
+      }
       // `quota` is not shown as a vendor or local tag. A forbidden model is config.
       return denial.reason === 'quota-exhausted'
         ? { model, status: 'failed' as const, error: quotaDenialText(), errorSource: 'quota' as const }
@@ -1353,6 +1359,7 @@ export class Image2ModeService extends TypertRemoteService {
       if (initialResult === undefined || initialResult.status === 'failed') return
       await recordOnce()
       const slotRefs = image2SlotReferences(input.references, input.slotMasterCount, 0)
+      const imageSize = image2ReferenceSize(model)
       let run: ImageGenerationRun | undefined
       let terminal: ImageGenerationSnapshot
       try {
@@ -1361,9 +1368,7 @@ export class Image2ModeService extends TypertRemoteService {
           aspectRatio: input.aspectRatio,
           variants: 1,
           model,
-          ...(model === 'gpt-image-2.6' ? { imageSize: '1K' as const } : {}),
-          ...(model === 'nano-banana-2' ? { imageSize: '4K' as const } : {}),
-          ...(model === 'nano-banana-2.1' ? { imageSize: '2K' as const } : {}),
+          ...imageSize === undefined ? {} : { imageSize },
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
         }, {
           partOfBatch,

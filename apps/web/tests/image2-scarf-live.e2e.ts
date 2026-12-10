@@ -25,7 +25,7 @@ it.skipIf(productPath === undefined || outputDir === undefined)(
         aspectRatio: template.aspectRatio!,
         variants: 4,
         slotMasterCount: 4,
-        model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
+        model: { model: 'gpt-image-2.5', quality: 'standard' },
         // Host admission sniffs the uploaded bytes; the file must be a supported raster.
         images: [...template.baseImages!, { mediaType: 'image/png', data: product.toString('base64') }],
       })

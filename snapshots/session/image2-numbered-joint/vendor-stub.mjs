@@ -1,6 +1,6 @@
 /**
- * Local HTTP stand-in that records the model, size and reference count of each
- * generate POST before returning HTTP 500.
+ * Local HTTP stand-in that records generation requests and serves the
+ * asynchronous layer stack in foreground-first order.
  */
 
 import { createServer } from 'node:http'
@@ -8,6 +8,9 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const name = 'image2-vendor-stub'
+
+const background = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP89esXAwMDAA60AvChdriEAAAAAElFTkSuQmCC', 'base64')
+const foreground = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGO4w8Dwn4GBgQEAC+QB3AurgmQAAAAASUVORK5CYII=', 'base64')
 
 /** @type {{ path: string, imageCount: number, model?: string, imageSize?: string }[]} */
 const posts = []
@@ -22,6 +25,23 @@ function publish() {
  */
 export function apply(ctx) {
   const server = createServer((request, response) => {
+    const address = server.address()
+    if (process.env.DSH_IMAGE2_DISPATCH_CASE === 'layers' && address !== null && typeof address !== 'string') {
+      if (request.method === 'GET' && request.url === '/v1/api/result?id=fixture-layer-task') {
+        const base = `http://127.0.0.1:${address.port}`
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({
+          status: 'succeeded',
+          results: [{ url: `${base}/foreground.png` }, { url: `${base}/background.png` }],
+        }))
+        return
+      }
+      if (request.method === 'GET' && (request.url === '/foreground.png' || request.url === '/background.png')) {
+        response.writeHead(200, { 'content-type': 'image/png' })
+        response.end(request.url === '/foreground.png' ? foreground : background)
+        return
+      }
+    }
     const chunks = []
     request.on('data', (chunk) => { chunks.push(chunk) })
     request.on('end', () => {
@@ -37,6 +57,11 @@ export function apply(ctx) {
       }
       posts.push(post)
       publish()
+      if (process.env.DSH_IMAGE2_DISPATCH_CASE === 'layers' && request.method === 'POST' && request.url === '/v1/api/generate') {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ id: 'fixture-layer-task', status: 'running' }))
+        return
+      }
       response.writeHead(500, { 'content-type': 'application/json' })
       response.end(JSON.stringify({ error: 'local stub refuses vendor generation' }))
     })
