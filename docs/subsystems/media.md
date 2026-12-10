@@ -69,7 +69,7 @@ interface ImageGenerationRequest {
   readonly quality?: ImageQuality
   /**
    * Background treatment. Omit for an ordinary opaque scene; `transparent`
-   * asks for an alpha background and is VIP-model only. Forwarded as-is.
+   * asks for an alpha background on a model that supports it.
    */
   readonly background?: ImageBackground
 }

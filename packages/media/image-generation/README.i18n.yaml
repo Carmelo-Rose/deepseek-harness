@@ -18,8 +18,11 @@
   en: 1bfa1a3fd936f464
   zh: ea4846f648a194ae
 /deepseek-ai-dsh-image-generation/config:
-  en: 05913e7a8da5266e
-  zh: 2d96249f0bd533ff
+  en: 5fe64d4dcb08b979
+  zh: ab4f22ffd72aabf2
+/deepseek-ai-dsh-image-generation/nano-banana-3-transparency-and-layers:
+  en: e8a3452b14762347
+  zh: ea83dbda500815d7
 /deepseek-ai-dsh-image-generation/model-experience:
   en: a3ef58d312d32192
   zh: 5a71f292bb62201a
@@ -32,6 +35,3 @@
 /deepseek-ai-dsh-image-generation/known-limitations-and-deferred-work/dev-note:
   en: acda0c7231a22f33
   zh: 2528aa6b3e63ec5c
-/deepseek-ai-dsh-image-generation/nano-banana-3-transparency-and-layers:
-  en: 7b5bcd2d4fdba0d5
-  zh: ab0eb24b87ae28bb

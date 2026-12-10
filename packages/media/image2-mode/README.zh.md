@@ -97,6 +97,12 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 
 每次提交的拆分记录为一条 `image2/split`：branded `splitId`、源图引用、使用的框，以及同序的已提交分镜。它在全部分镜存好之后只写一次，于是重新打开 Session 的读者是从日志重建同一张卡片，而不是依赖浏览器留下的东西。每条 `image2/job-*` 携带 branded `jobId`、整轮 snapshot 检查点以及请求回显（prompt、可选的编译后 `generationPrompt`、`model` 选择、可选的 `includeReferenceModels` 与 `referenceModels`、比例和张数）。GPT Image 2 使用可选的 `modelV2` 字段，Nano Banana 2.1 使用可选的 `modelV3` 字段，GPT Image 2.6 使用可选的 `modelV4` 字段；原有 `model`、`modelV2` 与 `modelV3` 的字面量集合保持不变，旧读取方可以忽略扩展字段。Nano Banana 3 使用任务或重试槽位上的可选字段 `modelV6`。可选的参考模型检查点在相同事件流中保留各模型状态和已提交图片。含 GPT Image 2.6 参考的任务写入 `referenceModelsV4`。含 Nano Banana 2.1 参考且不含 GPT Image 2.6 的任务写入 `referenceModelsV3`。含 GPT Image 2.5 参考且不含这两个 id 的任务写入 `referenceModelsV2`。其余任务沿用 `referenceModels`。当前读取方按 `referenceModelsV4`、`referenceModelsV3`、`referenceModelsV2`、`referenceModels` 的顺序归一；旧版读取方可忽略扩展字段，仍能展示主结果。较旧事件没有这些可选字段时仍可读取。每条信封带 `ignorable: true`。不提升 `SESSION_FORMAT_VERSION`。start/end 立即发布；progress 供 animation-frame Conversation Node 使用。该事件族不进入模型请求。
 
+## 拆分图片图层
+
+在 Image2 组图模式下，从已有结果选择「拆分图层」，或从 Image2 菜单选择「上传图片拆分」。两个入口都通过 `splitLayers` 提交一张源图。Host 核对 Nano Banana 3 的 2K 权益，检查图层透明度并保存对齐的图层。读者可在原图、叠放效果和单层之间切换，并逐层导出 PNG。图层组及实际供应商写入可忽略的 `image2/layers` 会话事件，重开会话后可以查看。「拆分分镜」用于将拼图裁成分镜。
+
+生成全新的透明图时，在 Nano Banana 3 的「背景」菜单选择「透明背景」。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -131,9 +137,3 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 不发布运行时不变式伴生入口；任务事件是可忽略的信息性记录，私有强类型 writer 拥有历史行变更，领域 schema 在重新打开时校验行；不存在第二个权威。
 
 </details>
-
-## 拆分图片图层
-
-在 Image2 组图模式下，从已有结果选择「拆分图层」，或从 Image2 菜单选择「上传图片拆分」。两个入口都通过 `splitLayers` 提交一张源图。Host 核对 Nano Banana 3 的 2K 权益，检查图层透明度并保存对齐的图层。读者可在原图、叠放效果和单层之间切换，并逐层导出 PNG。图层组及实际供应商写入可忽略的 `image2/layers` 会话事件，重开会话后可以查看。「拆分分镜」用于将拼图裁成分镜。
-
-生成全新的透明图时，在 Nano Banana 3 的「背景」菜单选择「透明背景」。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。

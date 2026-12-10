@@ -97,6 +97,12 @@ Detection is geometric, not semantic: a reduced greyscale copy of the stored ima
 
 One `image2/split` event records each committed cut: a branded `splitId`, the source reference, the boxes used, and the committed panels in the same order. It is written once, after every panel is stored, so a reader who reopens the Session rebuilds the same card from the log rather than from anything the browser kept. Each `image2/job-*` event carries a branded `jobId`, whole-run snapshot checkpoint, and request echo (prompt, optional compiled `generationPrompt`, model selection, optional `includeReferenceModels` and `referenceModels`, aspect ratio, and variants). GPT Image 2 uses the optional `modelV2` field, Nano Banana 2.1 uses the optional `modelV3` field, and GPT Image 2.6 uses the optional `modelV4` field, keeping the original `model`, `modelV2`, and `modelV3` literal sets unchanged; older readers can ignore the extensions. Nano Banana 3 uses the optional `modelV6` field on the job or its retried slot. The optional reference-model checkpoint keeps each model's status and committed image in the same event stream. Runs that include a GPT Image 2.6 reference write `referenceModelsV4`. Runs that include a Nano Banana 2.1 reference and no GPT Image 2.6 reference write `referenceModelsV3`. Runs with a GPT Image 2.5 reference and neither of those ids write `referenceModelsV2`. Other runs retain `referenceModels`. Current readers normalize `referenceModelsV4`, then `referenceModelsV3`, then `referenceModelsV2`, then `referenceModels`; older readers can ignore the extensions and still render primary results. Older events remain readable without the optional fields. Every event uses the envelope `ignorable: true`. `SESSION_FORMAT_VERSION` is not bumped. Start and end publish immediately; progress is for animation-frame Conversation Nodes. Nothing from this family enters a model request.
 
+## Split an image into layers
+
+In Image2, choose Split layers on an existing result or choose Upload an image to split from the Image2 menu. Both entries send one source image to `splitLayers`. The Host applies the Nano Banana 3 2K entitlement, checks the transparency of the returned layers, and saves an aligned stack. The viewer can switch among the source, the composite, and individual layers, with PNG export for each layer. An ignorable `image2/layers` event records the stack and its provider so the result can be reopened in the Session. Split panels crops a collage into its constituent panels.
+
+For a new transparent image, select Nano Banana 3 and choose Transparent background in the Background menu. See the [image-generation README](../image-generation/README.md) for native provider configuration.
+
 <a id="model-experience"></a>
 ## Model Experience
 
@@ -132,9 +138,3 @@ History rows live in the `image2_history` domain's `jobs` table and are intentio
 No runtime invariant companion is published; job events are ignorable informational records, the private typed writer owns history-row mutations, and the domain schema validates rows on reopen; no second authority exists.
 
 </details>
-
-## Split an image into layers
-
-In Image2, choose Split layers on an existing result or choose Upload an image to split from the Image2 menu. Both entries send one source image to `splitLayers`. The Host applies the Nano Banana 3 2K entitlement, checks the transparency of the returned layers, and saves an aligned stack. The viewer can switch among the source, the composite, and individual layers, with PNG export for each layer. An ignorable `image2/layers` event records the stack and its provider so the result can be reopened in the Session. Split panels crops a collage into its constituent panels.
-
-For a new transparent image, select Nano Banana 3 and choose Transparent background in the Background menu. See the [image-generation README](../image-generation/README.md) for native provider configuration.

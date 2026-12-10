@@ -59,4 +59,3 @@ type LayerNodeProps = PropsRuntime<'conversation.chat.node', 'image2-layers'> & 
 export function Image2LayerNode({ node, loadImage, t }: LayerNodeProps) {
   return <Image2LayerResult stack={node.data} loadImage={loadImage} t={t} />
 }
-

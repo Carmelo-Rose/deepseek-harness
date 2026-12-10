@@ -75,6 +75,14 @@ kind: "package-reference"
     apiKeyEnv: MONO_IMAGE_API_KEY
 ```
 
+## Nano Banana 3 透明背景与图层
+
+Nano Banana 3 透明生图使用 Gemini 格式接口，结果须为含实际透明像素的 PNG。Grsai Gemini 兼容接口沿用 MONO_IMAGE 鉴权配置。若 Grsai 模型名与 `gemini-nano-banana-3` 不同，通过 `MONO_IMAGE_NANO_GRSAI_MODEL` 配置。
+
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 分别接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口，只在供应商明确返回接口或字段不受支持时切到 Google。两条原生接口都由 Host 等待返回结果。普通 Nano Banana 3 生图使用原 Grsai JSON 或异步接口。
+
+使用 Google 时配置 `GOOGLE_CLOUD_PROJECT`，为服务进程配置可访问 Vertex AI 的 Google 应用默认凭据。可选的 `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` 将图层写入已有 Cloud Storage 桶的 `dsh-image2-layers/` 前缀。为服务账号授予对象读写权限，并为该前缀配置生命周期清理。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -103,11 +111,3 @@ kind: "package-reference"
 不发布运行时不变式伴生入口；每次运行都把可变状态保留在其返回的句柄内，因此除工具 registry 与附件存储自身的契约外，服务不持有跨调用事件序列或共享可变数据。
 
 </details>
-
-## Nano Banana 3 透明背景与图层
-
-Nano Banana 3 透明生图使用 Gemini 格式接口，结果须为含实际透明像素的 PNG。Grsai Gemini 兼容接口沿用 MONO_IMAGE 鉴权配置。若 Grsai 模型名与 `gemini-nano-banana-3` 不同，通过 `MONO_IMAGE_NANO_GRSAI_MODEL` 配置。
-
-`MONO_IMAGE_NANO_ALPHA_PROVIDER` 和 `MONO_IMAGE_NANO_LAYERS_PROVIDER` 分别接受 `auto`、`grsai` 或 `google`。Auto 先走已配置的 Grsai 接口，只在供应商明确返回接口或字段不受支持时切到 Google。两条原生接口都由 Host 等待返回结果。普通 Nano Banana 3 生图使用原 Grsai JSON 或异步接口。
-
-使用 Google 时配置 `GOOGLE_CLOUD_PROJECT`，为服务进程配置可访问 Vertex AI 的 Google 应用默认凭据。可选的 `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` 将图层写入已有 Cloud Storage 桶的 `dsh-image2-layers/` 前缀。为服务账号授予对象读写权限，并为该前缀配置生命周期清理。

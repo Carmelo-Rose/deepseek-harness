@@ -21,8 +21,11 @@
   en: 9a6dcd1f7888a28a
   zh: d724a72fa1928da0
 /deepseek-ai-dsh-image2-mode/session-events:
-  en: c5e38c398d3f836f
-  zh: 91698d36470d2f92
+  en: 0f785e93817fbfab
+  zh: f47efa36611b0d40
+/deepseek-ai-dsh-image2-mode/split-an-image-into-layers:
+  en: 10b3674831fd8795
+  zh: 561158f284f22cc7
 /deepseek-ai-dsh-image2-mode/model-experience:
   en: 75ea0ccd35c445ad
   zh: b71102354adfd5ec
@@ -35,6 +38,3 @@
 /deepseek-ai-dsh-image2-mode/known-limitations-and-deferred-work/dev-note:
   en: 13440329aaf972ab
   zh: d2f4b601d7fb7d3e
-/deepseek-ai-dsh-image2-mode/split-an-image-into-layers:
-  en: 1460af12bbf76abe
-  zh: eda54c3014f09400

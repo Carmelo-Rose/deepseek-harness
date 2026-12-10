@@ -237,6 +237,7 @@ describe('Image2ModeService', () => {
       { method: 'setTemplateOrder', invocation: { kind: 'direct' } },
       { method: 'detectPanels', invocation: { kind: 'direct' } },
       { method: 'splitPanels', invocation: { kind: 'direct' } },
+      { method: 'splitLayers', invocation: { kind: 'direct' } },
     ])
   })
 

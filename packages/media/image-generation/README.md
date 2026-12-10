@@ -75,6 +75,14 @@ An async submission whose response is lost or lacks a usable image or task id se
     apiKeyEnv: MONO_IMAGE_API_KEY
 ```
 
+## Nano Banana 3 transparency and layers
+
+Nano Banana 3 transparent generation uses the Gemini-format API and requires a PNG with actual transparency. The Grsai Gemini-compatible API uses the existing MONO_IMAGE credentials. Set `MONO_IMAGE_NANO_GRSAI_MODEL` if the Grsai model name differs from `gemini-nano-banana-3`.
+
+`MONO_IMAGE_NANO_ALPHA_PROVIDER` and `MONO_IMAGE_NANO_LAYERS_PROVIDER` each accept `auto`, `grsai`, or `google`. Auto tries the configured Grsai route first and moves to Google only on an explicit unsupported-route response. The Host waits for results from either native provider. Ordinary Nano Banana 3 generation uses the standard Grsai JSON or async transport.
+
+For Google, set `GOOGLE_CLOUD_PROJECT` and configure Application Default Credentials for Vertex AI on the service process. The optional `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` stores layers in the `dsh-image2-layers/` prefix of an existing Cloud Storage bucket. Grant the service account permission to write and read those objects, and configure lifecycle cleanup for the prefix.
+
 <a id="model-experience"></a>
 ## Model Experience
 
@@ -104,11 +112,3 @@ The vendor generate/result paths must stay aligned with the MONO_IMAGE service; 
 No runtime invariant companion is published; every run keeps its mutable state inside the handle it returns, so the service owns no cross-call event sequence or shared mutable data beyond the tool registry's and attachment store's own contracts.
 
 </details>
-
-## Nano Banana 3 transparency and layers
-
-Nano Banana 3 transparent generation uses the Gemini-format API and requires a PNG with actual transparency. The Grsai Gemini-compatible API uses the existing MONO_IMAGE credentials. Set `MONO_IMAGE_NANO_GRSAI_MODEL` if the Grsai model name differs from `gemini-nano-banana-3`.
-
-`MONO_IMAGE_NANO_ALPHA_PROVIDER` and `MONO_IMAGE_NANO_LAYERS_PROVIDER` each accept `auto`, `grsai`, or `google`. Auto tries the configured Grsai route first and moves to Google only on an explicit unsupported-route response. The Host waits for results from either native provider. Ordinary Nano Banana 3 generation uses the standard Grsai JSON or async transport.
-
-For Google, set `GOOGLE_CLOUD_PROJECT` and configure Application Default Credentials for Vertex AI on the service process. The optional `MONO_IMAGE_NANO_GOOGLE_OUTPUT_BUCKET` stores layers in the `dsh-image2-layers/` prefix of an existing Cloud Storage bucket. Grant the service account permission to write and read those objects, and configure lifecycle cleanup for the prefix.

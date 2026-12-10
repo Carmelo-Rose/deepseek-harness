@@ -179,4 +179,3 @@ export function Image2LayerResult({ stack, loadImage, t }: ViewerProps) {
     </div>
   )
 }
-

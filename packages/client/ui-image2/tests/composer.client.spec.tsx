@@ -37,6 +37,7 @@ import { StructuredAttachments } from '../src/client/StructuredAttachments.tsx'
 import { IMAGE2_VARIANT_COUNTS, image2AspectRatioOf } from '../src/client/constants.ts'
 import { image2JobDefinition, type Image2JobChatData } from '../src/client/image2-job-definition.ts'
 import { image2SplitDefinition } from '../src/client/image2-split-definition.ts'
+import { image2LayersDefinition } from '../src/client/Image2LayerNode.tsx'
 import { SessionInputShell } from '../../ui-conversation/src/client/input/facade.ts'
 import type { Image2SavedTemplatesState } from '../src/client/saved-templates.ts'
 import type { Image2HistoryPick } from '../src/client/SubjectPanel.tsx'
@@ -390,12 +391,14 @@ describe('composer nested plugin', () => {
     } as never)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2JobDefinition)
     expect(uiConversation.events.register).toHaveBeenCalledWith(image2SplitDefinition)
+    expect(uiConversation.events.register).toHaveBeenCalledWith(image2LayersDefinition)
     const calls = register.mock.calls
     const names = calls.map(([options]) => options.name)
     expect(names).toEqual([
       'conversation.input.left',
       'conversation.input.dock',
       'conversation.input.attachments.structured',
+      'conversation.chat.node',
       'conversation.chat.node',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
@@ -490,7 +493,7 @@ describe('composer nested plugin', () => {
     expect(setToolFocus).toHaveBeenCalledWith('s1', null, { hidesModelSeat: true })
     chip.setPlaceholder('描述下一张图…')
     expect(setToolPlaceholder).toHaveBeenCalledWith('s1', '描述下一张图…')
-    const handoff = calls[5]?.[0].inject?.('s1') as { setFocus: () => void }
+    const handoff = calls[6]?.[0].inject?.('s1') as { setFocus: () => void }
     handoff.setFocus()
     expect(setToolFocus).toHaveBeenLastCalledWith('s1', 'image2', { hidesModelSeat: true })
   })

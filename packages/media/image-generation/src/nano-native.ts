@@ -229,4 +229,3 @@ export async function generateNanoNative(
   const images = await submit(request, endpoint, token, signal, outputPrefix)
   return { images, provider: 'google' }
 }
-
