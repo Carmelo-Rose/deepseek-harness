@@ -21,5 +21,8 @@
     - button "Copy path"
     - text: Adjusting edge mask
     - time: {{clock}}
+    - text: Subtitle inpainting
+    - button "Service machine" [pressed]
+    - button "Development machine"
     - button "Copy task prompt"
     - button "Reply"
