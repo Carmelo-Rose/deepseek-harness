@@ -109,6 +109,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'image2/saveTemplate': 'owner-only',
   'image2/setFavorite': 'owner-only',
   'image2/setTemplateOrder': 'owner-only',
+  'image2/splitLayers': 'owner-only',
   'image2/splitPanels': 'owner-only',
   'videoGeneration/cancel': 'owner-only',
   'videoGeneration/generate': 'owner-only',

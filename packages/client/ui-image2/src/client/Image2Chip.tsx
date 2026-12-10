@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   IconCopyOutlineRegular, IconFullscreenOutlineRegular, IconImageOutlineRegular, IconSlidersTwoOutlineRegular,
-  IconSparkleRegular, Menu, ModeChip,
+  IconLayersOutlineRegular, IconSparkleRegular, Menu, ModeChip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -33,10 +33,13 @@ import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from
 import {
   applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template,
 } from './templates.ts'
+import { encodeLayerImage, useImage2Layers, type SplitImage2Layers } from './Image2Layers.tsx'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
 export interface Image2ChipInjected {
+  /** Decompose a selected upload in this Session. */
+  splitLayers?: SplitImage2Layers | undefined
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   releaseDraftAttachment: (id: DraftAttachmentId) => void
@@ -109,7 +112,7 @@ export type Image2ChipProps =
   & InjectFace<Image2ChipInjected>
   & PropsLocale<'image2'>
 
-type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | null
+type OpenMenu = 'template' | 'model' | 'quality' | 'edge' | 'ratio' | 'variants' | 'background' | null
 
 /** Footer row id in the model menu: toggle parallel reference-model runs. */
 const INCLUDE_REFERENCE_MODELS_ID = 'include-reference-models'
@@ -125,7 +128,7 @@ export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
   setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
-  loadImage, useModelStatus, recordUiAction = () => undefined, t,
+  loadImage, useModelStatus, splitLayers, recordUiAction = () => undefined, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -145,6 +148,10 @@ export function Image2Chip({
   // Permitted option sets for this account. Absent projection = unrestricted,
   // so a composition without an entitlement policy renders every menu whole.
   const entitlements = image2EntitlementsOf(useProjection('entitlements'))
+  const canSplitLayers = splitLayers !== undefined
+    && isImage2SelectionPermitted({ model: 'nano-banana-3', quality: 'hd', size: '2K' }, entitlements)
+  const layerFileInput = useRef<HTMLInputElement>(null)
+  const layerFlow = useImage2Layers(loadImage, t)
   const availableReferences = image2PermittedReferenceChoices(model.model, entitlements)
   const selectedReferences = availableReferences.filter(choice => storedReferenceModels === null || storedReferenceModels.includes(choice))
   const referenceCount = selectedReferences.length
@@ -354,6 +361,7 @@ export function Image2Chip({
   }))
 
   return (
+    <>
     <ModeChip focused>
       <Menu
         open={open === 'template'}
@@ -365,8 +373,14 @@ export function Image2Chip({
         footer={[
           { id: 'manage', label: t('template.manage.open') },
           { id: 'history', label: t('history.open') },
+          ...canSplitLayers ? [{ id: 'split-layers', label: t('layers.upload') }] : [],
         ]}
         onSelect={(id) => {
+          if (id === 'split-layers') {
+            setOpen(null)
+            layerFileInput.current?.click()
+            return
+          }
           if (id === 'history' || id === 'manage') {
             if (id === 'history') actions.setHistoryOpen(true)
             else actions.setTemplatesOpen(true)
@@ -519,6 +533,25 @@ export function Image2Chip({
             setOpen(null)
           }}
         />
+        {model.model === 'nano-banana-3' && (
+          <QuickMenu
+            open={open === 'background'}
+            label={t('control.background')}
+            icon={<IconLayersOutlineRegular />}
+            value={t(model.background === 'transparent' ? 'background.transparent' : 'background.auto')}
+            selectedId={model.background ?? 'auto'}
+            items={[
+              { id: 'auto', label: t('background.auto') },
+              { id: 'transparent', label: t('background.transparent') },
+            ]}
+            onOpenChange={(next) => { setOpen(next ? 'background' : null) }}
+            onSelect={(id) => {
+              const { background: _background, ...base } = model
+              actions.setModel(id === 'transparent' ? { ...base, background: 'transparent' } : base)
+              setOpen(null)
+            }}
+          />
+        )}
         {hasEdgeChoice ? (
           <QuickMenu
             open={open === 'edge'}
@@ -602,6 +635,19 @@ export function Image2Chip({
         }}
       />
     </ModeChip>
+    {canSplitLayers && (
+      <input type="file" hidden ref={layerFileInput} accept="image/png,image/jpeg,image/webp" onChange={(event) => {
+        const file = event.currentTarget.files?.[0]
+        event.currentTarget.value = ''
+        if (file === undefined || splitLayers === undefined) return
+        layerFlow.start(async () => {
+          const upload = await encodeLayerImage(file).catch(() => { throw new Error(t('layers.invalidUpload')) })
+          return await splitLayers(upload)
+        })
+      }} />
+    )}
+    {layerFlow.dialog}
+    </>
   )
 }
 

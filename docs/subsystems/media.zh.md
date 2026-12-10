@@ -325,6 +325,13 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
  * @returns the committed panels in box order, or `session-not-found`.
  */
 @Remote('splitPanels') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>
+
+/**
+ * Decompose an existing or uploaded image and commit one layer stack to the Session.
+ * @param request - owning Session and the image to split.
+ * @returns the stack in back-to-front order or a failure before it was committed.
+ */
+@Remote('splitLayers') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>
 ```
 
 Source: [`packages/media/image2-mode/src/index.ts`](../../packages/media/image2-mode/src/index.ts)
@@ -359,7 +366,17 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
  */
 resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
+
+/**
+ * Split one stored image into an opaque background and aligned transparent foregrounds.
+ * @param source - admitted source image to send to Nano Banana 3.
+ * @param signal - optional cancellation for the request and attachment read.
+ * @returns committed layers in back-to-front order and the provider that rendered them.
+ */
+async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: 'grsai' | 'google' }>
 ```
+
+Types: [ImageAttachmentRef](attachment.zh.md)
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 

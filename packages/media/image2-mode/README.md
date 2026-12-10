@@ -132,3 +132,9 @@ History rows live in the `image2_history` domain's `jobs` table and are intentio
 No runtime invariant companion is published; job events are ignorable informational records, the private typed writer owns history-row mutations, and the domain schema validates rows on reopen; no second authority exists.
 
 </details>
+
+## Split an image into layers
+
+In Image2, choose Split layers on an existing result or choose Upload an image to split from the Image2 menu. Both entries send one source image to `splitLayers`. The Host applies the Nano Banana 3 2K entitlement, checks the transparency of the returned layers, and saves an aligned stack. The viewer can switch among the source, the composite, and individual layers, with PNG export for each layer. An ignorable `image2/layers` event records the stack and its provider so the result can be reopened in the Session. Split panels crops a collage into its constituent panels.
+
+For a new transparent image, select Nano Banana 3 and choose Transparent background in the Background menu. See the [image-generation README](../image-generation/README.md) for native provider configuration.

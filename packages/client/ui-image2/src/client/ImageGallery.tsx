@@ -5,7 +5,7 @@ import {
 import { createPortal } from 'react-dom'
 import { zipSync } from 'fflate/browser'
 import {
-  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
+  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
@@ -25,6 +25,7 @@ import {
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
+import { useImage2Layers, type SplitImage2Layers } from './Image2Layers.tsx'
 import { image2RatioShape } from './constants.ts'
 import { image2ModelLabel, image2SelectModel } from './models.ts'
 import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
@@ -125,7 +126,7 @@ interface LightboxFrame {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, sourceIndex, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
-  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge,
+  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge, onSplitLayers,
 }: {
   image: GeneratedImage
   /** Position used to open this tile in the lightbox. */
@@ -141,6 +142,8 @@ function GalleryImage({
   onUseAsReference?: (image: GeneratedImage) => void
   /** Open the panel-split confirmation for this image; absent hides the action. */
   onSplit?: (image: GeneratedImage) => void
+  /** Open the layer split for this committed image. */
+  onSplitLayers?: ((image: GeneratedImage) => void) | undefined
   /** Re-run this slot in place on the same prompt; absent hides the action. */
   onRegenerate?: () => void
   /** Long-form results use a scrollable preview. */
@@ -319,6 +322,13 @@ function GalleryImage({
                 onClick={() => { onSplit(image) }}
               >
                 <IconPanelLeftOutlineRegular size={14} />
+              </button>
+            )}
+            {onSplitLayers !== undefined && (
+              <button type="button" className={css.tileAction}
+                title={t('layers.action')} aria-label={t('layers.actionNamed', { name })}
+                onClick={() => { onSplitLayers(image) }}>
+                <IconLayersOutlineRegular size={14} />
               </button>
             )}
             <button
@@ -789,7 +799,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  */
 export function Image2SlotGallery({
   slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
-  preserveImageRatio = false, jobModel, onDowngrade, recordUiAction = () => undefined, t,
+  preserveImageRatio = false, jobModel, onDowngrade, splitLayers, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
@@ -806,6 +816,8 @@ export function Image2SlotGallery({
   onUseAsReference: (images: readonly GeneratedImage[]) => void
   /** Host verbs behind the panel split, offered on every committed tile. */
   split: Image2SplitVerbs
+  /** Decompose one committed image into aligned raster layers. */
+  splitLayers?: SplitImage2Layers | undefined
   /** Stable id for this job card in the feed-wide selection map. */
   selectionScope: string
   /** Display each committed image at its own ratio. */
@@ -841,6 +853,7 @@ export function Image2SlotGallery({
     }]), [selectionScope, slots])
   const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t)
   const { begin: beginSplit, dialog: splitDialog } = useImage2SplitFlow(split, loadImage, t)
+  const layerFlow = useImage2Layers(loadImage, t)
   const localSelected = useMemo((): GallerySelectionItem[] => committed
     .filter(entry => localKeys.has(entry.key))
     .map(entry => ({
@@ -904,6 +917,9 @@ export function Image2SlotGallery({
                 recordUiAction('image2', 'storyboard', selectionScope)
                 beginSplit(image)
               }}
+              onSplitLayers={splitLayers === undefined ? undefined : (image) => {
+                layerFlow.start(() => splitLayers(image))
+              }}
               onDownload={() => { recordUiAction('image2', 'download', selectionScope) }}
               {...onRegenerate === undefined
                 ? {}
@@ -951,6 +967,7 @@ export function Image2SlotGallery({
       </div>
       {lightbox}
       {splitDialog}
+      {layerFlow.dialog}
     </div>
   )
 }

@@ -62,6 +62,9 @@ import type {
   Image2JobId,
   Image2JobSlot,
   Image2JobSnapshot,
+  Image2LayerSplit,
+  Image2LayerSplitRequest,
+  Image2LayerSplitResult,
   Image2ListRequest,
   Image2ListResult,
   Image2ListTemplatesRequest,
@@ -687,6 +690,8 @@ export class Image2ModeService extends TypertRemoteService {
   modelStatus(): GrsaiModelStatusSnapshot | null {
     return this.ctx.get('grsaiModelStatus')?.snapshot() ?? null
   }
+
+  private readonly activeLayerSplits = new Map<string, Promise<Image2LayerSplitResult>>()
 
   /** Json storage directory that holds `image_inspiration_template_usage.json`. */
   private usageDirectory = ''
@@ -1723,6 +1728,50 @@ export class Image2ModeService extends TypertRemoteService {
       splitId,
       panels: Object.freeze([...panels]),
     }))
+  }
+
+  /**
+   * Decompose an existing or uploaded image and commit one layer stack to the Session.
+   * @param request - owning Session and the image to split.
+   * @returns the stack in back-to-front order or a failure before it was committed.
+   */
+  @Remote('splitLayers')
+  async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult> {
+    const session = this.ctx.sessions.get(request.sessionId)
+    if (session === undefined) return this.sessionNotFound(request.sessionId)
+    const selection = { model: 'nano-banana-3', quality: 'hd', size: '2K' } as const
+    const charges = image2Charges(selection)
+    const denial = this.entitlements?.check(charges, 1)
+    if (denial !== undefined) return rejected({ code: 'layer-split-failed', message: denial.message })
+    const source = isAttachmentRef(request.image) ? request.image : (await admitEncodedImages(this.ctx.attachments, [request.image]))[0]!
+    const key = `${request.sessionId}:${source.attachmentId}`
+    const active = this.activeLayerSplits.get(key)
+    if (active !== undefined) return active
+    const operation = this.trackOperation(session, async (signal): Promise<Image2LayerSplitResult> => {
+      const currentDenial = this.entitlements?.check(charges, 1)
+      if (currentDenial !== undefined) return rejected({ code: 'layer-split-failed', message: currentDenial.message })
+      let result: Awaited<ReturnType<typeof this.ctx.imageGeneration.splitNanoLayers>>
+      try {
+        result = await this.ctx.imageGeneration.splitNanoLayers(source, signal)
+      } catch (error: unknown) {
+        return rejected({
+          code: 'layer-split-failed',
+          message: error instanceof Error ? error.message : '拆分图层失败',
+        })
+      }
+      signal.throwIfAborted()
+      const stack: Image2LayerSplit = Object.freeze({
+        splitId: randomUUID() as Image2SplitId,
+        source,
+        layers: Object.freeze([...result.layers]),
+        provider: result.provider,
+      })
+      session.appendIgnorable('image2/layers', stack)
+      await this.consumeEntitlements(selection, 1)
+      return success(stack)
+    }).finally(() => { this.activeLayerSplits.delete(key) })
+    this.activeLayerSplits.set(key, operation)
+    return operation
   }
 
   /**

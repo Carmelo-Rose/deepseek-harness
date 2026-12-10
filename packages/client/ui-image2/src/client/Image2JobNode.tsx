@@ -11,6 +11,7 @@ import type {} from './image2-job-definition.ts'
 import { Image2SlotGallery } from './ImageGallery.tsx'
 import { ReferenceModelResults } from './ReferenceModelResults.tsx'
 import type { Image2SplitVerbs } from './Image2SplitFlow.tsx'
+import type { SplitImage2Layers } from './Image2Layers.tsx'
 import { galleryFromSnapshot } from './meta.ts'
 import { Image2ReeditConfirm } from './Image2ReeditConfirm.tsx'
 import type { Image2ReeditResult } from './reedit.ts'
@@ -43,6 +44,8 @@ export interface Image2JobInjected extends GenerateImageFace {
   saveTemplate: (input: Image2SaveTemplateDraft & { title: string }) => Promise<void>
   /** Propose and commit the panels of one result. */
   split: Image2SplitVerbs
+  /** Decompose a committed result into aligned raster layers. */
+  splitLayers?: SplitImage2Layers | undefined
   /** Local click log. Absent when the writer is not mounted. */
   recordUiAction?: UiActionRecorder
 }
@@ -65,7 +68,7 @@ export type Image2JobNodeProps =
  * finishes the work either way and the button only claimed otherwise.
  */
 export function Image2JobNode({
-  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split,
+  node, loadImage, retrySlot, regenerate, reedit, useAsReference, saveTemplate, split, splitLayers,
   recordUiAction = () => undefined, t,
 }: Image2JobNodeProps) {
   const { jobId, prompt, aspectRatio, variants, snapshot, status, model, settledOnce } = node.data
@@ -237,6 +240,7 @@ export function Image2JobNode({
             : undefined}
           onUseAsReference={continueAsReference}
           split={split}
+          splitLayers={splitLayers}
           selectionScope={jobId}
           {...logoJob ? {} : { jobModel }}
           onDowngrade={slotActionsReady

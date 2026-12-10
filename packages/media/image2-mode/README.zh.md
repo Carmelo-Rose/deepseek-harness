@@ -131,3 +131,9 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 不发布运行时不变式伴生入口；任务事件是可忽略的信息性记录，私有强类型 writer 拥有历史行变更，领域 schema 在重新打开时校验行；不存在第二个权威。
 
 </details>
+
+## 拆分图片图层
+
+在 Image2 组图模式下，从已有结果选择「拆分图层」，或从 Image2 菜单选择「上传图片拆分」。两个入口都通过 `splitLayers` 提交一张源图。Host 核对 Nano Banana 3 的 2K 权益，检查图层透明度并保存对齐的图层。读者可在原图、叠放效果和单层之间切换，并逐层导出 PNG。图层组及实际供应商写入可忽略的 `image2/layers` 会话事件，重开会话后可以查看。「拆分分镜」用于将拼图裁成分镜。
+
+生成全新的透明图时，在 Nano Banana 3 的「背景」菜单选择「透明背景」。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。

@@ -49,6 +49,7 @@
 | `event:image2/job-end` | event | `a247cb035db35161a03fa2ed995f0690e7c6f53321205b4b2de3196f72370092` | [`{ type: "image2/job-end" }`](#persistence-type-sha256-a247cb035db35161a03fa2ed995f0690e7c6f53321205b4b2de3196f72370092) |
 | `event:image2/job-progress` | event | `4acc8324bd41eaffb8047f1b620d658978adc865fed190c4ffad0b84c7e4d160` | [`{ type: "image2/job-progress" }`](#persistence-type-sha256-4acc8324bd41eaffb8047f1b620d658978adc865fed190c4ffad0b84c7e4d160) |
 | `event:image2/job-start` | event | `3eb6bb5b4e0ced254b62ee882a04e1ca9417bc9506ef206ba528b6d6f3a08f9a` | [`{ type: "image2/job-start" }`](#persistence-type-sha256-3eb6bb5b4e0ced254b62ee882a04e1ca9417bc9506ef206ba528b6d6f3a08f9a) |
+| `event:image2/layers` | event | `879dd8068190ae64277b6d13594115138bbd5c1f41d0b54d1183325d06309bbb` | [`{ type: "image2/layers" }`](#persistence-type-sha256-879dd8068190ae64277b6d13594115138bbd5c1f41d0b54d1183325d06309bbb) |
 | `event:image2/split` | event | `6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1` | [`{ type: "image2/split" }`](#persistence-type-sha256-6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1) |
 | `event:inventory/reconciliation` | event | `11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529` | [`{ type: "inventory/reconciliation" }`](#persistence-type-sha256-11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529) |
 | `event:job/registered` | event | `f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1` | [`{ type: "job/registered" }`](#persistence-type-sha256-f5520c1d261ca86ea03735799c311a0a9ede8babb588cf0a65422576d2ee0ad1) |
@@ -696,6 +697,20 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 ```
 
 来源：[`packages/media/image2-mode/src/types.ts:816`](../packages/media/image2-mode/src/types.ts)
+
+<a id="image2layers--log-only"></a>
+
+#### `image2/layers` — log-only
+
+```ts persistence-catalog
+/**
+ * Records a completed semantic decomposition of one source image.
+ * @param data - source and committed layers in back-to-front order.
+ */
+'image2/layers': Image2LayerSplit
+```
+
+来源：[`packages/media/image2-mode/src/types.ts:836`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -2476,6 +2491,14 @@ SHA-256: `237c004c73b6b288246816e0d7fde16e09c63a47aa3b1227383d7afe58666163`
 
 `"goal/change"`
 
+<a id="persistence-type-sha256-cc49b01a88d2ecaa127fca86630b6e37585c56f033ec205f1fa87aa0051c7ec5"></a>
+
+### `"google"`
+
+SHA-256: `cc49b01a88d2ecaa127fca86630b6e37585c56f033ec205f1fa87aa0051c7ec5`
+
+`"google"`
+
 <a id="persistence-type-sha256-3e223e4afc9cdb387899c65411c4297c6b32d15f638ec06fc30cf16418bc0532"></a>
 
 ### `"gpt-image-2"`
@@ -2523,6 +2546,14 @@ SHA-256: `44dd93d4861f3a6444a0ce12da6107d0c07588e6246176aa1f5ca9ebf2da1e6e`
 SHA-256: `dd20636e80f813cae3ebfca7489fa34221997f62860172e4bb79388965050299`
 
 `"gpt-image-2.6-sunburst"`
+
+<a id="persistence-type-sha256-294bf03b996e41601dd4fa6419399949cc3af44376518f9a5f9d5af00460b2b5"></a>
+
+### `"grsai"`
+
+SHA-256: `294bf03b996e41601dd4fa6419399949cc3af44376518f9a5f9d5af00460b2b5`
+
+`"grsai"`
 
 <a id="persistence-type-sha256-641880a0907b59adfb5f31eb99d5a22d4ed6207d3bf018433eb99e40b7c5be14"></a>
 
@@ -2675,6 +2706,14 @@ SHA-256: `5b9788121e3f0733704307c7a3a9afdb2c344d5d980ae1b83d2b521e473f0491`
 SHA-256: `766002b33e28bb055277fc9b1b79b4ef2bec700dd12db25fa6349d63032ee671`
 
 `"image2/job-start"`
+
+<a id="persistence-type-sha256-b20c7d19bffecf8b4ce2c06e7a82b87315b8507a9f23f49727ba66d069d009e7"></a>
+
+### `"image2/layers"`
+
+SHA-256: `b20c7d19bffecf8b4ce2c06e7a82b87315b8507a9f23f49727ba66d069d009e7`
+
+`"image2/layers"`
 
 <a id="persistence-type-sha256-d1555bfdf700636ef40f3ae47ae64b2a466e4f325d548a2ecdc6a160e5ee6d83"></a>
 
@@ -5449,6 +5488,25 @@ SHA-256: `5a140195e0e214dcd7e3c07b2895d29c431052828d29c4faae75b30afe3bb8af`
 | `slots` | 必需 | [`Image2JobEventSlot[]`](#persistence-type-sha256-ce3a8a1735dceaf7d3230ca9d2c5836250b05a6ab0c156769a1fd3a6fe48a2e0) |
 | `stopped` | 必需 | `boolean` |
 | `succeeded` | 必需 | `number` |
+
+<a id="persistence-type-sha256-847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3"></a>
+
+<a id="persistence-type-image2layersplit"></a>
+
+<a id="persistence-type-packagesmediaimage2-modesrctypestsimage2layersplit"></a>
+
+### `Image2LayerSplit`
+
+SHA-256: `847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3`
+
+来源：[`packages/media/image2-mode/src/types.ts:850`](../packages/media/image2-mode/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `layers` | 必需 | [`ImageAttachmentRef[]`](#persistence-type-sha256-01aa9de6e735aac07b0d647d5244c726d49d5940ac3617be138b00c7c4496aa7) |
+| `provider` | 必需 | [`union (2 variants)`](#persistence-type-sha256-7eb2b779dcdf6e97e0600caaa03291cf7407f65fca0e2d368fa3ff85dbc3f9d2) |
+| `source` | 必需 | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
+| `splitId` | 必需 | `string` |
 
 <a id="persistence-type-sha256-d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2"></a>
 
@@ -8335,6 +8393,17 @@ SHA-256: `799231ac91869a6695666505343003905638e1b4d11349bff953d4dbfe3191ba`
 
 - `null`
 - `string`
+
+<a id="persistence-type-sha256-7eb2b779dcdf6e97e0600caaa03291cf7407f65fca0e2d368fa3ff85dbc3f9d2"></a>
+
+### `union (2 variants)`
+
+SHA-256: `7eb2b779dcdf6e97e0600caaa03291cf7407f65fca0e2d368fa3ff85dbc3f9d2`
+
+以下类型之一：
+
+- `"google"`
+- `"grsai"`
 
 <a id="persistence-type-sha256-824a4aad44a54e245c67196817d67946734a2dc0eee0b0b6834a5b2a6ef352ce"></a>
 
@@ -12088,6 +12157,22 @@ SHA-256: `3eb6bb5b4e0ced254b62ee882a04e1ca9417bc9506ef206ba528b6d6f3a08f9a`
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"image2/job-start"` |
+
+<a id="persistence-type-sha256-879dd8068190ae64277b6d13594115138bbd5c1f41d0b54d1183325d06309bbb"></a>
+
+<a id="persistence-type-eventimage2layers"></a>
+
+### `{ type: "image2/layers" }`
+
+SHA-256: `879dd8068190ae64277b6d13594115138bbd5c1f41d0b54d1183325d06309bbb`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`Image2LayerSplit`](#persistence-type-sha256-847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"image2/layers"` |
 
 <a id="persistence-type-sha256-6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1"></a>
 

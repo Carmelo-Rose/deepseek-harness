@@ -228,7 +228,7 @@ export function image2SlotReferences(
  * `image2SupportsBackground` resolves a selection and tests this.
  */
 const IMAGE2_BACKGROUND_VENDOR_MODELS: ReadonlySet<string> = new Set([
-  'gpt-image-2-vip', 'gpt-image-2.5-sunburst',
+  'gpt-image-2-vip', 'gpt-image-2.5-sunburst', 'nano-banana-3',
 ])
 
 /**
@@ -829,11 +829,40 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param data - branded split id, the source collage, and the cut panels.
      */
     'image2/split': Image2SplitEventData
+    /**
+     * Records a completed semantic decomposition of one source image.
+     * @param data - source and committed layers in back-to-front order.
+     */
+    'image2/layers': Image2LayerSplit
   }
 }
 
 /** One reference image: a wire upload or an already-admitted attachment. */
 export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef
+
+/** One image to decompose in the current Session. */
+export interface Image2LayerSplitRequest {
+  readonly sessionId: SessionId
+  readonly image: Image2GenerateImage
+}
+
+/** A durable stack of aligned image attachments. Index zero is the background. */
+export interface Image2LayerSplit {
+  readonly splitId: Image2SplitId
+  readonly source: ImageAttachmentRef
+  readonly layers: readonly ImageAttachmentRef[]
+  readonly provider: 'grsai' | 'google'
+}
+
+interface Image2LayerSplitFailure {
+  readonly code: 'layer-split-failed'
+  readonly message: string
+}
+
+/** The split result or a failure before the stack was committed. */
+export type Image2LayerSplitResult = Image2Success<Image2LayerSplit> | Image2Rejected<
+  Image2SessionNotFound | Image2LayerSplitFailure
+>
 
 /** Start one Image2 generation in a live Session. */
 export interface Image2GenerateRequest {
@@ -1161,6 +1190,7 @@ export type Image2Failure =
   | Image2JobNotFound
   | Image2SlotNotFound
   | Image2TemplateNotFound
+  | Image2LayerSplitFailure
 
 /** Successful public operation result. */
 export interface Image2Success<T> {
