@@ -1,4 +1,4 @@
-/** Operator controls for a single waiting, ready, or delivered video remake task. */
+/** Operator controls for a single video remake task. */
 import { useEffect, useRef, useState } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular,
@@ -9,14 +9,44 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from './operator-definition.ts'
 import { matchesOperatorFilter, type OperatorFilter } from './operator-workspace.ts'
+import { VideoPreview } from './VideoPreview.tsx'
 import css from './operator-card.module.css'
 
 const roleLabel = { source: 'source', product: 'productImage', person: 'personImage' } as const
 type DeliveryFeedback = 'delivering' | 'awaitingUpdate' | 'taskUnavailable' | 'deliveryFailed'
 type ReplyFeedback = 'replySent' | 'replyUnavailable' | 'replyFailed'
+type RejectionFeedback = 'rejecting' | 'rejectAccepted' | 'rejectFailed'
 
 function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+}
+
+function TenantHeading({ taskUrl, submitter, tenantName, label }: {
+  readonly taskUrl: string | undefined
+  readonly submitter: string
+  readonly tenantName: string | undefined
+  readonly label: string
+}) {
+  const [displayName, setDisplayName] = useState<string>()
+  useEffect(() => {
+    if (taskUrl === undefined || (tenantName !== undefined && tenantName !== submitter)) return
+    const request = new AbortController()
+    void fetch(taskUrl, { signal: request.signal }).then(async response => {
+      if (!response.ok) return
+      const job: unknown = await response.json()
+      if (!request.signal.aborted && typeof job === 'object' && job !== null && 'tenantDisplayName' in job
+        && typeof job.tenantDisplayName === 'string' && job.tenantDisplayName.trim() !== '') {
+        setDisplayName(job.tenantDisplayName)
+      }
+    }).catch(() => { /* The saved account label remains visible if lookup fails. */ })
+    return () => { request.abort() }
+  }, [taskUrl, submitter, tenantName])
+  const tenant = displayName ?? tenantName ?? submitter
+  return <span className={css.identity}>
+    <span className={css.meta}>{label}</span>
+    <strong className={css.tenantName}>{tenant}</strong>
+    {tenant !== submitter && <span className={css.meta}>{submitter}</span>}
+  </span>
 }
 
 function ImageTile({ src, role, name, previewLabel, onOpen }: {
@@ -65,17 +95,18 @@ function PathStrip({ label, path, copyLabel, copiedLabel }: {
 export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.chat.node', 'video-remake-operator'>
   & PropsLocale<'videoRemakeOperator'>
   & InjectFace<{ hooks: { filter: ObservableSnapshot<OperatorFilter> } }>) {
-  const { task, delivery, replies } = node.data
+  const { task, delivery, rejected, replies } = node.data
   const filter = useFilter(value => value)
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyFailed'>()
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
+  const [confirmReject, setConfirmReject] = useState(false)
+  const [rejectionFeedback, setRejectionFeedback] = useState<RejectionFeedback>()
   const [replyOpen, setReplyOpen] = useState(false)
   const [replyDraft, setReplyDraft] = useState('')
   const [replyBusy, setReplyBusy] = useState(false)
   const [replyFeedback, setReplyFeedback] = useState<ReplyFeedback>()
-  const [playingSource, setPlayingSource] = useState<number | null>(null)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
-  const settled = delivery !== undefined
+  const settled = delivery !== undefined || rejected === true
   const [toggleState, setToggleState] = useState({ settled, open: !settled })
   const expanded = toggleState.settled === settled ? toggleState.open : !settled
   const pending = useRef<AbortController>()
@@ -84,12 +115,14 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     pending.current?.abort()
     replyRequest.current?.abort()
   }, [])
-  if (!matchesOperatorFilter(filter, delivery !== undefined)) return null
+  if (!matchesOperatorFilter(filter, delivery !== undefined, rejected)) return null
 
   const endpoint = `api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
   const waiting = task.stage === 'waiting'
-  const status = delivery === undefined ? task.stage : 'delivered'
+  const status = rejected === true ? 'rejected' : delivery === undefined ? task.stage : 'delivered'
   const statusTone = status === 'delivered' ? 'success' : status === 'ready' ? 'warning' : 'neutral'
+  const deliveryBusy = deliveryFeedback === 'delivering' || deliveryFeedback === 'awaitingUpdate'
+  const rejectionBusy = rejectionFeedback === 'rejecting' || rejectionFeedback === 'rejectAccepted'
 
   const indexedFiles = task.files.map((file, index) => ({
     file, index, url: `${endpoint}/files/${index}?inline=1`,
@@ -99,7 +132,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     entry.file.role === 'product' || entry.file.role === 'person')
 
   const submitDelivery = async (): Promise<void> => {
-    if (pending.current !== undefined || delivery !== undefined) return
+    if (pending.current !== undefined || settled || confirmReject || rejectionBusy) return
     const request = new AbortController()
     pending.current = request
     setDeliveryFeedback('delivering')
@@ -114,6 +147,22 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
         : response.status === 404 ? 'taskUnavailable' : 'deliveryFailed')
     } catch {
       if (!request.signal.aborted) setDeliveryFeedback('deliveryFailed')
+    } finally {
+      pending.current = undefined
+    }
+  }
+
+  const rejectTask = async (): Promise<void> => {
+    if (pending.current !== undefined || settled || deliveryBusy || rejectionBusy || replyRequest.current !== undefined) return
+    const request = new AbortController()
+    pending.current = request
+    setConfirmReject(false)
+    setRejectionFeedback('rejecting')
+    try {
+      const response = await fetch(`${endpoint}/reject`, { method: 'POST', signal: request.signal })
+      setRejectionFeedback(response.ok ? 'rejectAccepted' : 'rejectFailed')
+    } catch {
+      if (!request.signal.aborted) setRejectionFeedback('rejectFailed')
     } finally {
       pending.current = undefined
     }
@@ -158,17 +207,17 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   }
 
   const currentLightbox = lightboxIndex !== null && !waiting ? images[lightboxIndex] : undefined
-  const activeVideo = playingSource !== null && !waiting ? videos.find(item => item.index === playingSource) : undefined
 
   return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId} data-stage={status}>
-    <details key={settled ? 'delivered' : 'active'} open={expanded}>
+    <details key={settled ? 'settled' : 'active'} open={expanded}>
       <summary className={css.summary} onClick={(event) => {
         event.preventDefault()
         setToggleState({ settled, open: !expanded })
       }}>
         <span className={css.heading}>
           <span className={css.titleRow}>
-            <strong>{task.submitter}</strong>
+            <TenantHeading key={task.jobId} taskUrl={waiting ? undefined : endpoint}
+              submitter={task.submitter} tenantName={task.tenantName} label={t('tenantLabel')} />
             <Tag tone="neutral">{t(task.mode)}</Tag>
             <time className={css.meta} dateTime={task.submittedAt}>{formatClock(task.submittedAt)}</time>
           </span>
@@ -185,12 +234,12 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
 
         <div className={css.mediaGrid}>
           {videos.map(({ file, index, url }) => <div key={`${file.role}/${index}`} className={css.videoTile}>
-            <div className={css.tileHead}>
-              <Tag tone="info">{t(roleLabel[file.role])}</Tag>
-              <Button size="sm" variant="outline" disabled={waiting}
-                onClick={() => { setPlayingSource(current => current === index ? null : index) }}>
-                {t(playingSource === index ? 'closeVideo' : 'playVideo')}
-              </Button>
+            <div className={css.thumbFrame}>
+              <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
+              {waiting || !expanded
+                ? <span className={css.thumbFallback} />
+                : <VideoPreview key={url} className={css.sourcePreview} src={url} name={file.name}
+                  play={t('playVideo')} unavailable={t('videoUnavailable')} retry={t('retryVideo')} />}
             </div>
             <MediaName waiting={waiting} url={url} name={file.name} />
           </div>)}
@@ -208,12 +257,10 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
           </div>)}
         </div>
 
-        {activeVideo !== undefined && <video className={css.inlineVideo} src={activeVideo.url} controls playsInline />}
-
         <div className={css.paths}>
           <PathStrip label={t('workDirectory')} path={task.workDirectory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />
           {delivery === undefined
-            ? (waiting
+            ? (waiting && rejected !== true
               ? <div className={css.waitingHint}>{t('waitingHint')}</div>
               : task.deliveryDirectory !== task.workDirectory && <PathStrip
                 label={t('deliveryDirectory')} path={task.deliveryDirectory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />)
@@ -227,7 +274,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
           </div>)}
         </div>}
 
-        {replyOpen && <div className={css.replyForm}>
+        {replyOpen && rejected !== true && <div className={css.replyForm}>
           <Input aria-label={t('reply')} placeholder={t('replyPlaceholder')} value={replyDraft} disabled={replyBusy}
             className={css.replyInput}
             onChange={(event) => { setReplyDraft(event.currentTarget.value) }}
@@ -238,18 +285,28 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
         </div>}
 
         <div className={css.footer}>
-          <div className={css.actions}>
+          {rejected !== true && <div className={css.actions}>
             <Button variant="outline" size="sm" disabled={waiting}
               icon={<IconCopyOutlineRegular size={16} />} onClick={copyTask}>{t('copyTask')}</Button>
-            <Button variant="ghost" size="sm" disabled={waiting}
+            <Button variant="ghost" size="sm" disabled={waiting || rejectionBusy || confirmReject}
               onClick={() => { setReplyOpen(open => !open); setReplyFeedback(undefined) }}>{t('reply')}</Button>
             {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
             {replyFeedback !== undefined && <span role="status" className={css.meta}>{t(replyFeedback)}</span>}
-          </div>
-          {delivery === undefined && <div className={css.actions}>
+          </div>}
+          {!settled && <div className={css.actions}>
             {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
+            {rejectionFeedback !== undefined && <span role="status" className={css.meta}>{t(rejectionFeedback)}</span>}
+            {confirmReject
+              ? <>
+                <span className={css.meta}>{t('rejectHint')}</span>
+                <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
+                <Button variant="outline" size="sm" disabled={replyBusy}
+                  onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
+              </>
+              : <Button variant="ghost" size="sm" disabled={deliveryBusy || rejectionBusy || replyBusy}
+                onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>}
             <Button variant="primary" size="sm"
-              disabled={waiting || deliveryFeedback === 'delivering' || deliveryFeedback === 'awaitingUpdate'}
+              disabled={waiting || deliveryBusy || confirmReject || rejectionBusy}
               onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
           </div>}
         </div>

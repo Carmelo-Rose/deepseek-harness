@@ -36,7 +36,7 @@ export function statusDefinition(): ConversationNodeDefinition<RemakeStatusData>
     match(event) {
       const job = record(event)
       if (job === undefined) return null
-      return { id: job.jobId, role: job.stage === 'delivered' || job.stage === 'reply' ? 'update' : 'start' }
+      return { id: job.jobId, role: job.stage === 'submitted' ? 'start' : 'update' }
     },
     start(_context, match) {
       const job = record(match.event)

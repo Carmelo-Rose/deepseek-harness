@@ -1,7 +1,8 @@
 .card {
   display: grid;
   min-inline-size: 0;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  margin-block-end: 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-base);
   font-size: 13px;
@@ -41,6 +42,16 @@
   gap: 6px 8px;
   min-inline-size: 0;
 }
+
+.identity {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-inline-size: 0;
+}
+
+.tenantName { font-size: 15px; }
 
 .collapsedFile {
   color: var(--dsw-alias-label-secondary);
@@ -88,7 +99,7 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
 
 .mediaGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
   gap: 8px;
   min-inline-size: 0;
 }
@@ -105,16 +116,9 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
   background: var(--dsw-alias-bg-module-platform);
 }
 
-.tileHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
 .thumbFrame {
   position: relative;
-  block-size: 92px;
+  block-size: clamp(180px, 26vw, 248px);
   border-radius: var(--dsw-radius-sm);
   overflow: hidden;
   background: var(--dsw-alias-bg-base);
@@ -133,7 +137,7 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .thumbButton:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary);
@@ -150,6 +154,7 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
 
 .roleBadge {
   position: absolute;
+  z-index: 1;
   inset-block-start: 6px;
   inset-inline-start: 6px;
   padding: 1px 6px;
@@ -175,12 +180,7 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
 }
 .mediaLabel { color: var(--dsw-alias-label-secondary); }
 
-.inlineVideo {
-  inline-size: 100%;
-  max-block-size: min(320px, 45vh);
-  border-radius: var(--dsw-radius-sm);
-  background: #000000;
-}
+.sourcePreview { block-size: 100%; }
 
 .paths {
   display: grid;

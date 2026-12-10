@@ -38,10 +38,11 @@ export function isOperatorSessionId(sessionId: SessionId | undefined): sessionId
 /** Check whether a card passes the selected bottom-bar status filter.
  * @param filter - active operator filter pill.
  * @param delivered - whether the card has a settled delivery record.
+ * @param rejected - whether the operator declined the task.
  * @returns true when the card should stay visible.
  */
-export function matchesOperatorFilter(filter: OperatorFilter, delivered: boolean): boolean {
-  if (filter === 'ready') return !delivered
+export function matchesOperatorFilter(filter: OperatorFilter, delivered: boolean, rejected = false): boolean {
+  if (filter === 'ready') return !delivered && !rejected
   if (filter === 'delivered') return delivered
   return true
 }
@@ -58,10 +59,10 @@ export function countOperatorCards(snapshot: ChatSnapshot | undefined): Operator
   for (const node of snapshot.nodes.values()) {
     if (node.kind !== 'video-remake-operator') continue
     total += 1
-    const isDelivered = typeof node.data === 'object' && node.data !== null
-      && 'delivery' in node.data && node.data.delivery !== undefined
-    if (isDelivered) delivered += 1
-    else pending += 1
+    const data = node.data
+    if (typeof data !== 'object' || data === null) continue
+    if ('delivery' in data && data.delivery !== undefined) delivered += 1
+    else if (!('rejected' in data && data.rejected === true)) pending += 1
   }
   return total === 0 ? EMPTY_COUNTS : { total, pending, delivered }
 }

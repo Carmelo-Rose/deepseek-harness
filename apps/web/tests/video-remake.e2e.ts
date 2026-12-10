@@ -43,7 +43,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         let jobId = ''
         let sessionId = fixtureSession
         let unread: { jobId: string; sessionId: SessionId; seq: number } | undefined
-        let previewAvailable = false
+        let previewAvailable = true
         let classificationFails = false
         let holdClassification = false
         let classificationHeld = false
@@ -60,7 +60,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
         })
         const notify = (
-          stage: 'submitted' | 'delivered' | 'reply',
+          stage: 'submitted' | 'delivered' | 'rejected' | 'reply',
           authorization = bearer,
           extra: Record<string, string> = {},
         ) => scaffold.hostFetch('/api/internal/video-remake/events', {
@@ -263,12 +263,14 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         expect(await materials.getByRole('button', { name: 'Person photos', exact: true }).count()).toBe(0)
         await editor.pressSequentially(notes)
         expect(await editor.innerText()).toBe(notes)
-        await page.getByRole('button', { name: 'Back to video generation', exact: true }).click()
+        await page.getByRole('button', { name: 'Video remake', exact: true }).click()
+        await menu.getByRole('menuitem', { name: 'Generate video', exact: true }).click()
         await expect.poll(() => editor.innerText()).toBe(generationPrompt)
         await model.waitFor()
         await generationImage.waitFor()
         expect(await output.innerText()).toContain('16:9')
         await chooseRemake()
+        await page.getByRole('button', { name: 'Replace product', exact: true }).click()
         await menu.getByRole('menuitem', { name: 'Replace product', exact: true }).click()
         await expect.poll(() => editor.innerText()).toBe(notes)
         await materials.getByText('original.mp4', { exact: true }).waitFor()
@@ -340,6 +342,11 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await page.getByText(directory, { exact: true }).waitFor()
         expect(await page.getByText(filename, { exact: true }).count()).toBe(1)
         expect(await page.getByRole('button', { name: 'Copy path' }).count()).toBe(1)
+        const deliveredPreview = page.locator('[data-video-remake-delivery] [data-video-remake-preview]')
+        await deliveredPreview.scrollIntoViewIfNeeded()
+        await deliveredPreview.getByRole('button', { name: 'Play preview' }).waitFor()
+        await expect.poll(() => deliveredPreview.locator('video').evaluate(video => (video as HTMLVideoElement).readyState))
+          .toBeGreaterThanOrEqual(2)
         await compareOrRefreshGolden(join(snapshot, 'delivery.expected.md'),
           await captureStableAria(page, '[data-video-remake-delivery]', scaffold.workspaceCwd), mode)
 
@@ -351,6 +358,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await openOriginal('Other conversation')
         sessionId = original
         jobId = 'a0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+        previewAvailable = false
         expect((await notify('submitted')).status).toBe(200)
         const second = await notify('delivered')
         expect(second.status).toBe(200)
@@ -366,13 +374,16 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await expect.poll(() => watched).toBe(2)
         await marker.waitFor({ state: 'detached' })
         await expect.poll(() => page.title()).not.toMatch(/^\(\d+\) /u)
-        await card.getByRole('button', { name: 'Play preview' }).click()
+        await card.locator('[data-video-remake-preview]').scrollIntoViewIfNeeded()
         await card.getByText('Preview is unavailable. Copy the path to open the finished video.').waitFor()
         expect(await card.getByRole('button', { name: 'Copy path' }).isEnabled()).toBe(true)
         previewAvailable = true
         await card.getByRole('button', { name: 'Retry preview' }).click()
         const player = card.locator('video')
         await expect.poll(() => player.evaluate(element => (element as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
+        expect(await player.evaluate(element => (element as HTMLVideoElement).paused)).toBe(true)
+        await card.getByRole('button', { name: 'Play preview' }).click()
+        await expect.poll(() => player.evaluate(element => (element as HTMLVideoElement).paused)).toBe(false)
         expect(await player.getAttribute('controlsList')).toBe('nodownload')
         const seekTime = await player.evaluate(async (element) => {
           const video = element as HTMLVideoElement
@@ -387,6 +398,14 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await page.locator('[data-video-remake-delivery]').last().waitFor()
         expect(await marker.count()).toBe(0)
         expect(await toast.count()).toBe(0)
+        jobId = 'a0ba0101-2ac4-4c5d-81a2-893f53cf3048'
+        expect((await notify('rejected')).status).toBe(409)
+        expect((await notify('submitted')).status).toBe(200)
+        expect((await notify('rejected')).status).toBe(200)
+        expect((await notify('rejected')).status).toBe(200)
+        expect((await notify('delivered')).status).toBe(409)
+        await page.locator('[data-video-remake-status][data-stage="rejected"]').getByText('Declined', { exact: true }).waitFor()
+        await expect.poll(() => page.title()).not.toMatch(/^\(\d+\) /u)
       } finally {
         await browser.close()
       }

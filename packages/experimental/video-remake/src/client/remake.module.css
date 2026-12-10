@@ -191,22 +191,7 @@
 .deliveryFilename, .deliveryFeedback { color: var(--dsw-alias-label-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .deliveryCard p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .deliveryCard code { user-select: text; }
-.previewArea {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 8px;
-  min-block-size: 120px;
-  padding: 14px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-module-platform);
-}
-.deliveryVideo {
-  inline-size: 100%;
-  max-block-size: min(480px, 55vh);
-  border-radius: var(--dsw-radius-sm);
-  background: #000000;
-}
+.deliveryVideo { block-size: clamp(220px, 44vh, 360px); }
 .deliveryPathRow {
   display: flex;
   flex-wrap: wrap;

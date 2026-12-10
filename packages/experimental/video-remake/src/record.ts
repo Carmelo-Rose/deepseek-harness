@@ -10,7 +10,7 @@ export type RemakeMode = 'product' | 'both'
 export type RemakeRecord = {
   readonly jobId: string
   readonly mode: RemakeMode
-} & ({ readonly stage: 'submitted' } | {
+} & ({ readonly stage: 'submitted' } | { readonly stage: 'rejected' } | {
   readonly stage: 'delivered'
   readonly filename: string
   readonly directory: string
@@ -50,7 +50,7 @@ export function readRemakeRecord(value: unknown): RemakeRecord | undefined {
   const { jobId, mode, stage, filename, directory, replyId, message, repliedAt, sender } = value
   if (typeof jobId !== 'string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu.test(jobId)
     || (mode !== 'product' && mode !== 'both')) return undefined
-  if (stage === 'submitted') return { jobId, mode, stage }
+  if (stage === 'submitted' || stage === 'rejected') return { jobId, mode, stage }
   if (stage === 'reply') {
     if (typeof replyId !== 'string' || replyId.length < 1 || replyId.length > 128 || /[\u0000-\u001f\u007f]/u.test(replyId)) {
       return undefined

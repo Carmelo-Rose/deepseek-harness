@@ -30,6 +30,7 @@ export const operatorRecordSchema = z.discriminatedUnion('stage', [
   z.object({ ...taskFields, stage: z.literal('waiting') }),
   z.object({ ...taskFields, stage: z.literal('ready') }),
   z.object({ ...job, stage: z.literal('delivered'), filename: basename.regex(/\.mp4$/iu), directory }),
+  z.object({ ...job, stage: z.literal('rejected') }),
   z.object({
     ...job,
     stage: z.literal('reply'),
@@ -47,20 +48,20 @@ export type OperatorRecord = z.infer<typeof operatorRecordSchema>
 export type OperatorReply = Extract<OperatorRecord, { stage: 'reply' }>
 
 /**
- * Count distinct operator jobs that have not received a delivered record yet.
+ * Count distinct operator jobs awaiting delivery or rejection.
  * @param records - replayed operator job records for one daily Session.
- * @returns number of distinct job IDs without a delivered entry.
+ * @returns number of distinct job IDs without a terminal record.
  */
 export function pendingOperatorJobs(records: readonly OperatorRecord[]): number {
   const seen = new Set<string>()
-  const delivered = new Set<string>()
+  const settled = new Set<string>()
   for (const record of records) {
     if (record.stage !== 'reply') seen.add(record.jobId)
-    if (record.stage === 'delivered') delivered.add(record.jobId)
+    if (record.stage === 'delivered' || record.stage === 'rejected') settled.add(record.jobId)
   }
   let pending = 0
   for (const jobId of seen) {
-    if (!delivered.has(jobId)) pending++
+    if (!settled.has(jobId)) pending++
   }
   return pending
 }
@@ -74,7 +75,7 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
-    /** Jobs in this operator daily Session that have not been delivered yet. */
+    /** Jobs in this operator daily Session awaiting delivery or rejection. */
     videoRemakeOperatorJobs: number
   }
 }

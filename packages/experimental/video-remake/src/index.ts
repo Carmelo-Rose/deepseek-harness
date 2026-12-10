@@ -23,6 +23,7 @@ export const inject = ['webServer', 'connection', 'attachments', 'sessions', 'se
 const eventsPath = '/api/internal/video-remake/events'
 const jobStatusSchema = z.discriminatedUnion('stage', [
   z.object({ jobId: z.string(), mode: z.enum(['product', 'both']), stage: z.literal('submitted') }),
+  z.object({ jobId: z.string(), mode: z.enum(['product', 'both']), stage: z.literal('rejected') }),
   z.object({ jobId: z.string(), mode: z.enum(['product', 'both']), stage: z.literal('delivered'), filename: z.string(), directory: z.string() }),
 ])
 const replyRecordSchema = z.object({
@@ -62,7 +63,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()
   await registerOperatorCallback(ctx, expected)
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeJobs', stateVersion: 2,
+    key: 'videoRemakeJobs', stateVersion: 3,
     stateSchema: z.array(z.object({ record: jobStatusSchema, seq: z.number().int().nonnegative() })).readonly(),
     init: (): readonly { record: Exclude<RemakeRecord, { stage: 'reply' }>; seq: number }[] => [],
     apply(jobs, event) {
@@ -126,10 +127,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
             if (!await ctx.sessions.flush(session)) { reply(503, 'session persistence unavailable'); return }
             reply(200, undefined, seq); return
           }
-          if (record.stage === 'delivered') {
+          if (record.stage !== 'submitted') {
             if (existing === undefined) { reply(409, 'job not submitted'); return }
-            if (existing.stage === 'delivered' && (existing.filename !== record.filename || existing.directory !== record.directory)) {
-              reply(409, 'job already delivered'); return
+            if (existing.stage !== 'submitted' && JSON.stringify(existing) !== JSON.stringify(record)) {
+              reply(409, 'job already settled'); return
             }
           }
           if (record.stage === 'submitted' && existing === undefined) {
@@ -139,7 +140,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
               titles.rename(session, `视频复刻 - ${date}`)
             }
           }
-          const seq = existing === undefined || (existing.stage === 'submitted' && record.stage === 'delivered')
+          const seq = existing === undefined || (existing.stage === 'submitted' && record.stage !== 'submitted')
             ? appendPluginRecord(session, remakeRecordType, record)
             : accepted?.seq
           if (!await ctx.sessions.flush(session)) { reply(503, 'session persistence unavailable'); return }

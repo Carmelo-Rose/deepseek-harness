@@ -1,6 +1,7 @@
 /** Client contribution for submitting and reading Baoluo video remake requests. */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -26,7 +27,7 @@ import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.t
 import { createRemakeDraft, remakeTool } from './draft.ts'
 
 /** Browser services supplying composers and durable conversation nodes. */
-export const inject = ['locale', 'slots', 'sessions', 'uiConversation', 'conversation', 'uiWorkspace', 'fileDrag']
+export const inject = ['locale', 'slots', 'sessions', 'workspaces', 'uiConversation', 'conversation', 'uiWorkspace', 'fileDrag']
 
 /** Register replay, delivery cards, and the video-entry remake menu.
  * @param ctx - scoped Client services.
@@ -66,11 +67,19 @@ export function apply(ctx: Context): void {
     }, OperatorToast)
   })
   ctx.effect(() => startTabBadge({
-    get: () => notices.state.getSnapshot().unread.length + operatorNotices.state.getSnapshot().total,
+    get: () => {
+      const archived = new Set(ctx.workspaces.list.getSnapshot().archivedSessionIds)
+      let count = notices.state.getSnapshot().unread.filter(job => !archived.has(SessionId(job.sessionId))).length
+      for (const [sessionId, pending] of operatorNotices.state.getSnapshot().pending) {
+        if (!archived.has(sessionId)) count += pending
+      }
+      return count
+    },
     subscribe(listener) {
       const unsubDeliveries = notices.state.subscribe(listener)
       const unsubOperator = operatorNotices.state.subscribe(listener)
-      return () => { unsubDeliveries(); unsubOperator() }
+      const unsubWorkspaces = ctx.workspaces.list.subscribe(listener)
+      return () => { unsubDeliveries(); unsubOperator(); unsubWorkspaces() }
     },
   }), 'video-remake: tab badge')
   ctx.slots.inject('conversation.chat.node', function* () {

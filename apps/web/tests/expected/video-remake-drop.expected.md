@@ -10,7 +10,7 @@
 - textbox "Additional instructions (optional)":
   - paragraph
 - button "Add"
-- button "Video remake": Video remake
+- button "Video remake"
 - button "Replace person and product": Person + product
 - button "Exit video remake"
 - button "More"

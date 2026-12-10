@@ -1,13 +1,14 @@
 /** Session status, operator replies, and final delivery presentation for a video remake. */
 import { useEffect, useRef, useState } from 'react'
 import {
-  Button, IconCheckCircleOutlineRegular, IconPlayOutlineRegular, PathLabel, StateDot, Tag, writeClipboard,
+  Button, IconCheckCircleOutlineRegular, PathLabel, StateDot, Tag, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from './definition.ts'
 import type { NoticesHook } from './DeliveryNotices.tsx'
 import { previewUrl } from './delivery-notices.ts'
+import { VideoPreview } from './VideoPreview.tsx'
 import css from './remake.module.css'
 
 function formatClock(iso: string): string {
@@ -22,12 +23,15 @@ export function RemakeStatus({ node, t }: PropsRuntime<'conversation.chat.node',
   const { record, replies } = node.data
   const stage = record.stage
   const delivered = stage === 'delivered'
+  const rejected = stage === 'rejected'
   return <section className={css.card} data-video-remake-status data-stage={stage}>
     <header>
       <strong>{t(record.mode)}</strong>
-      <Tag tone={delivered ? 'success' : 'warning'}>{t(delivered ? 'processed' : 'processing')}</Tag>
+      <Tag tone={rejected ? 'neutral' : delivered ? 'success' : 'warning'}>
+        {t(rejected ? 'rejected' : delivered ? 'processed' : 'processing')}
+      </Tag>
     </header>
-    <div className={css.stepper} role="list">
+    {!rejected && <div className={css.stepper} role="list">
       <div className={css.step} role="listitem" data-done="true">
         <StateDot state="done" appearance="step" size={14} />
         <span>{t('stepSubmitted')}</span>
@@ -42,7 +46,7 @@ export function RemakeStatus({ node, t }: PropsRuntime<'conversation.chat.node',
         <StateDot state={delivered ? 'done' : 'idle'} appearance="step" size={14} />
         <span>{t('stepDelivered')}</span>
       </div>
-    </div>
+    </div>}
     {replies.length > 0 && <div className={css.replyList}>
       {replies.map(reply => <div key={reply.replyId} className={css.replyBubble}>
         <div className={css.replyBody}>
@@ -66,7 +70,6 @@ export function RemakeDelivery({ node, t, sessionId, useDeliveries, seen, landed
     landed: (jobId: string) => void
   }>) {
   const [feedback, setFeedback] = useState<'copied' | 'copyFailed' | undefined>()
-  const [preview, setPreview] = useState<'closed' | 'playing' | 'unavailable'>('closed')
   const header = useRef<HTMLElement>(null)
   const delivery = node.data
   const jobId = delivery.jobId
@@ -100,15 +103,8 @@ export function RemakeDelivery({ node, t, sessionId, useDeliveries, seen, landed
       <strong><IconCheckCircleOutlineRegular size={18} />{t('delivered')}</strong>
       <span className={css.deliveryFilename}>{delivery.filename}</span>
     </header>
-    {preview === 'playing'
-      ? <video className={css.deliveryVideo} src={previewUrl(jobId)} aria-label={delivery.filename}
-        controls controlsList="nodownload" playsInline autoPlay onError={() => { setPreview('unavailable') }} />
-      : <div className={css.previewArea}>
-        {preview === 'unavailable' && <p role="status">{t('previewUnavailable')}</p>}
-        <Button size="sm" variant="primary" onClick={() => { setPreview('playing') }}>
-          <IconPlayOutlineRegular size={16} />{t(preview === 'unavailable' ? 'retryPreview' : 'playPreview')}
-        </Button>
-      </div>}
+    <VideoPreview key={jobId} className={css.deliveryVideo} src={previewUrl(jobId)} name={delivery.filename}
+      play={t('playPreview')} unavailable={t('previewUnavailable')} retry={t('retryPreview')} />
     <div className={css.deliveryPathRow}>
       <PathLabel path={delivery.directory} className={css.deliveryPath} />
       <div className={css.deliveryPathActions}>

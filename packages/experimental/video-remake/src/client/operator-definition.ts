@@ -4,12 +4,13 @@ import {
   operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply,
 } from '../operator-record.ts'
 
-type Ready = Exclude<OperatorRecord, { stage: 'delivered' | 'reply' }>
+type Ready = Extract<OperatorRecord, { stage: 'waiting' | 'ready' }>
 type Delivered = Extract<OperatorRecord, { stage: 'delivered' }>
 /** State folded for one operator job card, including optional delivery and reply messages. */
 export type OperatorCardState = {
   readonly task: Ready
   readonly delivery?: Delivered
+  readonly rejected?: true
   readonly replies: readonly OperatorReply[]
 }
 
@@ -35,11 +36,11 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> =
   kind: 'video-remake-operator', target: 'chat',
   match(event) {
     const job = record(event)
-    return job === undefined ? null : { id: job.jobId, role: job.stage === 'delivered' || job.stage === 'reply' ? 'update' : 'start' }
+    return job === undefined ? null : { id: job.jobId, role: job.stage === 'ready' || job.stage === 'waiting' ? 'start' : 'update' }
   },
   start(_context, match) {
     const job = record(match.event)
-    if (job === undefined || job.stage === 'delivered' || job.stage === 'reply') {
+    if (job?.stage !== 'waiting' && job?.stage !== 'ready') {
       throw new Error('video-remake: missing operator task')
     }
     return { task: job, replies: [] }
@@ -47,8 +48,9 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> =
   update(context, match) {
     const job = record(match.event)
     if (job?.stage === 'delivered') {
-      return { task: context.state.task, delivery: job, replies: context.state.replies }
+      return { ...context.state, delivery: job }
     }
+    if (job?.stage === 'rejected') return { ...context.state, rejected: true }
     if (job?.stage === 'reply') {
       return { ...context.state, replies: appendReply(context.state.replies, job) }
     }

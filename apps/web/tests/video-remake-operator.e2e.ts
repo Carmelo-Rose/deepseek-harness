@@ -86,6 +86,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         const pixel = await readFile(imageFixture)
         const clip = await readFile(videoFixture)
         const actions: string[] = []
+        const rejected = { jobId: secondJobId, mode: 'product', stage: 'rejected' }
         await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
@@ -95,7 +96,17 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
             else await route.fulfill({ status: 200, contentType: 'image/png', body: pixel })
             return
           }
+          if (route.request().method() === 'GET') {
+            await route.fulfill({ json: { tenantDisplayName: '测试租户' } })
+            return
+          }
           actions.push(path)
+          if (path.endsWith('/reject')) {
+            expect(path).toBe(`/api/video-remake/jobs/${secondJobId}/reject`)
+            expect((await notify(date, rejected)).status).toBe(200)
+            await route.fulfill({ status: 202, json: { id: secondJobId, stage: 'rejected' } })
+            return
+          }
           if (path.endsWith('/reply')) {
             const payload = route.request().postDataJSON() as { message: string }
             const response = await notify(date, {
@@ -130,6 +141,10 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         const pendingTag = dateRow.locator('[data-video-remake-pending]')
         await expect.poll(() => pendingTag.innerText()).toBe('2 to deliver')
         await expect.poll(() => page.title()).toMatch(/^\(4\) /u)
+        await scaffold.ctx.workspaceRegistry.archiveSession(nextSessionId)
+        await expect.poll(() => page.title()).toMatch(/^\(2\) /u)
+        await scaffold.ctx.workspaceRegistry.unarchiveSession(nextSessionId)
+        await expect.poll(() => page.title()).toMatch(/^\(4\) /u)
         const cards = page.getByRole('region', { name: 'Video remake task' })
         await expect.poll(() => cards.count()).toBe(2)
         const task = page.locator(`[data-video-remake-operator="${jobId}"]`)
@@ -140,10 +155,17 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         await expect.poll(() => bar.innerText()).toContain('Delivered 0')
         expect(await task.getByRole('link', { name: 'original.mp4' }).getAttribute('href'))
           .toBe(`api/video-remake/jobs/${jobId}/files/0?inline=1`)
+        await task.getByText('测试租户', { exact: true }).waitFor()
+        await task.locator('[data-video-remake-preview]').scrollIntoViewIfNeeded()
+        const player = task.locator('video')
+        await player.waitFor()
+        await expect.poll(() => player.evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
+        expect(await player.evaluate(video => (video as HTMLVideoElement).paused)).toBe(true)
         await task.getByRole('button', { name: 'Play', exact: true }).click()
-        await task.locator('video').waitFor()
-        await task.getByRole('button', { name: 'Hide', exact: true }).click()
-        expect(await task.locator('video').count()).toBe(0)
+        await expect.poll(() => player.evaluate(video => (video as HTMLVideoElement).paused)).toBe(false)
+        await task.locator('summary').click()
+        await player.waitFor({ state: 'detached' })
+        await task.locator('summary').click()
         await task.getByRole('button', { name: 'Preview product.png', exact: true }).click()
         const lightbox = page.getByRole('dialog', { name: 'Material preview' })
         await lightbox.waitFor()
@@ -156,6 +178,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         })
         const tenantTask = page.locator(`[data-video-remake-operator="${secondJobId}"]`)
         await tenantTask.getByText('Preparing files').waitFor()
+        await tenantTask.locator('summary strong').filter({ hasText: /^测试$/u }).waitFor()
         expect(await tenantTask.getByRole('link').count()).toBe(0)
         expect(await tenantTask.getByRole('button', { name: 'Copy task prompt' }).isDisabled()).toBe(true)
         expect((await notify(date, tenantReady)).status).toBe(200)
@@ -224,6 +247,18 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         ])
         expect((await notify(date, delivered)).status).toBe(200)
         expect((await notify(date, { ...delivered, filename: 'different.mp4' })).status).toBe(409)
+        await tenantTask.getByRole('button', { name: 'Decline', exact: true }).click()
+        await tenantTask.getByRole('button', { name: 'Confirm decline', exact: true }).click()
+        await tenantTask.getByText('Declined', { exact: true }).waitFor()
+        await pendingTag.waitFor({ state: 'detached' })
+        await expect.poll(() => bar.innerText()).toContain('0 to deliver')
+        await expect.poll(() => page.title()).toMatch(/^\(2\) /u)
+        await bar.getByRole('button', { name: 'Pending', exact: true }).click()
+        await tenantTask.waitFor({ state: 'detached' })
+        await bar.getByRole('button', { name: 'All', exact: true }).click()
+        await tenantTask.getByText('Declined', { exact: true }).waitFor()
+        expect((await notify(date, rejected)).status).toBe(200)
+        expect((await notify(date, { ...delivered, jobId: secondJobId })).status).toBe(409)
         expect(scaffold.ctx.sessions.get(sessionId)?.ownEvents().filter(event => event.type === 'turn/start')).toHaveLength(0)
 
         if (mode === 'replay') {
@@ -238,16 +273,21 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         expect(await page.locator(settled).locator('details').getAttribute('open')).toBeNull()
         await page.locator(settled).locator('summary').click()
         await page.locator(settled).getByText(filename, { exact: true }).waitFor()
+        await page.locator(settled).getByText('测试租户', { exact: true }).waitFor()
+        await page.locator(settled).locator('[data-video-remake-preview]').scrollIntoViewIfNeeded()
+        await page.locator(settled).getByRole('button', { name: 'Play', exact: true }).waitFor()
         expect(await page.locator(settled).count()).toBe(1)
         await compareOrRefreshGolden(join(snapshot, 'operator.expected.md'),
           await captureStableAria(page, settled, scaffold.workspaceCwd), mode)
+        const declined = page.locator('[data-video-remake-operator][data-stage="rejected"]')
+        await declined.getByText('Declined', { exact: true }).waitFor()
+        expect(await declined.locator('details').getAttribute('open')).toBeNull()
         const fourthJobId = '81111111-2222-4333-8444-555555555555'
         expect((await notify(date, another(fourthJobId))).status).toBe(200)
         const viewTask = page.getByRole('button', { name: 'View task', exact: true })
         await viewTask.waitFor()
-        await expect.poll(() => pendingTag.innerText()).toBe('2 to deliver')
+        await expect.poll(() => pendingTag.innerText()).toBe('1 to deliver')
         await viewTask.click()
-        expect((await notify(date, { ...delivered, jobId: secondJobId })).status).toBe(200)
         expect((await notify(date, { ...delivered, jobId: fourthJobId })).status).toBe(200)
         await pendingTag.waitFor({ state: 'detached' })
       } finally {

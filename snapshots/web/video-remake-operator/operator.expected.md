@@ -1,7 +1,8 @@
 - region "Video remake task":
   - group:
-    - strong: tester
-    - text: Replace product
+    - text: Tenant
+    - strong: 测试租户
+    - text: tester Replace product
     - time: {{clock}}
     - text: Delivered
     - paragraph: Keep the original framing.
