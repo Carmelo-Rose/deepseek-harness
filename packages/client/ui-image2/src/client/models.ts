@@ -128,6 +128,22 @@ export function image2SelectQuality(
 }
 
 /**
+ * Select a model that the transparency template already offers, at 4K.
+ * @param current - the draft selection whose supported effort may be kept.
+ * @param model - the target 4K model with transparent output.
+ * @returns a transparent selection, reusing the current value if it agrees.
+ */
+export function image2SelectTransparentModel(
+  current: Image2ModelSelection,
+  model: Image2ModelChoice,
+): Image2ModelSelection {
+  const axes = axesFor(model, current)
+  if (current.model === model && current.quality === 'hd' && current.size === '4K'
+    && current.background === 'transparent' && current.effort === axes.effort) return current
+  return { model, quality: 'hd', size: '4K', ...axes, background: 'transparent' }
+}
+
+/**
  * Set the compute-effort tier of the current model. `auto` is the menu's name
  * for "let the vendor decide", so it clears the field rather than storing it.
  * A tier the current model does not support leaves its selection unchanged.

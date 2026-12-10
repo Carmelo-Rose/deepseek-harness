@@ -1,5 +1,5 @@
 /**
- * Authored driver for the two image2 dispatch scenarios. It calls the real
+ * Authored driver for the Image2 dispatch scenarios. It calls the real
  * `image2.generate` service. The model transcript is the existing PONG replay
  * script, not a vendor recording. A joint run reaches the local stub and ends
  * in that stub's failure; it does not show a generated image. A refusal run
@@ -44,6 +44,22 @@ export function apply(ctx) {
         variants: 1,
         images: [image, second],
       })
+    } else if (mode === 'transparent') {
+      session.append('session/title', {
+        title: 'Image2 transparent background fixture',
+        messageSeqs: [],
+        source: { kind: 'user' },
+      })
+      await ctx.image2.generate({
+        sessionId: session.id,
+        prompt: '一顶红帽',
+        model: { model: 'nano-banana-3', quality: 'hd', size: '2K' },
+        aspectRatio: '1:1',
+        variants: 1,
+        inspiration: { origin: 'builtin', id: 'tpl-transparent' },
+        includeReferenceModels: true,
+        referenceModels: ['gpt-image-2.5'],
+      })
     } else if (mode === 'refusal') {
       let message = ''
       try {
@@ -61,7 +77,7 @@ export function apply(ctx) {
       }
       writeFileSync(join(process.cwd(), 'rejection.txt'), `${message}\n`)
     } else {
-      throw new Error(`DSH_IMAGE2_DISPATCH_CASE must be joint or refusal, received ${String(mode)}`)
+      throw new Error(`DSH_IMAGE2_DISPATCH_CASE must be joint, transparent, or refusal, received ${String(mode)}`)
     }
     return next()
   })

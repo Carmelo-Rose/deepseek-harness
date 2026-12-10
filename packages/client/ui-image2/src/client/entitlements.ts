@@ -16,7 +16,8 @@ import type {
   Image2HdSize, Image2ModelChoice, Image2ModelSelection, Image2ReferenceModelChoice, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import {
-  IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, image2ReferenceChoices, image2ReferenceSize,
+  IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_TRANSPARENT_MODEL,
+  image2ReferenceChoices, image2ReferenceSize, image2SupportsBackground,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES, IMAGE2_VARIANT_COUNTS,
@@ -106,6 +107,23 @@ export function isImage2SelectionPermitted(
   if (selection.quality !== 'hd') return true
   return IMAGE2_MODEL_CAPABILITIES[selection.model].hdSizes.includes(selection.size)
     && entitlements.hdSizes.includes(selection.size)
+}
+
+/**
+ * Primary models offered by the transparency template. Its default Nano Banana
+ * 3 route is available under the template's own authorization.
+ * @param entitlements - the account's ordinary model and resolution grants.
+ * @returns the default first, followed by permitted 4K transparent alternatives.
+ */
+export function image2TransparentModelChoices(entitlements: Image2Entitlements): readonly Image2ModelChoice[] {
+  return [
+    IMAGE2_TRANSPARENT_MODEL.model,
+    ...entitlements.models.filter((model) => {
+      if (model === IMAGE2_TRANSPARENT_MODEL.model) return false
+      const candidate = { model, quality: 'hd', size: '4K' } as const
+      return isImage2SelectionPermitted(candidate, entitlements) && image2SupportsBackground(candidate)
+    }),
+  ]
 }
 
 /**

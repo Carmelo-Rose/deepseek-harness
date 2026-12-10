@@ -947,7 +947,7 @@ describe('Image2Dock template management', () => {
     render(<Image2Dock {...dockProps(store, { setTemplateOrder, refreshTemplates })} />)
     const dataTransfer = { effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: () => '' }
     const first = screen.getByRole('button', { name: '电商详情页' })
-    const second = screen.getByRole('button', { name: '透明底图' })
+    const second = screen.getByRole('button', { name: '透明背景' })
     fireEvent.dragStart(second, { dataTransfer })
     fireEvent.dragOver(first, { dataTransfer })
     fireEvent.drop(first, { dataTransfer })
@@ -1458,33 +1458,68 @@ describe('Image2Chip intercept branches', () => {
     expect(store.getState().referenceModels).toEqual([])
   })
 
-  it('requires a permitted transparent route when sending the transparent-background template', async () => {
+  it('sends the transparent template at 4K and restores the model and references after clearing it', async () => {
     const store = makeStore('transparent-template-entitlements')
+    const ordinary = { model: 'gpt-image-2.6', quality: 'hd', size: '1K' } as const
+    store.actions.setModel(ordinary)
+    store.actions.setReferenceModels(['gpt-image-2.5'])
+    store.actions.setIncludeReferenceModels(true)
+    const setDraft = vi.fn()
+    const useInput = bindSnapshotSelector(createSnapshotStore<InputState>({ ...INPUT_STATE, draft: '一顶红帽' }))
     const submit = vi.fn(async () => ({ ok: true as const }))
     let interceptor: ComposerSubmitInterceptor | undefined
     render(<Image2Chip {...chipProps({
-      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t,
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit, t, useInput,
+      inputActions: { ...inputActions, setDraft },
       useProjection: () => ({
-        'image2.model': ['gpt-image-2.6', 'nano-banana-3'],
-        'image2.hdSize': ['1K', '2K'],
+        'image2.model': ['gpt-image-2.5', 'gpt-image-2.6'],
+        'image2.hdSize': ['1K'],
+        'image2.referenceModel': ['gpt-image-2.5'],
       }),
       registerSubmitInterceptor: (next) => { interceptor = next; return () => {} },
     })} />)
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /透明底图/ }))
-    await expect(interceptor?.(send({ text: '一只猫' }))).resolves.toEqual({
-      kind: 'error', text: t('submit.error.transparentUnavailable'),
-    })
-    expect(submit).not.toHaveBeenCalled()
-
+    fireEvent.click(screen.getByRole('menuitem', { name: /透明背景/ }))
+    expect(setDraft).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '关闭透明背景' }).textContent).toBe('透明背景')
+    expect(screen.getByRole('button', { name: '清晰度' }).hasAttribute('disabled')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'GPT Image 2.6' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nano Banana 3' }))
-    fireEvent.click(screen.getByRole('button', { name: '背景' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '透明背景' }))
-    await expect(interceptor?.(send({ text: '一只猫' }))).resolves.toEqual({ kind: 'success' })
+    await expect(interceptor?.(send({ text: '一顶红帽', attachmentIds: ['ref-image' as DraftAttachmentId] })))
+      .resolves.toEqual({ kind: 'success' })
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
-      model: { model: 'nano-banana-3', quality: 'hd', size: '2K', background: 'transparent' },
+      prompt: '一顶红帽', imageIds: ['ref-image'],
+      inspiration: { id: 'tpl-transparent', origin: 'builtin', name: '透明背景' },
+      model: { model: 'nano-banana-3', quality: 'hd', size: '4K', background: 'transparent' },
+      includeReferenceModels: false, referenceModels: null,
     }))
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭透明背景' }))
+    expect(store.getState()).toMatchObject({
+      model: ordinary, templateId: null, includeReferenceModels: true, referenceModels: ['gpt-image-2.5'],
+    })
+    expect(screen.queryByRole('button', { name: '关闭透明背景' })).toBeNull()
+  })
+
+  it('switches to an entitled alternate model without changing the template size or background', () => {
+    const store = makeStore('transparent-template-alt-model')
+    store.actions.setTemplateId('tpl-transparent')
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => undefined,
+      useProjection: () => ({
+        'image2.model': ['gpt-image-2.5-sunburst', 'gpt-image-2.6-sunburst'],
+        'image2.hdSize': ['2K', '4K'],
+      }),
+    })} />)
+    fireEvent.click(screen.getByRole('button', { name: '模型' }))
+    expect(screen.queryByRole('menuitem', { name: 'GPT Image 2.6 Sunburst' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(store.getState().model).toEqual({
+      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
+    })
   })
 
   it('moves a stored Flare selection to Sunburst and falls back when its size is disallowed', async () => {
@@ -3392,12 +3427,14 @@ describe('stores and templates', () => {
     applyImage2Template(image2Template('tpl-viral-hero')!, { setTemplateId, setAspectRatio, setDraft })
     expect(setAspectRatio).toHaveBeenCalledWith('1:1')
     expect(setDraft).toHaveBeenCalled()
-    // The transparent-background template selects the 4K route with the background flag.
     const setModel = vi.fn()
-    applyImage2Template(image2Template('tpl-transparent')!, { setTemplateId, setAspectRatio, setModel, setDraft })
+    const transparent = image2Template('tpl-transparent')!
+    setDraft.mockClear()
+    applyImage2Template(transparent, { setTemplateId, setAspectRatio, setModel, setDraft })
     expect(setModel).toHaveBeenCalledWith({
-      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
+      model: 'nano-banana-3', quality: 'hd', size: '4K', background: 'transparent',
     })
+    expect(setDraft).toHaveBeenCalledWith(transparent.prompt)
     applyImage2Template({ id: 'old-nano', prompt: '旧模板', model: { model: 'nano-banana-2.1', quality: 'standard' } },
       { setTemplateId, setAspectRatio, setModel })
     expect(setModel).toHaveBeenLastCalledWith({ model: 'nano-banana-2.1', quality: 'hd', size: '2K' })

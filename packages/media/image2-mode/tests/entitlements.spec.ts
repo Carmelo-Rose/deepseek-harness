@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 /**
  * Tests for Image2's entitlement enforcement: admission in `generate`, the two
  * bypass routes through `retrySlot`, the narrowed default an omitted selection
@@ -12,6 +13,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -24,6 +26,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import Image2ModeService from '../src/index.ts'
+import { IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID } from '../src/types.ts'
 import type { Image2ModelSelection } from '../src/types.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_ENTITLEMENT_TEST_KEY'
@@ -93,6 +96,7 @@ async function mount(entitlements?: Partial<EntitlementConfig>, sharedRoot?: str
     baseUrl: BASE_URL,
     apiKeyEnv: API_KEY_ENV,
     pollIntervalMs: 1,
+    nanoAlphaProvider: 'grsai',
   })
   if (entitlements !== undefined) {
     await ctx.plugin(EntitlementPolicyService, { resetTimezone: 'Asia/Shanghai', ...entitlements })
@@ -111,6 +115,72 @@ afterEach(async () => {
 })
 
 describe('generate admission', () => {
+  it('scopes the default 4K transparent route to its built-in template and meters committed outputs', async () => {
+    const ctx = await mount({
+      allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': [] },
+      dailyLimits: { 'image2.model': { 'nano-banana-3': 1, 'gpt-image-2.5': 5 }, 'image2.hdSize': { '4K': 1 } },
+    })
+    const session = ctx.sessions.create(SessionId('e-transparent-template'))
+    const png = await sharp(Buffer.from([180, 0, 0, 255, 0, 0, 0, 0]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => jsonResponse({
+      candidates: [{ finishReason: 'STOP', content: {
+        parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }],
+      } }],
+    }))
+    vi.stubGlobal('fetch', fetch)
+
+    const request = {
+      sessionId: session.id, prompt: '一顶红帽', aspectRatio: '1:1' as const, variants: 1 as const,
+    }
+    const inspiration = { id: IMAGE2_TRANSPARENT_TEMPLATE_ID, origin: 'builtin' as const }
+    await expect(ctx.image2.generate({ ...request, model: IMAGE2_TRANSPARENT_MODEL })).rejects.toThrow(/image2\.model/)
+    await expect(ctx.image2.generate({
+      ...request, model: IMAGE2_TRANSPARENT_MODEL, inspiration: { ...inspiration, origin: 'saved' },
+    })).rejects.toThrow(/image2\.model/)
+    expect(fetch).not.toHaveBeenCalled()
+
+    const result = await ctx.image2.generate({
+      ...request,
+      inspiration,
+      model: { model: 'nano-banana-3', quality: 'hd', size: '2K' },
+      includeReferenceModels: true,
+      referenceModels: ['gpt-image-2.5'],
+    })
+    expect(result.ok && result.value.snapshot).toMatchObject({
+      model: 'nano-banana-3', imageSize: '4K', succeeded: 1,
+      slots: [{ status: 'succeeded', image: { mediaType: 'image/png' } }],
+    })
+    expect(result.ok && result.value.snapshot.referenceModels).toBeUndefined()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url.pathname).toMatch(/:generateContent$/)
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      generationConfig: {
+        imageConfig: { imageSize: '4K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
+      },
+    })
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'nano-banana-3' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(5)
+    const exhausted = await ctx.image2.generate({ ...request, inspiration })
+    expect(exhausted.ok && exhausted.value.snapshot).toMatchObject({ failed: 1, succeeded: 0 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies ordinary 4K permissions to the template when another model is selected', async () => {
+    const ctx = await mount({
+      allow: { 'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['2K'] },
+    })
+    const session = ctx.sessions.create(SessionId('e-transparent-alternate'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '一顶红帽', aspectRatio: '1:1', variants: 1,
+      inspiration: { id: IMAGE2_TRANSPARENT_TEMPLATE_ID, origin: 'builtin' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' },
+    })).rejects.toThrow(/image2\.hdSize/)
+  })
+
   it('omits disallowed references before opening results while retaining allowed references', async () => {
     const ctx = await mount({ allow: {
       'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2.1', 'nano-banana-3'],

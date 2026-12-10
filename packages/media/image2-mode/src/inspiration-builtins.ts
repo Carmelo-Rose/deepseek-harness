@@ -4,6 +4,8 @@
  * @module @deepseek-ai/dsh-image2-mode/src/inspiration-builtins
  */
 
+import { IMAGE2_TRANSPARENT_TEMPLATE_ID } from './types.ts'
+
 /** One built-in inspiration template the usage file can name. */
 export interface Image2BuiltinInspiration {
   /** Stable card id, the same id the Web client applies. */
@@ -23,8 +25,8 @@ export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
     prompt: '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。',
   },
   {
-    id: 'tpl-transparent',
-    name: '透明底图',
+    id: IMAGE2_TRANSPARENT_TEMPLATE_ID,
+    name: '透明背景',
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
   {

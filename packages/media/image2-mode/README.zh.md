@@ -48,6 +48,8 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 对于内置的 `tpl-miniso-logo` 灵感模板，`generate` 无需调用模型，即可为每张已接收的原图叠加固定红色字标。部署环境的附件限制仍然适用；每个 Image2 任务最多保存八张结果，因此一次提交可能开启多个任务。设置 `returnOnStart` 时，响应返回第一个任务，其余任务事件各自携带任务 ID。成功图片和单张失败信息都会保留在结果与历史中。`regenerate` 重复固定叠加；该任务不支持单槽重试。
 
+对于内置灵感模板 `tpl-transparent`，Host 将新请求解析为 4K 透明出图，并跳过参考对照。具有 Image2 生图权限的账号默认使用 Nano Banana 3。此路径使用已配置的 Nano Banana 3 和 4K 每日额度与常规张数上限。其他模型仍按普通模型和分辨率权限准入。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。
+
 Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单格重试，并在关闭相关资源前等待结束记录。提前确认的任务若写入结束记录失败，该错误会在关闭时报出，直到同一任务写入完整终态历史并刷写 Session 事件。强制终止进程或未执行 profile 关闭准备便直接释放根 context，可能中断这些工作。
 
 多张图的普通修改，例如两张图配「换不同的背景」，开一个任务，每张原图一个槽位，与组图器发来的 `variants` 无关。槽位 `i` 只发送第 `i` 张图和同一条提示词，所以只有一个会话节点和一条历史行。历史行和任务事件记录 `eachImage`，`variants` 用原图数，可以是 3 或 5。`image2.variants` 权益不约束这个数，因为它不是用户选的；每日额度仍按每个槽位计。`retrySlot` 用该槽位自己的原图重跑，`regenerate` 重放整套对应关系。「参考三图合成一张海报」和「合成海报分别出两版」仍是一次联合参考；`variants` 仍是这次参考的输出张数。单独「分别出两版」，或「改背景，分别出两版」，在任何任务开始前抛出错误。一张图作用到另一张图上的提示词，例如「把图1的衣服换到图2的模特身上」「将图片1的款式替换成图片2的款式」「把产品放到这个背景里」，和以前一样仍是一次联合参考。提示词同时要求普通修改和合成、把跨图要求或共同参考和「每张」「分别」写在一起，或开着参考模型逐图修改时，任何任务开始前就抛出错误。参考模型这种情况单独有一句提示，会点名这个开关。组图器沿现有提交错误显示这句话。Image2 在这条发送路径上不打开 `ask_user_question`。带内置模板 `inspiration`、`slotMasterCount`，或去掉首尾空白后 `generationPrompt` 仍与 `prompt` 不同（`@主体` 编译）的请求保持原有读法。保存的模板只是用户写过的提示词，按现在直接输入同样文字的方式读。
@@ -78,7 +80,7 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
   name: '@deepseek-ai/dsh-image2-mode'
 ```
 
-服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；排序里的 id 则原样保存、不作解释——内置模板 id 属于 Web 客户端，没有任何构建认识的 id 只是匹配不到卡片而已。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单、各模型结果和可选的 `inspiration`；旧记录缺少这些字段仍可读取。`generate` 接受可选的 `inspiration`（`id`、取值为 `builtin` 或 `saved` 的 `origin`，以及可选的 `name`）。真正发给内核且带有该字段的生成，会在调用内核之前把一次使用写入 json 存储目录里的 `image_inspiration_template_usage.json`——与 `product_template_usage.json` 同一目录，已发布的 profile 把它放在租户主目录下的 `storages/`。之后供应商或本地失败仍然计入。一次任务只计一次，包含同时跑参考模型或一次出多张的任务。额度拒绝、`retrySlot`、分镜识别和分镜拆分不计。文件内容是 `{ "version": 1, "entries": [ { "id", "origin", "name", "count", "updatedAt" } ] }`，`updatedAt` 为 ISO-8601。发送方没有提供名称时 `name` 为空，之后的计数不会用空名称覆盖已知名称。写入对文件加锁并原子替换；与 storage-domain 的单元写入不同，这里不做 fsync。首次打开时，历史行在已经存有 `inspiration`，或 `prompt` 与恰好一个内置或已保存模板完全相同时计入。匹配不到、匹配到多个模板、或从未离开额度拒绝检查点的行会被跳过。`image_inspiration_template_usage.backfill.json` 记下这次扫描已经完成，重启时不再重复计入这些行。`regenerate` 会沿用该行的 `inspiration`，新任务真正发出时再计一次。Session 事件不携带模板 id。历史 schema 声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
+服务注入 `storageDomain`、`sessions`、`imageGeneration`、`attachments`。历史在 `image2_history` 域的 `jobs` 表，按 job id 键控；读者收藏的模板在自己的 `image2_templates` 域（版本 1）——`templates` 表按模板 id 键控，卡片排序放在该域的 global 槽。两个域刻意分开：模板比它被存下来的那次生成活得更久，删掉那次历史行不该把模板一起带走。模板的 `thumbnail` 是一条已落盘的附件引用，因此卡片能显示它的提示词做出来的那张图而不复制任何字节；服务原样保存排序，供 Web 客户端按 id 匹配卡片。版本 3 历史 schema 接受可选的 `includeReferenceModels` 开关、`referenceModels` 自选清单、各模型结果和可选的 `inspiration`；旧记录缺少这些字段仍可读取。`generate` 接受可选的 `inspiration`（`id`、取值为 `builtin` 或 `saved` 的 `origin`，以及可选的 `name`）。真正发给内核且带有该字段的生成，会在调用内核之前把一次使用写入 json 存储目录里的 `image_inspiration_template_usage.json`——与 `product_template_usage.json` 同一目录，已发布的 profile 把它放在租户主目录下的 `storages/`。之后供应商或本地失败仍然计入。一次任务只计一次，包含同时跑参考模型或一次出多张的任务。额度拒绝、`retrySlot`、分镜识别和分镜拆分不计。文件内容是 `{ "version": 1, "entries": [ { "id", "origin", "name", "count", "updatedAt" } ] }`，`updatedAt` 为 ISO-8601。发送方没有提供名称时 `name` 为空，之后的计数不会用空名称覆盖已知名称。写入对文件加锁并原子替换；与 storage-domain 的单元写入不同，这里不做 fsync。首次打开时，历史行在已经存有 `inspiration`，或 `prompt` 与恰好一个内置或已保存模板完全相同时计入。匹配不到、匹配到多个模板、或从未离开额度拒绝检查点的行会被跳过。`image_inspiration_template_usage.backfill.json` 记下这次扫描已经完成，重启时不再重复计入这些行。`regenerate` 会沿用该行的 `inspiration`，新任务真正发出时再计一次。Session 事件不携带模板 id。历史 schema 声明 `invalidRecords: 'backup-and-skip'`，仍携带退役选择的行在后端可挪开文档时会被移到一边；且不声明 `compatibleVersions`，因此更旧版本的介质会被拒绝而不是迁移。
 
 <a id="panel-split"></a>
 ## 分镜拆分
@@ -97,8 +99,6 @@ Profile 关闭和 Session 释放会停止已接收的生成、重新生成与单
 ## 拆分图片图层
 
 在 Image2 组图模式下，从已有结果选择「拆分图层」，或从 Image2 菜单选择「上传图片拆分」。两个入口都通过 `splitLayers` 提交一张源图。Host 核对 Nano Banana 3 的 2K 权益，检查图层透明度并保存对齐的图层。读者可在原图、叠放效果和单层之间切换，并逐层导出 PNG。图层组及实际供应商写入可忽略的 `image2/layers` 会话事件，重开会话后可以查看。「拆分分镜」用于将拼图裁成分镜。
-
-生成全新的透明图时，在 Nano Banana 3 的「背景」菜单选择「透明背景」。原生供应商配置见 [image-generation README](../image-generation/README.zh.md)。
 
 <a id="model-experience"></a>
 ## 模型体验
