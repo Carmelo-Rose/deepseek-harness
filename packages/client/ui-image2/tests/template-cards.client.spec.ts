@@ -44,7 +44,7 @@ describe('image2TemplateCards', () => {
   it('lists this build first, then saved templates, when nothing was arranged', () => {
     const cards = image2TemplateCards({ saved: [saved('s1', '我的一号')], order: [], t })
     expect(cards.map(card => card.id)).toEqual([...IMAGE2_TEMPLATE_IDS, 's1'])
-    expect(cards[0]).toMatchObject({ kind: 'builtin', title: '添加Logo' })
+    expect(cards[0]).toMatchObject({ kind: 'builtin', title: '批量 Logo 处理' })
     expect(cards[1]).toMatchObject({ kind: 'builtin', title: '电商详情页' })
     expect(cards.at(-1)).toMatchObject({ kind: 'saved', title: '我的一号', prompt: '我的一号 的提示词' })
   })

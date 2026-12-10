@@ -253,7 +253,7 @@ describe('createImage2SavedTemplatesStore', () => {
     const store = createImage2SavedTemplatesStore().create()
     expect(store.getSnapshot()).toEqual({ items: [], order: [], loaded: false })
     store.actions.load({ items: [], order: ['tpl-ecommerce'] })
-    expect(store.getSnapshot()).toEqual({ items: [], order: ['tpl-ecommerce'], loaded: true })
+    expect(store.getSnapshot()).toEqual({ items: [], order: ['tpl-ecommerce'], logoRemovalAvailable: false, loaded: true })
   })
 })
 
