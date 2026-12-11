@@ -1,0 +1,52 @@
+/* Layout-neutral: the wrapped scroll body stays a direct flex item of the Conversation body. */
+.layer {
+  display: contents;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Hide ambient hero backdrop when the user switches to Original comparison mode. */
+:global(html:not([data-dsh-web-skin-active])) .backdrop {
+  display: none;
+}
+
+.glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(64% 52% at 50% 18%, var(--dsh-web-hero-glow-primary), transparent 72%),
+    radial-gradient(46% 40% at 28% 34%, var(--dsh-web-hero-glow-secondary), transparent 70%),
+    radial-gradient(48% 42% at 72% 32%, var(--dsh-web-hero-glow-tertiary), transparent 72%);
+  animation: hero-aura-drift 14s ease-in-out infinite;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--dsh-web-hero-grid-dot) 1.25px, transparent 1.25px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(70% 64% at 50% 40%, black 18%, transparent 80%);
+}
+
+@keyframes hero-aura-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow {
+    animation: none;
+  }
+}

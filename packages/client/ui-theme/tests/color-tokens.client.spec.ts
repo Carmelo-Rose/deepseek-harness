@@ -12,6 +12,7 @@ const EXEMPT_FILES: Record<string, string> = {
   'packages/client/ui-primitives/src/FileTypeIcon.tsx': 'file-type artwork palette',
   'packages/client/ui-primitives/src/ansi.ts': 'ANSI SGR palette mapping',
   'packages/client/web/src/base.css': 'shell fallbacks before ui-theme loads',
+  'packages/client/ui-web-theme/src/styles/workbench-tokens.css': 'web-only theme palette override',
   'packages/client/ui-gateway-account/src/client/AccountAction.module.css': 'generated avatar hue palette',
   'packages/client/ui-generate-video/src/client/GenerateVideoRow.module.css': 'video letterbox behind the contained frame',
   'packages/experimental/video-remake/src/client/operator-card.module.css': 'video letterbox behind the contained frame',

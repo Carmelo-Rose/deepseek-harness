@@ -1,0 +1,138 @@
+/* Web-only Floating Studio Canvas shell, specular rim, tactile controls,
+   elevated sidebar navigation, and sculpted composer card.
+   Preserves ui-theme's per-element --dsw-elevation-stroke inheritance contract. */
+
+html[data-dsh-web-skin-active] body,
+html[data-dsh-web-skin-active] body * {
+  --dsw-elevation-panel:
+    var(--dsw-elevation-stroke), 0 4px 14px 0 rgba(0, 0, 0, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.03);
+  --dsw-elevation-prominent:
+    var(--dsw-elevation-stroke), 0 14px 36px 0 rgba(0, 0, 0, 0.09), 0 2px 8px 0 rgba(0, 0, 0, 0.045);
+  --dsw-elevation-soft:
+    var(--dsw-elevation-stroke), 0 8px 28px 0 rgba(0, 0, 0, 0.055), 0 1px 4px 0 rgba(0, 0, 0, 0.03);
+}
+
+html[data-dsh-web-skin-active] ::selection {
+  background: var(--dsh-web-selection-bg);
+}
+
+/* Outer frame adopts the sidebar surface so the center panel floats inside it
+   as a rounded studio canvas. */
+html[data-dsh-web-skin-active]:not([data-platform='darwin']) #root div:has(> [data-rightbar-col]) {
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+html[data-dsh-web-skin-active]:not([data-platform='darwin']) #root div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) {
+  border-right: none;
+}
+
+@media (min-width: 768px) {
+  html[data-dsh-web-skin-active]:not([data-platform='darwin']) #root div:has(> [data-rightbar-col]) > div:has(+ [data-rightbar-col]) {
+    margin: 10px 10px 10px 2px;
+    border-radius: var(--dsw-radius-xl);
+    background: var(--dsw-alias-bg-base);
+    box-shadow:
+      inset 0 1px 0 0 var(--dsh-web-canvas-specular),
+      var(--dsw-elevation-panel);
+    overflow: hidden;
+  }
+
+  html[data-dsh-web-skin-active]:not([data-platform='darwin']) #root div[data-sidebar-drawer]:has(> [data-rightbar-col]) > div:has(+ [data-rightbar-col]) {
+    margin-left: 10px;
+  }
+}
+
+/* Elevated sidebar active item with subtle left brand indicator bar. */
+html[data-dsh-web-skin-active] [aria-current='page'] {
+  position: relative;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.06),
+    0 0 0 0.5px var(--dsw-alias-border-l2);
+}
+
+html[data-dsh-web-skin-active] [aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 24%;
+  bottom: 24%;
+  width: 2.5px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-state-business-primary);
+}
+
+/* Tactile button press and smooth state transitions. */
+html[data-dsh-web-skin-active] button {
+  transition:
+    transform var(--ds-transition-duration-fast) var(--dsh-ease-spring),
+    background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+    color var(--ds-transition-duration-fast) var(--ds-ease-in-out),
+    box-shadow var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+html[data-dsh-web-skin-active] button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-web-skin-active] button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Sculpted composer card with hover lift and brand focus ring. */
+html[data-dsh-web-skin-active] [data-composer-card] {
+  box-shadow:
+    var(--dsw-elevation-stroke),
+    0 10px 30px -4px rgba(0, 0, 0, 0.07),
+    0 2px 6px 0 rgba(0, 0, 0, 0.04);
+  transition:
+    box-shadow var(--ds-transition-duration) var(--ds-ease-in-out),
+    background-color var(--ds-transition-duration-fast) var(--ds-ease-in-out);
+}
+
+@media (hover: hover) {
+  html[data-dsh-web-skin-active] [data-composer-card]:hover:not(:focus-within) {
+    --dsw-elevation-stroke-color: var(--dsw-alias-border-l3);
+    box-shadow:
+      var(--dsw-elevation-stroke),
+      0 14px 34px -4px rgba(0, 0, 0, 0.085),
+      0 3px 8px 0 rgba(0, 0, 0, 0.045);
+  }
+}
+
+html[data-dsh-web-skin-active] [data-composer-card]:focus-within {
+  --dsw-elevation-stroke-color: var(--dsh-web-composer-border-focus);
+  box-shadow:
+    var(--dsw-elevation-stroke),
+    0 0 0 4px var(--dsh-web-composer-focus-ring),
+    0 14px 36px -4px rgba(0, 0, 0, 0.09);
+}
+
+html[data-dsh-web-skin-active] [data-conversation-hero] {
+  letter-spacing: -0.025em;
+}
+
+/* Spring dialog entrance when modals open. */
+html[data-dsh-web-skin-active] [role='dialog'] {
+  animation: dsh-web-dialog-spring 240ms var(--dsh-ease-spring);
+}
+
+@keyframes dsh-web-dialog-spring {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-dsh-web-skin-active] [role='dialog'] {
+    animation: none;
+  }
+}

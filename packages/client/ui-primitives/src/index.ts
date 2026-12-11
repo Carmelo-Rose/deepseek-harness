@@ -150,3 +150,15 @@ export type { QuotePreviewProps, QuotePreviewRemoval, QuoteSummary } from './Quo
 export { formatQuoteText } from './markdown/quote-text.ts'
 
 export type { MarkdownMenuTarget } from './markdown/MarkdownDelegate.tsx'
+
+export { SPRING_SNAPPY, SPRING_GENTLE, SPRING_BOUNCY, SPRING_DRAWER, MotionSurface } from './motion/springs.tsx'
+export { SpringTabs } from './motion/SpringTabs.tsx'
+export type { SpringTabItem, SpringTabsProps } from './motion/SpringTabs.tsx'
+export { ExpandableToolbar } from './motion/ExpandableToolbar.tsx'
+export type { ExpandableToolbarProps } from './motion/ExpandableToolbar.tsx'
+export { SpringDrawer } from './motion/SpringDrawer.tsx'
+export type { SpringDrawerProps } from './motion/SpringDrawer.tsx'
+export { MorphingCardGroup, MorphingCard } from './motion/MorphingCard.tsx'
+export type { MorphingCardProps } from './motion/MorphingCard.tsx'
+export { SpringList } from './motion/SpringList.tsx'
+export type { SpringListProps } from './motion/SpringList.tsx'

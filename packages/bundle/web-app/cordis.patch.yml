@@ -380,6 +380,10 @@
     - id: ui-theme
       name: '@deepseek-ai/dsh-client-ui-theme'
 
+    - id: ui-web-theme
+      name: '@deepseek-ai/dsh-client-ui-web-theme'
+      disabled: !!js "ctx.get('profileContext')?.name === 'desktop'"
+
     - id: locale
       name: '@deepseek-ai/dsh-client-locale'
 

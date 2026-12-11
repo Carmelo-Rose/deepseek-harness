@@ -1,0 +1,292 @@
+/* Web-only workbench theme v2 palette overrides:
+   - studio (暖砂浮岛): Warm Alabaster & Deep Indigo (Dark: Deep Obsidian & Electric Indigo)
+   - mono   (极简黑白): Architectural Cool Zinc & Jet Black (Dark: Pitch Black & Silver)
+   - sage   (晨雾青瓷): Misty Celadon & Forest Emerald (Dark: Pine Obsidian & Mint Teal)
+   Swatch tokens stay on body so the live switcher renders even in Original mode.
+   Menu material tokens stay owned by ui-theme. */
+
+body {
+  --dsh-web-swatch-studio: rgb(79, 70, 229);
+  --dsh-web-swatch-mono: rgb(24, 24, 27);
+  --dsh-web-swatch-sage: rgb(13, 148, 136);
+  --dsh-web-swatch-original: rgb(148, 163, 184);
+}
+
+html[data-dsh-web-skin-active] body {
+  --dsw-radius-xs: 5px;
+  --dsw-radius-sm: 8px;
+  --dsw-radius-md: 11px;
+  --dsw-radius-lg: 14px;
+  --dsw-radius-xl: 18px;
+  --dsw-radius-panel: 24px;
+}
+
+/* ── Preset 1: Studio (暖砂浮岛) ───────────────────────────────────────────── */
+
+html[data-dsh-web-skin='studio'] body {
+  --dsw-specific-sidebar-fill: rgb(237, 234, 228);
+  --dsw-specific-sidebar-nav-item-active: rgb(255, 255, 255);
+  --dsw-specific-sidebar-nav-item-active-accent: rgb(238, 240, 255);
+  --dsw-alias-bg-base: rgb(253, 252, 250);
+  --dsw-alias-bg-layer-1: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-2: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-3: rgb(246, 244, 240);
+  --dsw-alias-card-fill: rgb(255, 255, 255);
+  --dsw-alias-card-fill-hover: rgb(248, 246, 242);
+  --dsw-alias-bg-module-platform: rgb(243, 240, 235);
+  --dsw-specific-input-major: rgb(255, 255, 255);
+  --dsw-specific-bubble: rgb(238, 240, 253);
+  --dsw-specific-bubble-highlight: rgb(224, 228, 252);
+  --dsw-alias-brand-primary: rgb(30, 27, 75);
+  --dsw-alias-button-primary-fill: rgb(49, 46, 129);
+  --dsw-alias-button-primary-hover: rgb(67, 56, 202);
+  --dsw-alias-brand-text: rgb(30, 27, 75);
+  --dsw-alias-state-business-primary: rgb(79, 70, 229);
+  --dsw-alias-state-business-tertiary: rgb(238, 242, 255);
+  --dsw-alias-link: rgb(67, 56, 202);
+  --dsw-alias-label-primary: rgb(20, 19, 24);
+  --dsw-alias-label-secondary: rgb(84, 82, 92);
+  --dsw-alias-label-tertiary: rgb(118, 115, 126);
+  --dsw-alias-border-l1: rgba(30, 27, 75, 0.055);
+  --dsw-alias-border-l2: rgba(30, 27, 75, 0.095);
+  --dsw-alias-border-l3: rgba(30, 27, 75, 0.14);
+  --dsw-alias-border-l4: rgba(30, 27, 75, 0.19);
+  --dsw-alias-interactive-bg-hover: rgba(30, 27, 75, 0.055);
+  --dsw-alias-interactive-bg-active: rgba(30, 27, 75, 0.1);
+  --dsw-alias-markdown-code-block: rgb(246, 244, 240);
+  --dsw-alias-markdown-code-block-banner: rgb(238, 235, 229);
+  --dsw-alias-markdown-inline-code: rgb(242, 239, 234);
+
+  --dsh-web-hero-glow-primary: rgba(79, 70, 229, 0.15);
+  --dsh-web-hero-glow-secondary: rgba(245, 158, 11, 0.11);
+  --dsh-web-hero-glow-tertiary: rgba(139, 92, 246, 0.1);
+  --dsh-web-hero-grid-dot: rgba(30, 27, 75, 0.1);
+  --dsh-web-composer-focus-ring: rgba(79, 70, 229, 0.22);
+  --dsh-web-composer-border-focus: rgba(79, 70, 229, 0.45);
+  --dsh-web-canvas-specular: rgba(255, 255, 255, 0.9);
+  --dsh-web-selection-bg: rgba(79, 70, 229, 0.16);
+}
+
+html[data-dsh-web-skin='studio'] body[data-ds-dark-theme] {
+  --dsw-specific-sidebar-fill: rgb(9, 10, 14);
+  --dsw-specific-sidebar-nav-item-active: rgb(28, 31, 44);
+  --dsw-specific-sidebar-nav-item-active-accent: rgb(37, 42, 74);
+  --dsw-alias-bg-base: rgb(17, 19, 26);
+  --dsw-alias-bg-layer-1: rgb(23, 26, 36);
+  --dsw-alias-bg-layer-2: rgb(29, 33, 46);
+  --dsw-alias-bg-layer-3: rgb(38, 43, 60);
+  --dsw-alias-card-fill: rgb(24, 27, 37);
+  --dsw-alias-card-fill-hover: rgb(32, 36, 50);
+  --dsw-alias-bg-module-platform: rgb(26, 29, 41);
+  --dsw-specific-input-major: rgb(24, 27, 38);
+  --dsw-specific-bubble: rgb(33, 37, 58);
+  --dsw-specific-bubble-highlight: rgb(46, 52, 84);
+  --dsw-alias-brand-primary: rgb(238, 242, 255);
+  --dsw-alias-button-primary-fill: rgb(238, 242, 255);
+  --dsw-alias-button-primary-hover: rgb(224, 231, 255);
+  --dsw-alias-brand-text: rgb(238, 242, 255);
+  --dsw-alias-state-business-primary: rgb(129, 140, 248);
+  --dsw-alias-state-business-tertiary: rgb(35, 40, 74);
+  --dsw-alias-link: rgb(165, 180, 252);
+  --dsw-alias-label-primary: rgb(244, 245, 250);
+  --dsw-alias-label-secondary: rgb(177, 183, 204);
+  --dsw-alias-label-tertiary: rgb(134, 141, 166);
+  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.11);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
+  --dsw-alias-border-l4: rgba(255, 255, 255, 0.22);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.075);
+  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.13);
+  --dsw-alias-markdown-code-block: rgb(13, 15, 21);
+  --dsw-alias-markdown-code-block-banner: rgb(20, 23, 32);
+  --dsw-alias-markdown-inline-code: rgb(31, 35, 49);
+
+  --dsh-web-hero-glow-primary: rgba(99, 102, 241, 0.24);
+  --dsh-web-hero-glow-secondary: rgba(245, 158, 11, 0.11);
+  --dsh-web-hero-glow-tertiary: rgba(168, 85, 247, 0.16);
+  --dsh-web-hero-grid-dot: rgba(255, 255, 255, 0.09);
+  --dsh-web-composer-focus-ring: rgba(129, 140, 248, 0.26);
+  --dsh-web-composer-border-focus: rgba(129, 140, 248, 0.55);
+  --dsh-web-canvas-specular: rgba(255, 255, 255, 0.07);
+  --dsh-web-selection-bg: rgba(129, 140, 248, 0.28);
+}
+
+/* ── Preset 2: Mono (极简黑白) ─────────────────────────────────────────────── */
+
+html[data-dsh-web-skin='mono'] body {
+  --dsw-specific-sidebar-fill: rgb(236, 238, 242);
+  --dsw-specific-sidebar-nav-item-active: rgb(255, 255, 255);
+  --dsw-specific-sidebar-nav-item-active-accent: rgb(228, 228, 231);
+  --dsw-alias-bg-base: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-1: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-2: rgb(250, 250, 251);
+  --dsw-alias-bg-layer-3: rgb(244, 244, 246);
+  --dsw-alias-card-fill: rgb(255, 255, 255);
+  --dsw-alias-card-fill-hover: rgb(247, 247, 249);
+  --dsw-alias-bg-module-platform: rgb(241, 242, 245);
+  --dsw-specific-input-major: rgb(255, 255, 255);
+  --dsw-specific-bubble: rgb(244, 244, 247);
+  --dsw-specific-bubble-highlight: rgb(228, 228, 233);
+  --dsw-alias-brand-primary: rgb(9, 9, 11);
+  --dsw-alias-button-primary-fill: rgb(9, 9, 11);
+  --dsw-alias-button-primary-hover: rgb(39, 39, 42);
+  --dsw-alias-brand-text: rgb(9, 9, 11);
+  --dsw-alias-state-business-primary: rgb(24, 24, 27);
+  --dsw-alias-state-business-tertiary: rgb(244, 244, 246);
+  --dsw-alias-link: rgb(24, 24, 27);
+  --dsw-alias-label-primary: rgb(9, 9, 11);
+  --dsw-alias-label-secondary: rgb(82, 82, 91);
+  --dsw-alias-label-tertiary: rgb(113, 113, 122);
+  --dsw-alias-border-l1: rgba(9, 9, 11, 0.06);
+  --dsw-alias-border-l2: rgba(9, 9, 11, 0.11);
+  --dsw-alias-border-l3: rgba(9, 9, 11, 0.16);
+  --dsw-alias-border-l4: rgba(9, 9, 11, 0.22);
+  --dsw-alias-interactive-bg-hover: rgba(9, 9, 11, 0.05);
+  --dsw-alias-interactive-bg-active: rgba(9, 9, 11, 0.095);
+  --dsw-alias-markdown-code-block: rgb(246, 246, 248);
+  --dsw-alias-markdown-code-block-banner: rgb(238, 239, 242);
+  --dsw-alias-markdown-inline-code: rgb(242, 242, 245);
+
+  --dsh-web-hero-glow-primary: rgba(9, 9, 11, 0.065);
+  --dsh-web-hero-glow-secondary: rgba(113, 113, 122, 0.05);
+  --dsh-web-hero-glow-tertiary: rgba(9, 9, 11, 0.04);
+  --dsh-web-hero-grid-dot: rgba(9, 9, 11, 0.11);
+  --dsh-web-composer-focus-ring: rgba(9, 9, 11, 0.14);
+  --dsh-web-composer-border-focus: rgba(9, 9, 11, 0.5);
+  --dsh-web-canvas-specular: rgba(255, 255, 255, 0.95);
+  --dsh-web-selection-bg: rgba(9, 9, 11, 0.12);
+}
+
+html[data-dsh-web-skin='mono'] body[data-ds-dark-theme] {
+  --dsw-specific-sidebar-fill: rgb(5, 5, 7);
+  --dsw-specific-sidebar-nav-item-active: rgb(26, 26, 30);
+  --dsw-specific-sidebar-nav-item-active-accent: rgb(39, 39, 44);
+  --dsw-alias-bg-base: rgb(14, 15, 18);
+  --dsw-alias-bg-layer-1: rgb(20, 21, 25);
+  --dsw-alias-bg-layer-2: rgb(26, 27, 32);
+  --dsw-alias-bg-layer-3: rgb(35, 36, 42);
+  --dsw-alias-card-fill: rgb(20, 21, 25);
+  --dsw-alias-card-fill-hover: rgb(29, 30, 36);
+  --dsw-alias-bg-module-platform: rgb(24, 25, 30);
+  --dsw-specific-input-major: rgb(20, 21, 25);
+  --dsw-specific-bubble: rgb(30, 31, 36);
+  --dsw-specific-bubble-highlight: rgb(46, 47, 54);
+  --dsw-alias-brand-primary: rgb(250, 250, 250);
+  --dsw-alias-button-primary-fill: rgb(250, 250, 250);
+  --dsw-alias-button-primary-hover: rgb(228, 228, 231);
+  --dsw-alias-brand-text: rgb(250, 250, 250);
+  --dsw-alias-state-business-primary: rgb(228, 228, 231);
+  --dsw-alias-state-business-tertiary: rgb(35, 35, 40);
+  --dsw-alias-link: rgb(228, 228, 231);
+  --dsw-alias-label-primary: rgb(250, 250, 252);
+  --dsw-alias-label-secondary: rgb(176, 176, 184);
+  --dsw-alias-label-tertiary: rgb(132, 132, 142);
+  --dsw-alias-border-l1: rgba(255, 255, 255, 0.07);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.12);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.18);
+  --dsw-alias-border-l4: rgba(255, 255, 255, 0.25);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.08);
+  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.14);
+  --dsw-alias-markdown-code-block: rgb(10, 10, 13);
+  --dsw-alias-markdown-code-block-banner: rgb(17, 17, 21);
+  --dsw-alias-markdown-inline-code: rgb(27, 28, 33);
+
+  --dsh-web-hero-glow-primary: rgba(255, 255, 255, 0.09);
+  --dsh-web-hero-glow-secondary: rgba(161, 161, 170, 0.06);
+  --dsh-web-hero-glow-tertiary: rgba(255, 255, 255, 0.05);
+  --dsh-web-hero-grid-dot: rgba(255, 255, 255, 0.085);
+  --dsh-web-composer-focus-ring: rgba(255, 255, 255, 0.18);
+  --dsh-web-composer-border-focus: rgba(255, 255, 255, 0.5);
+  --dsh-web-canvas-specular: rgba(255, 255, 255, 0.08);
+  --dsh-web-selection-bg: rgba(255, 255, 255, 0.2);
+}
+
+/* ── Preset 3: Sage (晨雾青瓷) ─────────────────────────────────────────────── */
+
+html[data-dsh-web-skin='sage'] body {
+  --dsw-specific-sidebar-fill: rgb(229, 236, 231);
+  --dsw-specific-sidebar-nav-item-active: rgb(255, 255, 255);
+  --dsw-specific-sidebar-nav-item-active-accent: rgb(219, 240, 233);
+  --dsw-alias-bg-base: rgb(250, 252, 251);
+  --dsw-alias-bg-layer-1: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-2: rgb(255, 255, 255);
+  --dsw-alias-bg-layer-3: rgb(241, 246, 243);
+  --dsw-alias-card-fill: rgb(255, 255, 255);
+  --dsw-alias-card-fill-hover: rgb(244, 249, 246);
+  --dsw-alias-bg-module-platform: rgb(236, 243, 239);
+  --dsw-specific-input-major: rgb(255, 255, 255);
+  --dsw-specific-bubble: rgb(227, 244, 238);
+  --dsw-specific-bubble-highlight: rgb(206, 235, 225);
+  --dsw-alias-brand-primary: rgb(15, 76, 58);
+  --dsw-alias-button-primary-fill: rgb(15, 76, 58);
+  --dsw-alias-button-primary-hover: rgb(17, 94, 89);
+  --dsw-alias-brand-text: rgb(15, 76, 58);
+  --dsw-alias-state-business-primary: rgb(13, 148, 136);
+  --dsw-alias-state-business-tertiary: rgb(224, 244, 238);
+  --dsw-alias-link: rgb(15, 118, 110);
+  --dsw-alias-label-primary: rgb(15, 26, 23);
+  --dsw-alias-label-secondary: rgb(72, 92, 86);
+  --dsw-alias-label-tertiary: rgb(105, 124, 118);
+  --dsw-alias-border-l1: rgba(15, 76, 58, 0.055);
+  --dsw-alias-border-l2: rgba(15, 76, 58, 0.1);
+  --dsw-alias-border-l3: rgba(15, 76, 58, 0.145);
+  --dsw-alias-border-l4: rgba(15, 76, 58, 0.2);
+  --dsw-alias-interactive-bg-hover: rgba(15, 76, 58, 0.06);
+  --dsw-alias-interactive-bg-active: rgba(15, 76, 58, 0.11);
+  --dsw-alias-markdown-code-block: rgb(242, 247, 244);
+  --dsw-alias-markdown-code-block-banner: rgb(233, 240, 236);
+  --dsw-alias-markdown-inline-code: rgb(238, 244, 240);
+
+  --dsh-web-hero-glow-primary: rgba(13, 148, 136, 0.16);
+  --dsh-web-hero-glow-secondary: rgba(16, 185, 129, 0.11);
+  --dsh-web-hero-glow-tertiary: rgba(56, 189, 248, 0.1);
+  --dsh-web-hero-grid-dot: rgba(15, 76, 58, 0.1);
+  --dsh-web-composer-focus-ring: rgba(13, 148, 136, 0.22);
+  --dsh-web-composer-border-focus: rgba(13, 148, 136, 0.48);
+  --dsh-web-canvas-specular: rgba(255, 255, 255, 0.92);
+  --dsh-web-selection-bg: rgba(13, 148, 136, 0.18);
+}
+
+html[data-dsh-web-skin='sage'] body[data-ds-dark-theme] {
+  --dsw-specific-sidebar-fill: rgb(9, 14, 12);
+  --dsw-specific-sidebar-nav-item-active: rgb(22, 34, 30);
+  --dsw-specific-sidebar-nav-item-active-accent: rgb(21, 48, 42);
+  --dsw-alias-bg-base: rgb(16, 23, 21);
+  --dsw-alias-bg-layer-1: rgb(21, 31, 28);
+  --dsw-alias-bg-layer-2: rgb(27, 39, 35);
+  --dsw-alias-bg-layer-3: rgb(34, 49, 44);
+  --dsw-alias-card-fill: rgb(22, 32, 29);
+  --dsw-alias-card-fill-hover: rgb(29, 42, 38);
+  --dsw-alias-bg-module-platform: rgb(24, 35, 31);
+  --dsw-specific-input-major: rgb(22, 32, 29);
+  --dsw-specific-bubble: rgb(24, 46, 40);
+  --dsw-specific-bubble-highlight: rgb(31, 64, 55);
+  --dsw-alias-brand-primary: rgb(226, 248, 242);
+  --dsw-alias-button-primary-fill: rgb(226, 248, 242);
+  --dsw-alias-button-primary-hover: rgb(204, 242, 232);
+  --dsw-alias-brand-text: rgb(226, 248, 242);
+  --dsw-alias-state-business-primary: rgb(45, 212, 191);
+  --dsw-alias-state-business-tertiary: rgb(20, 48, 43);
+  --dsw-alias-link: rgb(94, 234, 212);
+  --dsw-alias-label-primary: rgb(238, 247, 244);
+  --dsw-alias-label-secondary: rgb(168, 192, 184);
+  --dsw-alias-label-tertiary: rgb(122, 148, 140);
+  --dsw-alias-border-l1: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.11);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.16);
+  --dsw-alias-border-l4: rgba(255, 255, 255, 0.22);
+  --dsw-alias-interactive-bg-hover: rgba(255, 255, 255, 0.075);
+  --dsw-alias-interactive-bg-active: rgba(255, 255, 255, 0.13);
+  --dsw-alias-markdown-code-block: rgb(12, 18, 16);
+  --dsw-alias-markdown-code-block-banner: rgb(18, 26, 23);
+  --dsw-alias-markdown-inline-code: rgb(26, 38, 34);
+
+  --dsh-web-hero-glow-primary: rgba(45, 212, 191, 0.22);
+  --dsh-web-hero-glow-secondary: rgba(16, 185, 129, 0.13);
+  --dsh-web-hero-glow-tertiary: rgba(56, 189, 248, 0.12);
+  --dsh-web-hero-grid-dot: rgba(255, 255, 255, 0.085);
+  --dsh-web-composer-focus-ring: rgba(45, 212, 191, 0.24);
+  --dsh-web-composer-border-focus: rgba(45, 212, 191, 0.52);
+  --dsh-web-canvas-specular: rgba(255, 255, 255, 0.07);
+  --dsh-web-selection-bg: rgba(45, 212, 191, 0.24);
+}
