@@ -1,0 +1,6 @@
+- strong: Video remake delivered
+- text: 07-换产品-{{duration}}.mp4
+- status: Preview is unavailable. Copy the path to open the finished video.
+- button "Retry preview"
+- text: P:\团队空间\包罗\【Agent生成导出-待审】\视频复刻
+- button "Copy path"

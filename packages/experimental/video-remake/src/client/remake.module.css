@@ -130,6 +130,23 @@
 .card strong { font-weight: 500; overflow-wrap: anywhere; }
 .card p { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .card code { user-select: text; }
+.statusTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; min-inline-size: 0; }
+.statusTitle > span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.statusDetails, .statusNotice { display: flex; align-items: start; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; }
+.statusContent { display: grid; gap: 6px; flex: 1 1 160px; min-inline-size: 0; }
+.statusNotes { display: grid; gap: 3px; }
+.statusNotes p { white-space: pre-wrap; }
+.statusFiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .stepper {
   display: flex;
   align-items: center;
@@ -144,13 +161,15 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  flex: none;
+  min-inline-size: 0;
   color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
 }
+.step svg { flex: none; }
 .step[data-done] { color: var(--dsw-alias-label-primary); }
 .stepLine {
   flex: 1;
-  min-inline-size: 10px;
+  min-inline-size: 2px;
   block-size: 1px;
   background: var(--dsw-alias-border-l2);
 }
@@ -168,6 +187,56 @@
 .replyBody { display: flex; flex-wrap: wrap; gap: 2px 8px; min-inline-size: 0; }
 .replyAuthor { font-weight: 500; color: var(--dsw-alias-state-business-primary); }
 .replyTime { flex: none; color: var(--dsw-alias-label-secondary); }
+.editForm {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+  padding-block-start: 10px;
+  border-block-start: 0.5px solid var(--dsw-alias-border-l2);
+}
+.editFields {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.editField { display: grid; gap: 5px; min-inline-size: 0; }
+.editInput {
+  inline-size: 100%;
+  min-block-size: 32px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-module-platform);
+  font: inherit;
+}
+textarea.editInput { resize: vertical; }
+.editInput:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .editInput { font-size: 16px; }
+}
+.editMaterialHeader { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.editFileList {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 3px 6px;
+  list-style: none;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform);
+}
+.editFileList li { display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; }
+.editFileList a { color: var(--dsw-alias-state-business-primary); }
+.editFileList button { flex: none; }
+.editActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.card .editProblem { color: var(--dsw-alias-state-error-primary); }
 .deliveryCard {
   display: grid;
   gap: 12px;

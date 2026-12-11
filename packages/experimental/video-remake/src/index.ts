@@ -10,10 +10,12 @@ import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
 import { z } from 'zod'
-import { registerOperatorCallback } from './operator.ts'
-import { readRemakeRecord, remakeRecordType } from './record.ts'
 import { Config, registerImageClassification } from './image-classification.ts'
-import type { RemakeRecord, RemakeReplyRecord } from './record.ts'
+import { registerOperatorCallback } from './operator.ts'
+import {
+  acceptsRemakeReply, decideRemakeStatus, readRemakeRecord, remakeRecordType, remakeReplySchema, remakeStatusSchema,
+  type RemakeRecord, type RemakeReplyRecord, type RemakeStatusRecord,
+} from './record.ts'
 
 export { Config } from './image-classification.ts'
 
@@ -21,20 +23,6 @@ export { Config } from './image-classification.ts'
 export const inject = ['webServer', 'connection', 'attachments', 'sessions', 'sessionController', 'sessionProjections', 'sessionPersistence', 'workspaceRegistry']
 
 const eventsPath = '/api/internal/video-remake/events'
-const jobStatusSchema = z.discriminatedUnion('stage', [
-  z.object({ jobId: z.string(), mode: z.enum(['product', 'person', 'both']), stage: z.literal('submitted') }),
-  z.object({ jobId: z.string(), mode: z.enum(['product', 'person', 'both']), stage: z.literal('rejected') }),
-  z.object({ jobId: z.string(), mode: z.enum(['product', 'person', 'both']), stage: z.literal('delivered'), filename: z.string(), directory: z.string() }),
-])
-const replyRecordSchema = z.object({
-  jobId: z.string(),
-  mode: z.enum(['product', 'person', 'both']),
-  stage: z.literal('reply'),
-  replyId: z.string(),
-  message: z.string(),
-  repliedAt: z.string(),
-  sender: z.string().optional(),
-})
 
 async function receiveCallback(req: IncomingMessage): Promise<{ sessionId: SessionId; record: RemakeRecord } | 'too-large' | undefined> {
   const chunks: Buffer[] = []
@@ -63,29 +51,31 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()
   await registerOperatorCallback(ctx, expected)
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeJobs', stateVersion: 3,
-    stateSchema: z.array(z.object({ record: jobStatusSchema, seq: z.number().int().nonnegative() })).readonly(),
-    init: (): readonly { record: Exclude<RemakeRecord, { stage: 'reply' }>; seq: number }[] => [],
+    key: 'videoRemakeJobs', stateVersion: 4,
+    stateSchema: z.array(z.object({ record: remakeStatusSchema, seq: z.number().int().nonnegative() })).readonly(),
+    init: (): readonly { record: RemakeStatusRecord; seq: number }[] => [],
     apply(jobs, event) {
       const pluginRecord = pluginRecordOf(event)
       if (pluginRecord?.type !== remakeRecordType) return jobs
       const record = readRemakeRecord(pluginRecord.data)
       if (record === undefined || record.stage === 'reply') return jobs
+      const current = jobs.find(job => job.record.jobId === record.jobId)?.record
+      if (decideRemakeStatus(current, record) !== 'append') return jobs
       return [...jobs.filter(job => job.record.jobId !== record.jobId), { record, seq: event.seq }]
     },
   })
   const repliesProjection = await ctx.sessionProjections.register({
-    key: 'videoRemakeReplies', stateVersion: 1,
-    stateSchema: z.array(z.object({ record: replyRecordSchema, seq: z.number().int().nonnegative() })).readonly(),
+    key: 'videoRemakeReplies', stateVersion: 2,
+    stateSchema: z.array(z.object({ record: remakeReplySchema, seq: z.number().int().nonnegative() })).readonly(),
     init: (): readonly { record: RemakeReplyRecord; seq: number }[] => [],
     apply(entries, event) {
       const pluginRecord = pluginRecordOf(event)
       if (pluginRecord?.type !== remakeRecordType) return entries
       const record = readRemakeRecord(pluginRecord.data)
-      if (record?.stage !== 'reply') return entries
-      return [...entries.filter(item => !(item.record.jobId === record.jobId && item.record.replyId === record.replyId)), {
-        record, seq: event.seq,
-      }]
+      if (record?.stage !== 'reply' || entries.some(item => item.record.jobId === record.jobId && item.record.replyId === record.replyId)) {
+        return entries
+      }
+      return [...entries, { record, seq: event.seq }]
     },
   })
   ctx.effect(() => {
@@ -114,33 +104,29 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           const { session } = resolved.agent
           const accepted = projection.stateOf(session).find(job => job.record.jobId === record.jobId)
           const existing = accepted?.record
-          if (existing !== undefined && existing.mode !== record.mode) { reply(409, 'job mode differs'); return }
           if (record.stage === 'reply') {
-            if (existing === undefined) { reply(409, 'job not submitted'); return }
             const prior = repliesProjection.stateOf(session)
               .find(entry => entry.record.jobId === record.jobId && entry.record.replyId === record.replyId)
-            if (prior !== undefined) {
-              if (JSON.stringify(prior.record) !== JSON.stringify(record)) { reply(409, 'job reply differs'); return }
-              reply(200, undefined, prior.seq); return
+            if (prior === undefined && (existing === undefined || !acceptsRemakeReply(existing, record))) {
+              reply(409, 'job revision differs'); return
             }
-            const seq = appendPluginRecord(session, remakeRecordType, record)
+            if (prior !== undefined && JSON.stringify(prior.record) !== JSON.stringify(record)) {
+              reply(409, 'job reply differs'); return
+            }
+            const seq = prior?.seq ?? appendPluginRecord(session, remakeRecordType, record)
             if (!await ctx.sessions.flush(session)) { reply(503, 'session persistence unavailable'); return }
             reply(200, undefined, seq); return
           }
-          if (record.stage !== 'submitted') {
-            if (existing === undefined) { reply(409, 'job not submitted'); return }
-            if (existing.stage !== 'submitted' && JSON.stringify(existing) !== JSON.stringify(record)) {
-              reply(409, 'job already settled'); return
-            }
-          }
-          if (record.stage === 'submitted' && existing === undefined) {
+          const disposition = decideRemakeStatus(existing, record)
+          if (disposition === 'conflict') { reply(409, 'job conflicts with recorded status'); return }
+          if (record.stage === 'submitted' && disposition === 'append') {
             const titles = ctx.get('sessionTitle')
             if (titles !== undefined && titles.get(session) === undefined) {
               const date = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' }).replace('/', '')
               titles.rename(session, `视频复刻 - ${date}`)
             }
           }
-          const seq = existing === undefined || (existing.stage === 'submitted' && record.stage !== 'submitted')
+          const seq = disposition === 'append'
             ? appendPluginRecord(session, remakeRecordType, record)
             : accepted?.seq
           if (!await ctx.sessions.flush(session)) { reply(503, 'session persistence unavailable'); return }

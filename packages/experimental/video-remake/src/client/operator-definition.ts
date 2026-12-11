@@ -1,14 +1,13 @@
 /** Place a task once in its daily conversation and update it on replies and delivery. */
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply,
+  decideOperatorTask, operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply, type OperatorTaskRecord,
 } from '../operator-record.ts'
 
-type Ready = Extract<OperatorRecord, { stage: 'waiting' | 'ready' }>
 type Delivered = Extract<OperatorRecord, { stage: 'delivered' }>
 /** State folded for one operator job card, including optional delivery and reply messages. */
 export type OperatorCardState = {
-  readonly task: Ready
+  readonly task: OperatorTaskRecord
   readonly delivery?: Delivered
   readonly rejected?: true
   readonly replies: readonly OperatorReply[]
@@ -47,14 +46,15 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> =
   },
   update(context, match) {
     const job = record(match.event)
-    if (job?.stage === 'delivered') {
-      return { ...context.state, delivery: job }
+    if (job === undefined) return context.state
+    const state = context.state
+    if (job.stage === 'reply') return { ...state, replies: appendReply(state.replies, job) }
+    if (state.delivery !== undefined || state.rejected === true) return state
+    if (job.stage === 'waiting' || job.stage === 'ready') {
+      return decideOperatorTask(state.task, job) === 'append' ? { ...state, task: job } : state
     }
-    if (job?.stage === 'rejected') return { ...context.state, rejected: true }
-    if (job?.stage === 'reply') {
-      return { ...context.state, replies: appendReply(context.state.replies, job) }
-    }
-    return job?.stage === 'ready' ? { ...context.state, task: job } : context.state
+    if (state.task.revision !== job.revision || state.task.mode !== job.mode) return state
+    return job.stage === 'delivered' ? { ...state, delivery: job } : { ...state, rejected: true }
   },
   buildViewNode(context) {
     if (context.state === undefined || context.start === undefined) return null

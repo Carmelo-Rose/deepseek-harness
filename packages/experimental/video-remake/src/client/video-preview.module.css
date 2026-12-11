@@ -54,3 +54,13 @@
   text-align: center;
   color: var(--dsw-alias-label-secondary);
 }
+
+.preview[data-compact-failure] { block-size: auto; }
+.preview[data-compact-failure] .error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  text-align: start;
+}

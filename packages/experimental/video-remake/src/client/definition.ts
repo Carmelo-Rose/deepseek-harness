@@ -1,11 +1,11 @@
 /** Project job status, operator replies, and the delivery message at its own session position. */
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { readRemakeRecord, remakeRecordType } from '../record.ts'
-import type { RemakeDeliveryRecord, RemakeRecord, RemakeReplyRecord } from '../record.ts'
+import { acceptsRemakeReply, decideRemakeStatus, readRemakeRecord, remakeRecordType } from '../record.ts'
+import type { RemakeDeliveryRecord, RemakeRecord, RemakeReplyRecord, RemakeStatusRecord } from '../record.ts'
 
 /** Folded state for the submitter's status card, combining current status and operator replies. */
 export type RemakeStatusData = {
-  readonly record: Exclude<RemakeRecord, { stage: 'reply' }>
+  readonly record: RemakeStatusRecord
   readonly replies: readonly RemakeReplyRecord[]
 }
 
@@ -46,8 +46,10 @@ export function statusDefinition(): ConversationNodeDefinition<RemakeStatusData>
     update(context, match) {
       const job = record(match.event)
       if (job === undefined) return context.state
-      if (job.stage === 'reply') return { ...context.state, replies: appendReply(context.state.replies, job) }
-      return { ...context.state, record: job }
+      if (job.stage === 'reply') return acceptsRemakeReply(context.state.record, job)
+        ? { ...context.state, replies: appendReply(context.state.replies, job) }
+        : context.state
+      return decideRemakeStatus(context.state.record, job) === 'append' ? { ...context.state, record: job } : context.state
     },
     buildViewNode(context) {
       if (context.state === undefined || context.start === undefined) return null

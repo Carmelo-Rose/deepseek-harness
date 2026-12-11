@@ -1,15 +1,15 @@
 /** Operator controls for a single video remake task. */
 import { useEffect, useRef, useState } from 'react'
 import {
-  Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular,
-  IconImageOutlineRegular, IconUserOutlineRegular, ImageLightbox, Input, PathLabel, Tag, Tooltip,
-  useClipboardCopy, writeClipboard,
+  Button, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconImageOutlineRegular,
+  IconUserOutlineRegular, ImageLightbox, Input, Tag, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from './operator-definition.ts'
 import { matchesOperatorFilter, type OperatorFilter } from './operator-workspace.ts'
 import { VideoPreview } from './VideoPreview.tsx'
+import { OperatorFolderAction } from './OperatorFolderAction.tsx'
 import css from './operator-card.module.css'
 
 const roleLabel = { source: 'source', product: 'productImage', person: 'personImage' } as const
@@ -71,24 +71,7 @@ function MediaName({ waiting, url, name }: { waiting: boolean; url: string; name
     : <a className={css.mediaLink} href={url} target="_blank" rel="noreferrer">{name}</a>
 }
 
-function PathStrip({ label, path, copyLabel, copiedLabel }: {
-  label: string
-  path: string
-  copyLabel: string
-  copiedLabel: string
-}) {
-  const { copied, onCopy } = useClipboardCopy(path)
-  return <div className={css.pathRow}>
-    <span className={css.pathKind}>{label}</span>
-    <PathLabel path={path} className={css.pathText} />
-    <Tooltip label={copied ? copiedLabel : copyLabel} portal side="top">
-      <Button variant="ghost" size="sm" className={css.copyBtn} aria-label={copyLabel} onClick={onCopy}
-        icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />} />
-    </Tooltip>
-  </div>
-}
-
-/** Show received files with previews, compact path copy, optional reply, and delivery action.
+/** Review the request, lock its revision, and deliver the finished video.
  * @param props - replayed task state, active session filter, and locale.
  * @returns a task card hidden only when filtered out by the daily footer bar.
  */
@@ -98,6 +81,9 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const { task, delivery, rejected, replies } = node.data
   const filter = useFilter(value => value)
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyFailed'>()
+  const [startedRevision, setStartedRevision] = useState<number>()
+  const [startBusy, setStartBusy] = useState(false)
+  const [startFeedback, setStartFeedback] = useState<{ revision: number; message: 'startFailed' | 'startChanged' }>()
   const [eraseBackend, setEraseBackend] = useState<'server' | 'local'>('server')
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
   const [confirmReject, setConfirmReject] = useState(false)
@@ -106,9 +92,10 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const [replyDraft, setReplyDraft] = useState('')
   const [replyBusy, setReplyBusy] = useState(false)
   const [replyFeedback, setReplyFeedback] = useState<ReplyFeedback>()
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
+  const [lightbox, setLightbox] = useState<{ index: number; revision: number | undefined }>()
+  const lightboxIndex = lightbox !== undefined && lightbox.revision === task.revision ? lightbox.index : null
   const settled = delivery !== undefined || rejected === true
-  const [deliveryPrepared, setDeliveryPrepared] = useState(false)
+  const [probedJob, setProbedJob] = useState<{ revision: number | undefined; prepared: boolean; started: boolean }>()
   useEffect(() => {
     if (settled || task.stage === 'waiting') return
     const request = new AbortController()
@@ -119,8 +106,13 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
         if (response.ok) {
           const result: unknown = await response.json()
           if (!request.signal.aborted && typeof result === 'object' && result !== null
-            && 'deliveryPrepared' in result && typeof result.deliveryPrepared === 'boolean') {
-            setDeliveryPrepared(result.deliveryPrepared)
+            && 'deliveryPrepared' in result && typeof result.deliveryPrepared === 'boolean'
+            && (task.revision === undefined || ('revision' in result && result.revision === task.revision))) {
+            const stage = 'stage' in result ? result.stage : undefined
+            setProbedJob({
+              revision: task.revision, prepared: result.deliveryPrepared,
+              started: stage === 'claimed' || stage === 'delivering' || stage === 'delivered',
+            })
           }
         }
       } catch (error) {
@@ -131,7 +123,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     }
     void refresh()
     return () => { request.abort(); clearTimeout(timer) }
-  }, [settled, task.jobId, task.stage])
+  }, [settled, task.jobId, task.stage, task.revision])
   const [toggleState, setToggleState] = useState({ settled, open: !settled })
   const expanded = toggleState.settled === settled ? toggleState.open : !settled
   const pending = useRef<AbortController>()
@@ -144,27 +136,35 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
 
   const endpoint = `api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
   const waiting = task.stage === 'waiting'
-  const status = rejected === true ? 'rejected' : delivery !== undefined ? 'delivered'
-    : deliveryPrepared && task.stage !== 'waiting' ? 'prepared' : task.stage
-  const statusTone = status === 'delivered' || status === 'prepared' ? 'success' : status === 'ready' ? 'warning' : 'neutral'
+  const revision = task.revision
+  const probe = probedJob !== undefined && probedJob.revision === revision ? probedJob : undefined
+  const started = task.started === true || (revision !== undefined && (startedRevision === revision || probe?.started === true))
+  const canDeliver = !waiting && (revision === undefined || started)
+  const status = rejected === true ? 'rejected' : delivery !== undefined ? 'delivered' : waiting ? 'waiting'
+    : canDeliver && probe?.prepared === true ? 'prepared'
+      : revision === undefined ? 'ready' : started ? 'started' : 'awaitingStart'
+  const statusTone = status === 'delivered' || status === 'prepared' ? 'success'
+    : status === 'ready' || status === 'awaitingStart' ? 'warning' : 'neutral'
   const deliveryBusy = deliveryFeedback === 'delivering' || deliveryFeedback === 'awaitingUpdate'
   const rejectionBusy = rejectionFeedback === 'rejecting' || rejectionFeedback === 'rejectAccepted'
 
   const indexedFiles = task.files.map((file, index) => ({
-    file, index, url: `${endpoint}/files/${index}?inline=1`,
+    file, url: `${endpoint}/files/${index}?inline=1${revision === undefined ? '' : `&revision=${revision}`}`,
   }))
   const videos = indexedFiles.filter(entry => entry.file.role === 'source')
   const images = indexedFiles.filter((entry): entry is typeof entry & { file: { role: 'product' | 'person' } } =>
     entry.file.role === 'product' || entry.file.role === 'person')
 
   const submitDelivery = async (): Promise<void> => {
-    if (pending.current !== undefined || settled || confirmReject || rejectionBusy) return
+    if (pending.current !== undefined || settled || !canDeliver || confirmReject || rejectionBusy) return
     const request = new AbortController()
     pending.current = request
     setDeliveryFeedback('delivering')
     try {
-      const claim = await fetch(`${endpoint}/claim`, { method: 'POST', signal: request.signal })
-      if (!claim.ok) { setDeliveryFeedback('deliveryFailed'); return }
+      if (revision === undefined) {
+        const claim = await fetch(endpoint + '/claim', { method: 'POST', signal: request.signal })
+        if (!claim.ok) { setDeliveryFeedback('deliveryFailed'); return }
+      }
       const response = await fetch(`${endpoint}/deliver`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({}), signal: request.signal,
@@ -185,7 +185,12 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     setConfirmReject(false)
     setRejectionFeedback('rejecting')
     try {
-      const response = await fetch(`${endpoint}/reject`, { method: 'POST', signal: request.signal })
+      const response = await fetch(endpoint + '/reject', {
+        method: 'POST', signal: request.signal,
+        ...(revision === undefined ? {} : {
+          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision }),
+        }),
+      })
       setRejectionFeedback(response.ok ? 'rejectAccepted' : 'rejectFailed')
     } catch {
       if (!request.signal.aborted) setRejectionFeedback('rejectFailed')
@@ -223,19 +228,53 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     }
   }
 
-  const copyTask = (): void => {
+  const copyTask = async (): Promise<void> => {
     const text = t(task.tenantName === undefined ? 'prompt' : 'tenantPrompt', {
       jobId: task.jobId, mode: t(task.mode), manifest: task.requestManifest ?? `${task.workDirectory}\\request.json`,
       deliveryManifest: task.deliveryManifest ?? `${task.workDirectory}\\delivery.json`,
       tenant: task.tenantName ?? '', delivery: task.deliveryDirectory,
     })
     const backendInstruction = t(eraseBackend === 'server' ? 'eraseServerPrompt' : 'eraseLocalPrompt')
-    void writeClipboard(`${text}\n\n${backendInstruction}`).then((ok) => { setCopyFeedback(ok ? 'copied' : 'copyFailed') })
+    const copied = await writeClipboard(text + '\n\n' + backendInstruction)
+    setCopyFeedback(copied ? 'copied' : 'copyFailed')
+  }
+
+  const startTask = async (): Promise<void> => {
+    if (revision === undefined || waiting || started || settled || pending.current !== undefined || confirmReject) return
+    const request = new AbortController()
+    pending.current = request
+    setStartBusy(true)
+    setStartFeedback(undefined)
+    try {
+      const response = await fetch(endpoint + '/claim', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ revision }), signal: request.signal,
+      })
+      if (!response.ok) {
+        setStartFeedback({ revision, message: response.status === 409 ? 'startChanged' : 'startFailed' })
+        return
+      }
+      const result: unknown = await response.json()
+      if (typeof result !== 'object' || result === null || !('revision' in result) || result.revision !== revision
+        || !('stage' in result) || result.stage !== 'claimed') {
+        setStartFeedback({ revision, message: 'startFailed' })
+        return
+      }
+      if (request.signal.aborted) return
+      setStartedRevision(revision)
+      await copyTask()
+    } catch {
+      if (!request.signal.aborted) setStartFeedback({ revision, message: 'startFailed' })
+    } finally {
+      pending.current = undefined
+      if (!request.signal.aborted) setStartBusy(false)
+    }
   }
 
   const currentLightbox = lightboxIndex !== null && !waiting ? images[lightboxIndex] : undefined
 
-  return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId} data-stage={status}>
+  return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId} data-stage={status}
+    data-pending={settled ? undefined : ''}>
     <details key={settled ? 'settled' : 'active'} open={expanded}>
       <summary className={css.summary} onClick={(event) => {
         event.preventDefault()
@@ -257,10 +296,8 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
       </summary>
 
       <div className={css.content}>
-        {task.notes !== '' && <p className={css.notes}>{task.notes}</p>}
-
         <div className={css.mediaGrid}>
-          {videos.map(({ file, index, url }) => <div key={`${file.role}/${index}`} className={css.videoTile}>
+          {videos.map(({ file, url }) => <div key={url} className={css.videoTile}>
             <div className={css.thumbFrame}>
               <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
               {waiting || !expanded
@@ -271,29 +308,82 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
             <MediaName waiting={waiting} url={url} name={file.name} />
           </div>)}
 
-          {images.map(({ file, index, url }, imageIndex) => <div key={`${file.role}/${index}`} className={css.imageTile}>
+          {images.map(({ file, url }, imageIndex) => <div key={url} className={css.imageTile}>
             <div className={css.thumbFrame}>
               {waiting
                 ? <span className={css.thumbFallback}><IconImageOutlineRegular size={20} aria-hidden /></span>
                 : <ImageTile src={url} role={file.role} name={file.name}
                   previewLabel={t('previewImage', { name: file.name })}
-                  onOpen={() => { setLightboxIndex(imageIndex) }} />}
+                  onOpen={() => { setLightbox({ index: imageIndex, revision }) }} />}
               <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
             </div>
             <MediaName waiting={waiting} url={url} name={file.name} />
           </div>)}
         </div>
 
-        <div className={css.paths}>
-          <PathStrip label={t('workDirectory')} path={task.workDirectory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />
-          {delivery === undefined
-            ? (waiting && rejected !== true
-              ? <div className={css.waitingHint}>{t('waitingHint')}</div>
-              : task.deliveryDirectory !== task.workDirectory && <PathStrip
-                label={t('deliveryDirectory')} path={task.deliveryDirectory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />)
-            : <PathStrip label={delivery.filename} path={delivery.directory} copyLabel={t('copyPath')} copiedLabel={t('pathCopied')} />}
+        <div className={css.controls}>
+          {!settled && <div className={css.primaryAction}>
+            {revision !== undefined && !started
+              ? <Button variant="primary" disabled={waiting || startBusy || confirmReject || rejectionBusy}
+                onClick={() => { void startTask() }}>{t(startBusy ? 'startingTask' : 'startTask')}</Button>
+              : <Button variant="primary" disabled={!canDeliver || startBusy || deliveryBusy || confirmReject || rejectionBusy}
+                onClick={() => { void submitDelivery() }}>{t(status === 'prepared' ? 'deliverPrepared' : 'deliver')}</Button>}
+            {!started && startFeedback !== undefined && startFeedback.revision === revision
+              && <span role="status" className={css.meta}>{t(startFeedback.message)}</span>}
+            {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
+          </div>}
+          {task.notes !== '' && <div className={css.noteGroup}>
+            <span>{t('notesLabel')}</span>
+            <p className={css.notes}>{task.notes}</p>
+          </div>}
+          <div className={css.paths} key={revision ?? 'legacy'}>
+            <OperatorFolderAction endpoint={endpoint} revision={revision} kind="materials"
+              label={t('workDirectory')} path={task.workDirectory} disabled={waiting} t={t} />
+            {(delivery !== undefined || task.deliveryDirectory !== task.workDirectory) && <OperatorFolderAction
+              endpoint={endpoint} revision={revision} kind="delivery" label={t('deliveryDirectory')}
+              path={delivery?.directory ?? task.deliveryDirectory} disabled={waiting && delivery === undefined} t={t} />}
+            {waiting && !settled && <div className={css.waitingHint}>{t('waitingHint')}</div>}
+          </div>
+          {rejected !== true && <div className={css.tools}>
+            <div className={css.actions}>
+              <span className={css.meta}>{t('eraseBackend')}</span>
+              <Button variant={eraseBackend === 'server' ? 'primary' : 'outline'} size="sm" disabled={startBusy}
+                aria-pressed={eraseBackend === 'server'} onClick={() => { setEraseBackend('server'); setCopyFeedback(undefined) }}>
+                {t('eraseServer')}
+              </Button>
+              <Button variant={eraseBackend === 'local' ? 'primary' : 'outline'} size="sm" disabled={startBusy}
+                aria-pressed={eraseBackend === 'local'} onClick={() => { setEraseBackend('local'); setCopyFeedback(undefined) }}>
+                {t('eraseLocal')}
+              </Button>
+            </div>
+            {(revision === undefined || started) && <div className={css.actions}>
+              <Button variant="outline" size="sm" disabled={waiting || startBusy}
+                icon={<IconCopyOutlineRegular size={16} />} onClick={() => { void copyTask() }}>
+                {t(copyFeedback === 'copyFailed' ? 'retryCopyTask' : 'copyTask')}
+              </Button>
+              {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
+            </div>}
+          </div>}
+          {rejected !== true && <div className={css.footer}>
+            <Button variant="ghost" size="sm" disabled={waiting || rejectionBusy || confirmReject}
+              onClick={() => { setReplyOpen(open => !open); setReplyFeedback(undefined) }}>{t('reply')}</Button>
+            {!settled && (confirmReject
+              ? <div className={css.actions}>
+                <span className={css.meta}>{t('rejectHint')}</span>
+                <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
+                <Button variant="outline" size="sm" disabled={replyBusy}
+                  onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
+              </div>
+              : <Button variant="ghost" size="sm" disabled={startBusy || deliveryBusy || rejectionBusy || replyBusy}
+                onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>)}
+            {replyFeedback !== undefined && <span role="status" className={css.meta}>{t(replyFeedback)}</span>}
+            {rejectionFeedback !== undefined && <span role="status" className={css.meta}>{t(rejectionFeedback)}</span>}
+          </div>}
         </div>
+      </div>
 
+      {delivery !== undefined && <p className={css.resultFile}>{delivery.filename}</p>}
+      <div className={css.conversation}>
         {replies.length > 0 && <div className={css.replies}>
           {replies.map(reply => <div key={reply.replyId} className={css.replyItem}>
             <span>{reply.message}</span>
@@ -311,53 +401,18 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
           <Button variant="ghost" size="sm" disabled={replyBusy} onClick={() => { setReplyOpen(false) }}>{t('cancelReply')}</Button>
         </div>}
 
-        <div className={css.footer}>
-          {rejected !== true && <div className={css.actions}>
-            <span className={css.meta}>{t('eraseBackend')}</span>
-            <Button variant={eraseBackend === 'server' ? 'primary' : 'outline'} size="sm"
-              aria-pressed={eraseBackend === 'server'} onClick={() => { setEraseBackend('server'); setCopyFeedback(undefined) }}>
-              {t('eraseServer')}
-            </Button>
-            <Button variant={eraseBackend === 'local' ? 'primary' : 'outline'} size="sm"
-              aria-pressed={eraseBackend === 'local'} onClick={() => { setEraseBackend('local'); setCopyFeedback(undefined) }}>
-              {t('eraseLocal')}
-            </Button>
-            <Button variant="outline" size="sm" disabled={waiting}
-              icon={<IconCopyOutlineRegular size={16} />} onClick={copyTask}>{t('copyTask')}</Button>
-            <Button variant="ghost" size="sm" disabled={waiting || rejectionBusy || confirmReject}
-              onClick={() => { setReplyOpen(open => !open); setReplyFeedback(undefined) }}>{t('reply')}</Button>
-            {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
-            {replyFeedback !== undefined && <span role="status" className={css.meta}>{t(replyFeedback)}</span>}
-          </div>}
-          {!settled && <div className={css.actions}>
-            {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
-            {rejectionFeedback !== undefined && <span role="status" className={css.meta}>{t(rejectionFeedback)}</span>}
-            {confirmReject
-              ? <>
-                <span className={css.meta}>{t('rejectHint')}</span>
-                <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
-                <Button variant="outline" size="sm" disabled={replyBusy}
-                  onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
-              </>
-              : <Button variant="ghost" size="sm" disabled={deliveryBusy || rejectionBusy || replyBusy}
-                onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>}
-            <Button variant="primary" size="sm"
-              disabled={waiting || deliveryBusy || confirmReject || rejectionBusy}
-              onClick={() => { void submitDelivery() }}>{t(status === 'prepared' ? 'deliverPrepared' : 'deliver')}</Button>
-          </div>}
-        </div>
       </div>
     </details>
 
     {currentLightbox !== undefined && lightboxIndex !== null && <ImageLightbox
       src={currentLightbox.url}
       alt={currentLightbox.file.name}
-      onClose={() => { setLightboxIndex(null) }}
-      onPrev={() => { setLightboxIndex((lightboxIndex - 1 + images.length) % images.length) }}
-      onNext={() => { setLightboxIndex((lightboxIndex + 1) % images.length) }}
+      onClose={() => { setLightbox(undefined) }}
+      onPrev={() => { setLightbox({ index: (lightboxIndex - 1 + images.length) % images.length, revision }) }}
+      onNext={() => { setLightbox({ index: (lightboxIndex + 1) % images.length, revision }) }}
       {...(images.length > 1 ? { thumbnails: images.map(item => ({ src: item.url, label: item.file.name })) } : {})}
       thumbnailIndex={lightboxIndex}
-      onSelectThumbnail={setLightboxIndex}
+      onSelectThumbnail={(index) => { setLightbox({ index, revision }) }}
       labels={{
         dialog: t('lightboxDialog'),
         title: `${t(roleLabel[currentLightbox.file.role])} · ${currentLightbox.file.name}`,

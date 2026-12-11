@@ -4,9 +4,7 @@
     - strong: 测试租户
     - text: tester Replace product
     - time: {{clock}}
-    - text: Delivered
-    - paragraph: Keep the original framing.
-    - text: Original video
+    - text: Delivered Original video
     - button "Play"
     - link "original.mp4":
       - /url: api/video-remake/jobs/{{uuid}}/files/0?inline=1
@@ -15,14 +13,15 @@
     - text: Product image
     - link "product.png":
       - /url: api/video-remake/jobs/{{uuid}}/files/1?inline=1
-    - text: Materials folder P:\Baoluo\Remakes\work\{{uuid}}
-    - button "Copy path"
-    - text: final.mp4 P:\Baoluo\Remakes
-    - button "Copy path"
-    - text: Adjusting edge mask
-    - time: {{clock}}
+    - text: Additional requirements
+    - paragraph: Keep the original framing.
+    - button "Open Materials folder": Materials folder P:\Baoluo\Remakes\work\{{uuid}} Open
+    - button "Open Delivery folder": Delivery folder P:\Baoluo\Remakes Open
     - text: Subtitle inpainting
     - button "Service machine" [pressed]
     - button "Development machine"
     - button "Copy task prompt"
     - button "Reply"
+    - paragraph: final.mp4
+    - text: Adjusting edge mask
+    - time: {{clock}}

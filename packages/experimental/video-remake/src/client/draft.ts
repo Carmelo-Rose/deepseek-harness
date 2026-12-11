@@ -44,6 +44,28 @@ const empty: RemakeDraft = { active: false, mode: null, materials: [], pendingIm
 const acceptedVideo = /\.(mp4|mov|webm)$/iu
 const acceptedImage = /\.(jpe?g|png|webp|avif)$/iu
 
+/** Material slots used by the selected remake type, in upload order.
+ * @param mode - the selected remake type.
+ * @returns the slots that require at least one file.
+ */
+export function remakeRoles(mode: RemakeMode): readonly RemakeRole[] {
+  return mode === 'both' ? ['source', 'product', 'person'] : ['source', mode]
+}
+
+/** Check the incoming files in one role before adding them to the draft.
+ * @param role - the material slot receiving the files.
+ * @param files - new files for the slot.
+ * @param retained - how many other files the editor will keep.
+ * @returns the first local validation failure, or undefined.
+ */
+export function remakeFileProblem(role: RemakeRole, files: readonly File[], retained: number): MaterialProblem | undefined {
+  if (role === 'source' && files.length > 1) return 'oneVideo'
+  const accepted = role === 'source' ? acceptedVideo : acceptedImage
+  if (files.some(file => file.size === 0 || !accepted.test(file.name))) return role === 'source' ? 'videoType' : 'imageType'
+  if (files.length + retained > 16) return 'tooManyFiles'
+  return undefined
+}
+
 interface ParkedDraft {
   readonly document: DraftSnapshot
   readonly attachmentIds: readonly DraftAttachmentId[]
@@ -155,18 +177,10 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     const current = state.getSnapshot()
     if (focus.getSnapshot() !== remakeTool || current.mode === null || input.state.getSnapshot().phase !== 'plain'
       || (role === 'product' && current.mode === 'person') || (role === 'person' && current.mode === 'product')) return false
-    const accepted = role === 'source' ? acceptedVideo : acceptedImage
     const retained = current.materials.filter(item => item.role !== role)
-    if (role === 'source' && files.length > 1) {
-      state.set({ ...current, problem: 'oneVideo' })
-      return false
-    }
-    if (files.some(file => file.size === 0 || !accepted.test(file.name))) {
-      state.set({ ...current, problem: role === 'source' ? 'videoType' : 'imageType' })
-      return false
-    }
-    if (files.length + retained.length > 16) {
-      state.set({ ...current, problem: 'tooManyFiles' })
+    const problem = remakeFileProblem(role, files, retained.length)
+    if (problem !== undefined) {
+      state.set({ ...current, problem })
       return false
     }
     const added = conversation.createDrafts(sessionId, files, { upload: 'manual', kind: 'file' })
@@ -268,7 +282,7 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
       return { kind: 'error', text: t('looseFiles') }
     }
     const chosen = materials.filter(item => request.attachmentIds.includes(item.id))
-    const roles: readonly RemakeRole[] = mode === 'both' ? ['source', 'product', 'person'] : ['source', mode]
+    const roles = remakeRoles(mode)
     if (roles.some(role => !chosen.some(item => item.role === role))) return { kind: 'error', text: t('missingFiles') }
     const files = roles.flatMap(role => chosen.filter(item => item.role === role))
     const notes = request.draftText.trim()

@@ -6,7 +6,7 @@ import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { z } from 'zod'
-import { operatorRecordSchema, operatorRecordType, pendingOperatorJobs, type OperatorRecord } from './operator-record.ts'
+import { decideOperatorRecord, operatorRecordSchema, operatorRecordType, pendingOperatorJobs, type OperatorRecord } from './operator-record.ts'
 
 const deliveryEnvelope = z.object({
   workspaceId: z.string().min(1).max(128),
@@ -33,13 +33,16 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
  */
 export async function registerOperatorCallback(ctx: Context, expected: Buffer): Promise<void> {
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeOperatorJobs', stateVersion: 2, stateSchema: z.array(operatorRecordSchema).readonly(),
+    key: 'videoRemakeOperatorJobs', stateVersion: 3, stateSchema: z.array(operatorRecordSchema).readonly(),
     init: (): readonly OperatorRecord[] => [],
     apply(records, event) {
       const entry = pluginRecordOf(event)
       if (entry?.type !== operatorRecordType) return records
       const parsed = operatorRecordSchema.safeParse(entry.data)
-      return parsed.success ? [...records, parsed.data] : records
+      if (!parsed.success) return records
+      const incoming = parsed.data
+      const sameJob = records.filter(record => record.jobId === incoming.jobId)
+      return decideOperatorRecord(sameJob, incoming) === 'append' ? [...records, incoming] : records
     },
     wire: { viewSchema: z.number().int().nonnegative(), view: pendingOperatorJobs },
   })
@@ -90,17 +93,11 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
               await workspace.attachSession(sessionId)
             }
             const records = projection.stateOf(session).filter(job => job.jobId === record.jobId)
-            const existing = record.stage === 'reply'
-              ? records.find(job => job.stage === 'reply' && job.replyId === record.replyId)
-              : records.find(job => job.stage === record.stage)
-            const terminal = records.find(job => job.stage === 'delivered' || job.stage === 'rejected')
-            if (records.some(job => job.mode !== record.mode)
-              || (!startsTask && records.length === 0)
-              || (existing === undefined && terminal !== undefined && record.stage !== 'reply')
-              || (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(record))) {
+            const disposition = decideOperatorRecord(records, record)
+            if (disposition === 'conflict') {
               reply(409, { error: 'operator task conflicts with recorded job' }); return
             }
-            if (existing === undefined) {
+            if (disposition === 'append') {
               if (startsTask && records.length === 0) {
                 const titles = ctx.get('sessionTitle')
                 if (titles !== undefined && titles.get(session) === undefined) titles.rename(session, date)
