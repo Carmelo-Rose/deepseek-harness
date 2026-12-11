@@ -931,7 +931,7 @@ export class ImageGenerationService extends Service {
       try {
         const { onUpdate: _onUpdate, ...bounded } = options
         result = await this.runResume(request, { ...bounded, keepCollectingAccepted: false })
-      } catch (error: unknown) {
+      } catch (_error: unknown) {
         if (options.signal?.aborted) throw options.signal.reason
         await wait(this.resolved.pollBackoffMaxMs, options.signal)
         continue

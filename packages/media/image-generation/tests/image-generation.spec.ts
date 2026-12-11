@@ -1156,8 +1156,8 @@ describe('durable asynchronous collection', () => {
 
 describe('imageGeneration timeout budget', () => {
   it('waits for the durable submission checkpoint before sending a vendor request', async () => {
-    const entered = Promise.withResolvers<void>()
-    const checkpoint = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<undefined>()
+    const checkpoint = Promise.withResolvers<undefined>()
     const fetchMock = vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
       ? jsonResponse(directResult('https://cdn.example/image.png')) : pngResponse())
     vi.stubGlobal('fetch', fetchMock)
@@ -1199,7 +1199,9 @@ describe('imageGeneration timeout budget', () => {
     vi.stubGlobal('fetch', fetchMock)
     const result = ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, { keepCollectingAccepted: true }).result
     await vi.advanceTimersByTimeAsync(100)
-    expect((await result).slots[0]).toMatchObject({ status: 'succeeded', image: expect.any(Object) })
+    const settled = (await result).slots[0]
+    expect(settled?.status).toBe('succeeded')
+    expect(settled?.image).toBeDefined()
     expect(generateBodies(fetchMock)).toHaveLength(1)
     expect(ids.length).toBeGreaterThan(1)
     expect(ids.every(id => id === 'late-task')).toBe(true)

@@ -936,9 +936,9 @@ export function Image2SlotGallery({
                 slot={slot}
                 onRetry={onRetry === undefined || slot.errorCode === 'submission-outcome-unknown'
                   || slot.error?.includes('接单结果未知') === true ? undefined : (index) => {
-                  recordUiAction('image2', 'retry', selectionScope)
-                  onRetry(index)
-                }}
+                    recordUiAction('image2', 'retry', selectionScope)
+                    onRetry(index)
+                  }}
                 t={t}
               />
             )

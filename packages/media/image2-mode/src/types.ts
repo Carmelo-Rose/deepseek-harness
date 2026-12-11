@@ -699,7 +699,10 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
   const { referenceModels, ...snapshotFields } = snapshot
   const legacyRequest = requestedReferences?.filter(isReferenceChoiceV4)
   const slots = snapshot.slots.map((slot) => {
-    const { model: slotModel, errorSource, errorCode, meteringId: _meteringId, meteringRequired: _meteringRequired, taskId, ...slotFields } = slot
+    const {
+      model: slotModel, errorSource, errorCode, meteringId: _meteringId, meteringRequired: _meteringRequired, taskId,
+      ...slotFields
+    } = slot
     return Object.freeze({
       ...slotFields,
       ...taskId === undefined || errorCode === 'vendor-task-failed' || errorCode === 'vendor-task-violation' ? {} : { taskId },

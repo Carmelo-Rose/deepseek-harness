@@ -1822,7 +1822,7 @@ describe('Image2 model routing', () => {
       if (!String(input).endsWith('/generate')) return pngResponse()
       generateCalls += 1
       prompts.push((JSON.parse(init?.body ?? '{}') as { prompt: string }).prompt)
-      if (generateCalls === 1) return new Response('nope', { status: 500 })
+      if (generateCalls === 1) return new Response('nope', { status: 401 })
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
     const session = ctx.sessions.create(SessionId('image2-prompt'))
@@ -2542,7 +2542,8 @@ describe('Image2 restart recovery', () => {
     const snapshot = end?.type === 'image2/job-end' ? end.data.snapshot : undefined
     expect(snapshot?.slots[0]).toMatchObject({ index: 0, status: 'succeeded' })
     expect(snapshot?.slots[0]).not.toHaveProperty('taskId')
-    expect(snapshot?.slots[1]).toMatchObject({ index: 1, status: 'failed', error: expect.stringContaining('接单结果未知'), errorSource: 'local' })
+    expect(snapshot?.slots[1]).toMatchObject({ index: 1, status: 'failed', errorSource: 'local' })
+    expect(snapshot?.slots[1]?.error).toContain('接单结果未知')
     expect(snapshot).toMatchObject({ succeeded: 1, failed: 1 })
     // Collected, never re-submitted.
     expect(calls.some(call => call.endsWith('/generate'))).toBe(false)
@@ -2641,7 +2642,7 @@ describe('inspiration template usage', () => {
   it('counts a dispatched generate that the vendor rejects, and does not count slot retry', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
       if (!String(input).endsWith('/generate')) return pngResponse()
-      return new Response('nope', { status: 500 })
+      return new Response('nope', { status: 401 })
     }))
     const session = ctx.sessions.create(SessionId('image2-inspiration-fail'))
     const failed = await ctx.image2.generate({

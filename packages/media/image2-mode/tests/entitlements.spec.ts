@@ -170,7 +170,7 @@ describe('generate admission', () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } } })
     const commit = ctx.entitlementPolicy.consumeOnce.bind(ctx.entitlementPolicy)
     let first = true
-    vi.spyOn(ctx.entitlementPolicy, 'consumeOnce').mockImplementation(async (...args) => {
+    const consumeOnce = vi.spyOn(ctx.entitlementPolicy, 'consumeOnce').mockImplementation(async (...args) => {
       const applied = await commit(...args)
       if (first) { first = false; throw new Error('acknowledgement lost') }
       return applied
@@ -179,7 +179,7 @@ describe('generate admission', () => {
     const generated = await ctx.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1 })
     expect(generated.ok && generated.value.snapshot.succeeded).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
-    expect(ctx.entitlementPolicy.consumeOnce).toHaveBeenCalledTimes(2)
+    expect(consumeOnce).toHaveBeenCalledTimes(2)
   })
 
   it('scopes the default 4K transparent route to its built-in template and meters committed outputs', async () => {
@@ -223,7 +223,9 @@ describe('generate admission', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     const [url, init] = fetch.mock.calls[0]!
     expect(url.pathname).toMatch(/:generateContent$/)
-    expect(JSON.parse(String(init.body))).toMatchObject({
+    const body = init?.body
+    if (typeof body !== 'string') throw new Error('expected a JSON request body')
+    expect(JSON.parse(body)).toMatchObject({
       generationConfig: {
         imageConfig: { imageSize: '4K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
       },
