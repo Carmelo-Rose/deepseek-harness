@@ -86,6 +86,8 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         const pixel = await readFile(imageFixture)
         const clip = await readFile(videoFixture)
         const actions: string[] = []
+        let deliveryPrepared = false
+        let failDelivery = true
         const rejected = { jobId: secondJobId, mode: 'product', stage: 'rejected' }
         await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
@@ -97,7 +99,7 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
             return
           }
           if (route.request().method() === 'GET') {
-            await route.fulfill({ json: { tenantDisplayName: '测试租户' } })
+            await route.fulfill({ json: { tenantDisplayName: '测试租户', deliveryPrepared: path.endsWith(jobId) && deliveryPrepared } })
             return
           }
           actions.push(path)
@@ -119,6 +121,11 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
           }
           if (path.endsWith('/deliver')) {
             expect(route.request().postDataJSON()).toEqual({})
+            if (failDelivery) {
+              failDelivery = false
+              await route.fulfill({ status: 503 })
+              return
+            }
             const response = await notify(date, delivered)
             expect(response.status).toBe(200)
           }
@@ -148,6 +155,10 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         const cards = page.getByRole('region', { name: 'Video remake task' })
         await expect.poll(() => cards.count()).toBe(2)
         const task = page.locator(`[data-video-remake-operator="${jobId}"]`)
+        await task.getByText('Awaiting delivery').waitFor()
+        deliveryPrepared = true
+        await expect.poll(() => task.getAttribute('data-stage'), { timeout: 25_000 }).toBe('prepared')
+        await task.getByText('Ready to deliver').waitFor()
         const bar = page.locator('[data-video-remake-operator-bar]')
         await bar.waitFor()
         await expect.poll(() => bar.innerText()).toContain('2 tasks')
@@ -228,7 +239,10 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         }
         expect((await notify(date, savedReply)).status).toBe(200)
         expect((await notify(date, { ...savedReply, message: 'Changed text' })).status).toBe(409)
-        await task.getByRole('button', { name: 'Deliver', exact: true }).click()
+        await task.getByRole('button', { name: 'Deliver video', exact: true }).click()
+        await task.getByText('Delivery was not confirmed.', { exact: false }).waitFor()
+        expect(await task.getAttribute('data-stage')).toBe('prepared')
+        await task.getByRole('button', { name: 'Deliver video', exact: true }).click()
         await task.getByText('Delivered', { exact: true }).waitFor()
         await expect.poll(() => pendingTag.innerText()).toBe('1 to deliver')
         await expect.poll(() => page.title()).toMatch(/^\(3\) /u)
@@ -250,6 +264,8 @@ it('groups tasks into daily Sessions and updates the same card after explicit de
         expect(await page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))).toBe(ready.workDirectory)
         expect(actions).toEqual([
           `/api/video-remake/jobs/${jobId}/reply`,
+          `/api/video-remake/jobs/${jobId}/claim`,
+          `/api/video-remake/jobs/${jobId}/deliver`,
           `/api/video-remake/jobs/${jobId}/claim`,
           `/api/video-remake/jobs/${jobId}/deliver`,
         ])

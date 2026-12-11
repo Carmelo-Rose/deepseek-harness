@@ -29,6 +29,8 @@ Files can be added through the Add menu or dropped on their material slot, into 
 
 New requests reach the assigned operator’s workspace in a `YYYY-MM-DD` conversation. Each task card identifies the tenant by its configured display name when available. An expanded card shows the full product image and a paused source video. Click the video image to play in place. Choose the service or development machine for subtitle inpainting before copying the task prompt; the service machine is selected initially. The selection changes the prompt, and the operator still runs it in the video remake workflow. Use the card to copy paths, reply to the submitter, or deliver the approved video. Choose **Decline** and confirm to remove the task from the pending count. Delivered and declined cards collapse automatically and remain available in the conversation. The browser tab counts pending tasks and unread delivery receipts from unarchived conversations.
 
+When the Gateway finds the approved video and matching delivery record, the open operator card automatically shows **Ready to deliver**. The Deliver button remains available before that state; the operator must still choose it to deliver.
+
 The original conversation shows a status card with any operator replies and the current progress or **Declined** status. After delivery, click the paused video in the delivery card to play it in place. If playback fails, retry in the card or copy the path to the delivered file. A short notice links to the receipt while the page is open. The conversation row keeps a **Delivered** tag until the receipt comes into view, including when delivery arrives while the page is closed.
 
 <a id="dev-note"></a>
