@@ -4,8 +4,7 @@
     - strong: 测试租户
     - text: tester Replace product
     - time: {{clock}}
-    - text: Delivered
-    - text: Original video
+    - text: Delivered Original video
     - button "Play"
     - link "original.mp4":
       - /url: api/video-remake/jobs/{{uuid}}/files/0?inline=1
