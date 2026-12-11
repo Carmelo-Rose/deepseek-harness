@@ -10,6 +10,7 @@ This skill defines what a deepseek-harness PR description contains, how to write
 
 ## Scope
 
+- Create ready-for-review PRs by default; use a draft only when the user requests it.
 - Write the complete description when you create the PR.
 - After the PR exists, update the affected sections when the description no longer matches the PR, at times you judge suitable.
 - Each PR in a stack has its own description, which covers only that layer's changes against its base branch.
@@ -60,7 +61,7 @@ Write each disclosure in the section it concerns, usually Changes, after a bold 
 |---|---|---|
 | Changing the behavior an existing test describes | Why the behavior changed | The Tests describe behavior rule in [root AGENTS.md](../../../AGENTS.md) |
 | Raising a ceiling in `scripts/doc-budgets.manifest.json` | Each raised ceiling with its old and new value, and why the words are necessary | [Wordcount budgets](../../../docs/AGENTS.md#wordcount-budgets) |
-| Changing product-user-visible GUI behavior | An embedded demonstration GIF, with the disclosures that record-browser-gif requires beside the embed; for each GUI change without a GIF, a statement that none is embedded and why | [record-browser-gif](../record-browser-gif/SKILL.md#every-gui-pull-request-includes-a-gif) |
+| Changing product-user-visible GUI behavior | Include a demonstration GIF only when explicitly requested; disclose its recording conditions when included. | [record-browser-gif](../record-browser-gif/SKILL.md) |
 | Using a translation term the terminology list lacks | The source of the rendering, or a proposed rendering under pending terms | [Translation rules](../../../docs/i18n/translation-rules.md) |
 
 ## AI Usage
