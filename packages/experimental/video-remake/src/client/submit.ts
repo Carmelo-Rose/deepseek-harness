@@ -1,5 +1,35 @@
 /** Browser transport for a video remake submission staged in the gateway. */
+import { z } from 'zod'
 import type { RemakeMode } from '../record.ts'
+
+const jobs = 'api/video-remake/jobs'
+const json = { 'content-type': 'application/json' }
+const materialSchema = z.object({
+  role: z.enum(['source', 'product', 'person']),
+  name: z.string(),
+  size: z.number().int().positive(),
+  mediaType: z.string(),
+})
+const editViewSchema = z.object({
+  jobId: z.string(),
+  revision: z.number().int().positive().nullish(),
+  stage: z.enum(['staging', 'submitting', 'pending', 'claimed', 'delivering', 'delivered', 'rejected']),
+  editable: z.boolean(),
+  mode: z.enum(['product', 'person', 'both']),
+  notes: z.string(),
+  files: z.array(materialSchema),
+})
+const stagedEditSchema = z.discriminatedUnion('committed', [
+  z.object({ editId: z.string(), committed: z.literal(false) }),
+  z.object({ editId: z.string(), committed: z.literal(true), view: editViewSchema }),
+])
+
+/** Original material metadata or a replacement selected for the current revision. */
+export type EditableMaterial = (z.infer<typeof materialSchema> & { readonly previousIndex: number; readonly file?: never })
+  | { readonly role: z.infer<typeof materialSchema>['role']; readonly file: File; readonly previousIndex?: never }
+
+/** The submitter's authoritative edit view, including the current revision and editability. */
+export type RemakeEditView = z.infer<typeof editViewSchema>
 
 /** Files selected for a single operator job, with explicit material roles. */
 export interface RemakeSubmission {
@@ -28,12 +58,10 @@ export async function canSubmitRemake(signal: AbortSignal): Promise<boolean> {
  */
 export async function submitRemake(sessionId: string, submission: RemakeSubmission, signal: AbortSignal): Promise<void> {
   const { jobId, mode, notes, files } = submission
-  const jobs = 'api/video-remake/jobs'
   const job = `${jobs}/${encodeURIComponent(jobId)}`
-  const json = { 'content-type': 'application/json' }
   const stage = await fetch(jobs, {
     method: 'POST', signal, headers: json, body: JSON.stringify({
-      jobId, sessionId, mode, notes,
+      jobId, sessionId, mode, notes, revision: 1,
       files: files.map(({ role, file }) => ({ role, name: file.name, size: file.size, mediaType: file.type })),
     }),
   })
@@ -54,4 +82,82 @@ export async function submitRemake(sessionId: string, submission: RemakeSubmissi
   }
   const published = await fetch(`${job}/submit`, { method: 'POST', signal, headers: json, body: '{}' })
   if (!published.ok) throw new Error('video remake submission failed')
+}
+
+/** Read the revision and materials available to the authenticated submitter.
+ * @param jobId - the task in the original conversation.
+ * @param signal - cancels the request when the editor closes.
+ * @returns the Gateway's current edit view, or undefined when the user cannot access the job.
+ */
+export async function loadRemakeEdit(jobId: string, signal: AbortSignal): Promise<RemakeEditView | undefined> {
+  const response = await fetch(`${jobs}/${encodeURIComponent(jobId)}/edit`, { signal })
+  if (response.status === 401 || response.status === 403 || response.status === 404) return undefined
+  if (!response.ok) throw new Error('video remake edit view failed')
+  return readEditView(response, jobId)
+}
+
+async function readEditView(response: Response, jobId: string): Promise<RemakeEditView> {
+  return matchingEditView(editViewSchema.parse(await response.json()), jobId)
+}
+
+function matchingEditView(view: RemakeEditView, jobId: string): RemakeEditView {
+  if (view.jobId !== jobId) throw new Error('video remake response has a different job ID')
+  return view
+}
+
+/** Stage replacements and publish one revision after all new files arrive.
+ * @param edit - job, base revision, final material set, and retry ID for the same payload.
+ * @param signal - cancels the editor's outstanding requests.
+ * @returns the saved view or an outcome requiring the caller to refresh the current revision.
+ */
+export async function saveRemakeEdit(edit: {
+  readonly jobId: string
+  readonly revision: number
+  readonly editId: string
+  readonly mode: RemakeMode
+  readonly notes: string
+  readonly materials: readonly EditableMaterial[]
+}, signal: AbortSignal): Promise<{ kind: 'saved'; view: RemakeEditView }
+  | { kind: 'conflict' | 'expired' | 'unavailable' }> {
+  const { jobId, revision, editId, mode, notes, materials } = edit
+  const endpoint = `${jobs}/${encodeURIComponent(jobId)}/edit`
+  const attempt = `${endpoint}/${encodeURIComponent(editId)}`
+  const files = materials.map(material => {
+    if (material.file === undefined) {
+      const { role, name, size, mediaType, previousIndex } = material
+      return { role, name, size, mediaType, previousIndex }
+    }
+    const { name, size, type: mediaType } = material.file
+    return { role: material.role, name, size, mediaType }
+  })
+  function failure(response: Response, staged: boolean): { kind: 'conflict' | 'expired' | 'unavailable' } {
+    if (response.status === 409 || response.status === 423) return { kind: 'conflict' }
+    if (response.status === 404) return { kind: staged ? 'expired' : 'unavailable' }
+    if (response.status === 401 || response.status === 403) return { kind: 'unavailable' }
+    throw new Error('video remake edit save failed')
+  }
+  const staged = await fetch(endpoint, {
+    method: 'POST', signal, headers: json, body: JSON.stringify({ revision, editId, mode, notes, files }),
+  })
+  if (!staged.ok) return failure(staged, false)
+  const stagedEdit = stagedEditSchema.parse(await staged.json())
+  if (stagedEdit.editId !== editId) throw new Error('video remake response has a different edit ID')
+  if (stagedEdit.committed) return { kind: 'saved', view: matchingEditView(stagedEdit.view, jobId) }
+  for (const [index, material] of materials.entries()) {
+    if (material.file === undefined) continue
+    const uploaded = await fetch(`${attempt}/files/${index}`, { method: 'PUT', signal, body: material.file })
+    if (!uploaded.ok) return failure(uploaded, true)
+  }
+  const published = await fetch(`${attempt}/commit`, { method: 'POST', signal })
+  return published.ok ? { kind: 'saved', view: await readEditView(published, jobId) } : failure(published, true)
+}
+
+/** Link to a stored material from the exact revision loaded by the editor.
+ * @param jobId - the task in the original conversation.
+ * @param revision - the owner's loaded revision.
+ * @param index - the position in that revision's material list.
+ * @returns a relative same-origin URL.
+ */
+export function remakeMaterialUrl(jobId: string, revision: number, index: number): string {
+  return `${jobs}/${encodeURIComponent(jobId)}/files/${index}?revision=${revision}&inline=1`
 }

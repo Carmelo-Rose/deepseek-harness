@@ -7,13 +7,14 @@ import css from './video-preview.module.css'
  * @param props - same-origin video URL, player size, and accessible labels.
  * @returns the inline player or retry state within the same media area.
  */
-export function VideoPreview({ src, className, name, play, unavailable, retry }: {
+export function VideoPreview({ src, className, name, play, unavailable, retry, compactFailure = false }: {
   readonly src: string
   readonly className: string | undefined
   readonly name: string
   readonly play: string
   readonly unavailable: string
   readonly retry: string
+  readonly compactFailure?: boolean
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -47,7 +48,8 @@ export function VideoPreview({ src, className, name, play, unavailable, retry }:
     })
   }
 
-  return <div ref={frame} className={`${css.preview} ${className ?? ''}`} data-video-remake-preview tabIndex={-1}>
+  return <div ref={frame} className={`${css.preview} ${className ?? ''}`} data-video-remake-preview
+    data-compact-failure={failed && compactFailure || undefined} tabIndex={-1}>
     {failed ? <div className={css.error}>
       <p role="status">{unavailable}</p>
       <Button size="sm" variant="outline" onClick={() => {

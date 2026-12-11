@@ -20,13 +20,15 @@ const fixtureSession = SessionId('baoluo-video-remake-test')
 const title = 'Remake request test'
 const filename = '07-换产品-15秒.mp4'
 const directory = 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻'
+const primaryJob = 'f0ba0101-2ac4-4c5d-81a2-893f53cf3047'
 const remakeTitle = /^视频复刻 - \d{4}$/u
 const generationPrompt = 'Keep this prompt for video generation.'
 const notes = '/help with making the new product match the reference'
+const revisedNotes = 'Match the person and product references together.'
 const probeToken = 'local-fixture-token'
 const bearer = `Bearer ${createHmac('sha256', probeToken).update('video-remake-event-v1').digest('hex')}`
 
-it('submits chosen video and product assets, then reopens the authorized delivery in the original conversation', async () => {
+it('updates a submitted remake in its original conversation until the operator starts and then reopens delivery', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-web-video-remake-'))
   const overlay = join(root, 'video-remake.overlay.yml')
   const fixture = join(snapshot, 'session.v4.jsonl')
@@ -42,6 +44,15 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         let page = await newEnglishPage(browser)
         let jobId = ''
         let sessionId = fixtureSession
+        let jobRevision = 1
+        let jobMode: 'product' | 'both' = 'product'
+        let jobStage: 'pending' | 'claimed' | 'delivered' = 'pending'
+        let sendingFirstOwnerView = true
+        let jobNotes = notes
+        let jobFiles: Array<{ role: 'source' | 'product' | 'person'; name: string; size: number; mediaType: string }> = []
+        let editId: string | undefined
+        let editedFiles: typeof jobFiles = []
+        const uploadedReplacements: number[] = []
         let unread: { jobId: string; sessionId: SessionId; seq: number } | undefined
         let previewAvailable = true
         let classificationFails = false
@@ -60,19 +71,26 @@ it('submits chosen video and product assets, then reopens the authorized deliver
           else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
         })
         const notify = (
-          stage: 'submitted' | 'delivered' | 'rejected' | 'reply',
+          stage: 'submitted' | 'updated' | 'started' | 'delivered' | 'rejected' | 'reply',
           authorization = bearer,
           extra: Record<string, string> = {},
         ) => scaffold.hostFetch('/api/internal/video-remake/events', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
           body: JSON.stringify({
-            jobId, sessionId, mode: 'product', stage,
+            jobId, sessionId, mode: jobId === primaryJob ? jobMode : 'product', stage,
+            ...(jobId === primaryJob ? { revision: jobRevision } : {}),
             ...(stage === 'delivered' ? { filename, directory } : {}),
             ...extra,
           }),
         })
         const routeGateway = (browserPage: Page) => browserPage.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
+          const method = route.request().method()
+          const editBase = `/api/video-remake/jobs/${primaryJob}/edit`
+          const editView = () => ({
+            jobId: primaryJob, revision: jobRevision, stage: jobStage, mode: jobMode,
+            editable: jobStage === 'pending', notes: jobNotes, files: jobFiles,
+          })
           attempts.push(path)
           if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: unread === undefined ? [] : [unread] } }); return }
           if (path.endsWith('/seen')) {
@@ -96,14 +114,53 @@ it('submits chosen video and product assets, then reopens the authorized deliver
             return
           }
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
+          if (path === editBase && method === 'GET') {
+            const view = editView()
+            if (sendingFirstOwnerView) {
+              sendingFirstOwnerView = false
+              await route.fulfill({ json: { ...view, stage: 'submitting', editable: false } })
+            } else await route.fulfill({ json: view })
+            return
+          }
+          if (path === editBase && method === 'POST') {
+            const body = route.request().postDataJSON() as { editId: string; files: typeof jobFiles }
+            expect(body).toMatchObject({ revision: 1, mode: 'both', notes: revisedNotes, files: [
+              { role: 'source', name: 'original.mp4' },
+              { role: 'product', name: 'product.png', previousIndex: 1 },
+              { role: 'person', name: 'person.png' },
+            ] })
+            editId = body.editId
+            editedFiles = body.files
+            await route.fulfill({ json: { editId, committed: false } })
+            return
+          }
+          if (path.startsWith(`${editBase}/${editId}/files/`) && method === 'PUT') {
+            const index = Number(path.split('/').at(-1))
+            if (index === 0) expect(route.request().postDataBuffer()).toEqual(Buffer.from('replacement video'))
+            uploadedReplacements.push(index)
+            await route.fulfill({ json: { index } })
+            return
+          }
+          if (path === `${editBase}/${editId}/commit` && method === 'POST') {
+            expect(uploadedReplacements).toEqual([0, 2])
+            jobRevision = 2
+            jobMode = 'both'
+            jobNotes = revisedNotes
+            jobFiles = editedFiles
+            const callback = await notify('updated')
+            expect(callback.status, await callback.text()).toBe(200)
+            await route.fulfill({ json: editView() })
+            return
+          }
           if (path.endsWith('/jobs')) {
-            const body = route.request().postDataJSON() as { jobId: string; sessionId: string }
-            expect(body).toMatchObject({ mode: 'product', notes, files: [
+            const body = route.request().postDataJSON() as { jobId: string; sessionId: string; files: typeof jobFiles }
+            expect(body).toMatchObject({ mode: 'product', notes, revision: 1, files: [
               { role: 'source', name: 'original.mp4' }, { role: 'product', name: 'product.png' },
             ] })
             expect(body.jobId).toMatch(/^[a-f\d-]{36}$/u)
-            jobId = 'f0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+            jobId = primaryJob
             sessionId = SessionId(body.sessionId)
+            jobFiles = body.files
           }
           if (path.endsWith('/submit')) {
             const callback = await notify('submitted')
@@ -289,7 +346,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         expect(await send.count()).toBe(1)
         await send.click()
         const statusCard = page.locator('[data-video-remake-status]')
-        await statusCard.getByText('Processing', { exact: true }).waitFor()
+        await statusCard.getByText('Awaiting start', { exact: true }).waitFor()
         await statusCard.getByText('Submitted', { exact: true }).waitFor()
         await statusCard.getByText('In progress', { exact: true }).waitFor()
         expect((await notify('reply', bearer, {
@@ -311,10 +368,37 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await generationImage.waitFor()
         expect(attempts.filter(path => path.includes('/files/'))).toHaveLength(2)
         await expectListed()
+        await statusCard.getByRole('button', { name: 'Edit order' }).click()
+        let orderEditor = statusCard.getByRole('form', { name: 'Edit order' })
+        await orderEditor.getByRole('combobox', { name: 'Remake type' }).selectOption('both')
+        await orderEditor.getByRole('textbox', { name: 'Additional instructions (optional)' }).fill(revisedNotes)
+        await orderEditor.getByRole('group', { name: 'Original video', exact: true }).locator('input[type="file"]')
+          .setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: Buffer.from('replacement video') })
+        await orderEditor.getByRole('group', { name: 'Person photos', exact: true }).locator('input[type="file"]')
+          .setInputFiles({ name: 'person.png', mimeType: 'image/png', buffer: pixel })
+        await orderEditor.getByRole('button', { name: 'Save changes' }).click()
+        await statusCard.getByText('Changes saved.').waitFor()
+        await statusCard.getByText(revisedNotes, { exact: true }).waitFor()
+        await openOriginal(remakeTitle)
+        await statusCard.getByText('Replace person and product', { exact: true }).waitFor()
+        await statusCard.getByText('person.png', { exact: true }).waitFor()
+        expect(await statusCard.count()).toBe(1)
+        await statusCard.getByRole('button', { name: 'Edit order' }).click()
+        orderEditor = statusCard.getByRole('form', { name: 'Edit order' })
+        const unsaved = orderEditor.getByRole('textbox', { name: 'Additional instructions (optional)' })
+        await unsaved.fill('Keep the pose.')
+        jobStage = 'claimed'
+        expect((await notify('started')).status).toBe(200)
+        await orderEditor.getByRole('alert').getByText('This order is locked. Your unsaved changes are still here.').waitFor()
+        expect(await unsaved.inputValue()).toBe('Keep the pose.')
+        expect(await orderEditor.getByRole('button', { name: 'Save changes' }).isDisabled()).toBe(true)
+        await orderEditor.getByRole('button', { name: 'Close editor' }).click()
+        expect(await statusCard.getByRole('button', { name: 'Edit order' }).count()).toBe(0)
         await page.setViewportSize({ width: 1100, height: 720 })
         await page.getByRole('treeitem').filter({ has: page.getByText(remakeTitle) }).waitFor()
         await page.context().close()
         expect((await notify('delivered', 'Bearer invalid')).status).toBe(401)
+        jobStage = 'delivered'
         const received = await notify('delivered')
         expect(received.status).toBe(200)
         const acknowledgement = await received.json() as { ok: true; seq: number }
@@ -357,6 +441,7 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await deliveredPreview.getByRole('button', { name: 'Play preview' }).waitFor()
         await expect.poll(() => deliveredPreview.locator('video').evaluate(video => (video as HTMLVideoElement).readyState))
           .toBeGreaterThanOrEqual(2)
+        const readyPreviewHeight = (await deliveredPreview.boundingBox())?.height ?? 0
         await compareOrRefreshGolden(join(snapshot, 'delivery.expected.md'),
           await captureStableAria(page, '[data-video-remake-delivery]', scaffold.workspaceCwd), mode)
 
@@ -386,7 +471,10 @@ it('submits chosen video and product assets, then reopens the authorized deliver
         await expect.poll(() => page.title()).not.toMatch(/^\(\d+\) /u)
         await card.locator('[data-video-remake-preview]').scrollIntoViewIfNeeded()
         await card.getByText('Preview is unavailable. Copy the path to open the finished video.').waitFor()
+        expect((await card.locator('[data-video-remake-preview]').boundingBox())?.height).toBeLessThan(readyPreviewHeight / 2)
         expect(await card.getByRole('button', { name: 'Copy path' }).isEnabled()).toBe(true)
+        await compareOrRefreshGolden(join(snapshot, 'delivery-unavailable.expected.md'),
+          await captureStableAria(page, `[data-video-remake-delivery="${jobId}"]`, scaffold.workspaceCwd), mode)
         previewAvailable = true
         await card.getByRole('button', { name: 'Retry preview' }).click()
         const player = card.locator('video')

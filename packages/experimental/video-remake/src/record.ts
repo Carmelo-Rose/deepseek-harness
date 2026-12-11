@@ -3,32 +3,60 @@ import { z } from 'zod'
 /** Session records for manually fulfilled video remake requests. */
 export const remakeRecordType = 'plugin:video-remake/status-v1'
 
-/** Replacement requested by the submitter. */
-export type RemakeMode = 'product' | 'person' | 'both'
+const modeSchema = z.enum(['product', 'person', 'both'])
 
-/** User-visible status, operator reply, or delivery location. */
-export type RemakeRecord = {
-  readonly jobId: string
-  readonly mode: RemakeMode
-} & ({ readonly stage: 'submitted' } | { readonly stage: 'rejected' } | {
-  readonly stage: 'delivered'
-  readonly filename: string
-  readonly directory: string
-} | {
-  readonly stage: 'reply'
-  readonly replyId: string
-  readonly message: string
-  readonly repliedAt: string
-  readonly sender?: string
+/** Replacement requested by the submitter. */
+export type RemakeMode = z.infer<typeof modeSchema>
+
+const job = {
+  jobId: z.string().regex(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu),
+  mode: modeSchema,
+}
+const revision = z.number().int().positive()
+const directory = z.string().max(512).regex(/^[a-z]:\\[^\\]/iu).regex(/^[^\u0000-\u001f]*$/u)
+
+/** Status payloads shared by the Session reader and the projection checkpoint. */
+export const remakeStatusSchema = z.discriminatedUnion('stage', [
+  z.object({ ...job, stage: z.literal('submitted'), revision: z.literal(1).optional() }),
+  z.object({ ...job, stage: z.literal('updated'), revision: revision.min(2) }),
+  z.object({ ...job, stage: z.literal('started'), revision }),
+  z.object({ ...job, stage: z.literal('rejected'), revision: revision.optional() }),
+  z.object({
+    ...job,
+    stage: z.literal('delivered'),
+    revision: revision.optional(),
+    filename: z.string().max(240).regex(/^.+\.mp4$/iu).regex(/^[^\\/:*?"<>|\u0000-\u001f]+$/u),
+    directory,
+  }),
+])
+
+/** Reply payloads shared by the Session reader and the projection checkpoint. */
+export const remakeReplySchema = z.object({
+  ...job,
+  stage: z.literal('reply'),
+  revision: revision.optional(),
+  replyId: z.string().min(1).max(128).regex(/^[^\u0000-\u001f\u007f]+$/u),
+  message: z.string().trim().min(1).max(2000).regex(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+$/u),
+  repliedAt: z.iso.datetime({ offset: true }),
+  sender: z.string().max(128).regex(/^[^\u0000-\u001f\u007f]+$/u).refine(value => value.trim() !== '').optional(),
 })
 
+const remakeRecordSchema = z.union([remakeStatusSchema, remakeReplySchema])
+
+/** User-visible state of a single video remake job. */
+export type RemakeStatusRecord = Readonly<z.infer<typeof remakeStatusSchema>>
+
 /** Settled delivery record for a video remake task. */
-export type RemakeDeliveryRecord = Extract<RemakeRecord, { stage: 'delivered' }>
+export type RemakeDeliveryRecord = Extract<RemakeStatusRecord, { stage: 'delivered' }>
 
 /** Operator reply message synced back to the submitter's conversation. */
-export type RemakeReplyRecord = Extract<RemakeRecord, { stage: 'reply' }>
+export type RemakeReplyRecord = Readonly<z.infer<typeof remakeReplySchema>>
 
-const replyTimestamp = z.iso.datetime({ offset: true })
+/** User-visible status, operator reply, or delivery location. */
+export type RemakeRecord = RemakeStatusRecord | RemakeReplyRecord
+
+/** Result of comparing an incoming job record with previously accepted state. */
+export type RecordDisposition = 'append' | 'repeat' | 'stale' | 'conflict'
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface PluginRecordMap {
@@ -37,38 +65,53 @@ declare module '@deepseek-ai/dsh-session/types' {
   }
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Check a callback or previously stored record before displaying its data.
  * @param value - JSON received from the gateway or session log.
  * @returns recognized status, reply, or undefined for unsupported or invalid data.
  */
 export function readRemakeRecord(value: unknown): RemakeRecord | undefined {
-  if (!isObject(value)) return undefined
-  const { jobId, mode, stage, filename, directory, replyId, message, repliedAt, sender } = value
-  if (typeof jobId !== 'string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu.test(jobId)
-    || (mode !== 'product' && mode !== 'person' && mode !== 'both')) return undefined
-  if (stage === 'submitted' || stage === 'rejected') return { jobId, mode, stage }
-  if (stage === 'reply') {
-    if (typeof replyId !== 'string' || replyId.length < 1 || replyId.length > 128 || /[\u0000-\u001f\u007f]/u.test(replyId)) {
-      return undefined
-    }
-    if (typeof message !== 'string') return undefined
-    const trimmed = message.trim()
-    if (trimmed.length < 1 || trimmed.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(trimmed)) {
-      return undefined
-    }
-    if (typeof repliedAt !== 'string' || !replyTimestamp.safeParse(repliedAt).success) return undefined
-    if (sender !== undefined && (typeof sender !== 'string' || sender.trim().length < 1 || sender.length > 128 || /[\u0000-\u001f\u007f]/u.test(sender))) {
-      return undefined
-    }
-    return { jobId, mode, stage, replyId, message: trimmed, repliedAt, ...(sender === undefined ? {} : { sender }) }
+  return remakeRecordSchema.safeParse(value).data
+}
+
+function isSettled(record: RemakeStatusRecord): boolean {
+  return record.stage === 'delivered' || record.stage === 'rejected'
+}
+
+function isEditable(record: RemakeStatusRecord): boolean {
+  return record.stage === 'submitted' || record.stage === 'updated'
+}
+
+/** Classify a status record for the same job without moving its original submission.
+ * @param current - latest accepted status, if the job has been submitted.
+ * @param incoming - status to append, acknowledge, or reject.
+ * @returns whether the record advances, repeats, precedes, or conflicts with the current state.
+ */
+export function decideRemakeStatus(current: RemakeStatusRecord | undefined, incoming: RemakeStatusRecord): RecordDisposition {
+  if (current === undefined) return incoming.stage === 'submitted' ? 'append' : 'conflict'
+  const currentRevision = current.revision ?? 0
+  const incomingRevision = incoming.revision ?? 0
+  if (incomingRevision < currentRevision) return isSettled(incoming) ? 'conflict' : 'stale'
+  if (incomingRevision > currentRevision) {
+    return currentRevision > 0 && isEditable(current) && incoming.stage === 'updated' ? 'append' : 'conflict'
   }
-  if (stage !== 'delivered' || typeof filename !== 'string' || filename.length > 240
-    || /[\\/:*?"<>|]/u.test(filename) || !/^.+\.mp4$/iu.test(filename)
-    || typeof directory !== 'string' || directory.length > 512 || !/^[a-z]:\\[^\\]/iu.test(directory)
-    || /[\u0000-\u001f]/u.test(filename) || /[\u0000-\u001f]/u.test(directory)) return undefined
-  return { jobId, mode, stage, filename, directory }
+  if (current.mode !== incoming.mode) return 'conflict'
+  if (current.stage === incoming.stage) return JSON.stringify(current) === JSON.stringify(incoming) ? 'repeat' : 'conflict'
+  if (isEditable(incoming)) return 'stale'
+  if (isSettled(current)) return isSettled(incoming) ? 'conflict' : 'stale'
+  return 'append'
+}
+
+interface JobRevision {
+  readonly mode: RemakeMode
+  readonly revision?: number | undefined
+}
+
+/** Check a reply's relation to the current job revision. Replies from prior revisions remain visible.
+ * @param current - the job's most recently accepted mode and revision.
+ * @param reply - the mode and revision carried by the reply.
+ * @returns whether the reply can belong to the current or a previous revision.
+ */
+export function acceptsRemakeReply(current: JobRevision, reply: JobRevision): boolean {
+  if (current.revision === reply.revision) return current.mode === reply.mode
+  return current.revision !== undefined && reply.revision !== undefined && reply.revision < current.revision
 }

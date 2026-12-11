@@ -52,6 +52,30 @@ function makeContext<State>(
 }
 
 describe('remake and operator card definitions', () => {
+  it('replays edits and start on the original card while keeping earlier replies', () => {
+    const definition = statusDefinition()
+    const submitted = makePluginEvent(remakeRecordType, { jobId, mode: 'product', stage: 'submitted', revision: 1 }, 1)
+    const reply = makePluginEvent(remakeRecordType, {
+      jobId, mode: 'product', stage: 'reply', revision: 1, replyId: 'r-1', message: 'Checking the materials',
+      repliedAt: '2026-12-08T12:01:00.000Z',
+    }, 2)
+    const updated = makePluginEvent(remakeRecordType, { jobId, mode: 'both', stage: 'updated', revision: 2 }, 3)
+    const started = makePluginEvent(remakeRecordType, { jobId, mode: 'both', stage: 'started', revision: 2 }, 4)
+    const oldStart = makePluginEvent(remakeRecordType, { jobId, mode: 'product', stage: 'started', revision: 1 }, 5)
+    const start = makeStartMatch(submitted)
+
+    let state = definition.start(makeContext(definition.kind, undefined), start, fakeReader)
+    for (const event of [reply, updated, started, oldStart]) {
+      expect(definition.match(event)).toEqual({ id: jobId, role: 'update' })
+      state = definition.update(makeContext(definition.kind, state), makeUpdateMatch(event))
+    }
+    const node = definition.buildViewNode({ ...makeContext(definition.kind, state), start })
+    expect(node).toMatchObject({ id: jobId, anchorSeq: submitted.seq, data: {
+      record: { jobId, mode: 'both', stage: 'started', revision: 2 },
+      replies: [{ replyId: 'r-1', message: 'Checking the materials' }],
+    } })
+  })
+
   it('folds replies without duplicates into both status and operator card definitions', () => {
     const statusDef = statusDefinition()
     const deliveryDef = deliveryDefinition()

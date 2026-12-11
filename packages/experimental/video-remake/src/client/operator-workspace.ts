@@ -119,7 +119,7 @@ export function createOperatorWorkspace(ctx: Context): OperatorWorkspace {
       const scope = Array.from(document.querySelectorAll<HTMLElement>('[data-conversation-session]'))
         .find(element => element.dataset.conversationSession === sessionId) ?? document
       const target = scope.querySelector<HTMLElement>(
-        '[data-video-remake-operator][data-stage="ready"], [data-video-remake-operator][data-stage="waiting"]',
+        '[data-video-remake-operator][data-pending]',
       )
       target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     })
