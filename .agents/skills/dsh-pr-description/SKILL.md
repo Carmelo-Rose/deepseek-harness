@@ -11,6 +11,7 @@ This skill defines what a deepseek-harness PR description contains, how to write
 ## Scope
 
 - Create ready-for-review PRs by default; use a draft only when the user requests it.
+- Before opening any PR, ask whether the PR branch name should start with `dot/`, including when work is already on an existing branch. If the user agrees and the current branch lacks the prefix, determine a safe way to use the requested branch name while preserving its commits and any existing remote or PR associations; explain and ask before a disruptive change. If the user declines, keep the existing branch name or create the new branch without the prefix.
 - Write the complete description when you create the PR.
 - After the PR exists, update the affected sections when the description no longer matches the PR, at times you judge suitable.
 - Each PR in a stack has its own description, which covers only that layer's changes against its base branch.
