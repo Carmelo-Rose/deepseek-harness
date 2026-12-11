@@ -108,6 +108,30 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const [replyFeedback, setReplyFeedback] = useState<ReplyFeedback>()
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const settled = delivery !== undefined || rejected === true
+  const [deliveryPrepared, setDeliveryPrepared] = useState(false)
+  useEffect(() => {
+    if (settled || task.stage === 'waiting') return
+    const request = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = async (): Promise<void> => {
+      try {
+        const response = await fetch(`api/video-remake/jobs/${encodeURIComponent(task.jobId)}`, { signal: request.signal })
+        if (response.ok) {
+          const result: unknown = await response.json()
+          if (!request.signal.aborted && typeof result === 'object' && result !== null
+            && 'deliveryPrepared' in result && typeof result.deliveryPrepared === 'boolean') {
+            setDeliveryPrepared(result.deliveryPrepared)
+          }
+        }
+      } catch (error) {
+        if (!request.signal.aborted) console.warn('video-remake: could not refresh delivery status', error)
+      } finally {
+        if (!request.signal.aborted) timer = setTimeout(() => { void refresh() }, 15_000)
+      }
+    }
+    void refresh()
+    return () => { request.abort(); clearTimeout(timer) }
+  }, [settled, task.jobId, task.stage])
   const [toggleState, setToggleState] = useState({ settled, open: !settled })
   const expanded = toggleState.settled === settled ? toggleState.open : !settled
   const pending = useRef<AbortController>()
@@ -120,8 +144,9 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
 
   const endpoint = `api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
   const waiting = task.stage === 'waiting'
-  const status = rejected === true ? 'rejected' : delivery === undefined ? task.stage : 'delivered'
-  const statusTone = status === 'delivered' ? 'success' : status === 'ready' ? 'warning' : 'neutral'
+  const status = rejected === true ? 'rejected' : delivery !== undefined ? 'delivered'
+    : deliveryPrepared && task.stage !== 'waiting' ? 'prepared' : task.stage
+  const statusTone = status === 'delivered' || status === 'prepared' ? 'success' : status === 'ready' ? 'warning' : 'neutral'
   const deliveryBusy = deliveryFeedback === 'delivering' || deliveryFeedback === 'awaitingUpdate'
   const rejectionBusy = rejectionFeedback === 'rejecting' || rejectionFeedback === 'rejectAccepted'
 
@@ -318,7 +343,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
                 onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>}
             <Button variant="primary" size="sm"
               disabled={waiting || deliveryBusy || confirmReject || rejectionBusy}
-              onClick={() => { void submitDelivery() }}>{t('deliver')}</Button>
+              onClick={() => { void submitDelivery() }}>{t(status === 'prepared' ? 'deliverPrepared' : 'deliver')}</Button>
           </div>}
         </div>
       </div>
