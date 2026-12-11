@@ -81,8 +81,10 @@ describe('versioned video remake records', () => {
     files: [{ role: 'source', name: 'a.mp4' }, { role: 'product', name: 'b.png' }],
   }
   const revisedWaiting: OperatorTaskRecord = {
-    ...ready, stage: 'waiting', mode: 'both', revision: 2, workDirectory: 'P:\\work\\revision-2',
-    notes: 'Add the model', files: [...ready.files, { role: 'person', name: 'person.png' }],
+    jobId: ready.jobId, stage: 'waiting', mode: 'both', revision: 2,
+    workDirectory: 'P:\\work\\revision-2', deliveryDirectory: ready.deliveryDirectory,
+    submittedAt: ready.submittedAt, submitter: ready.submitter, notes: 'Add the model',
+    files: [...ready.files, { role: 'person', name: 'person.png' }],
   }
   const revisedReady: OperatorTaskRecord = { ...revisedWaiting, stage: 'ready' }
   const operatorStarted: OperatorTaskRecord = { ...revisedReady, started: true }

@@ -44,12 +44,12 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
   const rejected = stage === 'rejected' || current?.stage === 'rejected'
   const started = stage === 'started' || current?.stage === 'claimed' || current?.stage === 'delivering'
   const awaiting = revision !== undefined && !started && !delivered && !rejected
-  const readOnly = useAccess('session/prompt') === false
+  const readOnly = !useAccess('session/prompt')
   const canEdit = awaiting && current?.editable === true && !readOnly
   const showLookupError = loadError?.jobId === jobId && loadError.revision === revision && loadError.retry === retry
 
   const rememberView = useCallback((next: RemakeEditView): void => {
-    setView(previous => {
+    setView((previous) => {
       if (previous?.jobId !== next.jobId) return next
       const incoming = next.revision ?? 0
       const stored = previous.revision ?? 0

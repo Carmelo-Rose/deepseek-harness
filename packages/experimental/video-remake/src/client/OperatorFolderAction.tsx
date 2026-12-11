@@ -7,8 +7,13 @@ import css from './operator-card.module.css'
 
 type FolderStatus = 'openingFolder' | 'openedFolder' | 'folderOpenFailed' | 'folderOpenUnconfirmed'
 
+/** Read abort state without leaving it narrowed across a later await. */
+function readAborted(signal: AbortSignal): boolean {
+  return signal.aborted
+}
+
 function waitForNextPoll(signal: AbortSignal): Promise<void> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     if (signal.aborted) { resolve(); return }
     const finish = () => {
       clearTimeout(timer)
@@ -62,8 +67,8 @@ export function OperatorFolderAction({ endpoint, revision, kind, label, path, di
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)])
       while (!signal.aborted) {
         await waitForNextPoll(signal)
-        if (signal.aborted) break
-        const receipt = await fetch(route + '?' + new URLSearchParams({ ticket: body.ticket }), { signal })
+        if (readAborted(signal)) break
+        const receipt = await fetch(`${route}?${String(new URLSearchParams({ ticket: body.ticket }))}`, { signal })
         if (!receipt.ok) break
         const state: unknown = await receipt.json()
         if (typeof state !== 'object' || state === null || !('status' in state)) break

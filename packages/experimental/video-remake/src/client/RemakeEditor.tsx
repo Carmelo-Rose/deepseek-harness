@@ -11,6 +11,11 @@ import { loadRemakeEdit, remakeMaterialUrl, saveRemakeEdit } from './submit.ts'
 import type { EditableMaterial, RemakeEditView } from './submit.ts'
 import css from './remake.module.css'
 
+/** Read abort state without leaving it narrowed across a later await. */
+function readAborted(signal: AbortSignal): boolean {
+  return signal.aborted
+}
+
 const modes: readonly RemakeMode[] = ['product', 'person', 'both']
 const materialLabels = { source: 'source', product: 'productImage', person: 'personImage' } as const
 const materialAccept = { source: '.mp4,.mov,.webm', image: '.jpg,.jpeg,.png,.webp,.avif' } as const
@@ -134,7 +139,7 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
       }
       if (outcome.kind === 'conflict') {
         const current = await loadRemakeEdit(base.jobId, signal)
-        if (signal.aborted) return
+        if (readAborted(signal)) return
         if (current === undefined) setUnavailable(true)
         else {
           onView(current)
@@ -223,7 +228,7 @@ function EditMaterial({ role, t, add, remove, view, materials, disabled }: Props
       </Button>
     </div>
     {materials.length > 0 && <ul className={css.editFileList}>
-      {materials.map(material => {
+      {materials.map((material) => {
         const name = material.file === undefined ? material.name : material.file.name
         return <li key={material.id}>
           {view.revision != null && material.previousIndex !== undefined

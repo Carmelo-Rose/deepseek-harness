@@ -122,7 +122,7 @@ export async function saveRemakeEdit(edit: {
   const { jobId, revision, editId, mode, notes, materials } = edit
   const endpoint = `${jobs}/${encodeURIComponent(jobId)}/edit`
   const attempt = `${endpoint}/${encodeURIComponent(editId)}`
-  const files = materials.map(material => {
+  const files = materials.map((material) => {
     if (material.file === undefined) {
       const { role, name, size, mediaType, previousIndex } = material
       return { role, name, size, mediaType, previousIndex }

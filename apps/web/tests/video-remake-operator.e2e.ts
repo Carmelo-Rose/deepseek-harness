@@ -345,7 +345,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         await revisedTask.and(page.locator('[data-stage="awaitingStart"]')).waitFor()
         expect(await revisedTask.getByRole('link', { name: 'original.mp4' }).getAttribute('href'))
           .toBe('api/video-remake/jobs/' + revisionJobId + '/files/0?inline=1&revision=1')
-        await page.evaluate(() => window.sessionStorage.removeItem('test-remake-prompt'))
+        await page.evaluate(() => { window.sessionStorage.removeItem('test-remake-prompt') })
         await startWork.click()
         await revisedTask.and(page.locator('[data-stage="waiting"]')).waitFor()
         expect(await revisedTask.getByRole('link').count()).toBe(0)
@@ -369,7 +369,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
           await expect.poll(() => revisedTask.getByText(folderOpenFailed, { exact: true }).count()).toBe(index + 1)
         }
 
-        await page.evaluate(() => window.sessionStorage.setItem('test-deny-remake-clipboard', 'yes'))
+        await page.evaluate(() => { window.sessionStorage.setItem('test-deny-remake-clipboard', 'yes') })
         await startWork.click()
         await revisedTask.and(page.locator('[data-stage="started"]')).waitFor()
         await revisedTask.getByText('Could not copy. Try again.', { exact: true }).waitFor()

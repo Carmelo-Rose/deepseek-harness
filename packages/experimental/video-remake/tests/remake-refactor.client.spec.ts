@@ -69,7 +69,7 @@ describe('remake and operator card definitions', () => {
       expect(definition.match(event)).toEqual({ id: jobId, role: 'update' })
       state = definition.update(makeContext(definition.kind, state), makeUpdateMatch(event))
     }
-    const node = definition.buildViewNode({ ...makeContext(definition.kind, state), start })
+    const node = definition.buildViewNode!({ ...makeContext(definition.kind, state), start })
     expect(node).toMatchObject({ id: jobId, anchorSeq: submitted.seq, data: {
       record: { jobId, mode: 'both', stage: 'started', revision: 2 },
       replies: [{ replyId: 'r-1', message: 'Checking the materials' }],

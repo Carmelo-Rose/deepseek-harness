@@ -4,6 +4,14 @@ import { loadRemakeEdit, saveRemakeEdit, submitRemake } from '../src/client/subm
 
 afterEach(() => { vi.unstubAllGlobals() })
 
+type FetchCall = (input: string, init?: RequestInit) => Promise<Response>
+
+function requestBody(init: RequestInit | undefined): string {
+  const body = init?.body
+  if (typeof body !== 'string') throw new Error('expected a string request body')
+  return body
+}
+
 it('stages and submits a person-only request without a product image', async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce({ ok: true, json: async () => ({ stage: 'staging' }) })
@@ -30,7 +38,7 @@ const current = { jobId: 'job', stage: 'pending', revision: 2, editable: true, m
   files: [{ role: original.role, name: original.name, size: original.size, mediaType: original.mediaType }, person] } as const
 
 it('uploads only new files and commits a mixed revision after upload', async () => {
-  const fetch = vi.fn()
+  const fetch = vi.fn<FetchCall>()
     .mockResolvedValueOnce(Response.json({ editId: 'draft', committed: false }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json(current))
@@ -42,15 +50,15 @@ it('uploads only new files and commits a mixed revision after upload', async () 
   }, new AbortController().signal)
 
   expect(result).toEqual({ kind: 'saved', view: current })
-  expect(fetch.mock.calls.map(([url, request]) => [url, request.method])).toEqual([
+  expect(fetch.mock.calls.map(([url, request]) => [url, request?.method])).toEqual([
     ['api/video-remake/jobs/job/edit', 'POST'],
     ['api/video-remake/jobs/job/edit/draft/files/1', 'PUT'],
     ['api/video-remake/jobs/job/edit/draft/commit', 'POST'],
   ])
-  expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({
+  expect(JSON.parse(requestBody(fetch.mock.calls[0]?.[1]))).toEqual({
     revision: 1, editId: 'draft', mode: 'person', notes: current.notes, files: [original, person],
   })
-  expect(fetch.mock.calls[1]?.[1].body).toBe(file)
+  expect(fetch.mock.calls[1]?.[1]?.body).toBe(file)
 })
 
 it('uses an acknowledged revision after an interrupted commit and skips the uploads', async () => {
@@ -66,7 +74,7 @@ it('uses an acknowledged revision after an interrupted commit and skips the uplo
 
 it('never publishes after an upload reports a conflict and reads the locked view', async () => {
   const claimed = { ...current, stage: 'claimed', editable: false }
-  const fetch = vi.fn()
+  const fetch = vi.fn<FetchCall>()
     .mockResolvedValueOnce(Response.json({ editId: 'draft', committed: false }))
     .mockResolvedValueOnce(new Response(null, { status: 409 }))
     .mockResolvedValueOnce(Response.json(claimed))

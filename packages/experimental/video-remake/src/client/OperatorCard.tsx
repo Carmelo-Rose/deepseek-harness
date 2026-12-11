@@ -149,7 +149,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const rejectionBusy = rejectionFeedback === 'rejecting' || rejectionFeedback === 'rejectAccepted'
 
   const indexedFiles = task.files.map((file, index) => ({
-    file, url: endpoint + '/files/' + index + '?inline=1' + (revision === undefined ? '' : '&revision=' + revision),
+    file, url: `${endpoint}/files/${index}?inline=1${revision === undefined ? '' : `&revision=${revision}`}`,
   }))
   const videos = indexedFiles.filter(entry => entry.file.role === 'source')
   const images = indexedFiles.filter((entry): entry is typeof entry & { file: { role: 'product' | 'person' } } =>
@@ -263,7 +263,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
       if (request.signal.aborted) return
       setStartedRevision(revision)
       await copyTask()
-    } catch (error) {
+    } catch {
       if (!request.signal.aborted) setStartFeedback({ revision, message: 'startFailed' })
     } finally {
       pending.current = undefined
@@ -369,13 +369,13 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
               onClick={() => { setReplyOpen(open => !open); setReplyFeedback(undefined) }}>{t('reply')}</Button>
             {!settled && (confirmReject
               ? <div className={css.actions}>
-                  <span className={css.meta}>{t('rejectHint')}</span>
-                  <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
-                  <Button variant="outline" size="sm" disabled={replyBusy}
-                    onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
-                </div>
+                <span className={css.meta}>{t('rejectHint')}</span>
+                <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
+                <Button variant="outline" size="sm" disabled={replyBusy}
+                  onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
+              </div>
               : <Button variant="ghost" size="sm" disabled={startBusy || deliveryBusy || rejectionBusy || replyBusy}
-                  onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>)}
+                onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>)}
             {replyFeedback !== undefined && <span role="status" className={css.meta}>{t(replyFeedback)}</span>}
             {rejectionFeedback !== undefined && <span role="status" className={css.meta}>{t(rejectionFeedback)}</span>}
           </div>}
@@ -412,7 +412,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
       onNext={() => { setLightbox({ index: (lightboxIndex + 1) % images.length, revision }) }}
       {...(images.length > 1 ? { thumbnails: images.map(item => ({ src: item.url, label: item.file.name })) } : {})}
       thumbnailIndex={lightboxIndex}
-      onSelectThumbnail={index => { setLightbox({ index, revision }) }}
+      onSelectThumbnail={(index) => { setLightbox({ index, revision }) }}
       labels={{
         dialog: t('lightboxDialog'),
         title: `${t(roleLabel[currentLightbox.file.role])} · ${currentLightbox.file.name}`,
