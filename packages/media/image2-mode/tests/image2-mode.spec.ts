@@ -240,6 +240,21 @@ describe('Image2ModeService', () => {
       .toEqual([{ model: 'nano-banana-3', status: 'generating', taskId: 'nano3-task' }])
   })
 
+  it('keeps recovery and metering metadata out of the persisted session event', () => {
+    const event = image2JobEventDataOf({
+      jobId: '00000000-0000-4000-8000-000000000097' as Image2JobId,
+      prompt: '猫', aspectRatio: '1:1', variants: 1,
+      snapshot: { model: 'gpt-image-2.5', stopped: false, succeeded: 0, failed: 1,
+        slots: [{ index: 0, status: 'failed', attempt: 1, taskId: 'vendor-failed',
+          errorCode: 'vendor-task-failed', meteringId: 'stable-id', meteringRequired: true }] },
+    })
+    expect(event.snapshot.slots[0]).toMatchObject({ index: 0, status: 'failed' })
+    expect(event.snapshot.slots[0]).not.toHaveProperty('errorCode')
+    expect(event.snapshot.slots[0]).not.toHaveProperty('meteringId')
+    expect(event.snapshot.slots[0]).not.toHaveProperty('meteringRequired')
+    expect(event.snapshot.slots[0]).not.toHaveProperty('taskId')
+  })
+
   it('offers GPT Image 2.6 as a reference for other model families and omits it for the GPT Image 2.6 family', () => {
     expect(image2ReferenceChoices('gpt-image-2.5')).toContain('gpt-image-2.6')
     expect(image2ReferenceChoices('nano-banana-2.1')).toContain('gpt-image-2.6')
@@ -651,7 +666,7 @@ describe('Image2ModeService', () => {
     models.length = 0
     const empty = await ctx.image2.generate({ ...request, referenceModels: [] })
     expect(empty.ok).toBe(true)
-    expect(models).toEqual(['gpt-image-2.5:json'])
+    expect(models).toEqual(['gpt-image-2.5:async'])
     expect(empty.ok && empty.value.snapshot.referenceModels).toEqual([])
   })
 
@@ -843,6 +858,49 @@ describe('Image2ModeService', () => {
     expect(types.at(-1)).toBe('image2/job-end')
     const listed = await ctx.image2.list({})
     expect(listed.ok && listed.value.items[0]?.snapshot.slots[1]?.status).toBe('succeeded')
+  })
+
+  it('collects a previously timed-out task on retry and never sends a new generate request', async () => {
+    const session = ctx.sessions.create(SessionId('image2-retry-existing-task'))
+    const row = image2HistoryItemSchema.parse({
+      jobId: '00000000-0000-4000-8000-000000000099', createdAt: 99,
+      sessionId: session.id, prompt: '猫', generationPrompt: '猫',
+      model: { model: 'gpt-image-2.5', quality: 'standard' }, aspectRatio: '1:1', variants: 1,
+      snapshot: { slots: [{ index: 0, status: 'failed', attempt: 1, taskId: 'old-task', errorCode: 'deadline-exceeded' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5' }, references: [], favorite: false,
+    })
+    const history = ctx.storageDomain.get('image2_history')
+    if (history === undefined) throw new Error('Image2 history is unavailable')
+    await history.table('jobs').put(row.jobId, row)
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/result')) return jsonResponse({ status: 'succeeded', results: [{ url: 'https://cdn.example/recovered.png' }] })
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await ctx.image2.retrySlot({ sessionId: session.id, jobId: row.jobId, index: 0 })
+    expect(result.ok && result.value.snapshot.slots[0]?.status).toBe('succeeded')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/generate'))).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('id=old-task'))).toBe(true)
+  })
+
+  it('refuses to resubmit a task whose acceptance could not be confirmed', async () => {
+    const session = ctx.sessions.create(SessionId('image2-unknown-acceptance'))
+    const row = image2HistoryItemSchema.parse({
+      jobId: '00000000-0000-4000-8000-000000000098', createdAt: 98,
+      sessionId: session.id, prompt: '猫', generationPrompt: '猫',
+      model: { model: 'gpt-image-2.5', quality: 'standard' }, aspectRatio: '1:1', variants: 1,
+      snapshot: { slots: [{ index: 0, status: 'failed', attempt: 1, errorCode: 'submission-outcome-unknown' }],
+        succeeded: 0, failed: 1, stopped: false, model: 'gpt-image-2.5' }, references: [], favorite: false,
+    })
+    const history = ctx.storageDomain.get('image2_history')
+    if (history === undefined) throw new Error('Image2 history is unavailable')
+    await history.table('jobs').put(row.jobId, row)
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(ctx.image2.retrySlot({ sessionId: session.id, jobId: row.jobId, index: 0 })).rejects.toThrow('接单结果未知')
+    await expect(ctx.image2.regenerate({ sessionId: session.id, jobId: row.jobId })).rejects.toThrow('尚未确认')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('retries one slot on an overriding model (a downgrade retry), tagging only that slot', async () => {
@@ -2415,7 +2473,7 @@ describe('Image2 restart recovery', () => {
     await ctx.plugin(SessionProjectionRegistry)
   })
 
-  it('stops a recovery poll and records its terminal state before profile shutdown', async () => {
+  it('stops a recovery poll without closing its unconfirmed task during profile shutdown', async () => {
     const entered = Promise.withResolvers<undefined>()
     vi.stubGlobal('fetch', vi.fn(async (_input: string | URL, init?: RequestInit) => {
       entered.resolve(undefined)
@@ -2433,9 +2491,9 @@ describe('Image2 restart recovery', () => {
     })
     await entered.promise
     await ctx.parallel('app-boot/before-shutdown')
-    const end = session.snapshotEvents().find(event => event.type === 'image2/job-end')
-    expect(end?.type).toBe('image2/job-end')
-    if (end?.type === 'image2/job-end') expect(end.data.snapshot.slots).toMatchObject([{ status: 'failed' }, { status: 'failed' }])
+    expect(session.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(false)
+    const last = session.snapshotEvents().findLast(event => event.type === 'image2/job-progress')
+    expect(last?.type === 'image2/job-progress' && last.data.snapshot.slots[0]).toMatchObject({ status: 'generating', taskId: 'task-7' })
   })
 
   it('reports a completed recovery whose terminal event could not be recorded', async () => {
@@ -2484,7 +2542,7 @@ describe('Image2 restart recovery', () => {
     const snapshot = end?.type === 'image2/job-end' ? end.data.snapshot : undefined
     expect(snapshot?.slots[0]).toMatchObject({ index: 0, status: 'succeeded' })
     expect(snapshot?.slots[0]).not.toHaveProperty('taskId')
-    expect(snapshot?.slots[1]).toMatchObject({ index: 1, status: 'failed', error: '服务重启，任务中断，请重试', errorSource: 'local' })
+    expect(snapshot?.slots[1]).toMatchObject({ index: 1, status: 'failed', error: expect.stringContaining('接单结果未知'), errorSource: 'local' })
     expect(snapshot).toMatchObject({ succeeded: 1, failed: 1 })
     // Collected, never re-submitted.
     expect(calls.some(call => call.endsWith('/generate'))).toBe(false)

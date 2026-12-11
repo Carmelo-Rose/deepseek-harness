@@ -706,6 +706,7 @@ function FailedTile({ slot, onRetry, t }: {
   t: TranslateNS<'image2'>
 }) {
   const [requested, setRequested] = useState(false)
+  const query = slot.taskId !== undefined && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'
   return (
     <div className={css.tileFailed}>
       <span className={css.tileFailedSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
@@ -718,14 +719,14 @@ function FailedTile({ slot, onRetry, t }: {
           type="button"
           className={css.tileRetry}
           disabled={requested}
-          aria-label={t('tile.retryNamed', { index: slot.index + 1 })}
+          aria-label={t(query ? 'tile.checkResultNamed' : 'tile.retryNamed', { index: slot.index + 1 })}
           onClick={() => {
             setRequested(true)
             onRetry(slot.index)
           }}
         >
           <IconRefreshOutlineRegular />
-          {t('tile.retry')}
+          {t(query ? 'tile.checkResult' : 'tile.retry')}
         </button>
       )}
     </div>
@@ -867,7 +868,9 @@ export function Image2SlotGallery({
     return selection === undefined ? undefined : image2ModelLabel(selection, t)
   }
   const failedIndices = useMemo(
-    () => slots.filter(slot => slot.status === 'failed').map(slot => slot.index),
+    () => slots.filter(slot => slot.status === 'failed' && slot.errorCode !== 'submission-outcome-unknown'
+      && slot.error?.includes('接单结果未知') !== true
+      && (slot.taskId === undefined || slot.errorCode === 'vendor-task-failed' || slot.errorCode === 'vendor-task-violation')).map(slot => slot.index),
     [slots],
   )
   const showDowngrade = jobModel?.model === 'gpt-image-2.5-sunburst' && jobModel.background !== 'transparent'
@@ -929,9 +932,10 @@ export function Image2SlotGallery({
           : slot.status === 'failed'
             ? (
               <FailedTile
-                key={slot.index}
+                key={`${String(slot.index)}:${slot.errorCode ?? ''}:${slot.taskId ?? ''}`}
                 slot={slot}
-                onRetry={onRetry === undefined ? undefined : (index) => {
+                onRetry={onRetry === undefined || slot.errorCode === 'submission-outcome-unknown'
+                  || slot.error?.includes('接单结果未知') === true ? undefined : (index) => {
                   recordUiAction('image2', 'retry', selectionScope)
                   onRetry(index)
                 }}
@@ -941,7 +945,7 @@ export function Image2SlotGallery({
             : (
               <PendingTile
                 key={slot.index}
-                label={slot.status === 'retrying' ? t('tile.retrying') : t('tile.generating')}
+                label={slot.taskId !== undefined ? t('tile.collecting') : slot.status === 'retrying' ? t('tile.retrying') : t('tile.generating')}
               />
             ))}
       </div>

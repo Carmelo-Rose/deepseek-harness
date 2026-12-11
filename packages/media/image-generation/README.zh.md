@@ -48,6 +48,8 @@ Image2 也可使用[商品套图服务](../product-pipeline/README.zh.md#service
 
 对于 `async` 厂商响应，`options.onTaskAccepted({ slotIndex, taskId, model, deadline })` 必须等消费方持久写入完成后才兑现，内核随后才开始轮询或下载。检查点写入拒绝时，该槽以 `errorCode: 'task-checkpoint-failed'` 结束，并保留任务 ID。取结果失败也会保留 ID；附件成功提交后才清除。进程重启后，`resume({ taskId, model }, { deadline })` 会按原有的绝对 epoch 毫秒截止时间收集同一个任务。原截止时间已过时，可以通过一次有界结果查询收取供应商已返回的图片；查询和图片下载使用新的配置时限。若仍处理中或查询结果不确定，则保留任务 ID 并失败，不再轮询。省略 `deadline` 时使用配置的整轮预算。
 
+`options.onBeforeSubmit(slotIndex, attempt)` 在每次提交供应商前执行，可以等待调用方持久写入在途检查点。设置 `keepCollectingAccepted: true` 后，`generate` 和 `resume` 会在已接单任务超时或收取结果不确定时继续执行有界查询。每次新查询沿用原任务 id 和配置的轮询退避；只有供应商明确失败、图片保存成功或调用方取消才停止收取。该选项不会重试失败的接单检查点。
+
 查询返回 HTTP 401/403 时，任务仍视为已接单。原时限内，内核会持续有限轮询，并在每次查询时重新解析配置的凭据。原时限过后，`resume` 只进行一次有界结果查询。查询时限以 401/403 结束时，槽位保留任务 ID 并返回 `query-auth-failed`。调用方必须报告结果尚未确认并保留恢复状态，以便修复凭据后再次调用 `resume`。提交或查询返回 HTTP 2xx 或 400 且状态为 `failed` 或 `violation` 时，分别以 `vendor-task-failed` 或 `vendor-task-violation` 结算。
 
 异步提交的响应丢失，或响应没有可用图片及任务 ID 时，以 `errorCode: 'submission-outcome-unknown'` 结算，不自动重新提交。消费方负责明确报告并决定是否手动重试，因为是否接单和计费尚不明确。准入和请求校验失败仍在提交前拒绝兑现。其他稳定错误码区分厂商请求拒绝、已接受任务失败、截止时间耗尽及保存失败。

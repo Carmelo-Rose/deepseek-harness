@@ -87,6 +87,8 @@ export function Image2JobNode({
   const retry = (index: number, selection?: Image2ModelSelection): Promise<void> =>
     runAction(selection === undefined ? retrySlot(jobId, index) : retrySlot(jobId, index, selection))
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
+  const unconfirmed = snapshot.slots.some(slot => slot.errorCode === 'submission-outcome-unknown'
+    || slot.error?.includes('接单结果未知') === true)
   const reading = status === 'running' ? 'running'
     : snapshot.stopped ? 'stopped'
       : gallery === null ? 'ok'
@@ -96,8 +98,8 @@ export function Image2JobNode({
   const summary = status === 'running'
     ? t('row.progress', { done: snapshot.succeeded + (logoJob ? snapshot.failed : 0), total: variants })
     : reading === 'stopped' ? t('row.stopped')
-      : reading === 'failed' ? t('row.failed')
-        : reading === 'partial' ? t('row.partial')
+      : reading === 'failed' ? t(unconfirmed ? 'row.unconfirmed' : 'row.failed')
+        : reading === 'partial' ? t(unconfirmed ? 'row.partialUnconfirmed' : 'row.partial')
           : logoJob ? t('logoTemplate.done', { count: snapshot.succeeded })
             : t('row.summary', {
               succeeded: snapshot.succeeded,
