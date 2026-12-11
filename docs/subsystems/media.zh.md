@@ -80,6 +80,8 @@ interface ImageGenerationRequest {
 interface ImageGenerationRunOptions {
   /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
   readonly partOfBatch?: boolean
+  /** Keep querying an accepted task after a collection timeout until it settles or the caller aborts. */
+  readonly keepCollectingAccepted?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -90,6 +92,8 @@ interface ImageGenerationRunOptions {
    * by a fresh configured timeout. Omission uses the run budget.
    */
   readonly deadline?: number
+  /** Awaited before each vendor submission so consumers can durably record an in-flight attempt. */
+  readonly onBeforeSubmit?: (slotIndex: number, attempt: number) => Promise<void>
   /**
    * Awaited after acceptance and before polling or downloading. A rejection
    * retains taskId and stops this slot without another submission.

@@ -76,6 +76,10 @@ const resultFields = {
   error: z.string().optional(),
   errorSource: z.union([z.literal('vendor'), z.literal('local'), z.literal('quota')]).optional(),
   errorDetail: z.string().optional(),
+  errorCode: z.enum(['submission-outcome-unknown', 'task-checkpoint-failed', 'vendor-rejected',
+    'vendor-task-failed', 'vendor-task-violation', 'query-auth-failed', 'deadline-exceeded', 'persistence-failed']).optional(),
+  meteringId: z.string().min(1).optional(),
+  meteringRequired: z.boolean().optional(),
   taskId: z.string().optional(),
 }
 
@@ -168,6 +172,8 @@ export const image2HistoryItemSchema = z.object({
   jobId: z.uuid().transform(value => value as Image2JobId),
   createdAt: nonNegativeSafeInteger,
   sessionId: z.string().min(1).transform(value => value as SessionId),
+  needsSessionSync: z.literal(true).optional(),
+  meteringRequired: z.boolean().optional(),
   prompt: z.string().min(1).max(8000),
   generationPrompt: z.string().min(1).max(8000),
   model: modelSelectionSchema,
@@ -211,6 +217,7 @@ export const image2HistoryDomainSpec = defineDomain({
   // refusal and carries no limit or balance.
   // A later in-place widening accepts optional `eachImage` and a `variants`
   // of 3, 5, or 7 on that row. Older rows stay legal and are shared-reference jobs.
+  // Optional task outcomes, metering identities and recovery flags leave prior v3 rows readable.
   // Nano Banana 3 is an additional model selection at 1K, 2K, and 4K.
   // Pre-release stance: no
   // compatibleVersions — delete the older medium rather than migrate.

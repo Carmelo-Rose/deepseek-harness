@@ -115,6 +115,73 @@ afterEach(async () => {
 })
 
 describe('generate admission', () => {
+  it('recovers an accepted task after restart without a session or a second charge', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-image2-recover-meter-'))
+    roots.push(root)
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) return jsonResponse({ id: 'recover-once' })
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { reject(new Error('stopped')) }, { once: true })
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const limits = { dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } } }
+    const first = await mount(limits, root)
+    const session = first.sessions.create(SessionId('recover-without-session'))
+    const started = await first.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1, returnOnStart: true })
+    if (!started.ok) throw new Error('job was not started')
+    await vi.waitFor(async () => {
+      const history = await first.image2.list({})
+      expect(history.ok && history.value.items[0]?.snapshot.slots[0]?.taskId).toBe('recover-once')
+    })
+    await first.parallel('app-boot/before-shutdown')
+    await first.fiber.dispose()
+    contexts.splice(contexts.indexOf(first), 1)
+
+    const recoveredFetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/result')) return jsonResponse({ status: 'succeeded', results: [{ url: 'https://cdn.example/recovered.png' }] })
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', recoveredFetch)
+    const second = await mount(limits, root)
+    await vi.waitFor(async () => {
+      const history = await second.image2.list({})
+      expect(history.ok && history.value.items[0]?.snapshot.slots[0]?.status).toBe('succeeded')
+      expect(second.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
+    })
+    expect(recoveredFetch.mock.calls.some(([url]) => String(url).includes('/generate'))).toBe(false)
+    await second.fiber.dispose()
+    contexts.splice(contexts.indexOf(second), 1)
+
+    const third = await mount(limits, root)
+    third.on('session/flush', async () => {}, { global: true })
+    third.sessions.create(SessionId('recover-without-session'))
+    await vi.waitFor(async () => {
+      const history = await third.image2.list({})
+      expect(history.ok && history.value.items[0]?.needsSessionSync).toBeUndefined()
+      expect(third.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
+    })
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/generate'))).toHaveLength(1)
+  })
+
+  it('does not charge an output twice when a metering acknowledgement is lost', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } } })
+    const commit = ctx.entitlementPolicy.consumeOnce.bind(ctx.entitlementPolicy)
+    let first = true
+    const consumeOnce = vi.spyOn(ctx.entitlementPolicy, 'consumeOnce').mockImplementation(async (...args) => {
+      const applied = await commit(...args)
+      if (first) { first = false; throw new Error('acknowledgement lost') }
+      return applied
+    })
+    const session = ctx.sessions.create(SessionId('meter-ack-lost'))
+    const generated = await ctx.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1 })
+    expect(generated.ok && generated.value.snapshot.succeeded).toBe(1)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
+    expect(consumeOnce).toHaveBeenCalledTimes(2)
+  })
+
   it('scopes the default 4K transparent route to its built-in template and meters committed outputs', async () => {
     const ctx = await mount({
       allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': [] },
@@ -156,7 +223,9 @@ describe('generate admission', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     const [url, init] = fetch.mock.calls[0]!
     expect(url.pathname).toMatch(/:generateContent$/)
-    expect(JSON.parse(String(init.body))).toMatchObject({
+    const body = init?.body
+    if (typeof body !== 'string') throw new Error('expected a JSON request body')
+    expect(JSON.parse(body)).toMatchObject({
       generationConfig: {
         imageConfig: { imageSize: '4K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
       },

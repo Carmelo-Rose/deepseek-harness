@@ -1155,6 +1155,70 @@ describe('durable asynchronous collection', () => {
 })
 
 describe('imageGeneration timeout budget', () => {
+  it('waits for the durable submission checkpoint before sending a vendor request', async () => {
+    const entered = Promise.withResolvers<undefined>()
+    const checkpoint = Promise.withResolvers<undefined>()
+    const fetchMock = vi.fn(async (input: string | URL) => String(input).endsWith('/generate')
+      ? jsonResponse(directResult('https://cdn.example/image.png')) : pngResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, {
+      onBeforeSubmit: async () => { entered.resolve(undefined); await checkpoint.promise },
+    }).result
+    await entered.promise
+    expect(fetchMock).not.toHaveBeenCalled()
+    checkpoint.resolve(undefined)
+    expect((await pending).succeeded).toBe(1)
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+  })
+
+  it('does not submit when the in-flight checkpoint cannot be stored', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, {
+      onBeforeSubmit: async () => { throw new Error('disk unavailable') },
+    }).result
+    expect(result.slots[0]).toMatchObject({ status: 'failed', errorSource: 'local' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps collecting the accepted task after the first deadline without submitting it again', async () => {
+    await fiber.dispose()
+    fiber = await mount({ timeoutMs: 20, pollIntervalMs: 1, pollBackoffMaxMs: 2 })
+    vi.useFakeTimers()
+    const start = Date.now()
+    const ids: (string | null)[] = []
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) return jsonResponse({ id: 'late-task' })
+      if (url.pathname.endsWith('/result')) {
+        ids.push(url.searchParams.get('id'))
+        return jsonResponse(Date.now() - start < 35 ? { status: 'running' } : directResult('https://cdn.example/late.png'))
+      }
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, { keepCollectingAccepted: true }).result
+    await vi.advanceTimersByTimeAsync(100)
+    const settled = (await result).slots[0]
+    expect(settled?.status).toBe('succeeded')
+    expect(settled?.image).toBeDefined()
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+    expect(ids.length).toBeGreaterThan(1)
+    expect(ids.every(id => id === 'late-task')).toBe(true)
+  })
+
+  it('ends continuous collection when the vendor explicitly fails the accepted task', async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) return jsonResponse({ id: 'failed-task' })
+      return jsonResponse({ status: 'failed', error: 'quota exhausted' })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const result = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async' }, { keepCollectingAccepted: true }).result
+    expect(result.slots[0]).toMatchObject({ status: 'failed', errorCode: 'vendor-task-failed', taskId: 'failed-task' })
+    expect(generateBodies(fetchMock)).toHaveLength(1)
+  })
+
   it('fails slots with the timeout message once the whole-run budget ends', async () => {
     await fiber.dispose()
     fiber = await mount({ timeoutMs: 20 })

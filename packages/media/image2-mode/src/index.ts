@@ -6,11 +6,13 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-app-boot'
 import { admitEncodedImages } from '@deepseek-ai/dsh-attachment'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import { entitlementOperationId } from '@deepseek-ai/dsh-entitlement-policy'
 import type { EntitlementCharge, EntitlementPolicyService } from '@deepseek-ai/dsh-entitlement-policy'
 import type { ImageGenerationRun, ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import { MAX_REFERENCE_IMAGES } from '@deepseek-ai/dsh-image-generation'
@@ -142,20 +144,29 @@ function monthDay(now: number): string {
 }
 
 /** Copy a kernel snapshot into the client-safe event/history checkpoint. */
-function snapshotOf(source: ImageGenerationSnapshot): Image2JobSnapshot {
+function snapshotOf(source: ImageGenerationSnapshot, jobId?: Image2JobId, meteringRequired?: boolean): Image2JobSnapshot {
   return Object.freeze({
     slots: Object.freeze(source.slots.map(slot => Object.freeze({
       index: slot.index,
-      status: slot.status,
+      status: slot.taskId !== undefined && slot.status === 'failed'
+        && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'
+        && slot.errorCode !== 'task-checkpoint-failed' ? 'generating' as const : slot.status,
       attempt: slot.attempt,
       ...slot.image === undefined ? {} : { image: slot.image },
-      ...slot.error === undefined ? {} : { error: slot.error },
+      ...slot.errorCode === 'submission-outcome-unknown'
+        ? { error: '图片请求的接单结果未知，请先向供应商核查，避免重复扣费' }
+        : slot.error === undefined ? {} : { error: slot.error },
       ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
       ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
+      ...slot.errorCode === undefined ? {} : { errorCode: slot.errorCode },
       ...slot.taskId === undefined ? {} : { taskId: slot.taskId },
+      ...jobId === undefined ? {} : { meteringId: `image2:${jobId}:slot:${String(slot.index)}` },
+      ...meteringRequired === undefined ? {} : { meteringRequired },
     }))),
     succeeded: source.succeeded,
-    failed: source.failed,
+    failed: source.slots.filter(slot => slot.status === 'failed' && (slot.taskId === undefined
+      || slot.errorCode === 'vendor-task-failed' || slot.errorCode === 'vendor-task-violation'
+      || slot.errorCode === 'task-checkpoint-failed')).length,
     stopped: source.stopped,
     model: source.model,
     // Image2 only requests the HD sizes it exposes (2K/4K), so a present kernel
@@ -183,12 +194,16 @@ function mergeSlot(
   index: number,
   run: Image2JobSnapshot,
   slotModel: Image2ModelSelection | undefined,
+  meteringId?: string,
+  meteringRequired?: boolean,
 ): Image2JobSnapshot {
   const replacement = run.slots[0]
   /* v8 ignore next -- a variants:1 run always checkpoints exactly one slot */
   if (replacement === undefined) return base
   const slots = base.slots.map(existing => existing.index === index
-    ? Object.freeze({ ...replacement, index, ...slotModel === undefined ? {} : { model: slotModel } })
+    ? Object.freeze({ ...replacement, index, ...slotModel === undefined ? {} : { model: slotModel },
+      ...meteringId === undefined ? {} : { meteringId },
+      ...meteringRequired === undefined ? {} : { meteringRequired } })
     : existing)
   return Object.freeze({
     slots: Object.freeze(slots),
@@ -204,9 +219,6 @@ function mergeSlot(
     ...base.referenceModels === undefined ? {} : { referenceModels: base.referenceModels },
   })
 }
-
-/** Slot text for work a process restart cut off before a vendor task id was checkpointed. */
-const INTERRUPTED_MESSAGE = '服务重启，任务中断，请重试'
 
 /**
  * Host-only projection state: the latest checkpoint of every job whose log
@@ -261,7 +273,10 @@ function isOpenSlot(slot: Image2JobSlot): boolean {
  */
 function resumedSlotOf(open: Image2JobSlot, source: ImageGenerationSnapshot | undefined, failure?: unknown): Image2JobSlot {
   const settled = source?.slots[0]
-  const kept = { index: open.index, attempt: open.attempt, ...open.model === undefined ? {} : { model: open.model } }
+  const kept = { index: open.index, attempt: open.attempt,
+    ...open.model === undefined ? {} : { model: open.model },
+    ...open.meteringId === undefined ? {} : { meteringId: open.meteringId },
+    ...open.meteringRequired === undefined ? {} : { meteringRequired: open.meteringRequired } }
   if (settled?.status === 'succeeded' && settled.image !== undefined) {
     return Object.freeze({ ...kept, status: 'succeeded' as const, image: settled.image })
   }
@@ -272,12 +287,17 @@ function resumedSlotOf(open: Image2JobSlot, source: ImageGenerationSnapshot | un
       : typeof failure === 'string'
         ? failure
         : JSON.stringify(failure) || '图片生成失败'
+  const taskId = settled?.taskId ?? open.taskId
   return Object.freeze({
     ...kept,
     status: 'failed' as const,
     error: settled?.error ?? message,
     errorSource: settled?.errorSource ?? 'local',
     ...settled?.errorDetail === undefined ? {} : { errorDetail: settled.errorDetail },
+    ...settled?.errorCode === undefined
+      ? (settled === undefined && open.taskId === undefined ? { errorCode: 'submission-outcome-unknown' as const } : {})
+      : { errorCode: settled.errorCode },
+    ...taskId === undefined ? {} : { taskId },
   })
 }
 
@@ -413,26 +433,6 @@ function runningSnapshot(variants: number, selection: Image2ModelSelection): Ima
   })
 }
 
-/** Convert a request-level kernel rejection into a visible failed main checkpoint. */
-function failedSnapshot(variants: number, selection: Image2ModelSelection, error: unknown): Image2JobSnapshot {
-  const resolved = resolveImage2Model(selection)
-  const message = error instanceof Error ? error.message : String(error)
-  return Object.freeze({
-    slots: Object.freeze(Array.from({ length: variants }, (_unused, index) => Object.freeze({
-      index,
-      status: 'failed' as const,
-      attempt: 0,
-      error: message,
-      errorSource: 'local' as const,
-    }))),
-    succeeded: 0,
-    failed: variants,
-    stopped: false,
-    model: resolved.model,
-    ...resolved.imageSize === undefined ? {} : { imageSize: resolved.imageSize },
-  })
-}
-
 /** Convert one reference kernel result to the model's three-state checkpoint. */
 function referenceResultOf(
   model: Image2ReferenceModelChoice,
@@ -451,6 +451,8 @@ function referenceResultOf(
     error,
     errorSource: slot?.errorSource ?? 'local',
     ...slot?.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
+    ...slot?.errorCode === undefined ? {} : { errorCode: slot.errorCode },
+    ...slot?.taskId === undefined ? {} : { taskId: slot.taskId },
   })
 }
 
@@ -561,6 +563,7 @@ function generationRequest(input: {
     aspectRatio: input.aspectRatio,
     variants: input.variants,
     model: resolved.model,
+    replyType: 'async' as const,
     ...kernelModelFields(resolved),
     ...kernelReferenceFields(input),
   }
@@ -732,6 +735,7 @@ export class Image2ModeService extends TypertRemoteService {
   private templates?: KvTable<Image2SavedTemplateId, Image2SavedTemplate>
   private templateOrder?: DomainGlobal<Image2TemplateOrder>
   private readonly liveJobs = new Map<string, LiveJob>()
+  private readonly storedRecoveries = new Map<Image2JobId, { controller: AbortController; work: Promise<void> }>()
   private readonly backgroundRuns = new Map<Promise<void>, BackgroundRun>()
   private readonly unresolvedJobFailures = new Map<Session, Map<Image2JobId, UnresolvedJobFailure>>()
   private readonly writtenSessions = new Set<Session>()
@@ -748,6 +752,9 @@ export class Image2ModeService extends TypertRemoteService {
       this.writtenSessions.delete(session)
       this.clearSessionFailures(session)
     }, { global: true })
+    ctx.on('session/created', (session) => {
+      queueMicrotask(() => { if (this.ctx.sessions.get(session.id) === session) this.syncStoredSession(session) })
+    }, { global: true })
     // Entitlements are optional: a composition without the policy runs every
     // model, size, and slot count, which is what headless and CLI profiles do.
     ctx.inject(['entitlementPolicy'], (scope: Context) => {
@@ -755,6 +762,10 @@ export class Image2ModeService extends TypertRemoteService {
       scope.effect(() => scope.entitlementPolicy.declare('image2.referenceModel', IMAGE2_REFERENCE_MODEL_CHOICES), 'image2: reference-model entitlement')
       scope.effect(() => scope.entitlementPolicy.declare('image2.hdSize', IMAGE2_HD_SIZES), 'image2: hd-size entitlement')
       scope.effect(() => scope.entitlementPolicy.declare('image2.variants', IMAGE2_VARIANT_COUNTS), 'image2: variant-count entitlement')
+      queueMicrotask(() => {
+        if (this.table === undefined) return
+        for (const [, row] of this.table.entries()) this.startStoredRecovery(row)
+      })
     })
     // Restart recovery is optional too: without projections a job a restart
     // cut off simply stays open, which is the behavior before recovery existed.
@@ -829,6 +840,81 @@ export class Image2ModeService extends TypertRemoteService {
     await this.entitlements?.consume(image2Charges(selection), produced)
   }
 
+  /** Commit one output's quota exactly once, including after process recovery. */
+  private async meterOutput(id: string, charges: readonly EntitlementCharge[], required = this.entitlements !== undefined): Promise<void> {
+    if (!required) return
+    const policy = this.entitlements
+    if (policy === undefined) throw new Error('image2: entitlement metering is unavailable')
+    await policy.consumeOnce(entitlementOperationId(id), charges, 1)
+  }
+
+  /** Record an attempt before its vendor request can be sent. */
+  private async checkpointSubmission(jobId: Image2JobId, index: number, attempt: number, model?: Image2ModelSelection): Promise<void> {
+    await this.requireTable().update(jobId, (row) => {
+      if (!row.snapshot.slots.some(slot => slot.index === index)) throw new Error('image2: submission slot is missing from history')
+      const slots = row.snapshot.slots.map(slot => slot.index === index
+        ? Object.freeze({ index, status: 'generating' as const, attempt, meteringId: `image2:${jobId}:slot:${String(index)}`,
+          ...row.meteringRequired === undefined ? {} : { meteringRequired: row.meteringRequired },
+          ...model === undefined ? {} : { model } }) : slot)
+      return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({ ...row.snapshot,
+        slots: Object.freeze(slots), succeeded: slots.filter(slot => slot.status === 'succeeded').length,
+        failed: slots.filter(slot => slot.status === 'failed').length }) })
+    })
+  }
+
+  /** Record an independent reference-model attempt before submission. */
+  private async checkpointReferenceSubmission(jobId: Image2JobId, model: Image2ReferenceModelChoice): Promise<void> {
+    await this.requireTable().update(jobId, (row) => {
+      if (!row.snapshot.referenceModels?.some(reference => reference.model === model)) throw new Error('image2: submission reference is missing from history')
+      const references = row.snapshot.referenceModels.map(reference => reference.model === model
+        ? Object.freeze({ model, status: 'generating' as const, meteringId: `image2:${jobId}:reference:${model}`,
+          ...row.meteringRequired === undefined ? {} : { meteringRequired: row.meteringRequired } }) : reference)
+      return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({
+        ...row.snapshot, referenceModels: Object.freeze(references),
+      }) })
+    })
+  }
+
+  /** Save acceptance independently of the session log before collecting the vendor task. */
+  private async checkpointTask(jobId: Image2JobId, index: number, taskId: string, model?: Image2ModelSelection): Promise<void> {
+    await this.requireTable().update(jobId, (row) => {
+      if (!row.snapshot.slots.some(slot => slot.index === index)) throw new Error('image2: accepted slot is missing from history')
+      const slots = row.snapshot.slots.map(slot => slot.index === index
+        ? Object.freeze({ index, status: 'generating' as const, attempt: Math.max(1, slot.attempt), taskId,
+          meteringId: `image2:${jobId}:slot:${String(index)}`,
+          meteringRequired: slot.meteringRequired ?? row.meteringRequired ?? false,
+          ...model === undefined ? {} : { model } }) : slot)
+      return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({
+        ...row.snapshot,
+        slots: Object.freeze(slots),
+        succeeded: slots.filter(slot => slot.status === 'succeeded').length,
+        failed: slots.filter(slot => slot.status === 'failed').length,
+      }) })
+    })
+  }
+
+  /** Save an accepted reference task while preserving sibling results. */
+  private async checkpointReference(jobId: Image2JobId, model: Image2ReferenceModelChoice, taskId: string): Promise<void> {
+    await this.requireTable().update(jobId, (row) => {
+      if (!row.snapshot.referenceModels?.some(reference => reference.model === model)) throw new Error('image2: accepted reference is missing from history')
+      const references = row.snapshot.referenceModels.map(reference => reference.model === model
+        ? Object.freeze({ model, status: 'generating' as const, taskId, meteringId: `image2:${jobId}:reference:${model}`,
+          meteringRequired: reference.meteringRequired ?? row.meteringRequired ?? false })
+        : reference)
+      return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({
+        ...row.snapshot, referenceModels: Object.freeze(references),
+      }) })
+    })
+  }
+
+  /** Persist and meter an output as soon as its image is available. */
+  private async checkpointCompletedSlot(
+    jobId: Image2JobId, slot: Image2JobSlot, selection: Image2ModelSelection, required: boolean,
+  ): Promise<void> {
+    await this.updateRecoveredSlot(jobId, slot, false)
+    if (slot.meteringId !== undefined) await this.meterOutput(slot.meteringId, image2Charges(selection), required)
+  }
+
   /** Open and own the workspace-level Image2 history and saved-template domains. */
   protected async [Service.init](): Promise<void> {
     const history = await this.ctx.storageDomain.open(image2HistoryDomainSpec)
@@ -853,14 +939,19 @@ export class Image2ModeService extends TypertRemoteService {
     this.ctx.logger.info(
       `image2: inspiration template usage backfill counted ${String(report.counted)}, skipped ${String(report.skippedUnidentified)} unidentified and ${String(report.skippedNotDispatched)} not dispatched`,
     )
+    for (const row of jobs) this.startStoredRecovery(row)
+    for (const session of this.ctx.sessions.list()) this.syncStoredSession(session)
   }
 
   /** Stop admitted jobs while their session and storage resources are still live. */
   private async stopBackgroundRuns(): Promise<void> {
     this.mutationAdmissionOpen = false
     const running = [...this.backgroundRuns.entries()]
+    const recoveries = [...this.storedRecoveries.values()]
+    for (const recovery of recoveries) recovery.controller.abort('image2 service disposed')
     for (const [, state] of running) state.controller.abort('image2 service disposed')
     await Promise.all(running.map(([work]) => work))
+    await Promise.all(recoveries.map(recovery => recovery.work))
     await Promise.all(this.operationTails.values())
     const failures = running.flatMap(([, state]) => state.failure === undefined ? [] : [state.failure.error])
     for (const jobs of this.unresolvedJobFailures.values()) {
@@ -994,8 +1085,8 @@ export class Image2ModeService extends TypertRemoteService {
     const owned = pending.then(
       (result) => { receipt.resolve(result) },
       (error: unknown) => {
-        if (startedJob !== undefined || !controller.signal.aborted) state.failure = { error }
-        if (startedJob !== undefined && request.returnOnStart === true) {
+        if (!controller.signal.aborted) state.failure = { error }
+        if (!controller.signal.aborted && startedJob !== undefined && request.returnOnStart === true) {
           this.retainJobFailure(session, startedJob, error, unregister)
           retained = true
         }
@@ -1118,6 +1209,7 @@ export class Image2ModeService extends TypertRemoteService {
       session.append('image2/job-end', payload(terminal))
       await opened
       await record(terminal)
+      await this.ackStoredSession(jobId, session)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
     } finally {
       await opened
@@ -1183,6 +1275,16 @@ export class Image2ModeService extends TypertRemoteService {
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const row = this.requireTable().get(request.jobId)
     if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
+    if (this.liveJobs.has(request.jobId) || row.snapshot.slots.some(slot => isOpenSlot(slot)
+      || slot.errorCode === 'submission-outcome-unknown'
+      || slot.error?.includes('接单结果未知') === true
+      || (slot.taskId !== undefined && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'))
+      || row.snapshot.referenceModels?.some(reference => reference.status === 'generating'
+        || reference.errorCode === 'submission-outcome-unknown'
+        || (reference.taskId !== undefined && reference.errorCode !== 'vendor-task-failed'
+          && reference.errorCode !== 'vendor-task-violation')) === true) {
+      throw new Error('原图片任务的结果尚未确认，请先查询结果，避免重复扣费')
+    }
     const inspiration = row.inspiration
     if (inspiration?.origin === 'builtin' && inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID) {
       const logoOperation = row.snapshot.model === IMAGE2_REMOVE_LOGO_OPERATION
@@ -1235,6 +1337,7 @@ export class Image2ModeService extends TypertRemoteService {
     const input = { ...job, ...activeReferences === undefined ? {} : { referenceModels: activeReferences } }
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
+    const meteringRequired = this.entitlements !== undefined
     const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true, input.inspiration)
     const resolved = resolveImage2Model(selection)
     const jobId = randomUUID() as Image2JobId
@@ -1251,7 +1354,9 @@ export class Image2ModeService extends TypertRemoteService {
       ...input.referenceModels === undefined ? {} : { referenceModels: input.referenceModels },
       snapshot,
     })
-    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, false)
+    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(
+      input, jobId, createdAt, snapshot, false, meteringRequired,
+    )
     if (quotaDenial !== undefined) {
       // The run never reaches the vendor: the job opens and closes on the same
       // fully-failed checkpoint, so the grid shows the limit where the images
@@ -1261,60 +1366,86 @@ export class Image2ModeService extends TypertRemoteService {
       this.titleSessionIfUntitled(session)
       session.append('image2/job-end', payload(denied))
       await record(denied)
+      await this.ackStoredSession(jobId, session)
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: denied }))
     }
     await this.recordInspiration(input.inspiration)
-    const started: { value: boolean } = { value: false }
-    // The row opens with the job, not only when it settles: it is what holds
-    // the references, so a job a restart cut off can still be retried slot by
-    // slot. Best-effort — the closing write below is the one that must land.
+    const started = { value: false }
     let opened: Promise<void> = Promise.resolve()
-    let acknowledged: Image2JobSnapshot | undefined
     let latest: Image2JobSnapshot | undefined
+    const completedWrites = new Map<number, Promise<void>>()
     const run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
       ...signal === undefined ? {} : { signal },
+      keepCollectingAccepted: true,
+      onBeforeSubmit: async (slotIndex, attempt) => {
+        await opened
+        await this.checkpointSubmission(jobId, slotIndex, attempt)
+      },
+      onTaskAccepted: async ({ slotIndex, taskId }) => {
+        await opened
+        await this.checkpointTask(jobId, slotIndex, taskId)
+      },
       onUpdate: (kernelSnapshot) => {
-        const checkpoint = snapshotOf(kernelSnapshot)
+        const checkpoint = snapshotOf(kernelSnapshot, jobId, meteringRequired)
         latest = checkpoint
         if (!started.value) {
           started.value = true
           session.append('image2/job-start', payload(checkpoint))
           this.titleSessionIfUntitled(session)
-          opened = this.openRow(jobId, record(checkpoint))
-          if (onStart !== undefined) {
-            acknowledged = checkpoint
-            onStart(Object.freeze({ jobId, snapshot: checkpoint }))
-          }
+          opened = record(checkpoint)
+          void opened.catch((error: unknown) => { this.ctx.logger.warn(`image2: opening history row ${jobId} failed: ${String(error)}`) })
+          onStart?.(Object.freeze({ jobId, snapshot: checkpoint }))
           return
         }
         session.append('image2/job-progress', payload(checkpoint))
+        for (const slot of checkpoint.slots) {
+          if (slot.status !== 'succeeded' || completedWrites.has(slot.index)) continue
+          const write = opened.then(() => this.checkpointCompletedSlot(jobId, slot, selection, meteringRequired))
+          completedWrites.set(slot.index, write)
+          void write.catch((error: unknown) => { this.ctx.logger.warn(`image2: output checkpoint ${jobId} failed: ${String(error)}`) })
+        }
       },
     })
     this.liveJobs.set(jobId, run)
+    let finalized = false
     try {
       let terminal: Image2JobSnapshot
       try {
-        terminal = snapshotOf(await run.result)
+        terminal = snapshotOf(await run.result, jobId, meteringRequired)
       } catch (error: unknown) {
-        const previous = latest ?? acknowledged
-        if (previous === undefined || (acknowledged === undefined && !signal?.aborted)) throw error
-        terminal = failOpenSlots(previous, error)
+        if (signal?.aborted) throw signal.reason
+        if (latest === undefined) throw error
+        terminal = failOpenSlots(latest, error)
       }
-      if (!started.value) {
-        session.append('image2/job-start', payload(terminal))
-        this.titleSessionIfUntitled(session)
-      }
-      session.append('image2/job-end', payload(terminal))
       // Metered at the commit point, not at admission: only slots that
       // actually produced an image are billed, so a failed slot costs nothing
       // and its later `retrySlot` bills exactly the image it finally makes.
-      await this.consumeEntitlements(selection, terminal.succeeded)
       await opened
+      await Promise.allSettled(completedWrites.values())
       await record(terminal)
+      for (const slot of terminal.slots) {
+        if (slot.status === 'succeeded' && slot.meteringId !== undefined) {
+          await this.meterOutput(slot.meteringId, image2Charges(selection), meteringRequired)
+        }
+      }
+      // A kernel that never calls onUpdate still opens the job from its terminal snapshot.
+      if (!started.value) {
+        session.append('image2/job-start', payload(terminal))
+        this.titleSessionIfUntitled(session)
+        onStart?.(Object.freeze({ jobId, snapshot: terminal }))
+      }
+      session.append('image2/job-end', payload(terminal))
+      await this.ackStoredSession(jobId, session)
+      finalized = true
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
     } finally {
-      await opened
-      this.liveJobs.delete(jobId)
+      try {
+        await opened
+      } finally {
+        await Promise.allSettled(completedWrites.values())
+        this.liveJobs.delete(jobId)
+        this.recoverAfterRun(jobId, !finalized)
+      }
     }
   }
 
@@ -1334,6 +1465,7 @@ export class Image2ModeService extends TypertRemoteService {
     inspiration?: Image2InspirationUse
   }, onStart?: (value: Image2GenerateValue) => void, signal?: AbortSignal): Promise<Image2Success<Image2GenerateValue>> {
     const { session, selection, generationPrompt } = input
+    const meteringRequired = this.entitlements !== undefined
     const mainDenial = this.admitEntitlements(selection, input.variants)
     const policy = this.entitlements
     const referenceChoices = image2ReferenceChoices(selection.model).filter((model) => {
@@ -1378,7 +1510,9 @@ export class Image2ModeService extends TypertRemoteService {
       variants: input.variants,
       snapshot,
     })
-    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(input, jobId, createdAt, snapshot, true)
+    const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(
+      input, jobId, createdAt, snapshot, true, meteringRequired,
+    )
     const checkpoint = (): Image2JobSnapshot => Object.freeze({
       ...main,
       referenceModels: Object.freeze([...referenceModels]),
@@ -1388,16 +1522,24 @@ export class Image2ModeService extends TypertRemoteService {
     session.append('image2/job-start', payload(initial))
     this.titleSessionIfUntitled(session)
     // See `startJob`: the row opens with the job so a restart can retry it.
-    const opened = this.openRow(jobId, record(initial))
-
     const activeRuns = new Set<ImageGenerationRun>()
-    this.liveJobs.set(jobId, { cancel: () => { for (const run of activeRuns) run.cancel() } })
+    let cancelledBeforeStart = false
+    this.liveJobs.set(jobId, { cancel: () => { cancelledBeforeStart = true; for (const run of activeRuns) run.cancel() } })
+    const opened = record(initial)
+    try {
+      await opened
+      signal?.throwIfAborted()
+    } catch (error: unknown) {
+      this.liveJobs.delete(jobId)
+      this.recoverAfterRun(jobId, true)
+      throw error
+    }
+    let finalized = false
     onStart?.(Object.freeze({ jobId, snapshot: initial }))
     let meterTail: Promise<void> = Promise.resolve()
     const meterFailures: unknown[] = []
-    const consume = (charges: readonly EntitlementCharge[], count: number): Promise<void> => {
-      if (count === 0) return Promise.resolve()
-      const next = meterTail.then(async () => { await this.entitlements?.consume(charges, count) })
+    const consume = (id: string, charges: readonly EntitlementCharge[]): Promise<void> => {
+      const next = meterTail.then(async () => { await this.meterOutput(id, charges, meteringRequired) })
       meterTail = next.catch((error: unknown) => { meterFailures.push(error) })
       return meterTail
     }
@@ -1412,27 +1554,48 @@ export class Image2ModeService extends TypertRemoteService {
       await recordOnce()
       let run: ImageGenerationRun | undefined
       let terminal: Image2JobSnapshot
+      const completedWrites = new Map<number, Promise<void>>()
       try {
         run = this.ctx.imageGeneration.generate(generationRequest(input, resolved), {
           partOfBatch,
+          keepCollectingAccepted: true,
+          onBeforeSubmit: async (slotIndex, attempt) => {
+            await this.checkpointSubmission(jobId, slotIndex, attempt)
+          },
+          onTaskAccepted: async ({ slotIndex, taskId }) => {
+            await opened
+            await this.checkpointTask(jobId, slotIndex, taskId)
+          },
           ...signal === undefined ? {} : { signal },
           onUpdate: (source) => {
-            main = snapshotOf(source)
+            main = snapshotOf(source, jobId, meteringRequired)
             progress()
+            for (const slot of main.slots) {
+              if (slot.status !== 'succeeded' || completedWrites.has(slot.index)) continue
+              const write = opened.then(() => this.checkpointCompletedSlot(jobId, slot, selection, meteringRequired))
+              completedWrites.set(slot.index, write)
+              void write.catch((error: unknown) => { this.ctx.logger.warn(`image2: output checkpoint ${jobId} failed: ${String(error)}`) })
+            }
           },
         })
         activeRuns.add(run)
-        terminal = snapshotOf(await run.result)
+        if (cancelledBeforeStart) run.cancel()
+        terminal = snapshotOf(await run.result, jobId, meteringRequired)
       } catch (error) {
-        main = failedSnapshot(input.variants, selection, error)
+        await Promise.allSettled(completedWrites.values())
+        if (signal?.aborted) throw signal.reason
+        main = failOpenSlots(main, error)
         progress()
         if (run !== undefined) activeRuns.delete(run)
         return
       }
       activeRuns.delete(run)
+      await Promise.allSettled(completedWrites.values())
       main = terminal
       progress()
-      await consume(image2Charges(selection), terminal.succeeded)
+      for (const slot of terminal.slots) {
+        if (slot.status === 'succeeded' && slot.meteringId !== undefined) await consume(slot.meteringId, image2Charges(selection))
+      }
     }
     const referenceTasks = referenceChoices.map((model, index) => async (): Promise<void> => {
       const initialResult = referenceModels[index]
@@ -1448,34 +1611,51 @@ export class Image2ModeService extends TypertRemoteService {
           aspectRatio: input.aspectRatio,
           variants: 1,
           model,
+          replyType: 'async',
           ...imageSize === undefined ? {} : { imageSize },
           ...(slotRefs.length === 0 ? {} : { referenceImages: slotRefs }),
         }, {
           partOfBatch,
+          keepCollectingAccepted: true,
+          onBeforeSubmit: async () => { await this.checkpointReferenceSubmission(jobId, model) },
+          onTaskAccepted: async ({ taskId }) => {
+            await opened
+            await this.checkpointReference(jobId, model, taskId)
+          },
           ...signal === undefined ? {} : { signal },
           // Only the vendor task id is worth a checkpoint here: it is what a
           // restart needs to collect this image instead of losing it.
           onUpdate: (source) => {
             const taskId = source.slots[0]?.taskId
             if (taskId === undefined || referenceModels[index]?.taskId === taskId) return
-            referenceModels[index] = Object.freeze({ model, status: 'generating' as const, taskId })
+            referenceModels[index] = Object.freeze({ model, status: 'generating' as const, taskId,
+              meteringId: `image2:${jobId}:reference:${model}`, meteringRequired })
             progress()
           },
         })
         activeRuns.add(run)
+        if (cancelledBeforeStart) run.cancel()
         terminal = await run.result
       } catch (error) {
+        if (signal?.aborted) throw signal.reason
         if (run !== undefined) activeRuns.delete(run)
-        referenceModels[index] = referenceResultOf(model, undefined, error)
+        const current = referenceModels[index]
+        referenceModels[index] = Object.freeze({ ...referenceResultOf(model, undefined, error),
+          ...current?.taskId === undefined ? {} : { taskId: current.taskId },
+          ...current?.meteringId === undefined ? {} : { meteringId: current.meteringId },
+          ...current?.meteringRequired === undefined ? {} : { meteringRequired: current.meteringRequired },
+          ...current?.taskId === undefined ? { errorCode: 'submission-outcome-unknown' as const } : {} })
         progress()
         return
       }
       activeRuns.delete(run)
-      const result = referenceResultOf(model, terminal)
+      const result = Object.freeze({ ...referenceResultOf(model, terminal), meteringId: `image2:${jobId}:reference:${model}`, meteringRequired })
       referenceModels[index] = result
       progress()
       if (result.status === 'succeeded') {
-        await consume(referenceModelCharges(model), 1)
+        await opened
+        await this.updateRecoveredReference(jobId, result, false)
+        await consume(result.meteringId, referenceModelCharges(model))
       }
     })
     try {
@@ -1490,25 +1670,30 @@ export class Image2ModeService extends TypertRemoteService {
       }
       await meterTail
       const terminal = checkpoint()
+      // Close the job before rethrowing a rejected task, including a failed progress write.
       session.append('image2/job-end', payload(terminal))
       await opened
       await record(terminal)
+      await this.ackStoredSession(jobId, session)
+      if (signal?.aborted) throw signal.reason
       if (meterFailures.length > 0) throw meterFailures[0]
       const failure = results.find(result => result.status === 'rejected')
       if (failure !== undefined) throw failure.reason
+      finalized = true
       return success<Image2GenerateValue>(Object.freeze({ jobId, snapshot: terminal }))
     } finally {
       await opened
       this.liveJobs.delete(jobId)
+      this.recoverAfterRun(jobId, !finalized)
     }
   }
 
   /**
-   * Re-run one slot of a job in place: same prompt, ratio, and references,
+   * Collect an unconfirmed accepted task or re-run a failed slot in place:
    * merged back into that job's own snapshot, session events, and history row,
    * so a hole in the grid fills instead of a second card appearing. Serialized
    * per job id, so two retries of one job never interleave checkpoints. An
-   * optional `model` override runs this one slot on a different model+quality
+   * optional `model` override runs a new attempt on a different model+quality
    * than the job's own (a downgrade retry away from an unstable model); the
    * merged slot then carries that override so the grid can show which model
    * actually produced it.
@@ -1525,11 +1710,76 @@ export class Image2ModeService extends TypertRemoteService {
       const table = this.requireTable()
       const row = table.get(request.jobId)
       if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
+      const meteringRequired = row.meteringRequired === true || this.entitlements !== undefined
       if (isImage2LogoOperation(row.snapshot.model)) {
         throw new Error('image2: use the logo template to process the image again')
       }
       if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
         return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
+      }
+      const prior = row.snapshot.slots.find(slot => slot.index === request.index)
+      if (prior === undefined) return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
+      if (prior.errorCode === 'submission-outcome-unknown' || prior.error?.includes('接单结果未知') === true) {
+        throw new Error('图片请求的接单结果未知，请先向供应商核查，避免重复扣费')
+      }
+      if (prior.status !== 'succeeded' && prior.taskId !== undefined
+        && prior.errorCode !== 'vendor-task-failed' && prior.errorCode !== 'vendor-task-violation') {
+        this.liveJobs.set(request.jobId, { cancel: () => {} })
+        let recover = false
+        try {
+          const selection = prior.model ?? row.model
+          const model = prior.model === undefined ? row.snapshot.model : resolveImage2Model(selection).model
+          const priorRequired = prior.meteringRequired ?? row.meteringRequired ?? meteringRequired
+          await table.update(request.jobId, current => Object.freeze({ ...current, meteringRequired, needsSessionSync: true as const }))
+          await this.checkpointTask(request.jobId, request.index, prior.taskId, prior.model)
+          const pendingRow = table.get(request.jobId)
+          if (pendingRow !== undefined) await this.publishStoredRow(pendingRow)
+          const result = await this.ctx.imageGeneration.resume({ taskId: prior.taskId, model }, { signal }).result
+          const slot = result.slots[0]
+          const meteringId = prior.meteringId ?? `image2:${request.jobId}:slot:${String(prior.index)}`
+          const terminalFailure = slot?.errorCode === 'vendor-task-failed' || slot?.errorCode === 'vendor-task-violation'
+          const replacement: Image2JobSlot = slot?.status === 'succeeded' && slot.image !== undefined
+            ? Object.freeze({ index: prior.index, attempt: prior.attempt, status: 'succeeded' as const, image: slot.image, meteringId, meteringRequired: priorRequired, ...prior.model === undefined ? {} : { model: prior.model } })
+            : terminalFailure ? Object.freeze({ ...prior, status: 'failed' as const, meteringId, meteringRequired: priorRequired,
+              ...slot.error === undefined ? {} : { error: slot.error },
+              ...slot.errorCode === undefined ? {} : { errorCode: slot.errorCode } })
+              : Object.freeze({
+                index: prior.index, attempt: prior.attempt, status: 'generating' as const, taskId: prior.taskId,
+                meteringId, meteringRequired: priorRequired, ...prior.model === undefined ? {} : { model: prior.model },
+              })
+          const slots = row.snapshot.slots.map(entry => entry.index === prior.index ? replacement : entry)
+          const snapshot: Image2JobSnapshot = Object.freeze({
+            ...row.snapshot,
+            slots: Object.freeze(slots),
+            succeeded: slots.filter(entry => entry.status === 'succeeded').length,
+            failed: slots.filter(entry => entry.status === 'failed').length,
+          })
+          const data = image2JobEventDataOf({
+            jobId: request.jobId,
+            prompt: row.prompt,
+            ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
+            model: row.model,
+            ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+            ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
+            aspectRatio: row.aspectRatio,
+            variants: row.variants,
+            ...row.eachImage === true ? { eachImage: true as const } : {},
+            snapshot,
+          })
+          await table.put(request.jobId, Object.freeze({ ...row, snapshot, needsSessionSync: true as const, meteringRequired }))
+          if (replacement.status === 'succeeded') await this.meterOutput(meteringId, image2Charges(selection), priorRequired)
+          session.append(replacement.status === 'generating' ? 'image2/job-progress' : 'image2/job-end', data)
+          if (replacement.status !== 'generating') await this.ackStoredSession(request.jobId, session)
+          await this.clearJobFailure(session, request.jobId, snapshot)
+          recover = replacement.status === 'generating'
+          return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot }))
+        } catch (error: unknown) {
+          recover = true
+          throw error
+        } finally {
+          this.liveJobs.delete(request.jobId)
+          if (recover) this.recoverAfterRun(request.jobId, true)
+        }
       }
       // Both retry routes are judged, because both can name a selection this
       // account may no longer run: an override picks one directly, and a plain
@@ -1561,46 +1811,73 @@ export class Image2ModeService extends TypertRemoteService {
         await this.clearJobFailure(session, request.jobId, denied)
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: denied }))
       }
+      if (this.liveJobs.has(request.jobId)) {
+        return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: row.snapshot }))
+      }
       // The retry replays the row, never the composer: the prompt, resolution,
       // and references it re-runs with are the ones that produced the hole in
       // this grid. The model is the row's own, unless `override` names a
       // downgrade target for this one slot.
       const slotRefs = image2SlotReferences(row.references, slotMastersOf(row), request.index)
-      let latest: Image2JobSnapshot | undefined
+      const meteringId = `image2:${request.jobId}:slot:${String(request.index)}`
+      const opening = mergeSlot(row.snapshot, request.index, runningSnapshot(1, selection), slotModel, meteringId, meteringRequired)
+      let cancelledBeforeStart = false
+      this.liveJobs.set(request.jobId, { cancel: () => { cancelledBeforeStart = true } })
+      try {
+        await table.put(request.jobId, Object.freeze({ ...row, snapshot: opening, needsSessionSync: true as const, meteringRequired }))
+        session.append('image2/job-progress', payload(opening))
+        signal.throwIfAborted()
+      } catch (error: unknown) {
+        this.liveJobs.delete(request.jobId)
+        this.recoverAfterRun(request.jobId, true)
+        throw error
+      }
       const run = this.ctx.imageGeneration.generate({
         prompt: row.generationPrompt,
         aspectRatio: row.aspectRatio,
         variants: 1,
         model: resolved.model,
+        replyType: 'async',
         ...kernelModelFields(resolved),
         ...slotRefs.length === 0 ? {} : { referenceImages: slotRefs },
       }, {
         signal,
+        keepCollectingAccepted: true,
+        onBeforeSubmit: async (_slotIndex, attempt) => {
+          await this.checkpointSubmission(request.jobId, request.index, attempt, slotModel)
+        },
+        onTaskAccepted: async ({ taskId }) => { await this.checkpointTask(request.jobId, request.index, taskId, slotModel) },
         onUpdate: (kernelSnapshot) => {
-          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), slotModel)
-          latest = checkpoint
+          const checkpoint = mergeSlot(row.snapshot, request.index, snapshotOf(kernelSnapshot), slotModel, meteringId, meteringRequired)
           // Progress only: the job already opened with its own start event, and
           // a second start would fork the Conversation Node.
           session.append('image2/job-progress', payload(checkpoint))
         },
       })
       this.liveJobs.set(request.jobId, run)
+      // cancel() can run during the checkpoint awaits above and set this flag.
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- The flag is set from the live-job cancel closure.
+      if (cancelledBeforeStart) run.cancel()
+      let finalized = false
       try {
         let merged: Image2JobSnapshot
         try {
-          merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result), slotModel)
+          merged = mergeSlot(row.snapshot, request.index, snapshotOf(await run.result), slotModel, meteringId, meteringRequired)
         } catch (error: unknown) {
-          if (!signal.aborted || latest === undefined) throw error
-          merged = failOpenSlots(latest, error)
+          if (signal.aborted) throw signal.reason
+          throw error
         }
-        session.append('image2/job-end', payload(merged))
         const retried = merged.slots.find(slot => slot.index === request.index)
-        await this.consumeEntitlements(selection, retried?.status === 'succeeded' ? 1 : 0)
-        await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged }))
+        await table.put(request.jobId, Object.freeze({ ...row, snapshot: merged, needsSessionSync: true as const, meteringRequired }))
+        if (retried?.status === 'succeeded') await this.meterOutput(meteringId, image2Charges(selection), meteringRequired)
+        session.append('image2/job-end', payload(merged))
+        await this.ackStoredSession(request.jobId, session)
         await this.clearJobFailure(session, request.jobId, merged)
+        finalized = true
         return success<Image2GenerateValue>(Object.freeze({ jobId: request.jobId, snapshot: merged }))
       } finally {
         this.liveJobs.delete(request.jobId)
+        this.recoverAfterRun(request.jobId, !finalized)
       }
     }))
   }
@@ -1666,6 +1943,7 @@ export class Image2ModeService extends TypertRemoteService {
   @Remote('delete')
   delete(request: Image2DeleteRequest): Promise<Image2DeleteResult> {
     return this.enqueue(request.jobId, async () => {
+      if (this.liveJobs.has(request.jobId)) throw new Error('图片任务仍在收取结果，请稍后再删除')
       await this.requireTable().delete(request.jobId)
       return success<Image2DeleteValue>(Object.freeze({ absent: true }))
     })
@@ -1926,11 +2204,14 @@ export class Image2ModeService extends TypertRemoteService {
     eachImage?: true
     referenceModels?: readonly Image2ReferenceModelChoice[]
     inspiration?: Image2InspirationUse
-  }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean): Promise<void> {
+  }, jobId: Image2JobId, createdAt: number, snapshot: Image2JobSnapshot, referenceModels: boolean,
+  meteringRequired = false): Promise<void> {
     return this.requireTable().put(jobId, Object.freeze({
       jobId,
       createdAt,
       sessionId: input.sessionId,
+      needsSessionSync: true as const,
+      meteringRequired,
       prompt: input.prompt,
       generationPrompt: input.generationPrompt,
       model: input.selection,
@@ -1947,6 +2228,196 @@ export class Image2ModeService extends TypertRemoteService {
     }))
   }
 
+  /** Resume unconfirmed work after a run exits without a durable completion. */
+  private recoverAfterRun(jobId: Image2JobId, force: boolean): void {
+    const row = this.table?.get(jobId)
+    if (row === undefined || !this.mutationAdmissionOpen) return
+    const unconfirmed = row.snapshot.slots.some(slot => slot.status === 'failed' && slot.taskId !== undefined
+      && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation')
+      || row.snapshot.referenceModels?.some(reference => reference.status === 'failed' && reference.taskId !== undefined
+        && reference.errorCode !== 'vendor-task-failed' && reference.errorCode !== 'vendor-task-violation') === true
+    if (force || unconfirmed) this.startStoredRecovery(row)
+  }
+
+  /** Start collection from durable history even when its session is not open. */
+  private startStoredRecovery(row: Image2HistoryItem): void {
+    const pendingSlot = row.snapshot.slots.some(slot => isOpenSlot(slot) || (slot.taskId !== undefined
+      && (row.needsSessionSync === true || slot.errorCode !== undefined)
+      && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'))
+    const pendingReference = row.snapshot.referenceModels?.some(reference => reference.status === 'generating'
+      || (reference.taskId !== undefined && reference.errorCode !== 'vendor-task-failed'
+        && (row.needsSessionSync === true || reference.errorCode !== undefined)
+        && reference.errorCode !== 'vendor-task-violation')) === true
+    if ((!pendingSlot && !pendingReference && row.needsSessionSync !== true)
+      || this.liveJobs.has(row.jobId) || !this.mutationAdmissionOpen
+      || (this.entitlements === undefined && (row.meteringRequired === true
+        || row.snapshot.slots.some(slot => slot.meteringRequired === true)
+        || row.snapshot.referenceModels?.some(reference => reference.meteringRequired === true) === true))) return
+    const controller = new AbortController()
+    this.liveJobs.set(row.jobId, { cancel: () => {} })
+    const work = Promise.resolve().then(async () => {
+      while (!controller.signal.aborted) {
+        try {
+          await this.recoverStoredJob(row.jobId, controller.signal)
+          return
+        } catch (error: unknown) {
+          // The signal can abort during recoverStoredJob.
+          // oxlint-disable-next-line typescript/no-unnecessary-condition -- Abort happens while the recovery await is in flight.
+          if (controller.signal.aborted) throw error
+          this.ctx.logger.warn(`image2: history recovery ${row.jobId} will retry: ${String(error)}`)
+          await delay(this.ctx.imageGeneration.collectionRetryDelayMs, undefined, { signal: controller.signal })
+        }
+      }
+    })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) this.ctx.logger.warn(`image2: history recovery ${row.jobId} failed: ${String(error)}`)
+      }).finally(() => {
+        this.liveJobs.delete(row.jobId)
+        this.storedRecoveries.delete(row.jobId)
+      })
+    this.storedRecoveries.set(row.jobId, { controller, work })
+  }
+
+  /** Reconcile accepted tasks and metering without submitting another generation. */
+  private async recoverStoredJob(jobId: Image2JobId, signal: AbortSignal): Promise<void> {
+    const table = this.requireTable()
+    const initial = table.get(jobId)
+    if (initial === undefined) return
+    const meteringRequired = initial.meteringRequired ?? (this.entitlements !== undefined)
+    if (initial.meteringRequired === undefined) {
+      await table.update(jobId, row => Object.freeze({ ...row, meteringRequired, needsSessionSync: true as const }))
+    }
+    const slots = initial.snapshot.slots.map(async (slot) => {
+      const selection = slot.model ?? initial.model
+      const id = slot.meteringId ?? `image2:${jobId}:slot:${String(slot.index)}`
+      const slotRequired = slot.meteringRequired ?? meteringRequired
+      if (slot.status === 'succeeded') {
+        if (slot.meteringId !== undefined && initial.needsSessionSync === true) {
+          await this.meterOutput(id, image2Charges(selection), slotRequired)
+        }
+        return
+      }
+      if (slot.taskId === undefined) {
+        if (!isOpenSlot(slot)) return
+        await this.updateRecoveredSlot(jobId, Object.freeze({ ...slot, status: 'failed',
+          error: '服务中断，接单结果未知，请核查原任务，勿重复提交', errorSource: 'local', errorCode: 'submission-outcome-unknown' }))
+        return
+      }
+      if (slot.errorCode === 'vendor-task-failed' || slot.errorCode === 'vendor-task-violation') return
+      const pending: Image2JobSlot = Object.freeze({ index: slot.index, status: 'generating', attempt: slot.attempt,
+        taskId: slot.taskId, meteringId: id, meteringRequired: slotRequired, ...slot.model === undefined ? {} : { model: slot.model } })
+      await this.updateRecoveredSlot(jobId, pending)
+      const model = slot.model === undefined ? initial.snapshot.model : resolveImage2Model(slot.model).model
+      const result = await this.ctx.imageGeneration.resume({ taskId: slot.taskId, model }, { signal, keepCollectingAccepted: true }).result
+      const settled = resumedSlotOf(pending, result)
+      await this.updateRecoveredSlot(jobId, settled, false)
+      if (settled.status === 'succeeded') await this.meterOutput(id, image2Charges(selection), slotRequired)
+      const current = table.get(jobId)
+      if (current !== undefined) await this.publishStoredRow(current)
+    })
+    const references = (initial.snapshot.referenceModels ?? []).map(async (reference) => {
+      const id = reference.meteringId ?? `image2:${jobId}:reference:${reference.model}`
+      const referenceRequired = reference.meteringRequired ?? meteringRequired
+      if (reference.status === 'succeeded') {
+        if (reference.meteringId !== undefined && initial.needsSessionSync === true) {
+          await this.meterOutput(id, referenceModelCharges(reference.model), referenceRequired)
+        }
+        return
+      }
+      if (reference.taskId === undefined) {
+        if (reference.status !== 'generating') return
+        await this.updateRecoveredReference(jobId, Object.freeze({ ...reference, status: 'failed',
+          error: '服务中断，接单结果未知，请核查原任务，勿重复提交', errorSource: 'local', errorCode: 'submission-outcome-unknown' }))
+        return
+      }
+      if (reference.errorCode === 'vendor-task-failed' || reference.errorCode === 'vendor-task-violation') return
+      const pending: Image2ReferenceModelResult = Object.freeze({ model: reference.model, status: 'generating', taskId: reference.taskId, meteringId: id, meteringRequired: referenceRequired })
+      await this.updateRecoveredReference(jobId, pending)
+      const result = await this.ctx.imageGeneration.resume(
+        { taskId: reference.taskId, model: reference.model },
+        { signal, keepCollectingAccepted: true },
+      ).result
+      const settled = Object.freeze({ ...referenceResultOf(reference.model, result), meteringId: id, meteringRequired: referenceRequired })
+      await this.updateRecoveredReference(jobId, settled, false)
+      if (settled.status === 'succeeded') await this.meterOutput(id, referenceModelCharges(reference.model), referenceRequired)
+      const current = table.get(jobId)
+      if (current !== undefined) await this.publishStoredRow(current)
+    })
+    const results = await Promise.allSettled([...slots, ...references])
+    if (signal.aborted) throw signal.reason
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure !== undefined) throw failure.reason
+    const current = table.get(jobId)
+    if (current !== undefined) {
+      await this.publishStoredRow(current, true)
+      const session = this.ctx.sessions.get(current.sessionId)
+      if (session !== undefined) await this.clearJobFailure(session, jobId, current.snapshot)
+    }
+  }
+
+  /** Commit a single recovery result without overwriting sibling results. */
+  private async updateRecoveredSlot(jobId: Image2JobId, replacement: Image2JobSlot, publish = true): Promise<void> {
+    const row = await this.requireTable().update(jobId, (current) => {
+      const slots = current.snapshot.slots.map(slot => slot.index === replacement.index ? replacement : slot)
+      return Object.freeze({ ...current, needsSessionSync: true as const, snapshot: Object.freeze({ ...current.snapshot,
+        slots: Object.freeze(slots), succeeded: slots.filter(slot => slot.status === 'succeeded').length,
+        failed: slots.filter(slot => slot.status === 'failed').length }) })
+    })
+    if (publish) await this.publishStoredRow(row)
+  }
+
+  /** Commit one recovered reference without overwriting sibling results. */
+  private async updateRecoveredReference(jobId: Image2JobId, replacement: Image2ReferenceModelResult, publish = true): Promise<void> {
+    const row = await this.requireTable().update(jobId, current => Object.freeze({ ...current, needsSessionSync: true as const,
+      snapshot: Object.freeze({ ...current.snapshot, referenceModels: Object.freeze((current.snapshot.referenceModels ?? [])
+        .map(reference => reference.model === replacement.model ? replacement : reference)) }) }))
+    if (publish) await this.publishStoredRow(row)
+  }
+
+  /** Publish a durable history checkpoint when its original session is live. */
+  private async publishStoredRow(row: Image2HistoryItem, settled = false): Promise<void> {
+    const current = this.requireTable().get(row.jobId)
+    if (current === undefined) return
+    row = current
+    const session = this.ctx.sessions.get(row.sessionId)
+    if (session === undefined || row.needsSessionSync !== true) return
+    const pending = row.snapshot.slots.some(isOpenSlot)
+      || row.snapshot.referenceModels?.some(reference => reference.status === 'generating') === true
+    const data = image2JobEventDataOf({ jobId: row.jobId, prompt: row.prompt,
+      ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
+      model: row.model, aspectRatio: row.aspectRatio, variants: row.variants,
+      ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+      ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
+      ...row.eachImage === true ? { eachImage: true as const } : {}, snapshot: row.snapshot })
+    session.append(pending ? 'image2/job-progress' : 'image2/job-end', data)
+    if (pending || (!settled && this.liveJobs.has(row.jobId))) return
+    await this.ackStoredSession(row.jobId, session, row.snapshot)
+  }
+
+  /** Clear the sync marker only after the matching Session checkpoint is durable. */
+  private async ackStoredSession(jobId: Image2JobId, session: Session, expected?: Image2JobSnapshot): Promise<void> {
+    const snapshot = expected ?? this.requireTable().get(jobId)?.snapshot
+    if (snapshot === undefined || !await this.ctx.sessions.flush(session)) return
+    await this.requireTable().update(jobId, (current) => {
+      if (current.snapshot !== snapshot) return current
+      const { needsSessionSync: _needsSessionSync, ...synced } = current
+      return Object.freeze(synced)
+    })
+  }
+
+  /** Publish any recovered checkpoints when a session is opened later. */
+  private syncStoredSession(session: Session): void {
+    if (this.table === undefined || !this.mutationAdmissionOpen) return
+    for (const [, row] of this.table.entries()) {
+      if (row.sessionId !== session.id || row.needsSessionSync !== true) continue
+      this.startStoredRecovery(row)
+      if (row.meteringRequired === true && this.entitlements === undefined) continue
+      void this.publishStoredRow(row).catch((error: unknown) => {
+        this.ctx.logger.warn(`image2: history sync ${row.jobId} failed: ${String(error)}`)
+      })
+    }
+  }
+
   /**
    * Pick up the jobs a process restart cut off in one Session that just came
    * back. A job whose log never reached `image2/job-end` and that no live run
@@ -1961,6 +2432,7 @@ export class Image2ModeService extends TypertRemoteService {
       const open = projections.stateOf(session).jobs
       for (const { jobId } of open) {
         if (this.liveJobs.has(jobId)) continue
+        if (this.table?.get(jobId)?.needsSessionSync === true) continue
         if (!this.mutationAdmissionOpen) return
         try {
           void this.trackOperation(session, signal => this.enqueue(jobId, async () => {
@@ -1977,12 +2449,9 @@ export class Image2ModeService extends TypertRemoteService {
   }
 
   /**
-   * Close one abandoned job. Every open slot or reference model that had
-   * already checkpointed a vendor task id is collected through the kernel's
-   * `resume`, which polls that task instead of billing a new generate; the
-   * rest never reached the vendor's queue in a way this process can find
-   * again and settle failed, retryable in place. The job then ends like any
-   * other: a closing event and, when the row exists, its history snapshot.
+   * Recover an abandoned job. Open slots with a vendor task id are collected
+   * without submitting another generation. A slot without an id retains an
+   * unknown outcome and must be checked before another submission.
    * @param projections - the reader of the `image2OpenJobs` fold.
    * @param session - the live Session the job belongs to.
    * @param jobId - the abandoned job.
@@ -2010,52 +2479,56 @@ export class Image2ModeService extends TypertRemoteService {
     })
     const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({ ...data, snapshot })
     const progress = (): void => { session.append('image2/job-progress', payload(checkpoint())) }
-    const meter = async (charges: readonly EntitlementCharge[]): Promise<void> => {
-      try {
-        await this.entitlements?.consume(charges, 1)
-      } catch (error: unknown) {
-        this.ctx.logger.warn(`image2: metering a recovered image of job ${jobId} failed: ${String(error)}`)
-      }
-    }
     const tasks: Promise<void>[] = []
     slots.forEach((open, position) => {
+      if (open.status === 'succeeded' && open.meteringId !== undefined && data.model !== undefined) {
+        tasks.push(this.meterOutput(open.meteringId, image2Charges(open.model ?? data.model)))
+      }
       if (!isOpenSlot(open)) return
       const taskId = open.taskId
       if (taskId === undefined) {
-        slots[position] = resumedSlotOf(open, undefined, INTERRUPTED_MESSAGE)
+        slots[position] = Object.freeze({ ...open, status: 'failed', error: '服务中断，接单结果未知，请核查原任务，勿重复提交',
+          errorSource: 'local', errorCode: 'submission-outcome-unknown' })
         return
       }
       const selection = open.model ?? data.model
       const model = open.model === undefined ? data.snapshot.model : resolveImage2Model(open.model).model
       tasks.push((async () => {
-        let settled: Image2JobSlot
-        try {
-          settled = resumedSlotOf(open, await this.ctx.imageGeneration.resume({ taskId, model }, { signal }).result)
-        } catch (error: unknown) {
-          settled = resumedSlotOf(open, undefined, error)
-        }
+        const meteringId = open.meteringId ?? `image2:${jobId}:slot:${String(open.index)}`
+        const pending = Object.freeze({ ...open, meteringId })
+        slots[position] = pending
+        progress()
+        const resumed = await this.ctx.imageGeneration.resume(
+          { taskId, model }, { signal, keepCollectingAccepted: true },
+        ).result
+        const settled = resumedSlotOf(pending, resumed)
+        if (settled.status === 'succeeded' && selection !== undefined) await this.meterOutput(meteringId, image2Charges(selection))
         slots[position] = settled
         progress()
-        if (settled.status === 'succeeded' && selection !== undefined) await meter(image2Charges(selection))
       })())
     })
     references?.forEach((open, position) => {
+      if (open.status === 'succeeded' && open.meteringId !== undefined) {
+        tasks.push(this.meterOutput(open.meteringId, referenceModelCharges(open.model)))
+      }
       if (open.status !== 'generating') return
       const taskId = open.taskId
       if (taskId === undefined) {
-        references[position] = referenceResultOf(open.model, undefined, INTERRUPTED_MESSAGE)
+        references[position] = Object.freeze({ ...open, status: 'failed', error: '服务中断，接单结果未知，请核查原任务，勿重复提交',
+          errorSource: 'local', errorCode: 'submission-outcome-unknown' })
         return
       }
       tasks.push((async () => {
-        let settled: Image2ReferenceModelResult
-        try {
-          settled = referenceResultOf(open.model, await this.ctx.imageGeneration.resume({ taskId, model: open.model }, { signal }).result)
-        } catch (error: unknown) {
-          settled = referenceResultOf(open.model, undefined, error)
-        }
+        const meteringId = open.meteringId ?? `image2:${jobId}:reference:${open.model}`
+        references[position] = Object.freeze({ ...open, meteringId })
+        progress()
+        const resumed = await this.ctx.imageGeneration.resume(
+          { taskId, model: open.model }, { signal, keepCollectingAccepted: true },
+        ).result
+        const settled = Object.freeze({ ...referenceResultOf(open.model, resumed), meteringId })
+        if (settled.status === 'succeeded') await this.meterOutput(meteringId, referenceModelCharges(open.model))
         references[position] = settled
         progress()
-        if (settled.status === 'succeeded') await meter(referenceModelCharges(open.model))
       })())
     })
     // Owning the job id keeps a second recovery or a `cancel` from treating it
@@ -2064,16 +2537,20 @@ export class Image2ModeService extends TypertRemoteService {
     try {
       progress()
       const results = await Promise.allSettled(tasks)
+      if (signal.aborted) throw signal.reason
       const failure = results.find(result => result.status === 'rejected')
       if (failure !== undefined) throw failure.reason
       const terminal = checkpoint()
-      session.append('image2/job-end', payload(terminal))
       // A job started before rows opened with their job has no row; writing
       // one now would have to invent its references, so it stays row-less.
       const table = this.requireTable()
       const row = table.get(jobId)
       if (row !== undefined) {
-        await table.put(jobId, Object.freeze({ ...row, snapshot: terminal }))
+        await table.put(jobId, Object.freeze({ ...row, snapshot: terminal, needsSessionSync: true as const }))
+      }
+      session.append('image2/job-end', payload(terminal))
+      if (row !== undefined) {
+        await this.ackStoredSession(jobId, session)
         await this.clearJobFailure(session, jobId, terminal)
       }
     } finally {

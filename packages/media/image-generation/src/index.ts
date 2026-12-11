@@ -350,6 +350,8 @@ export interface ImageGenerationSnapshot {
 export interface ImageGenerationRunOptions {
   /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
   readonly partOfBatch?: boolean
+  /** Keep querying an accepted task after a collection timeout until it settles or the caller aborts. */
+  readonly keepCollectingAccepted?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -360,6 +362,8 @@ export interface ImageGenerationRunOptions {
    * by a fresh configured timeout. Omission uses the run budget.
    */
   readonly deadline?: number
+  /** Awaited before each vendor submission so consumers can durably record an in-flight attempt. */
+  readonly onBeforeSubmit?: (slotIndex: number, attempt: number) => Promise<void>
   /**
    * Awaited after acceptance and before polling or downloading. A rejection
    * retains taskId and stops this slot without another submission.
@@ -468,6 +472,8 @@ interface SlotRun {
   readonly cancelRequested: () => boolean
   readonly notify: () => void
   readonly onTaskAccepted: ImageGenerationRunOptions['onTaskAccepted']
+  readonly onBeforeSubmit: ImageGenerationRunOptions['onBeforeSubmit']
+  readonly keepCollectingAccepted: boolean
 }
 
 /** The vendor endpoint and budget facts result polling needs. */
@@ -868,6 +874,11 @@ export class ImageGenerationService extends Service {
     this.resolved = resolveConfig(config)
   }
 
+  /** Configured upper backoff used between failed result-collection attempts, in milliseconds. */
+  get collectionRetryDelayMs(): number {
+    return this.resolved.pollBackoffMaxMs
+  }
+
   /**
    * Start one generation run.
    * @param request - validated request; consumers own defaulting (`generate_image` defaults `aspectRatio` to `1:1`, Image2 to `9:16`).
@@ -890,8 +901,9 @@ export class ImageGenerationService extends Service {
    * Collect one vendor task an earlier process submitted but never collected:
    * poll its result and commit the image, without ever submitting a new
    * generate. The run has one slot; a task the vendor no longer answers ends
-   * failed when its collection budget runs out. An expired original deadline
-   * permits one bounded result query; a pending task retains its id and fails.
+   * failed when its collection budget runs out unless continuous collection
+   * was requested. An expired original deadline permits one bounded query per
+   * collection attempt.
    * @param request - the checkpointed task id and the model it ran with.
    * @param options - hard cancellation, progress and the original deadline.
    *   An expired deadline permits one result query and an image download under
@@ -901,8 +913,38 @@ export class ImageGenerationService extends Service {
    */
   resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun {
     return {
-      result: this.runResume(request, options),
+      result: options.keepCollectingAccepted === true
+        ? this.collectAccepted(request, options)
+        : this.runResume(request, options),
       cancel: (): void => {},
+    }
+  }
+
+  /** Re-query only the accepted task, with bounded requests and abortable backoff. */
+  private async collectAccepted(
+    request: ImageGenerationResumeRequest,
+    options: ImageGenerationRunOptions,
+  ): Promise<ImageGenerationSnapshot> {
+    while (true) {
+      options.signal?.throwIfAborted()
+      let result: ImageGenerationSnapshot
+      try {
+        const { onUpdate: _onUpdate, ...bounded } = options
+        result = await this.runResume(request, { ...bounded, keepCollectingAccepted: false })
+      } catch (_error: unknown) {
+        if (options.signal?.aborted) throw options.signal.reason
+        await wait(this.resolved.pollBackoffMaxMs, options.signal)
+        continue
+      }
+      const slot = result.slots[0]
+      if (slot?.status === 'succeeded' || slot?.errorCode === 'vendor-task-failed'
+        || slot?.errorCode === 'vendor-task-violation') return result
+      options.onUpdate?.(Object.freeze({
+        ...result,
+        slots: Object.freeze([{ index: 0, status: 'generating' as const, attempt: 1, taskId: request.taskId }]),
+        failed: 0,
+      }))
+      await wait(this.resolved.pollBackoffMaxMs, options.signal)
     }
   }
 
@@ -1019,6 +1061,8 @@ export class ImageGenerationService extends Service {
       cancelRequested,
       notify,
       onTaskAccepted: options.onTaskAccepted,
+      onBeforeSubmit: options.onBeforeSubmit,
+      keepCollectingAccepted: options.keepCollectingAccepted === true,
     }
     try {
       notify()
@@ -1073,6 +1117,7 @@ export class ImageGenerationService extends Service {
       this.clearSlotFailure(slot)
       run.notify()
       try {
+        await run.onBeforeSubmit?.(slot.index, attempt)
         providerUrl = await this.runSingleGeneration(run, slot.index, async (taskId) => {
           slot.taskId = taskId
           run.notify()
@@ -1091,11 +1136,41 @@ export class ImageGenerationService extends Service {
     }
     if (providerUrl === undefined) {
       this.recordSlotFailure(slot, lastFailure)
-      run.notify()
+      if (run.keepCollectingAccepted && slot.taskId !== undefined
+        && lastFailure.code !== 'vendor-task-failed' && lastFailure.code !== 'vendor-task-violation'
+        && lastFailure.code !== 'task-checkpoint-failed') {
+        await this.continueAcceptedSlot(slot, run)
+      } else run.notify()
       return
     }
     const acceptedUrl = providerUrl
     await this.persistSlot(slot, () => this.persistImage(acceptedUrl, run.transportSignal), run, run.notify)
+    if (run.keepCollectingAccepted && slot.status === 'failed' && slot.taskId !== undefined) {
+      await this.continueAcceptedSlot(slot, run)
+    } else if (run.keepCollectingAccepted && slot.status === 'failed' && slot.taskId === undefined) {
+      slot.errorCode = 'submission-outcome-unknown'
+      run.notify()
+    }
+  }
+
+  /** Continue an accepted slot without repeating its generate request. */
+  private async continueAcceptedSlot(slot: MutableSlot, run: SlotRun): Promise<void> {
+    const taskId = slot.taskId
+    if (taskId === undefined) return
+    slot.status = 'generating'
+    this.clearSlotFailure(slot)
+    run.notify()
+    const result = await this.collectAccepted({ taskId, model: run.model }, {
+      ...run.signal === undefined ? {} : { signal: run.signal },
+    })
+    const settled = result.slots[0]
+    if (settled === undefined) throw new Error('image-generation: resumed task returned no slot')
+    Object.assign(slot, settled, { index: slot.index, attempt: slot.attempt })
+    if (settled.status === 'succeeded') {
+      delete slot.taskId
+      this.clearSlotFailure(slot)
+    }
+    run.notify()
   }
 
   private admit(model: string, baseUrl: string): Promise<void> {
@@ -1190,6 +1265,14 @@ export class ImageGenerationService extends Service {
       run.notify()
       return
     }
+    try {
+      await run.onBeforeSubmit?.(slot.index, slot.attempt)
+    } catch (error: unknown) {
+      if (run.signal?.aborted) throw callerAbortError(run.signal)
+      this.recordSlotFailure(slot, classifyFailure(error))
+      run.notify()
+      return
+    }
     let data: Uint8Array
     try {
       const result = await this.nanoNative({
@@ -1201,7 +1284,7 @@ export class ImageGenerationService extends Service {
       }, run.deadline, run.transportSignal, run.signal)
       const image = result.images[0]
       if (image === undefined) {
-        this.recordSlotFailure(slot, classifyFailure(new Error('供应商未返回图片')))
+        this.recordSlotFailure(slot, { message: '供应商未返回图片，接单结果未知，请先核查原任务', source: 'vendor', code: 'submission-outcome-unknown' })
         run.notify()
         return
       }
@@ -1210,8 +1293,8 @@ export class ImageGenerationService extends Service {
       if (run.signal?.aborted) throw callerAbortError(run.signal)
       const failure = error instanceof NanoNativeFailure
         ? classifyFailure(new VendorFailure(error.message, undefined,
-          error.kind === 'unknown' ? 'submission-outcome-unknown' : 'vendor-task-failed'))
-        : classifyFailure(error)
+          error.kind === 'unknown' || error.kind === 'result' ? 'submission-outcome-unknown' : 'vendor-task-failed'))
+        : { ...classifyFailure(error), code: 'submission-outcome-unknown' as const }
       this.recordSlotFailure(slot, failure)
       run.notify()
       return
@@ -1219,6 +1302,10 @@ export class ImageGenerationService extends Service {
     await this.persistSlot(slot, () => this.ctx.attachments.saveImage({
       data, mediaType: 'image/png', name: 'nano-banana-3-transparent.png',
     }), run, run.notify)
+    if (slot.status === 'failed') {
+      slot.errorCode = 'submission-outcome-unknown'
+      run.notify()
+    }
   }
 
   /**

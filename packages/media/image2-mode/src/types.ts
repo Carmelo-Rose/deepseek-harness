@@ -9,6 +9,7 @@
 
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
+import type { ImageGenerationErrorCode } from '@deepseek-ai/dsh-image-generation'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** Opaque identity of one Image2 generation job. */
@@ -500,6 +501,12 @@ export interface Image2JobSlot {
   readonly errorSource?: 'vendor' | 'local' | 'quota'
   /** The vendor's own raw rejection text, present only when its response body carried one. */
   readonly errorDetail?: string
+  /** Machine-readable outcome used to distinguish unknown acceptance from a confirmed failure. */
+  readonly errorCode?: ImageGenerationErrorCode
+  /** Stable identity for idempotent metering across task recovery. */
+  readonly meteringId?: string
+  /** Whether this output was submitted under an entitlement policy. */
+  readonly meteringRequired?: boolean
   /**
    * The model + quality selection that produced this slot, present only when
    * it differs from the job's own {@link Image2JobSnapshot.model} — i.e. after
@@ -508,9 +515,8 @@ export interface Image2JobSlot {
    */
   readonly model?: Image2ModelSelection
   /**
-   * Vendor async task id of the attempt in flight. Checkpointed so a job a
-   * process restart interrupted can collect that task's result instead of
-   * showing a spinner forever; absent once the slot settles.
+   * Vendor async task id. It is retained on unconfirmed or failed tasks for
+   * recovery and omitted after the result image is saved.
    */
   readonly taskId?: string
 }
@@ -538,7 +544,7 @@ export interface Image2JobSnapshot {
  * original fields. `errorSource: 'quota'` is omitted so the event keeps
  * `vendor` | `local`.
  */
-export type Image2JobEventSlot = Omit<Image2JobSlot, 'model' | 'errorSource'> & {
+export type Image2JobEventSlot = Omit<Image2JobSlot, 'model' | 'errorSource' | 'errorCode' | 'meteringId' | 'meteringRequired'> & {
   readonly errorSource?: 'vendor' | 'local'
   readonly model?: Image2JobEventModelV1
   readonly modelV2?: Image2JobEventModelV2
@@ -575,7 +581,7 @@ type Image2ReferenceModelChoiceV2 =
 type Image2ReferenceModelChoiceV1 = Exclude<Image2ReferenceModelChoiceV2, 'gpt-image-2.5'>
 
 /** Reference result on a session event. `quota` is omitted, as on job slots. */
-type Image2ReferenceModelEventResult = Omit<Image2ReferenceModelResult, 'errorSource'> & {
+type Image2ReferenceModelEventResult = Omit<Image2ReferenceModelResult, 'errorSource' | 'errorCode' | 'meteringId' | 'meteringRequired'> & {
   readonly errorSource?: 'vendor' | 'local'
 }
 
@@ -618,7 +624,13 @@ export interface Image2ReferenceModelResult {
   /** `vendor` or `local` for a kernel failure. `quota` marks a daily-quota refusal and is omitted from session events. */
   readonly errorSource?: 'vendor' | 'local' | 'quota'
   readonly errorDetail?: string
-  /** Vendor async task id while `generating`; see {@link Image2JobSlot.taskId}. */
+  /** Machine-readable outcome when the result did not settle. */
+  readonly errorCode?: ImageGenerationErrorCode
+  /** Stable identity for idempotent metering across task recovery. */
+  readonly meteringId?: string
+  /** Whether this output was submitted under an entitlement policy. */
+  readonly meteringRequired?: boolean
+  /** Vendor async task id; see {@link Image2JobSlot.taskId}. */
   readonly taskId?: string
 }
 
@@ -687,9 +699,13 @@ export function image2JobEventDataOf(value: Image2JobEventValue): Image2JobEvent
   const { referenceModels, ...snapshotFields } = snapshot
   const legacyRequest = requestedReferences?.filter(isReferenceChoiceV4)
   const slots = snapshot.slots.map((slot) => {
-    const { model: slotModel, errorSource, ...slotFields } = slot
+    const {
+      model: slotModel, errorSource, errorCode, meteringId: _meteringId, meteringRequired: _meteringRequired, taskId,
+      ...slotFields
+    } = slot
     return Object.freeze({
       ...slotFields,
+      ...taskId === undefined || errorCode === 'vendor-task-failed' || errorCode === 'vendor-task-violation' ? {} : { taskId },
       ...errorSource === undefined || errorSource === 'quota' ? {} : { errorSource },
       ...jobEventModelFields(slotModel),
     })
@@ -754,7 +770,8 @@ export function image2JobEventValueOf(data: Image2JobEventData): Image2JobEventV
 
 /** Drop `errorSource: 'quota'` so a session event stays within `vendor` | `local`. */
 function eventReferenceOf(result: Image2ReferenceModelResult): Image2ReferenceModelEventResult {
-  const { errorSource, ...rest } = result
+  const { errorSource, errorCode, meteringId: _meteringId, meteringRequired: _meteringRequired, taskId, ...fields } = result
+  const rest = { ...fields, ...taskId === undefined || errorCode === 'vendor-task-failed' || errorCode === 'vendor-task-violation' ? {} : { taskId } }
   if (errorSource === undefined || errorSource === 'quota') return Object.freeze(rest)
   return Object.freeze({ ...rest, errorSource })
 }
@@ -1018,8 +1035,8 @@ export interface Image2RetrySlotRequest {
   readonly index: number
   /**
    * Model + quality override for this one re-run (a downgrade retry away from
-   * an unstable model). Omit to replay the job's own `model`, unchanged —
-   * today's default behavior.
+   * an unstable model). Omit to replay the job's own `model`. An unconfirmed
+   * accepted task is collected using its original model regardless of override.
    */
   readonly model?: Image2ModelSelection
 }
@@ -1108,6 +1125,10 @@ export interface Image2HistoryItem {
   readonly createdAt: number
   /** Session the run was started from; subject pickers read only their own session's rows. */
   readonly sessionId: SessionId
+  /** A committed history checkpoint still needs to be published to its session. */
+  readonly needsSessionSync?: true
+  /** Whether this job was admitted while entitlement metering was mounted; absent on older rows. */
+  readonly meteringRequired?: boolean
   /** Prompt the user wrote; the history list shows this one. */
   readonly prompt: string
   /** Prompt actually sent to the vendor; a single-slot retry replays exactly this. */
