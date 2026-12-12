@@ -16,7 +16,7 @@ function image(id: string): ComposerAttachment {
   return { kind: 'image', id: id as DraftAttachmentId, file: new File(['i'], 'still.png', { type: 'image/png' }), previewUrl: 'blob:still' }
 }
 
-function source(attachments: readonly ComposerAttachment[], focused = true) {
+function source(attachments: readonly ComposerAttachment[], focused = true, kind: 'video' | 'image' = 'video') {
   return createVideoReferenceSource({
     focused: () => focused,
     attachments: () => attachments,
@@ -24,7 +24,7 @@ function source(attachments: readonly ComposerAttachment[], focused = true) {
     group: () => '视频参考',
     hint: () => '作为 Wan 的参考视频',
     missing: () => '引用的参考视频已不在附件中',
-  })
+  }, kind)
 }
 
 const request = { query: '', quoted: false, position: 'inline' as const, drilled: false, signal: new AbortController().signal }
@@ -34,10 +34,26 @@ describe('video reference mentions', () => {
     const clip = file('clip', '围巾测试1.mp4')
     const rows = await source([clip, image('still'), file('notes', 'notes.txt')]).candidates(session, request)
     expect(rows).toEqual([{
-      name: '围巾测试1.mp4', description: '作为 Wan 的参考视频', icon: 'file', value: 'clip',
+      name: '围巾测试1.mp4', section: '视频参考', description: '作为 Wan 的参考视频', icon: 'file', value: 'clip',
     }])
     expect(await source([clip], false).candidates(session, request)).toEqual([])
     expect(await source([clip]).candidates(session, { ...request, query: '帽子' })).toEqual([])
+  })
+
+  it('picks an image independently of the attached MP4', async () => {
+    const attachments = [file('clip', 'clip.mp4'), image('still')]
+    const images = source(attachments, true, 'image')
+    expect(await images.candidates(session, { ...request, query: 'STILL' })).toMatchObject([
+      { name: 'still.png', thumbnailUrl: 'blob:still', value: 'still' },
+    ])
+    expect(await source(attachments, false, 'image').candidates(session, request)).toEqual([])
+    expect(images.name).not.toBe(GENERATE_VIDEO_REFERENCE_SOURCE)
+    expect(images.onPick({
+      candidate: { name: 'still.png', value: 'still' },
+      session, position: 'inline', via: 'menu', action: 'pick', span: { start: 0, end: 1, draftRev: 0 },
+    })).toMatchObject({ insert: { source: images.name, ref: 'still', clipboardText: '@still.png' } })
+    await expect(images.codec?.serialize('still', request.signal)).resolves.toBe('@still.png')
+    await expect(images.codec?.serialize('clip', request.signal)).rejects.toThrow()
   })
 
   it('inserts the picked file as a video-reference chip', () => {
