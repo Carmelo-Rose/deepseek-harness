@@ -35,16 +35,18 @@ import type {
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
-import { Image2JobNode } from './Image2JobNode.tsx'
+import { Image2JobNode, type Image2JobInjected } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
 import { image2SplitDefinition } from './image2-split-definition.ts'
+import { Image2LayerChip } from './Image2LayerChip.tsx'
 import { Image2LayerNode, image2LayersDefinition } from './Image2LayerNode.tsx'
-import type { SplitImage2Layers } from './Image2Layers.tsx'
+import { Image2LayerActivity } from './Image2Layers.tsx'
+import { createLayerSplitActivities } from './layer-activity.ts'
 import {
-  IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
+  IMAGE2_LAYERS_TOOL_ID, IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import { planImage2Submission } from './prompt.ts'
 import { attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences } from './reference-handoff.ts'
@@ -664,7 +666,8 @@ export function apply(ctx: Context): void {
     },
   })
 
-  const layerSplit = (sessionId: SessionId): SplitImage2Layers => async (image) => {
+  const layerActivities = createLayerSplitActivities()
+  const commitLayers = (sessionId: SessionId) => async (image: Image2GenerateImage) => {
     const result = await ctx.remote.image2.splitLayers({ sessionId, image })
     if (!result.ok) throw new Error(transportFailureText(result.error))
     if (!result.value.ok) {
@@ -672,6 +675,9 @@ export function apply(ctx: Context): void {
       throw new Error(error.code === 'layer-split-failed' ? error.message : jobFailureText(error.code))
     }
     return result.value.value
+  }
+  const trackLayerSplit = (sessionId: SessionId, task: () => Promise<unknown>): void => {
+    layerActivities.track(sessionId, task)
   }
 
   const toolRoster = ctx.conversation.composerToolRoster()
@@ -719,7 +725,6 @@ export function apply(ctx: Context): void {
           savedTemplates,
           modelStatus,
         },
-        splitLayers: layerSplit(sessionId),
         loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
           ctx.conversation.resolveImage(sessionId, ref, variant),
         recordUiAction,
@@ -813,7 +818,7 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.node',
     key: 'image2-job',
     locale: NS,
-    inject: (sessionId: SessionId) => ({
+    inject: (sessionId: SessionId): Image2JobInjected => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
       saveTemplate,
@@ -829,7 +834,9 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
-      splitLayers: layerSplit(sessionId),
+      splitLayers: (image: Image2GenerateImage) => {
+        trackLayerSplit(sessionId, () => commitLayers(sessionId)(image))
+      },
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
       recordUiAction,
     }),
@@ -879,4 +886,27 @@ export function apply(ctx: Context): void {
       requestReveal: templateSaveNotice.requestReveal,
     }),
   }, Image2TemplateSaveToast))
+
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: IMAGE2_LAYERS_TOOL_ID,
+    order: 20,
+    locale: NS,
+    label: () => t('layers.action'),
+    inject: (sessionId: SessionId) => ({
+      hooks: { toolFocus: ctx.conversation.toolFocus.storeFor(sessionId) },
+      startLayerSplit: (task: () => Promise<void>) => { trackLayerSplit(sessionId, task) },
+      commitLayers: commitLayers(sessionId),
+    }),
+  }, Image2LayerChip))
+
+  ctx.slots.inject('conversation.localActivity', () => ctx.slots.register({
+    name: 'conversation.localActivity',
+    id: IMAGE2_LAYERS_TOOL_ID,
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      hooks: { layerSplits: layerActivities.storeFor(sessionId) },
+      dismiss: (id: number) => { layerActivities.dismiss(sessionId, id) },
+    }),
+  }, Image2LayerActivity))
 }

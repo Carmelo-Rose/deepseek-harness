@@ -80,7 +80,7 @@ Composer 在尺寸、内容、可见性或字体加载变化后测量展开后�
 
 Composer 工具占据一行快捷项；放不下的置顶工具和未置顶工具会从 **More** 打开。获得焦点的未置顶工具会保持可见，直到退出该模式；溢出工具仍会保持挂载。composer-tool 条目提供本地化的 `tag` 时，**More** 和 **Settings → Preferences** 下的 **Shortcuts** 列表会在空闲 chip 的状态胶囊中显示该文本；未提供 `tag` 的条目不显示标签。
 
-Composer 置顶项保存在 Host 持有的 Conversation setting `pinnedToolIds` 中。Web composition 默认置顶 `image2`、`image-to-prompt` 和 `video-to-prompt`；用户可在 **Settings → Preferences → Shortcuts** 中修改，Restore defaults 会移除已保存的覆盖。Preferences 区还会在快捷项开关上方显示注册到 `settings.preferences.item` 的行。Composer、More 和 Shortcuts 只列出当前已挂载且经过租户授权的工具；工具不可用时，保存的 ID 仍保留在 `pinnedToolIds` 中。
+Composer 置顶项保存在 Host 持有的 Conversation setting `pinnedToolIds` 中。Web composition 默认置顶 `image2`、`image2-layer-split`、`image-to-prompt` 和 `video-to-prompt`；用户可在 **Settings → Preferences → Shortcuts** 中修改，Restore defaults 会移除已保存的覆盖。Preferences 区还会在快捷项开关上方显示注册到 `settings.preferences.item` 的行。Composer、More 和 Shortcuts 只列出当前已挂载且经过租户授权的工具；工具不可用时，保存的 ID 仍保留在 `pinnedToolIds` 中。
 
 上下文占用率入口遵循[统计控件圆角规则](../../../docs/ui-radius.zh.md#radius-scale)。
 

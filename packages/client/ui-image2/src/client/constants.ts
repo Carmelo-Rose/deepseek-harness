@@ -106,6 +106,9 @@ export const IMAGE2_MODEL_CAPABILITIES = MODE_IMAGE2_MODEL_CAPABILITIES
 /** The Image2 `conversation.input.left` entry id, and its composer focus token. */
 export const IMAGE2_TOOL_ID = 'image2'
 
+/** Composer shortcut that uploads one image and splits it into layers. */
+export const IMAGE2_LAYERS_TOOL_ID = 'image2-layer-split'
+
 /** The Image2 default: GPT Image 2.6 at standard (1K) quality. */
 export const IMAGE2_DEFAULT_MODEL = MODE_IMAGE2_DEFAULT_MODEL
 

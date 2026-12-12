@@ -1,9 +1,8 @@
-.dialog.dialog {
-  width: min(840px, 100%);
-}
-
-.content {
-  padding-inline: 16px;
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block: 8px;
 }
 
 .viewer {
@@ -41,13 +40,6 @@
 
 .controls button {
   justify-content: flex-start;
-}
-
-.card {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .status {

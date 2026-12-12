@@ -402,6 +402,8 @@ describe('composer nested plugin', () => {
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
       'shell.overlay',
+      'conversation.input.left',
+      'conversation.localActivity',
     ])
     // The tool row projects this label for menus that never mount the entry.
     expect(calls[0]?.[0].label?.()).toBe('图片生成')

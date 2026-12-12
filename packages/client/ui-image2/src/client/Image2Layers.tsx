@@ -1,15 +1,18 @@
 /** Original, composite, and individual PNG previews for one Image2 layer split. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2GenerateImage, Image2LayerSplit } from '@deepseek-ai/dsh-image2-mode/types'
 import { downloadPng } from './download-image.ts'
+import type { LayerSplitActivityItem } from './layer-activity.ts'
 import type { GenerateImageFace } from './slots.ts'
+import row from './GenerateImageRow.module.css'
 import css from './Image2Layers.module.css'
 
-/** Session-bound operation shared by the gallery and upload entry points. */
-export type SplitImage2Layers = (source: Image2GenerateImage) => Promise<Image2LayerSplit>
+/** Session-bound split shared by the result tile. The main page shows progress and the outcome. */
+export type SplitImage2Layers = (source: Image2GenerateImage) => void
 
 /**
  * Encode one browser-selected layer source for Host attachment admission.
@@ -37,10 +40,6 @@ export function encodeLayerImage(file: File): Promise<EncodedImageAttachment> {
   })
 }
 
-type Preview = { readonly kind: 'pending' }
-  | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'ready'; readonly stack: Image2LayerSplit }
-
 type LayerView = 'original' | 'composite' | number
 
 interface ViewerProps {
@@ -58,7 +57,7 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
   const [urls, setUrls] = useState<readonly string[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [downloadFailed, setDownloadFailed] = useState(false)
-  const currentLayer = typeof view === 'number' ? stack.layers[view] : undefined
+  const selectedLayer = typeof view === 'number' ? stack.layers[view] : undefined
   useEffect(() => {
     let live = true
     void Promise.all([stack.source, ...stack.layers].map(ref => loadImage(ref, 'display'))).then(
@@ -68,9 +67,9 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
     return () => { live = false }
   }, [stack, loadImage])
   const previewUrls = urls === null ? []
-    : view === 'original' ? (urls[0] !== undefined ? [urls[0]] : [])
+    : view === 'original' ? urls.slice(0, 1)
       : view === 'composite' ? urls.slice(1)
-        : (urls[view + 1] !== undefined ? [urls[view + 1]] : [])
+        : urls.slice(view + 1, view + 2)
   const currentLabel = typeof view === 'number' ? layerLabel(view, t) : (view === 'original' ? t('layers.original') : t('layers.composite'))
   const select = (next: LayerView): void => {
     setView(next)
@@ -111,9 +110,12 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
             {layerLabel(index, t)}
           </Button>
         ))}
-        <Button size="sm" variant="primary" disabled={currentLayer === undefined} onClick={() => {
-          if (currentLayer !== undefined) void save(currentLayer)
-        }}>
+        <Button
+          size="sm"
+          variant="primary"
+          disabled={selectedLayer === undefined}
+          onClick={selectedLayer === undefined ? undefined : () => { void save(selectedLayer) }}
+        >
           {t('layers.download')}
         </Button>
         {downloadFailed && <p role="alert" className={css.status}>{t('layers.downloadFailed')}</p>}
@@ -123,59 +125,67 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
 }
 
 /**
- * Show the request or a committed stack in the shared layer dialog.
- * @param loadImage - Session-scoped attachment reader.
- * @param t - Image2 strings.
- * @returns actions to track a request or open a stored stack, plus the dialog.
+ * Show one committed stack on the main page: source, composite, and each layer.
+ * @param props - committed sources and layers with their Session-scoped image loader.
+ * @returns the layer result card.
  */
-export function useImage2Layers(loadImage: GenerateImageFace['loadImage'], t: TranslateNS<'image2'>) {
-  const [preview, setPreview] = useState<Preview | null>(null)
-  const sequence = useRef(0)
-  useEffect(() => () => { sequence.current += 1 }, [])
-
-  const start = (task: () => Promise<Image2LayerSplit>): void => {
-    const current = ++sequence.current
-    setPreview({ kind: 'pending' })
-    void task().then(
-      (stack) => { if (sequence.current === current) setPreview({ kind: 'ready', stack }) },
-      (error: unknown) => {
-        if (sequence.current === current) {
-          setPreview({ kind: 'failed', message: error instanceof Error ? error.message : '' })
-        }
-      },
-    )
-  }
-  const open = (stack: Image2LayerSplit): void => {
-    sequence.current += 1
-    setPreview({ kind: 'ready', stack })
-  }
-  const dialog = preview === null ? null : (
-    <Modal open onClose={() => {
-      sequence.current += 1
-      setPreview(null)
-    }} title={t('layers.action')} closeLabel={t('layers.close')} className={css.dialog} contentClassName={css.content}>
-      {preview.kind === 'pending'
-        ? <p role="status" className={css.status}>{t('layers.pending')}</p>
-        : preview.kind === 'failed'
-          ? <p role="alert" className={css.status}>{preview.message || t('layers.failed')}</p>
-          : <LayerViewer key={preview.stack.splitId} stack={preview.stack} loadImage={loadImage} t={t} />}
-    </Modal>
+export function Image2LayerResult({ stack, loadImage, t }: ViewerProps) {
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return (
+    <div ref={card} className={row.card} data-image2-layers={stack.splitId} data-state="ok">
+      <div className={row.row}>
+        <span className={row.icon}><IconLayersOutlineRegular size={14} /></span>
+        <span className={row.title}>{t('layers.action')}</span>
+        <span className={row.status} role="status">{t('layers.summary', { count: stack.layers.length })}</span>
+      </div>
+      <LayerViewer stack={stack} loadImage={loadImage} t={t} />
+    </div>
   )
-  return { start, open, dialog }
 }
 
 /**
- * Reopen a previously completed split recorded in the Session.
- * @param props - committed sources and layers with their Session-scoped image loader.
- * @returns a result card and layer dialog.
+ * Pending and failed layer splits on the main page, above the composer.
+ * @param props - the Session's attempts, dismissal, and copy.
+ * @returns nothing while no attempt is waiting or failed.
  */
-export function Image2LayerResult({ stack, loadImage, t }: ViewerProps) {
-  const { open, dialog } = useImage2Layers(loadImage, t)
+export function Image2LayerActivity({
+  useLayerSplits, dismiss, t,
+}: {
+  /** Attempts still waiting or failed for this Session. */
+  readonly useLayerSplits: SnapshotSelectorHook<readonly LayerSplitActivityItem[]>
+  /** Remove one failed attempt from the main page. */
+  readonly dismiss: (id: number) => void
+  readonly t: TranslateNS<'image2'>
+}) {
+  const items = useLayerSplits(current => current)
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (items.length === 0) return
+    card.current?.scrollIntoView({ block: 'nearest' })
+  }, [items])
+  if (items.length === 0) return null
   return (
-    <div className={css.card} data-image2-layers={stack.splitId}>
-      <span>{t('layers.summary', { count: stack.layers.length })}</span>
-      <Button size="sm" variant="outline" onClick={() => { open(stack) }}>{t('layers.open')}</Button>
-      {dialog}
+    <div ref={card} className={css.activity}>
+      {items.map((item) => {
+        const failed = item.phase === 'failed'
+        return (
+          <div key={item.id} className={row.card} data-image2-layer-activity={item.phase} data-state={failed ? 'failed' : 'running'}>
+            <div className={row.row}>
+              <span className={row.icon}><IconLayersOutlineRegular size={14} /></span>
+              <span className={row.title}>{t('layers.action')}</span>
+              <span className={failed ? row.error : row.status} role={failed ? 'alert' : 'status'}>
+                {failed ? (item.message || t('layers.failed')) : t('layers.pending')}
+              </span>
+              {failed && (
+                <Button size="sm" variant="ghost" onClick={() => { dismiss(item.id) }}>{t('layers.dismiss')}</Button>
+              )}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
