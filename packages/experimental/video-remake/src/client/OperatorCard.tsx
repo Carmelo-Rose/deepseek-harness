@@ -364,7 +364,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
               path={delivery?.directory ?? task.deliveryDirectory} disabled={waiting && delivery === undefined} t={t} />}
             {waiting && !settled && <div className={css.waitingHint}>{t('waitingHint')}</div>}
           </div>
-          {!settled && <div className={css.tools}>
+          {rejected !== true && !cancelled && <div className={css.tools}>
             <div className={css.actions}>
               <span className={css.meta}>{t('eraseBackend')}</span>
               <Button variant={eraseBackend === 'server' ? 'primary' : 'outline'} size="sm" disabled={startBusy}

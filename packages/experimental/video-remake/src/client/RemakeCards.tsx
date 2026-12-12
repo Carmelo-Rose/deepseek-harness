@@ -327,7 +327,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
         {record.repair === undefined ? t('cancelJob') : t('withdrawRepair')}
       </Button>}
     </div>}
-    {editing && jobRecordView !== undefined ? <RemakeEditor view={jobRecordView} recordRevision={revision ?? 0}
+    {editing && task !== undefined ? <RemakeEditor view={task} recordRevision={revision ?? 0}
       started={started || delivered || rejected || cancelled} {...{ readOnly, t }} onView={rememberView} onCancel={closeEditor}
       onSaved={(next) => {
         rememberView(next)

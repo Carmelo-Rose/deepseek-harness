@@ -1,6 +1,6 @@
 /** Daily video remake task cards through the Web profile and private gateway callback. */
 import { createHmac } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-workspace'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { chromium } from 'playwright'
 import { expect, it, vi } from 'vitest'
-import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, recordFixture, seedSession, webSnapshotMode } from './scaffold.ts'
+import { captureStableAria, compareOrRefreshGolden, fixtureIdentity, launchWebScaffold, recordFixture, seedSession, webSnapshotMode } from './scaffold.ts'
 import { newEnglishPage } from './support.ts'
 
 const packagePath = fileURLToPath(new URL('../../../packages/experimental/video-remake/package.json', import.meta.url))
@@ -73,9 +73,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
     await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
     const scaffold = await launchWebScaffold({ extraOverlayPath: overlay, extraInstallAnchors: [packagePath] })
     try {
-      const operatorCwd = join(scaffold.workspaceCwd, 'incoming')
-      await mkdir(operatorCwd)
-      const workspace = await scaffold.ctx.workspaceRegistry.create(operatorCwd, 'Video remake workbench')
+      const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video remake workbench')
       const sessionId = SessionId(`video-remake-${date}`)
       const nextSessionId = SessionId(`video-remake-${nextDate}`)
       const notify = (day: string, record: object, bearer = authorization, workspaceId: string = workspace.id) =>
@@ -231,6 +229,10 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
           url.searchParams.set('session', id)
           await page.goto(url.href)
           await page.getByRole('region', { name: 'Video remake task' }).first().waitFor({ timeout: 15_000 })
+        }
+        const openSession = async (expectedTitle: string): Promise<void> => {
+          await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+          await page.getByRole('treeitem').filter({ has: page.getByText(expectedTitle, { exact: true }) }).click({ timeout: 15_000 })
         }
         await open(sessionId)
         const dateRow = page.getByRole('treeitem').filter({ has: page.getByText(date, { exact: true }) })
@@ -482,12 +484,16 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         if (mode === 'replay') {
           const restoredId = SessionId('video-remake-2026-12-05')
           await seedSession(scaffold, await readFile(fixture, 'utf8'), restoredId)
-          await open(restoredId)
+          const restored = await scaffold.ctx.sessionController.resolveAgent(restoredId)
+          if ('error' in restored) throw restored.error
+          await workspace.attachSession(restoredId)
+          await scaffold.ctx.sessionController.rename({ sessionId: restoredId, title: 'Video remake history' })
+          await openSession('Video remake history')
         } else {
           await recordFixture(scaffold, sessionId, fixture)
           await open(sessionId)
         }
-        const settled = `[data-video-remake-operator="${jobId}"]`
+        const settled = `[data-video-remake-operator="${mode === 'replay' ? fixtureIdentity('id', 1) : jobId}"]`
         expect(await page.locator(settled).locator('details').getAttribute('open')).toBeNull()
         await page.locator(settled).locator('summary').click()
         await page.locator(settled).getByText(filename, { exact: true }).waitFor()
@@ -519,6 +525,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         await restoredCancelled.getByText('Cancelled', { exact: true }).waitFor()
         const restoredWithdrawn = page.locator(`[data-video-remake-operator="${replayWithdrawnJobId}"]`)
         await restoredWithdrawn.getByText('Withdrawn', { exact: true }).waitFor()
+        if (mode === 'replay') await openSession(date)
         const fourthJobId = '81111111-2222-4333-8444-555555555555'
         expect((await notify(date, another(fourthJobId))).status).toBe(200)
         const viewTask = page.getByRole('button', { name: 'View task', exact: true })
