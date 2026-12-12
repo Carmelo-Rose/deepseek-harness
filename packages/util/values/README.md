@@ -11,8 +11,6 @@ English | [中文](README.zh.md)
 
 Server-side consumers read a gateway model policy and its Qianwen credentials through `@deepseek-ai/dsh-util-values/managed-model-routing`. When the gateway sets `DSH_CONVERSATION_DEPLOYMENTS_FILE`, conversation turns resolve the running tenant's current assignment and verify the policy digest before reading its credential. Unassigned tenants and other slots use the configured `DSH_MODEL_ROUTING_FILE`. Null routes inherit the existing configuration; an invalid configured file fails.
 
-`DSH_CONVERSATION_SELECTION_FILE` points to the Gateway's live version 1 permission file. `readConversationChoices()` reads the entry for `DSH_GATEWAY_USER`. A null model list inherits the ordered global list and an explicit list replaces it. A missing file or tenant entry preserves the previous Gateway role policy. Invalid data for an enabled tenant fails closed. The selected route uses the corresponding provider credential from the published assignment.
-
 Callers can validate lossless JSON, read streamed arguments, detach a JSON snapshot, freeze a published value, compare JSON-compatible data, or terminate an unreachable branch without importing a capability package. Each streamed call uses its own `PartialArguments` reader; `PartialArguments.EMPTY` is a shared sealed view without fields.
 
 ## Table of Contents
@@ -56,6 +54,10 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 ### Close a discriminated union
 
 Use `assertNever(value, context?)` in the default branch of a closed discriminated union. A newly added variant then fails TypeScript compilation at every exhaustive switch, while a runtime value that escaped its declared type throws with the optional context label.
+
+### Read live conversation choices
+
+`DSH_CONVERSATION_SELECTION_FILE` points to the Gateway's live version 1 permission file. `readConversationChoices()` reads the entry for `DSH_GATEWAY_USER`. A null model list inherits the ordered global list and an explicit list replaces it. A missing file or tenant entry preserves the previous Gateway role policy. Invalid data for an enabled tenant fails closed. The selected route uses the corresponding provider credential from the published assignment.
 
 -----
 
