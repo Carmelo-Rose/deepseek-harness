@@ -4,6 +4,7 @@
  * a running or failed attempt stays above the composer, and a committed
  * stack is the conversation card rather than a separate dialog.
  */
+import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -227,18 +228,21 @@ describe('homepage layer chip', () => {
     }))
     const activations: Array<() => void> = []
     const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined)
-    const view = render(
-      <Image2LayerChip
-        useToolFocus={bindSnapshotSelector(focus)}
-        registerActivation={(activate) => {
-          activations.push(activate)
-          return () => undefined
-        }}
-        startLayerSplit={(task) => { tasks.push(task()) }}
-        commitLayers={commitLayers}
-        t={t}
-      />,
-    )
+    const chipProps = {
+      useToolFocus: bindSnapshotSelector(focus),
+      registerActivation: (activate: () => void) => {
+        activations.push(activate)
+        return () => undefined
+      },
+      pickAttachments: () => undefined,
+      startLayerSplit: (task: () => Promise<void>) => { tasks.push(task()) },
+      commitLayers,
+      t,
+    } satisfies Pick<
+      ComponentProps<typeof Image2LayerChip>,
+      'useToolFocus' | 'registerActivation' | 'pickAttachments' | 'startLayerSplit' | 'commitLayers' | 't'
+    >
+    const view = render(<Image2LayerChip {...chipProps as ComponentProps<typeof Image2LayerChip>} />)
     expect(screen.queryByRole('button', { name: '上传图片拆分' })).toBeNull()
     activations.at(-1)?.()
     expect(click).not.toHaveBeenCalled()

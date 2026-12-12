@@ -35,7 +35,7 @@ import type {
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
-import { Image2JobNode } from './Image2JobNode.tsx'
+import { Image2JobNode, type Image2JobInjected } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
@@ -818,7 +818,7 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.node',
     key: 'image2-job',
     locale: NS,
-    inject: (sessionId: SessionId) => ({
+    inject: (sessionId: SessionId): Image2JobInjected => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
       saveTemplate,
@@ -834,7 +834,9 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
-      splitLayers: (image) => { trackLayerSplit(sessionId, () => commitLayers(sessionId)(image)) },
+      splitLayers: (image: Image2GenerateImage) => {
+        trackLayerSplit(sessionId, () => commitLayers(sessionId)(image))
+      },
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
       recordUiAction,
     }),
