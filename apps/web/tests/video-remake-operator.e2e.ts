@@ -19,8 +19,12 @@ const videoFixture = fileURLToPath(new URL('./fixtures/video-remake-preview.mp4'
 const jobId = '51111111-2222-4333-8444-555555555555'
 const secondJobId = '61111111-2222-4333-8444-555555555555'
 const thirdJobId = '71111111-2222-0333-0444-555555555555'
+const cancelledJobId = '81111111-2222-4333-8444-555555555556'
 const revisionJobId = 'a1111111-2222-4333-8444-555555555555'
 const revisionEndpoint = '/api/video-remake/jobs/' + revisionJobId
+const repairJobId = 'b1111111-2222-4333-8444-555555555555'
+const repairEndpoint = '/api/video-remake/jobs/' + repairJobId
+const withdrawnJobId = 'c1111111-2222-4333-8444-555555555555'
 const date = '2026-12-03'
 const nextDate = '2026-12-04'
 const filename = 'final.mp4'
@@ -39,6 +43,22 @@ const revisedPackage = {
   ...initialPackage, revision: 2, mode: 'both', workDirectory: deliveryDirectory + '\\work\\' + revisionJobId + '\\r2',
   notes: 'Use the new recording and person photo.',
   files: [...initialPackage.files, { role: 'person', name: 'person.png' }],
+}
+const repair = {
+  rootJobId: jobId, baseJobId: jobId, baseVersion: 1, feedback: 'Reduce the glare near the label.',
+}
+const repairPackage = {
+  ...ready, jobId: repairJobId, revision: 1, repair,
+  workDirectory: deliveryDirectory + '\\work\\' + repairJobId,
+  files: [...ready.files, { role: 'source', name: 'previous-final.mp4' }],
+}
+const updatedRepair = { ...repair, feedback: 'Tighten the edge mask around the product.' }
+const updatedRepairPackage = {
+  ...repairPackage, revision: 2, repair: updatedRepair,
+  workDirectory: deliveryDirectory + '\\work\\' + repairJobId + '\\r2',
+}
+const withdrawnRepair = {
+  ...repair, baseJobId: repairJobId, baseVersion: 2, feedback: 'Adjust the closing frame.',
 }
 const token = 'local-operator-fixture-secret'
 const authorization = `Bearer ${createHmac('sha256', token).update('video-remake-event-v1').digest('hex')}`
@@ -64,6 +84,13 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
           body: JSON.stringify({ workspaceId, date: day, record }),
         })
       expect((await notify(date, ready, 'Bearer invalid')).status).toBe(401)
+      const probe = (workspaceId: string) => scaffold.hostFetch('/api/internal/video-remake/operator-events', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization },
+        body: JSON.stringify({ workspaceId, checkWorkspace: true }),
+      })
+      expect((await probe('missing-workspace')).status).toBe(404)
+      expect(await (await probe(workspace.id)).json()).toEqual({ ok: true })
+      expect(scaffold.ctx.sessions.get(sessionId)).toBeUndefined()
       expect((await notify(date, ready, authorization, 'missing-workspace')).status).toBe(404)
       expect((await notify(date, delivered)).status).toBe(409)
       const another = (id: string) => ({ ...ready, jobId: id, workDirectory: `${deliveryDirectory}\\work\\${id}` })
@@ -101,6 +128,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         let failDelivery = true
         let shownRevision = 1
         let revisionClaimed = false
+        let repairClaimed = false
         const claimRevisions: number[] = []
         const folderRequests: { path: string; payload: unknown }[] = []
         const rejected = { jobId: secondJobId, mode: 'product', stage: 'rejected' }
@@ -109,7 +137,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: false } }); return }
           if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: [] } }); return }
           if (path.includes('/files/')) {
-            if (path.endsWith('/0')) await route.fulfill({ status: 200, contentType: 'video/mp4', body: clip })
+            if (path.endsWith('/0') || path.endsWith('/2')) await route.fulfill({ status: 200, contentType: 'video/mp4', body: clip })
             else await route.fulfill({ status: 200, contentType: 'image/png', body: pixel })
             return
           }
@@ -144,6 +172,24 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
             revisionClaimed = true
             expect((await notify(date, { ...revisedPackage, started: true })).status).toBe(200)
             await route.fulfill({ json: { id: revisionJobId, stage: 'claimed', revision: 2 } })
+            return
+          }
+          if (path === repairEndpoint + '/claim') {
+            expect(route.request().postDataJSON()).toEqual({ revision: 2 })
+            repairClaimed = true
+            expect((await notify(date, { ...updatedRepairPackage, started: true })).status).toBe(200)
+            await route.fulfill({ json: { id: repairJobId, stage: 'claimed', revision: 2 } })
+            return
+          }
+          if (path === repairEndpoint + '/deliver') {
+            expect(repairClaimed).toBe(true)
+            expect(route.request().postDataJSON()).toEqual({})
+            const response = await notify(date, {
+              jobId: repairJobId, mode: 'product', revision: 2, repair: updatedRepair, stage: 'delivered',
+              filename: 'repaired.mp4', directory: deliveryDirectory, deliveryVersion: 2,
+            })
+            expect(response.status).toBe(200)
+            await route.fulfill({ json: { id: repairJobId, stage: 'delivered', revision: 2 } })
             return
           }
           if (path.endsWith('/reject')) {
@@ -339,6 +385,19 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         expect((await notify(date, { ...delivered, jobId: secondJobId })).status).toBe(409)
         expect(scaffold.ctx.sessions.get(sessionId)?.ownEvents().filter(event => event.type === 'turn/start')).toHaveLength(0)
 
+        const cancelledTask = { ...ready, jobId: cancelledJobId,
+          workDirectory: deliveryDirectory + '\\work\\' + cancelledJobId }
+        expect((await notify(date, cancelledTask)).status).toBe(200)
+        const cancelledCard = page.locator(`[data-video-remake-operator="${cancelledJobId}"]`)
+        await cancelledCard.getByText('Awaiting delivery', { exact: true }).waitFor()
+        await expect.poll(() => pendingTag.innerText()).toBe('1 to deliver')
+        expect((await notify(date, { jobId: cancelledJobId, mode: 'product', stage: 'cancelled' })).status).toBe(200)
+        await cancelledCard.getByText('Cancelled', { exact: true }).waitFor()
+        expect(await cancelledCard.getAttribute('data-pending')).toBeNull()
+        await pendingTag.waitFor({ state: 'detached' })
+        await expect.poll(() => bar.innerText()).toContain('3 tasks')
+        await expect.poll(() => bar.innerText()).toContain('0 to deliver')
+
         expect((await notify(date, initialPackage)).status).toBe(200)
         const revisedTask = page.locator('[data-video-remake-operator="' + revisionJobId + '"]')
         const startWork = revisedTask.getByRole('button', { name: 'Start production', exact: true })
@@ -383,6 +442,43 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         expect((await notify(date, initialPackage)).status).toBe(200)
         expect((await notify(date, revisedPackage)).status).toBe(200)
 
+        expect((await notify(date, repairPackage)).status).toBe(200)
+        const repairCard = page.locator(`[data-video-remake-operator="${repairJobId}"]`)
+        await repairCard.and(page.locator('[data-stage="awaitingRepair"]')).waitFor()
+        await repairCard.getByText(repair.feedback, { exact: true }).waitFor()
+        await repairCard.getByText('Root job', { exact: false }).waitFor()
+        expect(await repairCard.getByRole('link', { name: 'previous-final.mp4' }).getAttribute('href'))
+          .toBe(`api/video-remake/jobs/${repairJobId}/files/2?inline=1&revision=1`)
+        await repairCard.getByText('Base video', { exact: true }).waitFor()
+        expect((await notify(date, updatedRepairPackage)).status).toBe(200)
+        await repairCard.getByText(updatedRepair.feedback, { exact: true }).waitFor()
+        expect(await repairCard.getByRole('link', { name: 'previous-final.mp4' }).getAttribute('href'))
+          .toBe(`api/video-remake/jobs/${repairJobId}/files/2?inline=1&revision=2`)
+        await repairCard.getByRole('button', { name: 'Start repair', exact: true }).click()
+        await repairCard.and(page.locator('[data-stage="repairing"]')).waitFor()
+        await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))).toContain(updatedRepair.feedback)
+        const repairPromptText = await page.evaluate(() => window.sessionStorage.getItem('test-remake-prompt'))
+        expect(repairPromptText).toContain('Request data (JSON):')
+        expect(repairPromptText).toContain('"baseVersion": 1')
+        expect(repairPromptText).toContain(updatedRepair.feedback)
+        await repairCard.getByRole('button', { name: 'Deliver', exact: true }).click()
+        await repairCard.getByText('Delivered', { exact: true }).waitFor()
+        await repairCard.locator('summary').click()
+        await repairCard.getByText('Delivery version 2', { exact: true }).waitFor()
+
+        const withdrawnTask = {
+          ...repairPackage, jobId: withdrawnJobId, repair: withdrawnRepair,
+          workDirectory: deliveryDirectory + '\\work\\' + withdrawnJobId,
+        }
+        expect((await notify(date, withdrawnTask)).status).toBe(200)
+        const withdrawnCard = page.locator(`[data-video-remake-operator="${withdrawnJobId}"]`)
+        await withdrawnCard.getByText('Repair pending', { exact: true }).waitFor()
+        expect((await notify(date, {
+          jobId: withdrawnJobId, mode: 'product', revision: 1, repair: withdrawnRepair, stage: 'cancelled',
+        })).status).toBe(200)
+        await withdrawnCard.getByText('Withdrawn', { exact: true }).waitFor()
+        expect(await withdrawnCard.getAttribute('data-pending')).toBeNull()
+
         if (mode === 'replay') {
           const restoredId = SessionId('video-remake-2026-12-05')
           await seedSession(scaffold, await readFile(fixture, 'utf8'), restoredId)
@@ -391,7 +487,7 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
           await recordFixture(scaffold, sessionId, fixture)
           await open(sessionId)
         }
-        const settled = '[data-video-remake-operator]:has([data-stage="delivered"])'
+        const settled = `[data-video-remake-operator="${jobId}"]`
         expect(await page.locator(settled).locator('details').getAttribute('open')).toBeNull()
         await page.locator(settled).locator('summary').click()
         await page.locator(settled).getByText(filename, { exact: true }).waitFor()
@@ -411,6 +507,18 @@ it('keeps daily legacy deliveries and starts only the current work package of ed
         expect(await restoredTask.getByRole('link', { name: 'original.mp4' }).getAttribute('href'))
           .toMatch(/\/files\/0\?inline=1&revision=2$/u)
         await restoredTask.getByRole('button', { name: 'Copy task prompt' }).waitFor()
+        const replayRepairJobId = mode === 'replay' ? 'e1111111-2222-4333-8444-555555555555' : repairJobId
+        const replayCancelledJobId = mode === 'replay' ? 'd1111111-2222-4333-8444-555555555555' : cancelledJobId
+        const replayWithdrawnJobId = mode === 'replay' ? 'f1111111-2222-4333-8444-555555555555' : withdrawnJobId
+        const restoredRepair = page.locator(`[data-video-remake-operator="${replayRepairJobId}"]`)
+        await restoredRepair.getByText('Delivered', { exact: true }).waitFor()
+        await restoredRepair.locator('summary').click()
+        await restoredRepair.getByText('Delivery version 2', { exact: true }).waitFor()
+        await restoredRepair.getByText('Base video', { exact: true }).waitFor()
+        const restoredCancelled = page.locator(`[data-video-remake-operator="${replayCancelledJobId}"]`)
+        await restoredCancelled.getByText('Cancelled', { exact: true }).waitFor()
+        const restoredWithdrawn = page.locator(`[data-video-remake-operator="${replayWithdrawnJobId}"]`)
+        await restoredWithdrawn.getByText('Withdrawn', { exact: true }).waitFor()
         const fourthJobId = '81111111-2222-4333-8444-555555555555'
         expect((await notify(date, another(fourthJobId))).status).toBe(200)
         const viewTask = page.getByRole('button', { name: 'View task', exact: true })

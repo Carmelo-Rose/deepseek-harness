@@ -98,6 +98,7 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
 
 .controls,
 .noteGroup,
+.repairDetails,
 .tools,
 .primaryAction,
 .folder {
@@ -113,6 +114,10 @@ details[open] > .summary .chevron { transform: rotate(180deg); }
 }
 
 .noteGroup > span { font-weight: 500; }
+
+.repairTitle { font-weight: 500; }
+
+.repairDetails > p { margin-block-start: 4px; line-height: 1.45; overflow-wrap: anywhere; }
 
 .notes {
   padding: 8px 10px;

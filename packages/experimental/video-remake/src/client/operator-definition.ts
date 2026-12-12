@@ -1,7 +1,7 @@
 /** Place a task once in its daily conversation and update it on replies and delivery. */
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  decideOperatorTask, operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply, type OperatorTaskRecord,
+  decideOperatorRecord, operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply, type OperatorTaskRecord,
 } from '../operator-record.ts'
 
 type Delivered = Extract<OperatorRecord, { stage: 'delivered' }>
@@ -10,6 +10,7 @@ export type OperatorCardState = {
   readonly task: OperatorTaskRecord
   readonly delivery?: Delivered
   readonly rejected?: true
+  readonly cancelled?: true
   readonly replies: readonly OperatorReply[]
 }
 
@@ -48,13 +49,14 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> =
     const job = record(match.event)
     if (job === undefined) return context.state
     const state = context.state
+    if (decideOperatorRecord([state.task], job) !== 'append') return state
     if (job.stage === 'reply') return { ...state, replies: appendReply(state.replies, job) }
-    if (state.delivery !== undefined || state.rejected === true) return state
+    if (state.delivery !== undefined || state.rejected === true || state.cancelled === true) return state
     if (job.stage === 'waiting' || job.stage === 'ready') {
-      return decideOperatorTask(state.task, job) === 'append' ? { ...state, task: job } : state
+      return { ...state, task: job }
     }
-    if (state.task.revision !== job.revision || state.task.mode !== job.mode) return state
-    return job.stage === 'delivered' ? { ...state, delivery: job } : { ...state, rejected: true }
+    if (job.stage === 'delivered') return { ...state, delivery: job }
+    return job.stage === 'rejected' ? { ...state, rejected: true } : { ...state, cancelled: true }
   },
   buildViewNode(context) {
     if (context.state === undefined || context.start === undefined) return null

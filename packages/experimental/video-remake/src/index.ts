@@ -29,7 +29,8 @@ async function receiveCallback(req: IncomingMessage): Promise<{ sessionId: Sessi
   let size = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
     size += chunk.byteLength
-    if (size > 4096) { req.resume(); return 'too-large' }
+    // A callback can contain both the repair instructions and a full operator reply.
+    if (size > 32 * 1024) { req.resume(); return 'too-large' }
     chunks.push(chunk)
   }
   let body: unknown
@@ -51,7 +52,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const expected = createHmac('sha256', tenantToken).update('video-remake-event-v1').digest()
   await registerOperatorCallback(ctx, expected)
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeJobs', stateVersion: 4,
+    key: 'videoRemakeJobs', stateVersion: 5,
     stateSchema: z.array(z.object({ record: remakeStatusSchema, seq: z.number().int().nonnegative() })).readonly(),
     init: (): readonly { record: RemakeStatusRecord; seq: number }[] => [],
     apply(jobs, event) {
@@ -65,7 +66,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
   })
   const repliesProjection = await ctx.sessionProjections.register({
-    key: 'videoRemakeReplies', stateVersion: 2,
+    key: 'videoRemakeReplies', stateVersion: 3,
     stateSchema: z.array(z.object({ record: remakeReplySchema, seq: z.number().int().nonnegative() })).readonly(),
     init: (): readonly { record: RemakeReplyRecord; seq: number }[] => [],
     apply(entries, event) {
@@ -102,7 +103,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           }
           lifetime.signal.throwIfAborted()
           const { session } = resolved.agent
-          const accepted = projection.stateOf(session).find(job => job.record.jobId === record.jobId)
+          const jobs = projection.stateOf(session)
+          const accepted = jobs.find(job => job.record.jobId === record.jobId)
           const existing = accepted?.record
           if (record.stage === 'reply') {
             const prior = repliesProjection.stateOf(session)
@@ -120,6 +122,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           const disposition = decideRemakeStatus(existing, record)
           if (disposition === 'conflict') { reply(409, 'job conflicts with recorded status'); return }
           if (record.stage === 'submitted' && disposition === 'append') {
+            const repair = record.repair
+            if (repair !== undefined) {
+              const base = jobs.find(job => job.record.jobId === repair.baseJobId)?.record
+              if (base?.stage !== 'delivered' || base.deliveryVersion !== repair.baseVersion
+                || (base.repair?.rootJobId ?? base.jobId) !== repair.rootJobId || base.mode !== record.mode) {
+                reply(409, 'repair delivery differs'); return
+              }
+            }
             const titles = ctx.get('sessionTitle')
             if (titles !== undefined && titles.get(session) === undefined) {
               const date = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' }).replace('/', '')

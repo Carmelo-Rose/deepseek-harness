@@ -5,8 +5,17 @@ import type { RemakeDeliveryRecord, RemakeRecord, RemakeReplyRecord, RemakeStatu
 
 /** Folded state for the submitter's status card, combining current status and operator replies. */
 export type RemakeStatusData = {
+  /** Newest round by its first submitted event position. */
   readonly record: RemakeStatusRecord
+  /** Replies across every round, kept in conversation order. */
   readonly replies: readonly RemakeReplyRecord[]
+  /** Each distinct request round, newest round last. */
+  readonly rounds: readonly RemakeRoundData[]
+}
+
+/** Latest accepted status for one request in the original conversation. */
+export interface RemakeRoundData {
+  readonly record: RemakeStatusRecord
 }
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
@@ -23,8 +32,18 @@ function record(event: { readonly type: string; readonly data: unknown; readonly
 }
 
 function appendReply(replies: readonly RemakeReplyRecord[], next: RemakeReplyRecord): readonly RemakeReplyRecord[] {
-  if (replies.some(item => item.replyId === next.replyId)) return replies
+  if (replies.some(item => item.jobId === next.jobId && item.replyId === next.replyId)) return replies
   return [...replies, next]
+}
+
+function rootJobId(job: RemakeRecord): string {
+  return job.repair?.rootJobId ?? job.jobId
+}
+
+function withRound(rounds: readonly RemakeRoundData[], replies: readonly RemakeReplyRecord[]): RemakeStatusData {
+  const last = rounds.at(-1)
+  if (last === undefined) throw new Error('video-remake: status node has no submitted round')
+  return { record: last.record, replies, rounds }
 }
 
 /** Build the status node definition that folds submission, operator replies, and settled delivery.
@@ -36,20 +55,32 @@ export function statusDefinition(): ConversationNodeDefinition<RemakeStatusData>
     match(event) {
       const job = record(event)
       if (job === undefined) return null
-      return { id: job.jobId, role: job.stage === 'submitted' ? 'start' : 'update' }
+      const root = rootJobId(job)
+      return { id: root, role: job.stage === 'submitted' && job.repair === undefined ? 'start' : 'update' }
     },
     start(_context, match) {
       const job = record(match.event)
       if (job === undefined || job.stage === 'reply') throw new Error('video-remake: matched event is missing its record')
-      return { record: job, replies: [] }
+      return withRound([{ record: job }], [])
     },
     update(context, match) {
       const job = record(match.event)
       if (job === undefined) return context.state
-      if (job.stage === 'reply') return acceptsRemakeReply(context.state.record, job)
-        ? { ...context.state, replies: appendReply(context.state.replies, job) }
-        : context.state
-      return decideRemakeStatus(context.state.record, job) === 'append' ? { ...context.state, record: job } : context.state
+      const rounds = [...context.state.rounds]
+      const index = rounds.findIndex(round => round.record.jobId === job.jobId)
+      if (index < 0) {
+        if (job.stage !== 'submitted' || job.repair === undefined || job.repair.rootJobId !== context.id) return context.state
+        return withRound([...rounds, { record: job }], context.state.replies)
+      }
+      const round = rounds[index]
+      if (round === undefined) return context.state
+      if (job.stage === 'reply') {
+        if (!acceptsRemakeReply(round.record, job)) return context.state
+        return { ...context.state, replies: appendReply(context.state.replies, job) }
+      }
+      if (decideRemakeStatus(round.record, job) !== 'append') return context.state
+      rounds[index] = { ...round, record: job }
+      return withRound(rounds, context.state.replies)
     },
     buildViewNode(context) {
       if (context.state === undefined || context.start === undefined) return null
@@ -70,7 +101,7 @@ export function deliveryDefinition(): ConversationNodeDefinition<RemakeDeliveryR
     match(event) {
       const job = record(event)
       if (job === undefined || job.stage !== 'delivered') return null
-      return { id: job.jobId, role: 'start' }
+      return { id: rootJobId(job), role: 'start' }
     },
     start(_context, match) {
       const job = record(match.event)
@@ -79,12 +110,16 @@ export function deliveryDefinition(): ConversationNodeDefinition<RemakeDeliveryR
     },
     update(context, match) {
       const job = record(match.event)
-      return job?.stage === 'delivered' ? job : context.state
+      if (job?.stage !== 'delivered') return context.state
+      const currentVersion = context.state.deliveryVersion ?? 1
+      const incomingVersion = job.deliveryVersion ?? 1
+      return incomingVersion > currentVersion ? job : context.state
     },
     buildViewNode(context) {
       if (context.state === undefined || context.start === undefined) return null
       return {
-        key: context.key, kind: 'video-remake-delivery', id: context.id, target: 'chat', anchorSeq: context.start.event.seq,
+        key: context.key, kind: 'video-remake-delivery', id: context.id, target: 'chat',
+        anchorSeq: context.matches.at(-1)?.event.seq ?? context.start.event.seq,
         location: { kind: 'session' }, visibility: 'visible', data: context.state,
       }
     },

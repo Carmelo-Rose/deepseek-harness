@@ -133,6 +133,8 @@
 .statusTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; min-inline-size: 0; }
 .statusTitle > span { color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .statusDetails, .statusNotice { display: flex; align-items: start; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; }
+.statusActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.deliveryVersion { color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .statusContent { display: grid; gap: 6px; flex: 1 1 160px; min-inline-size: 0; }
 .statusNotes { display: grid; gap: 3px; }
 .statusNotes p { white-space: pre-wrap; }
@@ -194,6 +196,17 @@
   padding-block-start: 10px;
   border-block-start: 0.5px solid var(--dsw-alias-border-l2);
 }
+.repairForm {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+  padding-block-start: 10px;
+  border-block-start: 0.5px solid var(--dsw-alias-border-l2);
+}
+.repairForm > label { font-weight: 500; }
+.feedbackHint, .feedbackCount { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.feedbackCount { justify-self: end; font-variant-numeric: tabular-nums; }
+.repairForm [role='alert'] { color: var(--dsw-alias-state-error-primary); }
 .editFields {
   display: grid;
   gap: 12px;

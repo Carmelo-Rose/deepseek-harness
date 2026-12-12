@@ -3,7 +3,7 @@
 {"type":"sandbox/mode","data":{"mode":"danger-full-access"}}
 {"type":"approval/policy","data":{"policy":"never"}}
 {"type":"session/title","data":{"title":"视频复刻 - 1208","messageSeqs":[],"source":{"kind":"user"}}}
-{"type":"plugin:video-remake/status-v1","data":{"jobId":"{{id:1}}","mode":"product","stage":"submitted"},"ignorable":true}
-{"type":"plugin:video-remake/status-v1","data":{"jobId":"{{id:1}}","mode":"product","stage":"reply","replyId":"r-tenant-1","message":"Matching lighting now","repliedAt":"2026-12-08T12:05:00.000Z","sender":"jalen"},"ignorable":true}
-{"type":"plugin:video-remake/status-v1","data":{"jobId":"{{id:1}}","mode":"product","stage":"delivered","filename":"07-换产品-15秒.mp4","directory":"P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻"},"ignorable":true}
+{"type":"plugin:video-remake/status-v1","data":{"jobId":"f0ba0101-2ac4-4c5d-81a2-893f53cf3047","mode":"product","stage":"submitted","revision":1},"ignorable":true}
+{"type":"plugin:video-remake/status-v1","data":{"jobId":"f0ba0101-2ac4-4c5d-81a2-893f53cf3047","mode":"product","stage":"reply","revision":1,"replyId":"r-tenant-1","message":"Matching lighting now","repliedAt":"2026-12-08T12:05:00.000Z","sender":"jalen"},"ignorable":true}
+{"type":"plugin:video-remake/status-v1","data":{"jobId":"f0ba0101-2ac4-4c5d-81a2-893f53cf3047","mode":"product","stage":"delivered","revision":1,"deliveryVersion":1,"filename":"07-换产品-15秒.mp4","directory":"P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻"},"ignorable":true}
 {"type":"session/title","data":{"title":"Remake request test","messageSeqs":[],"source":{"kind":"user"}}}
