@@ -38,7 +38,7 @@ export const remakeStatusSchema = z.discriminatedUnion('stage', [
     filename: z.string().max(240).regex(/^.+\.mp4$/iu).regex(/^[^\\/:*?"<>|\u0000-\u001f]+$/u),
     directory,
   }),
-]).refine(record => {
+]).refine((record) => {
   const { repair } = record
   if (repair === undefined) return record.stage !== 'delivered' || (record.deliveryVersion ?? 1) === 1
   if (record.revision === undefined || record.jobId === repair.rootJobId || record.jobId === repair.baseJobId) return false

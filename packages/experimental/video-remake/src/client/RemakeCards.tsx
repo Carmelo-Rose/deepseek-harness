@@ -77,7 +77,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
   const rounds = storedRounds.map(round => round.record.jobId === localRound?.record.jobId
     && preferLocalRound(round, localRound) ? localRound : round)
   const localIsNew = localRound !== undefined && !storedRounds.some(round => round.record.jobId === localRound.record.jobId)
-  const visibleRounds = localIsNew && localRound !== undefined ? [...rounds, localRound] : rounds
+  const visibleRounds = localIsNew ? [...rounds, localRound] : rounds
   const latest = visibleRounds.at(-1) ?? { record: originalRecord }
   const root = visibleRounds[0]?.record ?? originalRecord
   const { record } = latest
@@ -177,7 +177,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
   }
   const feedbackFormCurrent = form === 'feedback' && canChangeFeedback && formJobId === jobId
     && formRevision === revision
-  const repairFormCurrent = form === 'repair' && canRepair && formBase !== undefined && latestResult !== undefined
+  const repairFormCurrent = form === 'repair' && canRepair && formBase !== undefined
     && formBase.jobId === latestResult.jobId && formBase.version === latestResult.deliveryVersion
   const canSubmitForm = form === 'feedback' ? feedbackFormCurrent : repairFormCurrent
   const finishAction = (): AbortController => {
@@ -253,8 +253,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     if (!canCancel) return
     const request = finishAction()
     try {
-      const result = await cancelRemake(jobId, revision, request.signal)
-      if (result.stage !== 'cancelled') throw new Error('video remake cancellation returned an invalid stage')
+      await cancelRemake(jobId, revision, request.signal)
       const cancelledRecord: RemakeStatusRecord = {
         jobId, mode: record.mode, stage: 'cancelled',
         ...(revision === undefined ? {} : { revision }),
@@ -330,18 +329,18 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     </div>}
     {editing && jobRecordView !== undefined ? <RemakeEditor view={jobRecordView} recordRevision={revision ?? 0}
       started={started || delivered || rejected || cancelled} {...{ readOnly, t }} onView={rememberView} onCancel={closeEditor}
-      onSaved={next => {
+      onSaved={(next) => {
         rememberView(next)
         setSaved(true)
         closeEditor()
       }} /> : null}
     {form !== null && <form className={css.repairForm} aria-label={t(form === 'repair' ? 'repairAction' : 'editFeedback')}
-      onSubmit={event => { void submitFeedback(event) }}>
+      onSubmit={(event) => { void submitFeedback(event) }}>
       <label htmlFor={`remake-feedback-${rootJobId}`}>{t('feedbackLabel')}</label>
       <textarea id={`remake-feedback-${rootJobId}`} className={css.editInput} rows={4} maxLength={2000} required
         disabled={busy || !canSubmitForm}
         aria-describedby={`remake-feedback-hint-${rootJobId} remake-feedback-count-${rootJobId}`}
-        value={feedback} onChange={event => { setFeedback(event.currentTarget.value); setActionError(undefined) }} />
+        value={feedback} onChange={(event) => { setFeedback(event.currentTarget.value); setActionError(undefined) }} />
       <p id={`remake-feedback-hint-${rootJobId}`} className={css.feedbackHint}>{t('feedbackHint')}</p>
       <span id={`remake-feedback-count-${rootJobId}`} className={css.feedbackCount}>{t('feedbackCount', { n: feedback.length })}</span>
       {!canSubmitForm && <p role="alert">{t(form === 'feedback' ? 'editLocked' : 'actionConflict')}</p>}
