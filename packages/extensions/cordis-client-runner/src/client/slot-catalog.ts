@@ -4460,6 +4460,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-conversation ToolShortcutsNotice id \'composer-shortcuts-notice\'',
       'client-ui-file-drag FileDragFeedback id \'file-drag.feedback\'',
       'client-ui-image2 Image2TemplateSaveToast id \'image2.template-save-toast\'',
+      'client-ui-model-selection ModelSelectionRevokedToast id \'model-selection-revoked\'',
       'client-ui-open-in-app OpenInAppToast id \'open-in-app.toast\'',
       'client-ui-plugin-manager PluginRefreshToast id \'plugin-manager.refresh-toast\'',
       'client-ui-release-notes ReleaseNotesOverlay id \'release-notes\'',

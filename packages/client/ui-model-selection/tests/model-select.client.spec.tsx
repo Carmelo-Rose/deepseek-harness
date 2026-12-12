@@ -39,6 +39,7 @@ const reasoning = {
 
 function state(overrides: Partial<ModelDirectoryState> = {}): ModelDirectoryState {
   return {
+    selectionEnabled: true,
     current: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
     routable: true,
     groups: [{
@@ -488,6 +489,21 @@ describe('ModelSelect reasoning effort', () => {
       locked={false}
       available={false}
       directory={createSnapshotStore(state())}
+      load={load} resolveText={resolveText}
+      select={vi.fn().mockResolvedValue(undefined)}
+      t={t}
+    />)
+
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it.each([null, false] as const)('hides model selection until the Host confirms it is available (%s)', (selectionEnabled) => {
+    const load = vi.fn()
+    render(<ModelSelect renderSlot={renderLabel}
+      locked={false}
+      available
+      directory={createSnapshotStore(state({ selectionEnabled }))}
       load={load} resolveText={resolveText}
       select={vi.fn().mockResolvedValue(undefined)}
       t={t}

@@ -4,6 +4,9 @@
  * catalog injection, unavailable-model refusals, and the prompt-assembly
  * boundary for a running selection change.
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { AgentModel, modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
 import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -176,6 +179,61 @@ function currentSelection(ctx: Context, sessionId: SessionId) {
 }
 
 describe('Web session model selection', () => {
+  it('filters by exact tenant routes, never saves a Session choice as default and rejects stale selections', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    const dir = mkdtempSync(join(tmpdir(), 'tenant-models-'))
+    const path = join(dir, 'choices.json')
+    const published = join(dir, 'published.json')
+    const a = { provider: 'qianwen', model: 'a' }
+    const b = { provider: 'qianwen-plan', model: 'b' }
+    const c = { provider: 'qianwen-plan', model: 'c' }
+    const save = vi.fn()
+    vi.stubEnv('DSH_CONVERSATION_SELECTION_FILE', path)
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_GATEWAY_ADMIN', 'false')
+    vi.stubEnv('DSH_MODEL_ROUTING_FILE', published)
+    vi.stubEnv('DSH_CONVERSATION_DEPLOYMENTS_FILE', undefined)
+    const update = (models: typeof a[] | null, defaultModel: typeof a | null) =>
+      writeFileSync(path, JSON.stringify({ version: 1, global: [b, a], tenants: { alice: { models, defaultModel } } }))
+    try {
+      ctx.llm.registerAdapter(['baoluo-qianwen', 'baoluo-qianwen-plan'], new CatalogAdapter('Managed', []))
+      const remote = await createSessionTestRemote(ctx, {
+        cwd: dir, defaultModelSelection: () => ({ provider: 'old', model: 'old' }), saveDefaultModelSelection: save,
+      })
+      writeFileSync(published, JSON.stringify({ version: 1, routes: { conversation: a } }))
+      expect((await buildModelCatalog(ctx)).tenantSelection).toBe('disabled')
+      expect(await remote.selectModel({ sessionId, provider: 'baoluo-qianwen', model: 'a' }))
+        .toMatchObject({ ok: false, error: { code: 'session/model-unavailable' } })
+      update(null, null)
+      expect(await buildModelCatalog(ctx)).toMatchObject({
+        tenantSelection: 'enabled', default: { provider: 'baoluo-qianwen', model: 'a' },
+        routableProviders: ['baoluo-qianwen', 'baoluo-qianwen-plan'],
+      })
+      update([c, b], null)
+      expect((await buildModelCatalog(ctx)).default.model).toBe('c')
+      update([c, b], b)
+      const catalog = await buildModelCatalog(ctx)
+      expect(catalog.default.model).toBe('b')
+      expect(catalog.groups.flatMap(group => group.models.map(model => model.id))).toEqual(['c', 'b'])
+      const select = (provider: string) => remote.selectModel({ sessionId, provider, model: 'c' })
+      expect(await select('baoluo-qianwen')).toMatchObject({ ok: false })
+      expect(await select('baoluo-qianwen-plan')).toMatchObject({ ok: true })
+      expect(agent.model.current()?.model).toBe('c')
+      expect(save).not.toHaveBeenCalled()
+      update(null, null)
+      expect(await select('baoluo-qianwen-plan')).toMatchObject({ ok: false })
+      vi.stubEnv('DSH_GATEWAY_USER', 'bob')
+      expect((await buildModelCatalog(ctx)).tenantSelection).toBe('disabled')
+      vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+      update([], null)
+      await expect(buildModelCatalog(ctx)).rejects.toThrow('Missing conversation choices')
+    } finally {
+      vi.unstubAllEnvs()
+      await ctx.fiber.dispose()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('validates an ordered image batch before persisting any member', async () => {
     const { ctx, agent, sessionId } = await harness()
     const validateImage = vi.fn((_input: { data: Uint8Array }) => Promise.resolve())

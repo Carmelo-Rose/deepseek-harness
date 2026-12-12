@@ -1334,6 +1334,27 @@ Types: [SessionId](core.md)
 
 Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
 
+<a id="api-sessionmodel-selection-revoked--emit"></a>
+
+#### `api-session/model-selection-revoked` — emit
+
+A revoked conversation choice was replaced before the next turn.
+
+```ts cordis-catalog
+/**
+ * A revoked conversation choice was replaced before the next turn.
+ * @mode emit
+ * @param sessionId - affected Session identity.
+ * @param previous - revoked selection.
+ * @param selected - replacement selected for this turn.
+ */
+'api-session/model-selection-revoked'(sessionId: SessionId, previous: ModelSelection, selected: ModelSelection): void
+```
+
+Types: [ModelSelection](core.md) · [SessionId](core.md)
+
+Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
+
 <a id="api-sessionremoved--emit"></a>
 
 #### `api-session/removed` — emit

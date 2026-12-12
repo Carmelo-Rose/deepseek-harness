@@ -150,6 +150,14 @@ export function ModelSelect(
   const { pending } = state
   const busy = pending !== null
 
+  useEffect(() => {
+    if (state.selectionEnabled === true) return
+    setOpen(false)
+    setPane('root')
+    setQuery('')
+    setHighlightedIndex(null)
+  }, [state.selectionEnabled])
+
   const reload = (): void => {
     lastActionRef.current = 'load'
     load()
@@ -214,7 +222,7 @@ export function ModelSelect(
     }
   }, [open, pane, activeModelIndex, visibleModels])
 
-  if (!available) return null
+  if (!available || state.selectionEnabled !== true) return null
 
   const show = (): void => {
     setSelectionFocus(false)
