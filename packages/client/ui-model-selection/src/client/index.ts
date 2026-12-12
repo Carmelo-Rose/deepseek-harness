@@ -124,9 +124,11 @@ export function apply(ctx: ClientContext): void {
   ctx.plugin(ModelDirectoryResolver)
 
   const revokedToast = createModelSelectionRevokedToastSource()
-  ctx.effect(() => ctx.remote.$on('api-session/model-selection-revoked', (_sessionId, _previous, selected) => {
-    revokedToast.report(ctx.modelDirectories.modelNameFor(selected))
-  }), 'ui-model-selection: revoked model notice')
+  ctx.inject(['modelDirectories'], (scope: ClientContext) => {
+    scope.effect(() => scope.remote.$on('api-session/model-selection-revoked', (_sessionId, _previous, selected) => {
+      revokedToast.report(scope.modelDirectories.modelNameFor(selected))
+    }), 'ui-model-selection: revoked model notice')
+  })
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'model-selection-revoked', locale: NS,
     inject: () => ({ hooks: revokedToast.hooks, dismiss: revokedToast.dismiss }),
