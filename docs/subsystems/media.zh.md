@@ -226,11 +226,11 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
 @Remote('regenerate') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>
 
 /**
- * Re-run one slot of a job in place: same prompt, ratio, and references,
+ * Collect an unconfirmed accepted task or re-run a failed slot in place:
  * merged back into that job's own snapshot, session events, and history row,
  * so a hole in the grid fills instead of a second card appearing. Serialized
  * per job id, so two retries of one job never interleave checkpoints. An
- * optional `model` override runs this one slot on a different model+quality
+ * optional `model` override runs a new attempt on a different model+quality
  * than the job's own (a downgrade retry away from an unstable model); the
  * merged slot then carries that override so the grid can show which model
  * actually produced it.
@@ -360,8 +360,9 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * Collect one vendor task an earlier process submitted but never collected:
  * poll its result and commit the image, without ever submitting a new
  * generate. The run has one slot; a task the vendor no longer answers ends
- * failed when its collection budget runs out. An expired original deadline
- * permits one bounded result query; a pending task retains its id and fails.
+ * failed when its collection budget runs out unless continuous collection
+ * was requested. An expired original deadline permits one bounded query per
+ * collection attempt.
  * @param request - the checkpointed task id and the model it ran with.
  * @param options - hard cancellation, progress and the original deadline.
  *   An expired deadline permits one result query and an image download under
@@ -382,6 +383,26 @@ async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise
 ```
 
 Types: [ImageAttachmentRef](attachment.zh.md)
+
+Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
+
+<a id="ctximagelogoremoval--imagelogoremoval"></a>
+
+### `ctx.imageLogoRemoval` — `ImageLogoRemoval`
+
+Optional processor for the fixed red corner logo on admitted images.
+
+```ts cordis-catalog
+/**
+ * Remove the corner logo, or reject if it cannot be removed confidently.
+ * @param input - verified attachment bytes and their media type.
+ * @param signal - cancels queued or in-flight repair.
+ * @returns encoded image bytes and their media type.
+ */
+remove(input: { readonly data: Uint8Array; readonly mediaType: ImageMediaType }, signal: AbortSignal): Promise<{ readonly data: Uint8Array readonly mediaType: 'image/png' | 'image/jpeg' }>
+```
+
+Types: [ImageMediaType](attachment.zh.md)
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 

@@ -83,7 +83,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const [copyFeedback, setCopyFeedback] = useState<'copied' | 'copyFailed'>()
   const [startedRevision, setStartedRevision] = useState<number>()
   const [startBusy, setStartBusy] = useState(false)
-  const [startFeedback, setStartFeedback] = useState<{ revision: number; message: 'startFailed' | 'startChanged' }>()
+  const [startFeedback, setStartFeedback] = useState<{ revision: number; kind: 'startFailed' | 'startChanged' }>()
   const [eraseBackend, setEraseBackend] = useState<'server' | 'local'>('server')
   const [deliveryFeedback, setDeliveryFeedback] = useState<DeliveryFeedback>()
   const [confirmReject, setConfirmReject] = useState(false)
@@ -251,20 +251,20 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
         body: JSON.stringify({ revision }), signal: request.signal,
       })
       if (!response.ok) {
-        setStartFeedback({ revision, message: response.status === 409 ? 'startChanged' : 'startFailed' })
+        setStartFeedback({ revision, kind: response.status === 409 ? 'startChanged' : 'startFailed' })
         return
       }
       const result: unknown = await response.json()
       if (typeof result !== 'object' || result === null || !('revision' in result) || result.revision !== revision
         || !('stage' in result) || result.stage !== 'claimed') {
-        setStartFeedback({ revision, message: 'startFailed' })
+        setStartFeedback({ revision, kind: 'startFailed' })
         return
       }
       if (request.signal.aborted) return
       setStartedRevision(revision)
       await copyTask()
     } catch {
-      if (!request.signal.aborted) setStartFeedback({ revision, message: 'startFailed' })
+      if (!request.signal.aborted) setStartFeedback({ revision, kind: 'startFailed' })
     } finally {
       pending.current = undefined
       if (!request.signal.aborted) setStartBusy(false)
@@ -329,7 +329,7 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
               : <Button variant="primary" disabled={!canDeliver || startBusy || deliveryBusy || confirmReject || rejectionBusy}
                 onClick={() => { void submitDelivery() }}>{t(status === 'prepared' ? 'deliverPrepared' : 'deliver')}</Button>}
             {!started && startFeedback !== undefined && startFeedback.revision === revision
-              && <span role="status" className={css.meta}>{t(startFeedback.message)}</span>}
+              && <span role="status" className={css.meta}>{t(startFeedback.kind)}</span>}
             {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
           </div>}
           {task.notes !== '' && <div className={css.noteGroup}>

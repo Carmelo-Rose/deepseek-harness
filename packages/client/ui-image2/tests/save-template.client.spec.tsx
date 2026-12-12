@@ -450,6 +450,7 @@ function renderDock(options: {
     actions: options.historyStaysOpen === true
       ? { ...store.actions, setHistoryOpen: () => undefined }
       : store.actions,
+    useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
     useToolFocus: bindSnapshotSelector(focus),
     useSubjectPanel: bindSnapshotSelector(createSnapshotStore(false)),
     useSavedTemplates: bindSnapshotSelector(createSnapshotStore({

@@ -668,7 +668,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/job-end': Image2JobEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:923`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:926`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -682,7 +682,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/job-progress': Image2JobEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:918`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:921`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -696,7 +696,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/job-start': Image2JobEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:913`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:916`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2layers--log-only"></a>
 
@@ -710,7 +710,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/layers': Image2LayerSplit
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:933`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:936`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -724,7 +724,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'image2/split': Image2SplitEventData
 ```
 
-来源：[`packages/media/image2-mode/src/types.ts:928`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:931`](../packages/media/image2-mode/src/types.ts)
 
 ### `inventory/*`
 
@@ -5501,7 +5501,7 @@ SHA-256: `9cf9a8041917852fc28ce5ce7072aec8c53aa0a1b81a93f11acdd58c60a08977`
 
 SHA-256: `847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3`
 
-来源：[`packages/media/image2-mode/src/types.ts:947`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:950`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5520,7 +5520,7 @@ SHA-256: `847f15ae7595055c7d7fdd6c3dc1d36426dd32a1b7eb91416a1f417e60f202f3`
 
 SHA-256: `d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2`
 
-来源：[`packages/media/image2-mode/src/types.ts:884`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:887`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5841,7 +5841,7 @@ SHA-256: `f2624ba1003ee2fd1d0deba21daf92ee49363de3737dcdf79f2058ee25b429f1`
 
 SHA-256: `df07ab45f568a0b907101a9aeb5029d80a2f7535337425ab1e7a6f1b8edd3299`
 
-来源：[`packages/media/image2-mode/src/types.ts:896`](../packages/media/image2-mode/src/types.ts)
+来源：[`packages/media/image2-mode/src/types.ts:899`](../packages/media/image2-mode/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

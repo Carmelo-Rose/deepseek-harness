@@ -1989,7 +1989,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'retrySlot\') async retrySlot(request: Image2RetrySlotRequest): Promise<Image2RetrySlotResult>',
-        description: 'Re-run one slot of a job in place: same prompt, ratio, and references, merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints. An optional `model` override runs this one slot on a different model+quality than the job\'s own (a downgrade retry away from an unstable model); the merged slot then carries that override so the grid can show which model actually produced it.',
+        description: 'Collect an unconfirmed accepted task or re-run a failed slot in place: merged back into that job\'s own snapshot, session events, and history row, so a hole in the grid fills instead of a second card appearing. Serialized per job id, so two retries of one job never interleave checkpoints. An optional `model` override runs a new attempt on a different model+quality than the job\'s own (a downgrade retry away from an unstable model); the merged slot then carries that override so the grid can show which model actually produced it.',
         parameters: [{ name: 'request', description: 'live Session, job identity, slot position, and optional model override.' }],
         returns: 'the merged terminal snapshot, or the addressed miss.',
       },
@@ -2081,7 +2081,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun',
-        description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed when its collection budget runs out. An expired original deadline permits one bounded result query; a pending task retains its id and fails.',
+        description: 'Collect one vendor task an earlier process submitted but never collected: poll its result and commit the image, without ever submitting a new generate. The run has one slot; a task the vendor no longer answers ends failed when its collection budget runs out unless continuous collection was requested. An expired original deadline permits one bounded query per collection attempt.',
         parameters: [{ name: 'request', description: 'the checkpointed task id and the model it ran with.' }, { name: 'options', description: 'hard cancellation, progress and the original deadline. An expired deadline permits one result query and an image download under a fresh configured timeout; no polling follows. Omit deadline to use the configured collection budget.' }],
         returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
       },
@@ -2090,6 +2090,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Split one stored image into an opaque background and aligned transparent foregrounds. Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.',
         parameters: [{ name: 'source', description: 'admitted source image to send to Nano Banana 3.' }, { name: 'signal', description: 'optional cancellation for the request and attachment read.' }],
         returns: 'committed layers in back-to-front order and the provider that rendered them.',
+      },
+    ],
+  },
+  {
+    key: 'imageLogoRemoval',
+    summary: 'Optional processor for the fixed red corner logo on admitted images.',
+    description: 'Optional processor for the fixed red corner logo on admitted images.',
+    methods: [
+      {
+        signature: 'remove(input: { readonly data: Uint8Array; readonly mediaType: ImageMediaType }, signal: AbortSignal): Promise<{ readonly data: Uint8Array readonly mediaType: \'image/png\' | \'image/jpeg\' }>',
+        description: 'Remove the corner logo, or reject if it cannot be removed confidently.',
+        parameters: [{ name: 'input', description: 'verified attachment bytes and their media type.' }, { name: 'signal', description: 'cancels queued or in-flight repair.' }],
+        returns: 'encoded image bytes and their media type.',
       },
     ],
   },
@@ -8294,7 +8307,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2GenerateRequest',
-    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly returnOnStart?: boolean;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n    readonly inspiration?: Image2InspirationUse;\n}',
+    declaration: 'export interface Image2GenerateRequest {\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt?: string;\n    readonly model?: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2VariantCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly returnOnStart?: boolean;\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly images?: readonly Image2GenerateImage[];\n    readonly inspiration?: Image2InspirationUse;\n    readonly logoOperation?: Image2LogoOperation;\n}',
   },
   {
     name: 'Image2GenerateResult',
@@ -8310,7 +8323,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2HistoryItem',
-    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2SlotCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly eachImage?: true;\n    readonly favorite: boolean;\n}',
+    declaration: 'export interface Image2HistoryItem {\n    readonly jobId: Image2JobId;\n    readonly createdAt: number;\n    readonly sessionId: SessionId;\n    readonly needsSessionSync?: true;\n    readonly meteringRequired?: boolean;\n    readonly prompt: string;\n    readonly generationPrompt: string;\n    readonly model: Image2ModelSelection;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2SlotCount;\n    readonly includeReferenceModels?: boolean;\n    readonly referenceModels?: readonly Image2ReferenceModelChoice[];\n    readonly snapshot: Image2JobSnapshot;\n    readonly references: readonly ImageAttachmentRef[];\n    readonly slotMasterCount?: Image2VariantCount;\n    readonly inspiration?: Image2InspirationUse;\n    readonly eachImage?: true;\n    readonly favorite: boolean;\n}',
   },
   {
     name: 'Image2InspirationUse',
@@ -8326,7 +8339,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2JobSlot',
-    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\' | \'quota\';\n    readonly errorDetail?: string;\n    readonly model?: Image2ModelSelection;\n    readonly taskId?: string;\n}',
+    declaration: 'export interface Image2JobSlot {\n    readonly index: number;\n    readonly status: \'generating\' | \'retrying\' | \'succeeded\' | \'failed\';\n    readonly attempt: number;\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\' | \'quota\';\n    readonly errorDetail?: string;\n    readonly errorCode?: ImageGenerationErrorCode;\n    readonly meteringId?: string;\n    readonly meteringRequired?: boolean;\n    readonly model?: Image2ModelSelection;\n    readonly taskId?: string;\n}',
   },
   {
     name: 'Image2JobSnapshot',
@@ -8362,11 +8375,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2ListTemplatesValue',
-    declaration: 'export interface Image2ListTemplatesValue {\n    readonly items: readonly Image2SavedTemplate[];\n    readonly order: Image2TemplateOrder;\n}',
+    declaration: 'export interface Image2ListTemplatesValue {\n    readonly items: readonly Image2SavedTemplate[];\n    readonly order: Image2TemplateOrder;\n    readonly logoRemovalAvailable?: boolean;\n}',
   },
   {
     name: 'Image2ListValue',
     declaration: 'export interface Image2ListValue {\n    readonly items: readonly Image2HistoryItem[];\n}',
+  },
+  {
+    name: 'Image2LogoOperation',
+    declaration: 'export type Image2LogoOperation = typeof IMAGE2_MINISO_LOGO_OPERATION | typeof IMAGE2_REMOVE_LOGO_OPERATION;',
   },
   {
     name: 'Image2ModelAxes',
@@ -8390,7 +8407,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2ReferenceModelResult',
-    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\' | \'quota\';\n    readonly errorDetail?: string;\n    readonly taskId?: string;\n}',
+    declaration: 'export interface Image2ReferenceModelResult {\n    readonly model: Image2ReferenceModelChoice;\n    readonly status: \'generating\' | \'succeeded\' | \'failed\';\n    readonly image?: ImageAttachmentRef;\n    readonly error?: string;\n    readonly errorSource?: \'vendor\' | \'local\' | \'quota\';\n    readonly errorDetail?: string;\n    readonly errorCode?: ImageGenerationErrorCode;\n    readonly meteringId?: string;\n    readonly meteringRequired?: boolean;\n    readonly taskId?: string;\n}',
   },
   {
     name: 'Image2RegenerateRequest',
@@ -8534,7 +8551,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageGenerationRunOptions',
-    declaration: 'export interface ImageGenerationRunOptions {\n    readonly partOfBatch?: boolean;\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
+    declaration: 'export interface ImageGenerationRunOptions {\n    readonly partOfBatch?: boolean;\n    readonly keepCollectingAccepted?: boolean;\n    readonly signal?: AbortSignal;\n    readonly onUpdate?: (snapshot: ImageGenerationSnapshot) => void;\n    readonly deadline?: number;\n    readonly onBeforeSubmit?: (slotIndex: number, attempt: number) => Promise<void>;\n    readonly onTaskAccepted?: (checkpoint: ImageGenerationTaskCheckpoint) => Promise<void>;\n}',
   },
   {
     name: 'ImageGenerationSlot',

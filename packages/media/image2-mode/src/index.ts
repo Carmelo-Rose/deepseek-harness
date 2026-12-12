@@ -915,6 +915,52 @@ export class Image2ModeService extends TypertRemoteService {
     if (slot.meteringId !== undefined) await this.meterOutput(slot.meteringId, image2Charges(selection), required)
   }
 
+  /**
+   * Persist every newly succeeded slot of a running job once its opening row
+   * write settles. Each slot is written at most once, and a failed write is
+   * only logged: the terminal path awaits the same promises before closing.
+   * @param jobId - the job whose history row receives each slot image.
+   * @param snapshot - checkpoint read for its succeeded slots.
+   * @param selection - model selection the job meters these images with.
+   * @param meteringRequired - whether this job meters its outputs.
+   * @param opened - the opening history write every slot write waits for.
+   * @param completedWrites - slot writes already started, keyed by slot index.
+   */
+  private checkpointSucceededSlots(
+    jobId: Image2JobId, snapshot: Image2JobSnapshot, selection: Image2ModelSelection,
+    meteringRequired: boolean, opened: Promise<void>, completedWrites: Map<number, Promise<void>>,
+  ): void {
+    for (const slot of snapshot.slots) {
+      if (slot.status !== 'succeeded' || completedWrites.has(slot.index)) continue
+      const write = opened.then(() => this.checkpointCompletedSlot(jobId, slot, selection, meteringRequired))
+      completedWrites.set(slot.index, write)
+      void write.catch((error: unknown) => { this.ctx.logger.warn(`image2: output checkpoint ${jobId} failed: ${String(error)}`) })
+    }
+  }
+
+  /**
+   * Build one stored row's Session event payload at a given checkpoint, so a
+   * retried slot publishes the event its own run would have appended.
+   * @param jobId - the addressed job the event names.
+   * @param row - the stored run fields the event replays.
+   * @param snapshot - checkpoint to publish with the event.
+   * @returns the immutable event payload.
+   */
+  private storedJobEventData(jobId: Image2JobId, row: Image2HistoryItem, snapshot: Image2JobSnapshot): Image2JobEventData {
+    return image2JobEventDataOf({
+      jobId,
+      prompt: row.prompt,
+      ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
+      model: row.model,
+      ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
+      ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
+      aspectRatio: row.aspectRatio,
+      variants: row.variants,
+      ...row.eachImage === true ? { eachImage: true as const } : {},
+      snapshot,
+    })
+  }
+
   /** Open and own the workspace-level Image2 history and saved-template domains. */
   protected async [Service.init](): Promise<void> {
     const history = await this.ctx.storageDomain.open(image2HistoryDomainSpec)
@@ -1398,12 +1444,7 @@ export class Image2ModeService extends TypertRemoteService {
           return
         }
         session.append('image2/job-progress', payload(checkpoint))
-        for (const slot of checkpoint.slots) {
-          if (slot.status !== 'succeeded' || completedWrites.has(slot.index)) continue
-          const write = opened.then(() => this.checkpointCompletedSlot(jobId, slot, selection, meteringRequired))
-          completedWrites.set(slot.index, write)
-          void write.catch((error: unknown) => { this.ctx.logger.warn(`image2: output checkpoint ${jobId} failed: ${String(error)}`) })
-        }
+        this.checkpointSucceededSlots(jobId, checkpoint, selection, meteringRequired, opened, completedWrites)
       },
     })
     this.liveJobs.set(jobId, run)
@@ -1570,12 +1611,7 @@ export class Image2ModeService extends TypertRemoteService {
           onUpdate: (source) => {
             main = snapshotOf(source, jobId, meteringRequired)
             progress()
-            for (const slot of main.slots) {
-              if (slot.status !== 'succeeded' || completedWrites.has(slot.index)) continue
-              const write = opened.then(() => this.checkpointCompletedSlot(jobId, slot, selection, meteringRequired))
-              completedWrites.set(slot.index, write)
-              void write.catch((error: unknown) => { this.ctx.logger.warn(`image2: output checkpoint ${jobId} failed: ${String(error)}`) })
-            }
+            this.checkpointSucceededSlots(jobId, main, selection, meteringRequired, opened, completedWrites)
           },
         })
         activeRuns.add(run)
@@ -1754,18 +1790,7 @@ export class Image2ModeService extends TypertRemoteService {
             succeeded: slots.filter(entry => entry.status === 'succeeded').length,
             failed: slots.filter(entry => entry.status === 'failed').length,
           })
-          const data = image2JobEventDataOf({
-            jobId: request.jobId,
-            prompt: row.prompt,
-            ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
-            model: row.model,
-            ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
-            ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
-            aspectRatio: row.aspectRatio,
-            variants: row.variants,
-            ...row.eachImage === true ? { eachImage: true as const } : {},
-            snapshot,
-          })
+          const data = this.storedJobEventData(request.jobId, row, snapshot)
           await table.put(request.jobId, Object.freeze({ ...row, snapshot, needsSessionSync: true as const, meteringRequired }))
           if (replacement.status === 'succeeded') await this.meterOutput(meteringId, image2Charges(selection), priorRequired)
           session.append(replacement.status === 'generating' ? 'image2/job-progress' : 'image2/job-end', data)
@@ -1791,18 +1816,7 @@ export class Image2ModeService extends TypertRemoteService {
       const slotModel = override !== undefined || selection !== row.model ? selection : undefined
       const inspiration = hasTransparentTemplateGrant(row.model, row.inspiration) ? row.inspiration : undefined
       const resolved = resolveImage2Model(selection)
-      const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => image2JobEventDataOf({
-        jobId: request.jobId,
-        prompt: row.prompt,
-        ...row.generationPrompt === row.prompt ? {} : { generationPrompt: row.generationPrompt },
-        model: row.model,
-        ...row.includeReferenceModels === true ? { includeReferenceModels: true } : {},
-        ...row.referenceModels === undefined ? {} : { referenceModels: row.referenceModels },
-        aspectRatio: row.aspectRatio,
-        variants: row.variants,
-        ...row.eachImage === true ? { eachImage: true as const } : {},
-        snapshot,
-      })
+      const payload = (snapshot: Image2JobSnapshot): Image2JobEventData => this.storedJobEventData(request.jobId, row, snapshot)
       const quotaDenial = this.admitEntitlements(selection, 1, false, inspiration)
       if (quotaDenial !== undefined) {
         const denied = mergeSlot(row.snapshot, request.index, quotaDeniedSnapshot(1, selection, quotaDenial), slotModel)

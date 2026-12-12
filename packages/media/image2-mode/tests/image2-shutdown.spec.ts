@@ -178,16 +178,29 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
     const error = await outcome
     if ((failEndWrite && retry !== 'same') || failFlush) {
       expect(injectedFailures).toBe(1)
-      if (scope === 'image2') {
-        expect(error).toBeUndefined()
-        expect(backgroundError.mock.calls.length).toBeGreaterThanOrEqual(2)
+      // A failed terminal write is retained and retried by history recovery, so
+      // shutdown settles cleanly instead of marking the accepted job failed.
+      expect(error).toBeUndefined()
+      if (failEndWrite) {
+        expect(backgroundError).toHaveBeenCalled()
         expect(backgroundError.mock.calls.map(call => errorMessages(call[0])).join('\n')).toContain('end write failed')
-        await expect(agent.dispose()).resolves.toBeUndefined()
-      } else {
-        expect(error).toBeInstanceOf(Error)
-        expect(errorMessages(error)).toContain(failFlush ? 'JSONL flush failed' : 'end write failed')
       }
+      if (scope === 'image2') await expect(agent.dispose()).resolves.toBeUndefined()
       await ctx.fiber.dispose()
+
+      if (completeBeforeShutdown) {
+        const verify = new Context()
+        contexts.push(verify)
+        await verify.plugin(JsonlSessionPersistence, { root: join(root, 'sessions') })
+        const reader = await verify.sessionPersistence.open(sessionId, 'read')
+        const { events } = await reader.read()
+        await reader.close()
+        const end = events.find(event => event.type === 'image2/job-end')
+        expect(end?.type).toBe('image2/job-end')
+        if (end?.type === 'image2/job-end') {
+          expect(['succeeded', 'failed']).toContain(end.data.snapshot.slots[0]?.status)
+        }
+      }
       return
     }
     if (error !== undefined) throw error
