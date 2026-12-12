@@ -100,7 +100,7 @@ One `image2/split` event records each committed cut: a branded `splitId`, the so
 
 ## Split an image into layers
 
-In Image2, choose Split layers on an existing result or choose Upload an image to split from the Image2 menu. Both entries send one source image to `splitLayers`. The Host applies the Nano Banana 3 2K entitlement, checks the transparency of the returned layers, and saves an aligned stack. The viewer can switch among the source, the composite, and individual layers, with PNG export for each layer. An ignorable `image2/layers` event records the stack and its provider so the result can be reopened in the Session. Split panels crops a collage into its constituent panels.
+In Image2, choose Split layers on an existing result, or choose Split layers on the composer shortcut row and upload an image. Both entries send one source image to `splitLayers`. The Host applies the Nano Banana 3 2K entitlement, checks the transparency of the returned layers, and saves an aligned stack. The main page shows that stack in the conversation: the reader switches among the source, the composite, and individual layers, and exports each layer as PNG. A split that is still running or has failed stays on the main page above the composer. An ignorable `image2/layers` event records the stack and its provider so the result remains after a reload. Split panels crops a collage into its constituent panels.
 
 <a id="model-experience"></a>
 ## Model Experience

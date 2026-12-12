@@ -25,7 +25,7 @@ import {
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
-import { useImage2Layers, type SplitImage2Layers } from './Image2Layers.tsx'
+import type { SplitImage2Layers } from './Image2Layers.tsx'
 import { IMAGE2_DEFAULT_MODEL, image2RatioShape } from './constants.ts'
 import { image2ModelLabel } from './models.ts'
 import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
@@ -834,7 +834,6 @@ export function Image2SlotGallery({
     }]), [selectionScope, slots])
   const { openAt, lightbox } = useGalleryLightbox(committed, loadImage, t)
   const { begin: beginSplit, dialog: splitDialog } = useImage2SplitFlow(split, loadImage, t)
-  const layerFlow = useImage2Layers(loadImage, t)
   const localSelected = useMemo((): GallerySelectionItem[] => committed
     .filter(entry => localKeys.has(entry.key))
     .map(entry => ({
@@ -900,9 +899,7 @@ export function Image2SlotGallery({
                 recordUiAction('image2', 'storyboard', selectionScope)
                 beginSplit(image)
               }}
-              onSplitLayers={splitLayers === undefined ? undefined : (image) => {
-                layerFlow.start(() => splitLayers(image))
-              }}
+              onSplitLayers={splitLayers}
               onDownload={() => { recordUiAction('image2', 'download', selectionScope) }}
               {...onRegenerate === undefined
                 ? {}
@@ -951,7 +948,6 @@ export function Image2SlotGallery({
       </div>
       {lightbox}
       {splitDialog}
-      {layerFlow.dialog}
     </div>
   )
 }

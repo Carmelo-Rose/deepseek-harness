@@ -13,7 +13,7 @@ import {
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/composer-shortcuts-settings/shortcuts.expected.md', import.meta.url))
-const DEFAULTS = ['image2', 'image-to-prompt', 'video-to-prompt']
+const DEFAULTS = ['image2', 'image2-layer-split', 'image-to-prompt', 'video-to-prompt']
 
 async function settings(page: Page) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -179,11 +179,11 @@ it.skipIf(webSnapshotMode() === 'record')('keeps tenant-denied default pins out 
     await expect.poll(async () => yaml.load(await readFile(settingsPath, 'utf8'))).toContainEqual(
       expect.objectContaining({
         id: 'ui-conversation',
-        config: { pinnedToolIds: ['image2', 'video-to-prompt'] },
+        config: { pinnedToolIds: ['image2', 'image2-layer-split', 'video-to-prompt'] },
       }),
     )
     expect(scaffold.ctx.settings.describe().find(row => row.ns === 'ui-conversation')?.value)
-      .toMatchObject({ pinnedToolIds: ['image2', 'video-to-prompt'] })
+      .toMatchObject({ pinnedToolIds: ['image2', 'image2-layer-split', 'video-to-prompt'] })
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect.poll(() => visibleTools(page)).toEqual([])
     await expectDeniedToolsHidden(page)

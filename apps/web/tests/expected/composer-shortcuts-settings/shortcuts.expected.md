@@ -23,6 +23,9 @@
       - text: Reverse video
       - switch "Remove Reverse video from the composer" [checked]
     - listitem:
+      - text: Split layers
+      - switch "Remove Split layers from the composer" [checked]
+    - listitem:
       - text: Trim spoken pauses
       - switch "Pin Trim spoken pauses to the composer"
   - button "Restore defaults"

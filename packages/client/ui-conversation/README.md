@@ -80,7 +80,7 @@ The composer measures its expanded control groups after size, content, visibilit
 
 Composer tools occupy one shortcut row; pinned tools that do not fit and unpinned tools open from **More**. A focused unpinned tool stays visible until its mode exits, and overflowed tools remain mounted. When a composer-tool entry declares a localized `tag`, **More** and the **Shortcuts** list under **Settings → Preferences** show it in the idle chip's status capsule; entries without a `tag` stay unlabeled.
 
-Composer pins persist in the Host-backed Conversation setting `pinnedToolIds`. The Web composition defaults to `image2`, `image-to-prompt`, and `video-to-prompt`; users change pins under **Settings → Preferences → Shortcuts**, and Restore defaults removes the saved override. The Preferences section also renders rows registered in `settings.preferences.item` above the shortcut toggles. Composer, More, and Shortcuts list only currently mounted, tenant-authorized tools; saved IDs remain in `pinnedToolIds` while their tools are unavailable.
+Composer pins persist in the Host-backed Conversation setting `pinnedToolIds`. The Web composition defaults to `image2`, `image2-layer-split`, `image-to-prompt`, and `video-to-prompt`; users change pins under **Settings → Preferences → Shortcuts**, and Restore defaults removes the saved override. The Preferences section also renders rows registered in `settings.preferences.item` above the shortcut toggles. Composer, More, and Shortcuts list only currently mounted, tenant-authorized tools; saved IDs remain in `pinnedToolIds` while their tools are unavailable.
 
 The context meter follows the [statistics-control radius](../../../docs/ui-radius.md#radius-scale).
 
