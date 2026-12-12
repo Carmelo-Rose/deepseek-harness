@@ -100,9 +100,11 @@ it('isolates Session choices and replaces a revoked choice on the next turn with
   const route = join(dir, 'route.json')
   const a = { provider: 'qianwen', model: 'a' }
   const b = { provider: 'qianwen-plan', model: 'b' }
-  const update = (global: typeof a[]) => writeFileSync(choices, JSON.stringify({
-    version: 1, global, tenants: { alice: { models: null, defaultModel: null } },
-  }))
+  const update = (global: typeof a[]): void => {
+    writeFileSync(choices, JSON.stringify({
+      version: 1, global, tenants: { alice: { models: null, defaultModel: null } },
+    }))
+  }
   const ctx = new Context()
   try {
     vi.stubEnv('DSH_GATEWAY_USER', 'alice')

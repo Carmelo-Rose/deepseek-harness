@@ -61,7 +61,7 @@ export class ModelDirectoryResolver extends Service {
       this.catalog.refresh()
     }), 'ui-model-selection: revoked model refresh')
     ctx.effect(() => {
-      if (typeof window === 'undefined' || typeof document === 'undefined') return
+      if (typeof window === 'undefined' || typeof document === 'undefined') return () => { /* SSR */ }
       const refreshManagedCatalog = (): void => {
         if (document.visibilityState !== 'visible') return
         const value = this.catalog.store.getSnapshot().value

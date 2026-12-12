@@ -34,7 +34,7 @@ export function createModelSelectionRevokedToastSource(): ModelSelectionRevokedT
   let sequence = 0
   return {
     hooks: { modelSelectionRevoked: store },
-    report: model => { store.set({ model, sequence: ++sequence }) },
+    report: (model) => { store.set({ model, sequence: ++sequence }) },
     dismiss: () => { store.set(null) },
   }
 }

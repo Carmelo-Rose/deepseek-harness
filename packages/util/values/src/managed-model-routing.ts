@@ -194,8 +194,10 @@ export function readConversationChoices(): ConversationChoices | 'disabled' | un
   // The global default follows BC's last publish-all. A tenant-specific
   // release can still carry a different credential for the same route.
   const preferred = entry.defaultModel === null ? publishedConversation('global').route : choiceRoute(entry.defaultModel)
-  const defaultModel = models.find(model => model.provider === preferred?.provider && model.model === preferred.model)
-    ?? models[0]!
+  const matched = models.find(model => model.provider === preferred?.provider && model.model === preferred.model)
+  const fallback = models[0]
+  if (fallback === undefined) throw new Error('Missing conversation choices')
+  const defaultModel = matched ?? fallback
   return { models, defaultModel }
 }
 

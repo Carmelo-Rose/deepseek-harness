@@ -193,8 +193,9 @@ describe('Web session model selection', () => {
     vi.stubEnv('DSH_GATEWAY_ADMIN', 'false')
     vi.stubEnv('DSH_MODEL_ROUTING_FILE', published)
     vi.stubEnv('DSH_CONVERSATION_DEPLOYMENTS_FILE', undefined)
-    const update = (models: typeof a[] | null, defaultModel: typeof a | null) =>
+    const update = (models: typeof a[] | null, defaultModel: typeof a | null): void => {
       writeFileSync(path, JSON.stringify({ version: 1, global: [b, a], tenants: { alice: { models, defaultModel } } }))
+    }
     try {
       ctx.llm.registerAdapter(['baoluo-qianwen', 'baoluo-qianwen-plan'], new CatalogAdapter('Managed', []))
       const remote = await createSessionTestRemote(ctx, {
