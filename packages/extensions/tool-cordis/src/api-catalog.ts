@@ -1979,7 +1979,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation and publish its progress and terminal snapshot.',
         parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
-        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says: slot `i` sends only image `i`, and the job records `eachImage`. A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job or charge.',
+        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An ordinary edit of several images opens one slot per source image when `variants` is 1 or already equals the source count: slot `i` sends only image `i`, and the job records `eachImage`. Any other `variants` is that many joint outputs of the same images. A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job or charge.',
       },
       {
         signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',
