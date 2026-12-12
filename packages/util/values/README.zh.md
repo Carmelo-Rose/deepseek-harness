@@ -55,6 +55,10 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 
 在封闭可辨识联合类型的 default 分支中使用 `assertNever(value, context?)`。新增变体会让每个穷尽 switch 在 TypeScript 编译时失败；如果某个运行时值逃过了声明类型，该函数会抛出带可选上下文标签的错误。
 
+### 读取实时对话模型选择
+
+`DSH_CONVERSATION_SELECTION_FILE` 指向网关实时更新的版本 1 权限文件。`readConversationChoices()` 读取 `DSH_GATEWAY_USER` 对应的配置。模型列表为 null 时继承有序全局列表，显式列表则覆盖全局列表。文件或租户条目不存在时沿用网关原有的角色规则。已开通租户的配置无效时拒绝请求。所选路由使用已发布分配中对应提供方的凭据。
+
 -----
 
 <a id="understand-the-implementation"></a>

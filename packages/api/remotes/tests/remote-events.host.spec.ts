@@ -174,6 +174,7 @@ describe('Remote event Host source', () => {
       ['api-session/activity', ['s-activity', 1], 's-activity'],
       ['api-session/added', [{ sessionId: 's-added' }], 's-added'],
       ['api-session/error', ['s-error', 'boom'], 's-error'],
+      ['api-session/model-selection-revoked', ['s-model', { provider: 'p', model: 'b' }, { provider: 'p', model: 'a' }], 's-model'],
       ['api-session/removed', ['s-removed'], 's-removed'],
       ['api-session/status', ['s-status', true], 's-status'],
     ]

@@ -77,6 +77,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   let routable = true
   let catalogFailure = false
   let groups = GROUPS
+  let tenantSelection: 'enabled' | 'disabled' | undefined
   let selectionFailure: RemoteError<'session/writer-held'> | undefined
   const sessionRemote = {
     modelCatalog: () => {
@@ -89,6 +90,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
           routableProviders: routable ? ['deepseek-official'] : [],
           groups: routable ? groups : [],
           failures: [],
+          ...(tenantSelection === undefined ? {} : { tenantSelection }),
         },
       })
     },
@@ -197,6 +199,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     setProjected: (id: SessionId, value: ModelSelectionProjection) => { projections.get(id)?.set(value) },
     address: (id: SessionId) => { addressed.add(id) },
     setGroups: (next: typeof GROUPS) => { groups = next },
+    setTenantSelection: (next: typeof tenantSelection) => { tenantSelection = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
     blockOf: (key: string) => blocks.get(sid(key)),
@@ -225,6 +228,50 @@ describe('ui-model-selection dual entry', () => {
     expect(b.seat().inject).toBeTypeOf('function')
     // Copy rides the standard locale seat.
     expect(b.seat().locale).toBe('model')
+  })
+
+  it('refreshes the shared catalog whenever either picker opens', async () => {
+    const b = await bench()
+    try {
+      b.mint('fresh-on-open')
+      await vi.waitFor(() => {
+        expect(b.ctx.modelDirectories.directoryFor(sid('fresh-on-open')).store.getSnapshot().status).toBe('ready')
+      })
+      const popupBefore = b.calls.models
+      await b.popup().options(projection('fresh-on-open'), new AbortController().signal)
+      expect(b.calls.models).toBe(popupBefore + 1)
+
+      const face = b.seat().inject!(sid('fresh-on-open'))
+      const seatBefore = b.calls.models
+      face.load()
+      await vi.waitFor(() => { expect(b.calls.models).toBe(seatBefore + 1) })
+      await vi.waitFor(() => { expect(face.directory.getSnapshot().status).toBe('ready') })
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
+  })
+
+  it('hides both picker entries when the Host disables tenant selection', async () => {
+    const b = await bench()
+    try {
+      b.mint('tenant-disabled')
+      const projected = projection('tenant-disabled')
+      const face = b.seat().inject!(sid('tenant-disabled'))
+      await vi.waitFor(() => { expect(face.directory.getSnapshot().selectionEnabled).toBe(true) })
+      expect(b.contribution().available?.(projected as never)).toBe(true)
+
+      b.setTenantSelection('disabled')
+      b.remote.emit('llm/models-updated', ['deepseek-official'])
+      await vi.waitFor(() => { expect(face.directory.getSnapshot().selectionEnabled).toBe(false) })
+      expect(b.contribution().available?.(projected as never)).toBe(false)
+      await expect(b.popup().options(projected, new AbortController().signal))
+        .rejects.toThrow(zh['error.selectionUnavailable'])
+      await expect(face.select({ provider: 'deepseek-official', model: 'deepseek-v4-pro' }))
+        .rejects.toThrow('model selection is disabled for this tenant')
+      expect(b.calls.select).toBe(0)
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
   })
 
   it.each([['zh', '新'], ['en', 'New']] as const)('resolves seat badge text for the active %s locale', async (locale, expected) => {
@@ -357,7 +404,7 @@ describe('ui-model-selection dual entry', () => {
       b.popup().options(projection('a'), new AbortController().signal),
       b.popup().options(projection('b'), new AbortController().signal),
     ])
-    expect(b.calls.models).toBe(1)
+    expect(b.calls.models).toBe(2)
   })
 
   it('drops a pending selection on connection reset and ignores its late settlement', async () => {
@@ -507,14 +554,14 @@ describe('ui-model-selection dual entry', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(b.blockOf('s1')).toBeUndefined()
-    expect(b.calls.models).toBe(1)
+    expect(b.calls.models).toBe(2)
 
     b.setRoutable(false)
     b.remote.emit('settings/document-updated', ['llm-deepseek', 1])
     await Promise.resolve()
     await Promise.resolve()
     expect(b.blockOf('s1')).toBeUndefined()
-    expect(b.calls.models).toBe(2)
+    expect(b.calls.models).toBe(3)
 
     // Recovering clears it without a reload of the surface.
     b.setRoutable(true)
@@ -522,7 +569,7 @@ describe('ui-model-selection dual entry', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(b.blockOf('s1')).toBeUndefined()
-    expect(b.calls.models).toBe(3)
+    expect(b.calls.models).toBe(4)
   })
 
   it('retains an unavailable durable selection without replacing or rewriting it', async () => {

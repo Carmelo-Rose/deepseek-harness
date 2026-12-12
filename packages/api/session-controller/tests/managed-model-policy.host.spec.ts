@@ -94,6 +94,65 @@ it.each([true, false])('reads each new assignment in an existing conversation (i
   }
 })
 
+it('isolates Session choices and replaces a revoked choice on the next turn with a single notice', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'session-choices-'))
+  const choices = join(dir, 'choices.json')
+  const route = join(dir, 'route.json')
+  const a = { provider: 'qianwen', model: 'a' }
+  const b = { provider: 'qianwen-plan', model: 'b' }
+  const update = (global: typeof a[]): void => {
+    writeFileSync(choices, JSON.stringify({
+      version: 1, global, tenants: { alice: { models: null, defaultModel: null } },
+    }))
+  }
+  const ctx = new Context()
+  try {
+    vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+    vi.stubEnv('DSH_CONVERSATION_SELECTION_FILE', choices)
+    vi.stubEnv('DSH_CONVERSATION_DEPLOYMENTS_FILE', undefined)
+    vi.stubEnv('DSH_MODEL_ROUTING_FILE', route)
+    vi.stubEnv('DSH_QIANWEN_KEY_FILE', join(dir, 'platform.key'))
+    vi.stubEnv('DSH_QIANWEN_PLAN_KEY_FILE', join(dir, 'plan.key'))
+    writeFileSync(join(dir, 'platform.key'), 'platform')
+    writeFileSync(join(dir, 'plan.key'), 'plan')
+    writeFileSync(route, JSON.stringify({ version: 1, routes: { conversation: a } }))
+    update([b, a])
+    await mountAgentLoopTestDependencies(ctx)
+    await mountAgentLoopTestHarness(ctx)
+    const adapter = new RecordingAdapter(false)
+    ctx.llm.registerAdapter(['baoluo-qianwen', 'baoluo-qianwen-plan'], adapter)
+    const controller = new ApiSessionAgentController(ctx, () => false)
+    const notice = vi.fn()
+    ctx.on('api-session/model-selection-revoked', notice)
+    async function create(id: string) {
+      const { setup } = await controller.composeAgent(undefined)
+      return (await ctx.agents.create({ sessionId: SessionId(id), agentOptions: controller.effectiveSelection(), setup })).agent
+    }
+    const first = await create('choice-one')
+    const second = await create('choice-two')
+    async function send(agent: typeof first) {
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } }))
+      await agent.whenIdle()
+    }
+    first.model.select({ provider: 'baoluo-qianwen-plan', model: 'b' })
+    await send(first)
+    await send(second)
+    await send(await create('choice-three'))
+    update([a])
+    await send(first)
+    await send(first)
+    expect(adapter.requests.map(request => request.model)).toEqual(['b', 'a', 'a', 'a', 'a'])
+    expect(adapter.requestKeys).toEqual(['plan', 'platform', 'platform', 'platform', 'platform'])
+    expect(notice).toHaveBeenCalledTimes(1)
+    expect(notice).toHaveBeenCalledWith(first.id, { provider: 'baoluo-qianwen-plan', model: 'b' },
+      { provider: 'baoluo-qianwen', model: 'a' })
+  } finally {
+    await ctx.fiber.dispose()
+    vi.unstubAllEnvs()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('routes a conversation to the Token Plan provider and restores the default when the route is cleared', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'session-managed-plan-'))
   const policy = join(directory, 'policy.json')

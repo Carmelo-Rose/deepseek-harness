@@ -104,7 +104,9 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 
 `workspacePathApplications({ path })` 使用与 `openWorkspacePath` 相同的文件系统映射校验，返回服务端桌面上该文件的关联应用。打开请求中的可选 `application` 指定当前关联的应用，不修改系统默认应用。应用名称、默认项、图标和平台支持范围由 [native-command](../../util/native-command/README.zh.md) 提供。这些操作不激活 Agent，也不追加会话事件。原生操作失败时返回简短消息，原始命令异常作为 Host 端原因保留。
 
-GUI 模型选择要求确切提供方／模型对出现在可用目录中；不可用的选择以 `session/model-unavailable` 拒绝。提示词准入保留已保存的路由，不按目录可用性阻断发送，由请求执行报告凭据缺失或模型不可用。`initializeDefaultModel()` 在账号登录后、其他提供方均未配置 API key 时，将第一个可用账号模型保存为默认模型；凭据检查使用已配置的引用，不依赖模型是否可用。提供方没有可用模型时，初始化以 `session/provider-models-unavailable` 拒绝。可用性变化不会替换模型或改写会话选择。
+GUI 模型选择要求确切的提供方和模型组合出现在可用目录中。不可用的选择以 `session/model-unavailable` 拒绝。提示词准入通常保留已保存的路由，由请求执行报告凭据缺失或模型不可用。`initializeDefaultModel()` 在账号登录后、其他提供方均未配置 API key 时，将第一个可用账号模型保存为默认模型。提供方没有可用模型时，初始化以 `session/provider-models-unavailable` 拒绝。
+
+网关账号的 `tenantSelection` 为 `enabled` 时，目录只列出已授权的对话模型。选择仅在当前会话生效，不更新个人默认值。新对话优先使用租户默认模型，其次使用授权范围内已发布的全局对话模型，最后回退至授权列表首项。每轮对话都会重新校验选择。撤权后，下一轮自动选择当前默认模型，并为该会话发出 `api-session/model-selection-revoked` 事件。`tenantSelection` 为 `disabled` 时，客户端隐藏选择器，服务端拒绝直接选择请求。未返回该字段时沿用部署原有的选择器行为。
 
 `selectModel` 成功返回表示会话模型选择已记录，不等待默认 profile 设置保存。循环注册该投影；变更从下一个步骤开始生效，已准备的步骤保留捕获的选择。默认设置在后台按提交顺序保存；保存失败会记录警告，并保留会话选择。尚未记录选择或请求的会话通过 `AgentOptions` 的动态访问器读取最近一次成功保存的默认值。当该模型 id 以 `:free` 结尾且目录中还有不以 `:free` 结尾的模型时，`modelCatalog` 把第一个非免费模型作为默认值，优先 `deepseek-account`，然后是 `deepseek-official` 或 `deepseek`，其余按目录顺序；目录生成之后，尚未记录选择的会话也走这条路由。模型的上下文窗口放不下预留补全加上 65536 token 压缩余量时，目录不再列出它；如果这样会删光所有模型，目录会保留它们。目录里还有非免费模型时，选择 `:free` 模型不会改写已保存的默认值。部署把压缩 `headroomTokens` 调到 65536 以上时，这个检查仍可能留下放不下的模型，切换失败后的恢复会处理那次请求。显式选择即使与默认值相同也会记录。省略推理强度会清除显式强度，让每次请求使用适配器默认值。把组合里的 `agent-default-model` 的 `provider` 和 `model` 设成非免费路由，无头调用 `currentSelection()` 才会和工作台一致。再次打开空白会话时，如果它已经记下了另一个模型，会改选这个目录默认模型。
 
