@@ -4,10 +4,13 @@
  * Locale dictionaries are the only source files allowed to own translated
  * text. Presentation code receives copy through its typed `t` seat or through
  * an already-localized prop. This check covers JSX text and copy-bearing
- * attributes, plus the common data/helper forms that feed them.
+ * attributes, plus the common data/helper forms that feed them. An
+ * identifier-shaped literal that names a key in its own package's dictionary is
+ * a key reference, so a component may hold that key in a variable or field and
+ * translate it later.
  */
 
-import { globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -51,6 +54,9 @@ const IMMUTABLE_LANGUAGE_TOKENS = new Set([
   'undefined',
 ])
 const LOCALE_KEY = /^[a-z][a-zA-Z0-9]*(?:[._-][a-zA-Z0-9]+)+$/
+/** Single-word reference shape checked against a package dictionary. */
+const DICTIONARY_KEY = /^[a-z][a-zA-Z0-9]*$/u
+const EMPTY_LOCALE_KEYS: ReadonlySet<string> = new Set()
 
 /** One hard-coded product-copy occurrence. */
 export interface UiI18nViolation {
@@ -74,11 +80,82 @@ function localeOwner(file: string): boolean {
     || normalized.includes('/locales/')
 }
 
-function containsProductText(text: string): boolean {
+function addDictionaryProperties(keys: Set<string>, entries: Record<string, unknown>, prefix: string): void {
+  for (const [name, value] of Object.entries(entries)) {
+    const path = prefix === '' ? name : `${prefix}.${name}`
+    if (value !== null && typeof value === 'object') addDictionaryProperties(keys, value as Record<string, unknown>, path)
+    else keys.add(path)
+  }
+}
+
+function collectObjectKeys(keys: Set<string>, node: ts.ObjectLiteralExpression, prefix: string): void {
+  for (const property of node.properties) {
+    if (!ts.isPropertyAssignment(property)) continue
+    const name = propertyName(property.name)
+    if (name === undefined) continue
+    const path = prefix === '' ? name : `${prefix}.${name}`
+    if (ts.isObjectLiteralExpression(property.initializer)) collectObjectKeys(keys, property.initializer, path)
+    else keys.add(path)
+  }
+}
+
+const localeKeyCache = new Map<string, ReadonlySet<string>>()
+
+/**
+ * Collect the key paths a package's own locale dictionaries declare.
+ * @param packageRoot - Repository-relative package directory.
+ * @returns Key paths, using the dotted form for nested entries.
+ */
+export function packageLocaleKeys(packageRoot: string): ReadonlySet<string> {
+  const normalized = packageRoot.replaceAll('\\', '/')
+  const cached = localeKeyCache.get(normalized)
+  if (cached !== undefined) return cached
+  const keys = new Set<string>()
+  const sources = [
+    ...globSync(`${normalized}/src/**/*locale.ts`, { cwd: root }),
+    ...globSync(`${normalized}/src/**/*locales.ts`, { cwd: root }),
+  ]
+  for (const file of sources) {
+    const source = ts.createSourceFile(file, readFileSync(resolve(root, file), 'utf8'), ts.ScriptTarget.Latest, true)
+    const collect = (node: ts.Node): void => {
+      if (ts.isVariableDeclaration(node) && node.initializer !== undefined && ts.isObjectLiteralExpression(node.initializer)) {
+        collectObjectKeys(keys, node.initializer, '')
+      } else if (ts.isExportAssignment(node) && ts.isObjectLiteralExpression(node.expression)) {
+        collectObjectKeys(keys, node.expression, '')
+      }
+      ts.forEachChild(node, collect)
+    }
+    collect(source)
+  }
+  for (const file of globSync(`${normalized}/locale*/*.json`, { cwd: root })) {
+    const parsed: unknown = JSON.parse(readFileSync(resolve(root, file), 'utf8'))
+    if (parsed !== null && typeof parsed === 'object') addDictionaryProperties(keys, parsed as Record<string, unknown>, '')
+  }
+  localeKeyCache.set(normalized, keys)
+  return keys
+}
+
+/**
+ * Locate the package that owns one source file.
+ * @param file - Repository-relative source path with forward slashes.
+ * @returns Nearest ancestor directory declaring a package manifest.
+ */
+function packageRootOf(file: string): string {
+  let current = file.slice(0, file.lastIndexOf('/'))
+  while (current !== '' && !existsSync(resolve(root, current, 'package.json'))) {
+    const parent = current.slice(0, current.lastIndexOf('/'))
+    if (parent === current) break
+    current = parent
+  }
+  return current
+}
+
+function containsProductText(text: string, localeKeys: ReadonlySet<string>): boolean {
   const normalized = text.replace(/\s+/g, ' ').trim()
   return normalized !== ''
     && !IMMUTABLE_LANGUAGE_TOKENS.has(normalized)
     && !LOCALE_KEY.test(normalized)
+    && !(DICTIONARY_KEY.test(normalized) && localeKeys.has(normalized))
     && /\p{L}/u.test(normalized)
 }
 
@@ -105,9 +182,14 @@ function looksLikeNaturalText(text: string): boolean {
  * Find hard-coded product copy in one Client source file.
  * @param file - repository-relative path used in diagnostics.
  * @param sourceText - TypeScript or TSX source.
+ * @param localeKeys - key paths declared by the owning package's locale dictionaries.
  * @returns violations in source order.
  */
-export function findUiI18nViolations(file: string, sourceText: string): UiI18nViolation[] {
+export function findUiI18nViolations(
+  file: string,
+  sourceText: string,
+  localeKeys: ReadonlySet<string> = EMPTY_LOCALE_KEYS,
+): UiI18nViolation[] {
   if (localeOwner(file)) return []
   const source = ts.createSourceFile(
     file,
@@ -125,7 +207,7 @@ export function findUiI18nViolations(file: string, sourceText: string): UiI18nVi
     naturalOnly = false,
   ): void => {
     if (
-      !containsProductText(text)
+      !containsProductText(text, localeKeys)
       || (naturalOnly && !looksLikeNaturalText(text))
       || violations.has(node.getStart(source))
     ) return
@@ -343,8 +425,11 @@ function main(): void {
       `verify-client-ui-i18n: discovery narrowed to ${files.length} source file(s); expected at least ${MINIMUM_CLIENT_UI_SOURCES}.`,
     )
   }
-  const violations = files.flatMap(file =>
-    findUiI18nViolations(file, readFileSync(resolve(root, file), 'utf8')))
+  const violations = files.flatMap(file => findUiI18nViolations(
+    file,
+    readFileSync(resolve(root, file), 'utf8'),
+    packageLocaleKeys(packageRootOf(file)),
+  ))
   if (violations.length > 0) {
     console.error(`verify-client-ui-i18n: ${violations.length} hard-coded UI string(s):`)
     for (const violation of violations) {
