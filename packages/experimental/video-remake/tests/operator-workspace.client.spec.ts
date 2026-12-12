@@ -35,6 +35,7 @@ describe('operator workspace store', () => {
     expect(matchesOperatorFilter('all', true)).toBe(true)
     expect(matchesOperatorFilter('ready', false)).toBe(true)
     expect(matchesOperatorFilter('ready', true)).toBe(false)
+    expect(matchesOperatorFilter('ready', false, false, true)).toBe(false)
     expect(matchesOperatorFilter('delivered', false)).toBe(false)
     expect(matchesOperatorFilter('delivered', true)).toBe(true)
   })
@@ -43,6 +44,7 @@ describe('operator workspace store', () => {
     const store = createSnapshotStore<ChatSnapshot | undefined>(fakeChatSnapshot([
       { kind: 'video-remake-operator', data: { task: {} } },
       { kind: 'video-remake-operator', data: { task: {}, delivery: { filename: 'ok.mp4' } } },
+      { kind: 'video-remake-operator', data: { task: {}, cancelled: true } },
       { kind: 'assistant', data: {} },
     ]))
     const ctx = new Context()
@@ -54,7 +56,7 @@ describe('operator workspace store', () => {
     const sid = SessionId('video-remake-2026-12-08')
     const counts = workspace.countsSource(sid)
     const firstCounts = counts.getSnapshot()
-    expect(firstCounts).toEqual({ total: 2, pending: 1, delivered: 1 })
+    expect(firstCounts).toEqual({ total: 3, pending: 1, delivered: 1 })
     expect(counts.getSnapshot()).toBe(firstCounts)
 
     expect(countOperatorCards(undefined)).toEqual({ total: 0, pending: 0, delivered: 0 })
