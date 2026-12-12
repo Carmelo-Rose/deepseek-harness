@@ -17,8 +17,11 @@
       - text: Split layers
       - switch "Remove Split layers from the composer" [checked]
     - listitem:
-      - text: Generate video
+      - text: Generate video Beta
       - switch "Pin Generate video to the composer"
+    - listitem:
+      - text: Inventory reconciliation
+      - switch "Pin Inventory reconciliation to the composer"
     - listitem:
       - text: Reverse prompt
       - switch "Remove Reverse prompt from the composer" [checked]
