@@ -14,13 +14,17 @@
  */
 
 import { DatabaseSync } from 'node:sqlite'
-import type { ParsedPick, PickSourceLink } from './picks-csv.ts'
+import { z } from 'zod'
+import { listingLink, type ParsedPick, type PickSourceLink } from './picks-csv.ts'
+import { PICK_CLIMB_SIGNALS, type PickClimbView } from './report-api.ts'
 
 /** One frozen pick batch. */
 export interface PickBatch {
   batchId: string
-  /** Beijing-time ISO instant of the import; decides the daily Session date. */
+  /** Beijing-time ISO instant of the import. */
   beijingTime: string
+  /** Explicit Beijing business day. Older sheets use the Beijing import day. */
+  businessDate?: string
   /** Category the sheet covers, e.g. 围巾. */
   category: string
   /** Where the picks came from, e.g. `grok`. */
@@ -42,7 +46,14 @@ export interface CollectorFacts {
 }
 
 /** One stored pick row. */
-export type PickRow = ParsedPick & CollectorFacts
+export type PickRow = ParsedPick & CollectorFacts & { climb?: PickClimbView }
+
+const SCHEMA_VERSION = 2
+const storedClimb = z.object({
+  signal: z.enum(PICK_CLIMB_SIGNALS),
+  rounds: z.number().int().nonnegative(),
+  ranks: z.array(z.number().int().positive()),
+})
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS pick_batch (
@@ -83,6 +94,27 @@ const SCHEMA = `
     product_url TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (batch_id, seq)
   );
+  CREATE TABLE IF NOT EXISTS pick_business_day (
+    batch_id TEXT PRIMARY KEY REFERENCES pick_batch(batch_id),
+    business_date TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS pick_climb (
+    batch_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    climb_json TEXT NOT NULL,
+    PRIMARY KEY (batch_id, seq),
+    FOREIGN KEY (batch_id, seq) REFERENCES pick_item(batch_id, seq)
+  );
+  CREATE TABLE IF NOT EXISTS pick_publication_order (
+    position INTEGER PRIMARY KEY,
+    batch_id TEXT NOT NULL UNIQUE REFERENCES pick_batch(batch_id)
+  );
+  CREATE TRIGGER IF NOT EXISTS remember_pick_publication_order AFTER INSERT ON pick_batch
+    BEGIN INSERT INTO pick_publication_order (batch_id) VALUES (new.batch_id); END;
+  CREATE TABLE IF NOT EXISTS pick_algorithm_revision (
+    batch_id TEXT PRIMARY KEY REFERENCES pick_batch(batch_id),
+    source_version TEXT NOT NULL
+  );
 `
 
 /**
@@ -91,12 +123,26 @@ const SCHEMA = `
  * @param busyTimeoutMs - how long one statement waits for a concurrent writer.
  * @returns the writable connection; the caller owns closing it.
  */
-export function openPicksDatabaseForWrite(path: string, busyTimeoutMs?: number): DatabaseSync {
-  const db = busyTimeoutMs === undefined
-    ? new DatabaseSync(path)
-    : new DatabaseSync(path, { timeout: busyTimeoutMs })
+export function openPicksDatabaseForWrite(path: string, busyTimeoutMs = 10_000): DatabaseSync {
+  const db = new DatabaseSync(path, { timeout: busyTimeoutMs })
   try {
+    db.exec('BEGIN IMMEDIATE')
+    if (db.prepare('PRAGMA application_id').get()?.application_id !== 0) {
+      throw new Error('expected a public picks database, file belongs to another application')
+    }
+    const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'").all()
+    if (tables.length > 0 && !['pick_batch', 'pick_item'].every(name => tables.some(table => table.name === name))) {
+      throw new Error('expected an empty database or an existing public picks database')
+    }
+    const version = Number(db.prepare('PRAGMA user_version').get()?.user_version)
+    if (version > SCHEMA_VERSION) {
+      throw new Error('unsupported public picks database version')
+    }
     db.exec(SCHEMA)
+    if (version < SCHEMA_VERSION) {
+      db.exec('INSERT OR IGNORE INTO pick_publication_order (position, batch_id) SELECT rowid, batch_id FROM pick_batch ORDER BY rowid')
+    }
+    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT`)
     return db
   } catch (error) {
     db.close()
@@ -120,6 +166,7 @@ function readBatch(row: Record<string, unknown>): PickBatch {
   return {
     batchId: text(row.batch_id),
     beijingTime: text(row.beijing_time),
+    ...(typeof row.business_date === 'string' ? { businessDate: row.business_date } : {}),
     category: text(row.category),
     source: text(row.source),
     fileSha256: text(row.file_sha256),
@@ -151,8 +198,29 @@ function readLinks(json: string): PickSourceLink[] {
  * @returns the batch, or absence.
  */
 export function getPickBatch(db: DatabaseSync, batchId: string): PickBatch | undefined {
-  const row = db.prepare('SELECT * FROM pick_batch WHERE batch_id = ?').get(batchId)
+  // Read-only hosts can open legacy stores before the first new writer has migrated them.
+  const row = hasTable(db, 'pick_business_day')
+    ? db.prepare('SELECT b.*, d.business_date FROM pick_batch b LEFT JOIN pick_business_day d USING (batch_id) WHERE b.batch_id = ?').get(batchId)
+    : db.prepare('SELECT * FROM pick_batch WHERE batch_id = ?').get(batchId)
   return row === undefined ? undefined : readBatch(row)
+}
+
+function hasTable(db: DatabaseSync, name: string): boolean {
+  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name) !== undefined
+}
+
+/**
+ * Read the immutable insertion order shared by every recipient of a published batch.
+ * @param db - frozen picks database, possibly predating the ordered index.
+ * @param batchId - an existing batch id.
+ * @returns the batch's first-write position; missing batches are rejected.
+ */
+export function pickPublicationOrder(db: DatabaseSync, batchId: string): number {
+  const row = hasTable(db, 'pick_publication_order')
+    ? db.prepare('SELECT position FROM pick_publication_order WHERE batch_id = ?').get(batchId)
+    : db.prepare('SELECT rowid AS position FROM pick_batch WHERE batch_id = ?').get(batchId)
+  if (row === undefined) throw new Error(`missing publication order for ${batchId}`)
+  return Number(row.position)
 }
 
 /**
@@ -162,49 +230,51 @@ export function getPickBatch(db: DatabaseSync, batchId: string): PickBatch | und
  * @returns the rows.
  */
 export function listPickItems(db: DatabaseSync, batchId: string): PickRow[] {
-  return db.prepare('SELECT * FROM pick_item WHERE batch_id = ? ORDER BY seq').all(batchId).map(row => ({
-    seq: Number(row.seq),
-    verdict: text(row.verdict),
-    title: text(row.title),
-    productId: text(row.product_id),
-    compassUrl: text(row.compass_url),
-    shop: text(row.shop),
-    priceText: text(row.price_text),
-    payBand: text(row.pay_band),
-    ordersBand: text(row.orders_band),
-    rankChange: text(row.rank_change),
-    filmable: text(row.filmable),
-    sourceGrade: text(row.source_grade),
-    sourcePrice: text(row.source_price),
-    sourceText: text(row.source_text),
-    sourceLinks: readLinks(text(row.source_links_json)),
-    multiple: text(row.multiple),
-    peers: text(row.peers),
-    review: text(row.review),
-    season: text(row.season),
-    reason: text(row.reason),
-    dataDate: text(row.data_date),
-    evidence: text(row.evidence),
-    image: text(row.image),
-    productUrl: text(row.product_url),
-  }))
+  const rows = hasTable(db, 'pick_climb')
+    ? db.prepare('SELECT i.*, c.climb_json FROM pick_item i LEFT JOIN pick_climb c USING (batch_id, seq) WHERE i.batch_id = ? ORDER BY i.seq').all(batchId)
+    : db.prepare('SELECT * FROM pick_item WHERE batch_id = ? ORDER BY seq').all(batchId)
+  return rows.map((row) => {
+    const compassUrl = text(row.compass_url)
+    const productUrl = text(row.product_url)
+    const compassLink = listingLink(compassUrl)
+    return {
+      seq: Number(row.seq),
+      verdict: text(row.verdict),
+      title: text(row.title),
+      productId: text(row.product_id) || compassLink?.id || listingLink(productUrl)?.id || '',
+      compassUrl: compassLink?.kind === 'product' ? '' : compassUrl,
+      shop: text(row.shop),
+      priceText: text(row.price_text),
+      payBand: text(row.pay_band),
+      ordersBand: text(row.orders_band),
+      rankChange: text(row.rank_change),
+      filmable: text(row.filmable),
+      sourceGrade: text(row.source_grade),
+      sourcePrice: text(row.source_price),
+      sourceText: text(row.source_text),
+      sourceLinks: readLinks(text(row.source_links_json)),
+      multiple: text(row.multiple),
+      peers: text(row.peers),
+      review: text(row.review),
+      season: text(row.season),
+      reason: text(row.reason),
+      dataDate: text(row.data_date),
+      evidence: text(row.evidence),
+      image: text(row.image),
+      productUrl: productUrl || (compassLink?.kind === 'product' ? compassUrl : ''),
+      ...(typeof row.climb_json === 'string' ? { climb: storedClimb.parse(JSON.parse(row.climb_json)) } : {}),
+    }
+  })
 }
 
 /**
- * Write one batch and its rows in one transaction.
- * @param db - writable connection.
+ * Insert one batch and its child rows inside the caller's write transaction.
+ * @param db - writable connection with an open transaction.
  * @param batch - batch header.
  * @param items - parsed rows.
  */
 export function insertPickBatch(db: DatabaseSync, batch: PickBatch, items: readonly PickRow[]): void {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    insertPickBatchInTransaction(db, batch, items)
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
+  insertPickBatchInTransaction(db, batch, items)
 }
 
 /**
@@ -218,7 +288,11 @@ export function insertPickBatchInTransaction(db: DatabaseSync, batch: PickBatch,
     batch.batchId, batch.beijingTime, batch.category, batch.source, batch.fileSha256,
     batch.rowCount, batch.dataWindow, batch.importedAt,
   )
+  if (batch.businessDate !== undefined) {
+    db.prepare('INSERT INTO pick_business_day (batch_id, business_date) VALUES (?, ?)').run(batch.batchId, batch.businessDate)
+  }
   const insert = db.prepare(`INSERT INTO pick_item VALUES (${new Array(25).fill('?').join(', ')})`)
+  const insertClimb = db.prepare('INSERT INTO pick_climb (batch_id, seq, climb_json) VALUES (?, ?, ?)')
   for (const item of items) {
     insert.run(
       batch.batchId, item.seq, item.verdict, item.title, item.productId, item.compassUrl, item.shop,
@@ -227,6 +301,7 @@ export function insertPickBatchInTransaction(db: DatabaseSync, batch: PickBatch,
       item.review, item.season, item.reason, item.dataDate, item.evidence,
       item.image, item.productUrl,
     )
+    if (item.climb !== undefined) insertClimb.run(batch.batchId, item.seq, JSON.stringify(item.climb))
   }
 }
 

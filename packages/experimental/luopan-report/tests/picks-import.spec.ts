@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   PickSheetError, confirmedPriceOf, dataWindowOf, parseCsv, parsePickSheet, sourceGradeOf, sourceLinksOf, splitTitleCell,
 } from '../src/picks-csv.ts'
-import { getPickBatch, listPickItems, openPicksDatabase } from '../src/picks-db.ts'
+import { getPickBatch, listPickItems, openPicksDatabase, pickPublicationOrder } from '../src/picks-db.ts'
 import { beijingIso, importPicks } from '../src/picks-import.ts'
 import { PICK_HEADER, PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 
@@ -60,6 +60,18 @@ describe('recommendation sheet parsing', () => {
     expect(sheet.items.map(item => item.productId)).toEqual(['123456789', '3720023195542225123'])
   })
 
+  it('keeps trusted product detail links and extracts their identifiers without matching shop or unrelated links', () => {
+    const detail = 'https://haohuo.jinritemai.com/ecommerce/trade/detail/index.html?id=3851068531839992168'
+    const path = 'https://www.douyin.com/goods/3851068531839992168/'
+    const rows = parsePickSheet(pickCsv([
+      ['围巾', '推荐', detail], [`围巾 ${path}`, '推荐', ''], ['同标题', '推荐', 'https://example.org/goods/3851068531839992168'],
+      ['店铺', '推荐', 'https://www.douyin.com/shop?id=3851068531839992168'],
+    ], ['商品', '结论', '商品链接'])).items
+    expect(rows.map(row => row.productId)).toEqual(['3851068531839992168', '3851068531839992168', '', ''])
+    expect(rows[0]?.productUrl).toBe(detail)
+    expect(rows[1]?.productUrl).toBe(path)
+  })
+
   it('parses quoted CSV cells with commas, quotes, and newlines', () => {
     expect(parseCsv('a,"b,""c""\nd"\r\n\r\nx,y')).toEqual([['a', 'b,"c"\nd'], ['x', 'y']])
     expect(parseCsv('a,b\n')).toEqual([['a', 'b']])
@@ -105,7 +117,7 @@ describe('recommendation sheet parsing', () => {
 
   it('reads titles, compass ids, and ranking windows defensively', () => {
     expect(splitTitleCell('只有标题')).toEqual({ title: '只有标题', url: '' })
-    const compass = 'https://compass.example/detail?product_id=3851068531839992168&date_type=21'
+    const compass = 'https://compass.jinritemai.com/detail?product_id=3851068531839992168&date_type=21'
     for (const separator of [' | ', '｜', ' ', '\n']) {
       expect(splitTitleCell(`AP｜公主款围巾${separator}${compass}`)).toEqual({ title: 'AP｜公主款围巾', url: compass })
     }
@@ -188,6 +200,59 @@ describe('picks.db import', () => {
     const other = importPicks({ ...original, category: '帽子' })
     expect(new Set([first.batchId, second.batchId, other.batchId]).size).toBe(3)
     expect(second).toMatchObject({ duplicate: false, rowCount: 2 })
+  })
+
+  it('keeps the explicit Beijing business day when the report arrives late and reuses an older same-day import', async () => {
+    const paths = await sheet()
+    const now = new Date('2026-11-29T01:00:00Z')
+    const today = importPicks({ ...paths, category: '围巾', now })
+    const dated = importPicks({ ...paths, category: '围巾', businessDate: '2026-11-29', now })
+    expect(dated).toEqual({ ...today, duplicate: true })
+    const late = importPicks({ ...paths, category: '围巾', businessDate: '2026-11-24', now })
+    expect(late.batchId).not.toBe(today.batchId)
+    expect(importPicks({ ...paths, category: '围巾', businessDate: '2026-11-24' })).toEqual({ ...late, duplicate: true })
+    const db = openPicksDatabase(paths.dbPath, 1000)
+    try {
+      expect(getPickBatch(db, late.batchId)).toMatchObject({ businessDate: '2026-11-24', importedAt: now.toISOString() })
+      expect(listPickItems(db, late.batchId).map(item => item.verdict)).toEqual(['推荐', '推荐', '需要人看'])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('reads a legacy store before migration and refuses a private database or nonpublic source', async () => {
+    const paths = await sheet()
+    for (const source of ['buyer', 'trial', 'algorithm']) expect(() => importPicks({ ...paths, category: '围巾', source })).toThrow('invalid source')
+    const other = join(root!, 'trial.db')
+    const internal = new DatabaseSync(other)
+    internal.exec('CREATE TABLE trial_bet (id TEXT PRIMARY KEY)')
+    internal.close()
+    expect(() => importPicks({ ...paths, dbPath: other, category: '围巾' })).toThrow('existing public picks')
+    const batch = importPicks({ ...paths, category: '围巾' })
+    const legacy = new DatabaseSync(paths.dbPath)
+    const url = 'https://haohuo.jinritemai.com/ecommerce/trade/detail/index.html?id=3851068531839992168'
+    legacy.prepare("UPDATE pick_item SET compass_url = ?, product_url = '', product_id = '' WHERE seq = 1").run(url)
+    const position = pickPublicationOrder(legacy, batch.batchId)
+    legacy.exec('DROP TRIGGER remember_pick_publication_order; DROP TABLE pick_publication_order; DROP TABLE pick_business_day; DROP TABLE pick_climb; PRAGMA user_version = 0')
+    legacy.close()
+    const reader = openPicksDatabase(paths.dbPath, 1000)
+    try {
+      expect(getPickBatch(reader, batch.batchId)?.category).toBe('围巾')
+      expect(listPickItems(reader, batch.batchId)).toHaveLength(3)
+      expect(listPickItems(reader, batch.batchId)[0]).toMatchObject({ productUrl: url, productId: '3851068531839992168' })
+      expect(pickPublicationOrder(reader, batch.batchId)).toBe(position)
+    } finally {
+      reader.close()
+    }
+    expect(importPicks({ ...paths, category: '围巾' })).toEqual({ ...batch, duplicate: true })
+    const revised = importPicks({ ...paths, category: '帽子' })
+    const upgraded = openPicksDatabase(paths.dbPath, 1000)
+    try {
+      expect(pickPublicationOrder(upgraded, batch.batchId)).toBe(position)
+      expect(pickPublicationOrder(upgraded, revised.batchId)).toBeGreaterThan(position)
+    } finally {
+      upgraded.close()
+    }
   })
 
   it('writes nothing for a refused sheet, category, or source', async () => {
