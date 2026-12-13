@@ -14,6 +14,8 @@ export function isSessionListActivity(event: SessionEvent): boolean {
     || (event.type === 'user/message' && event.data.source.kind === 'user')
     || (event.type === 'command/run' && event.data.name === 'inventory-reconciliation')
     || event.type.startsWith('image2/job-start')
+    || event.type.startsWith('image2/layer-task')
+    || event.type.startsWith('image2/layers')
     || event.type.startsWith('video/generation')
     || event.type.startsWith('inventory/reconciliation')
     || event.type.startsWith('luopan/report-published')

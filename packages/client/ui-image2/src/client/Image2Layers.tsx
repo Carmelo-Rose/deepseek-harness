@@ -1,12 +1,13 @@
-/** Original, composite, and individual PNG previews for one Image2 layer split. */
-import { useEffect, useRef, useState } from 'react'
-import { Button, IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { EncodedImageAttachment, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+/** Original and composited PNG previews for one Image2 layer split. */
+import { useEffect, useState } from 'react'
+import {
+  Button, IconDownloadOutlineRegular, IconEyeOffOutlineRegular, IconEyeOutlineRegular,
+  IconLayersOutlineRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2GenerateImage, Image2LayerSplit } from '@deepseek-ai/dsh-image2-mode/types'
-import { downloadPng } from './download-image.ts'
-import type { LayerSplitActivityItem } from './layer-activity.ts'
+import { downloadPng, savePngBlob } from './download-image.ts'
 import type { GenerateImageFace } from './slots.ts'
 import row from './GenerateImageRow.module.css'
 import css from './Image2Layers.module.css'
@@ -14,33 +15,7 @@ import css from './Image2Layers.module.css'
 /** Session-bound split shared by the result tile. The main page shows progress and the outcome. */
 export type SplitImage2Layers = (source: Image2GenerateImage) => void
 
-/**
- * Encode one browser-selected layer source for Host attachment admission.
- * @param file - a PNG, JPEG, or WebP file selected by the user.
- * @returns the original named upload.
- */
-export function encodeLayerImage(file: File): Promise<EncodedImageAttachment> {
-  const mediaType = file.type
-  if (mediaType !== 'image/png' && mediaType !== 'image/jpeg' && mediaType !== 'image/webp') {
-    return Promise.reject(new Error())
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => { reject(reader.error ?? new Error()) }
-    reader.onload = () => {
-      const result = reader.result
-      const separator = typeof result === 'string' ? result.indexOf(',') : -1
-      if (typeof result !== 'string' || separator < 0) {
-        reject(new Error())
-        return
-      }
-      resolve({ mediaType, name: file.name, data: result.slice(separator + 1) })
-    }
-    reader.readAsDataURL(file)
-  })
-}
-
-type LayerView = 'original' | 'composite' | number
+type LayerView = 'original' | 'composite'
 
 interface ViewerProps {
   readonly stack: Image2LayerSplit
@@ -52,14 +27,49 @@ function layerLabel(index: number, t: TranslateNS<'image2'>): string {
   return index === 0 ? t('layers.background') : t('layers.foreground', { index })
 }
 
+async function visibleLayersPng(
+  stack: Image2LayerSplit,
+  visible: readonly boolean[],
+  loadImage: GenerateImageFace['loadImage'],
+): Promise<Blob> {
+  const bitmaps: ImageBitmap[] = []
+  try {
+    for (const [index, layer] of stack.layers.entries()) {
+      if (!visible[index]) continue
+      const imageUrl = await loadImage(layer, 'original')
+      const response = await fetch(imageUrl)
+      if (!response.ok) throw new Error('Layer image could not be loaded')
+      bitmaps.push(await createImageBitmap(await response.blob()))
+    }
+    const first = bitmaps[0]
+    if (first === undefined) throw new Error('No visible layers')
+    const canvas = document.createElement('canvas')
+    canvas.width = first.width
+    canvas.height = first.height
+    const context = canvas.getContext('2d')
+    if (context === null) throw new Error('Canvas is unavailable')
+    for (const bitmap of bitmaps) context.drawImage(bitmap, 0, 0)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob === null) reject(new Error('PNG encoding failed'))
+        else resolve(blob)
+      }, 'image/png')
+    })
+  } finally {
+    for (const bitmap of bitmaps) bitmap.close()
+  }
+}
+
 function LayerViewer({ stack, loadImage, t }: ViewerProps) {
   const [view, setView] = useState<LayerView>('composite')
   const [urls, setUrls] = useState<readonly string[] | null>(null)
+  const [visible, setVisible] = useState<readonly boolean[]>(() => stack.layers.map(() => true))
   const [loadFailed, setLoadFailed] = useState(false)
   const [downloadFailed, setDownloadFailed] = useState(false)
-  const selectedLayer = typeof view === 'number' ? stack.layers[view] : undefined
+  const visibleCount = visible.filter(Boolean).length
   useEffect(() => {
     let live = true
+    setLoadFailed(false)
     void Promise.all([stack.source, ...stack.layers].map(ref => loadImage(ref, 'display'))).then(
       (next) => { if (live) setUrls(next) },
       () => { if (live) setLoadFailed(true) },
@@ -68,13 +78,8 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
   }, [stack, loadImage])
   const previewUrls = urls === null ? []
     : view === 'original' ? urls.slice(0, 1)
-      : view === 'composite' ? urls.slice(1)
-        : urls.slice(view + 1, view + 2)
-  const currentLabel = typeof view === 'number' ? layerLabel(view, t) : (view === 'original' ? t('layers.original') : t('layers.composite'))
-  const select = (next: LayerView): void => {
-    setView(next)
-    setDownloadFailed(false)
-  }
+      : urls.slice(1).filter((_, index) => visible[index])
+  const currentLabel = view === 'original' ? t('layers.original') : t('layers.composite')
   const save = async (layer: ImageAttachmentRef): Promise<void> => {
     setDownloadFailed(false)
     try {
@@ -84,39 +89,95 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
       setDownloadFailed(true)
     }
   }
-  if (loadFailed) return <p role="alert" className={css.status}>{t('layers.previewFailed')}</p>
+  const saveComposite = async (): Promise<void> => {
+    setDownloadFailed(false)
+    if (visibleCount === 0) return
+    try {
+      savePngBlob(await visibleLayersPng(stack, visible, loadImage), t('layers.compositeFilename'))
+    } catch {
+      setDownloadFailed(true)
+    }
+  }
   return (
-    <div className={css.viewer}>
-      {urls === null ? <p role="status" className={css.status}>{t('layers.loading')}</p> : (
-        <div className={css.canvas} role="img" aria-label={currentLabel}>
-          {previewUrls.map((url, index) => <img key={index} src={url} alt="" />)}
+    <div className={css.result}>
+      <div className={css.previewColumn}>
+        {loadFailed ? <p role="alert" className={css.status}>{t('layers.previewFailed')}</p> : urls === null ? (
+          <p role="status" className={css.status}>{t('layers.loading')}</p>
+        ) : (
+          <div className={css.canvas} role="img" aria-label={currentLabel}>
+            {previewUrls.map((url, index) => <img key={index} src={url} alt="" />)}
+          </div>
+        )}
+        <div className={css.previewFooter}>
+          <div className={css.viewSwitch}>
+            <Button size="sm" variant={view === 'composite' ? 'outline' : 'ghost'} aria-pressed={view === 'composite'} onClick={() => { setView('composite') }}>
+              {t('layers.composite')}
+            </Button>
+            <Button size="sm" variant={view === 'original' ? 'outline' : 'ghost'} aria-pressed={view === 'original'} onClick={() => { setView('original') }}>
+              {t('layers.original')}
+            </Button>
+          </div>
+          <span className={css.visibleSummary} role="status">
+            {t('layers.visibleSummary', { visible: visibleCount, count: stack.layers.length })}
+          </span>
         </div>
-      )}
-      <div className={css.controls}>
-        <Button size="sm" variant={view === 'original' ? 'outline' : 'ghost'} aria-pressed={view === 'original'} onClick={() => { select('original') }}>
-          {t('layers.original')}
-        </Button>
-        <Button size="sm" variant={view === 'composite' ? 'outline' : 'ghost'} aria-pressed={view === 'composite'} onClick={() => { select('composite') }}>
-          {t('layers.composite')}
-        </Button>
-        {stack.layers.map((_, index) => (
-          <Button
-            key={index}
-            size="sm"
-            variant={view === index ? 'outline' : 'ghost'}
-            aria-pressed={view === index}
-            onClick={() => { select(index) }}
-          >
-            {layerLabel(index, t)}
+      </div>
+      <div className={css.layerPanel}>
+        <div className={css.layerHeader}>
+          <span className={css.layerHeading}>{t('layers.listTitle')}</span>
+          <Button size="sm" variant="ghost" disabled={visibleCount === stack.layers.length} onClick={() => { setView('composite'); setVisible(stack.layers.map(() => true)) }}>
+            {t('layers.showAll')}
           </Button>
-        ))}
+        </div>
+        <ul className={css.layerList}>
+          {stack.layers.map((layer, index) => {
+            const label = layerLabel(index, t)
+            const isVisible = visible[index] ?? false
+            const visibilityLabel = isVisible ? t('layers.hideLayer', { name: label }) : t('layers.showLayer', { name: label })
+            const imageUrl = urls?.[index + 1]
+            return (
+              <li key={`${layer.attachmentId}:${index}`} className={css.layerRow} data-visible={isVisible}>
+                <Tooltip portal label={visibilityLabel} side="left" delayMs={500}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={css.iconButton}
+                    aria-label={visibilityLabel}
+                    aria-pressed={isVisible}
+                    onClick={() => {
+                      setView('composite')
+                      setVisible(current => current.map((item, itemIndex) => itemIndex === index ? !item : item))
+                    }}
+                    icon={isVisible ? <IconEyeOutlineRegular size={16} aria-hidden="true" /> : <IconEyeOffOutlineRegular size={16} aria-hidden="true" />}
+                  />
+                </Tooltip>
+                <span className={css.thumbnail}>
+                  {imageUrl !== undefined && <img src={imageUrl} alt="" />}
+                </span>
+                <span className={css.layerName}>{label}</span>
+                <Tooltip portal label={t('layers.downloadLayerNamed', { name: label })} side="left" delayMs={500}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className={css.iconButton}
+                    aria-label={t('layers.downloadLayerNamed', { name: label })}
+                    onClick={() => { void save(layer) }}
+                    icon={<IconDownloadOutlineRegular size={16} aria-hidden="true" />}
+                  />
+                </Tooltip>
+              </li>
+            )
+          }).reverse()}
+        </ul>
         <Button
           size="sm"
           variant="primary"
-          disabled={selectedLayer === undefined}
-          onClick={selectedLayer === undefined ? undefined : () => { void save(selectedLayer) }}
+          className={css.downloadComposite}
+          disabled={visibleCount === 0}
+          onClick={() => { void saveComposite() }}
+          icon={<IconDownloadOutlineRegular size={16} aria-hidden="true" />}
         >
-          {t('layers.download')}
+          {t('layers.downloadComposite')}
         </Button>
         {downloadFailed && <p role="alert" className={css.status}>{t('layers.downloadFailed')}</p>}
       </div>
@@ -130,62 +191,14 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
  * @returns the layer result card.
  */
 export function Image2LayerResult({ stack, loadImage, t }: ViewerProps) {
-  const card = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    card.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
   return (
-    <div ref={card} className={row.card} data-image2-layers={stack.splitId} data-state="ok">
+    <div className={`${row.card} ${css.frame}`} data-image2-layers={stack.splitId} data-state="ok">
       <div className={row.row}>
         <span className={row.icon}><IconLayersOutlineRegular size={14} /></span>
         <span className={row.title}>{t('layers.action')}</span>
         <span className={row.status} role="status">{t('layers.summary', { count: stack.layers.length })}</span>
       </div>
-      <LayerViewer stack={stack} loadImage={loadImage} t={t} />
-    </div>
-  )
-}
-
-/**
- * Pending and failed layer splits on the main page, above the composer.
- * @param props - the Session's attempts, dismissal, and copy.
- * @returns nothing while no attempt is waiting or failed.
- */
-export function Image2LayerActivity({
-  useLayerSplits, dismiss, t,
-}: {
-  /** Attempts still waiting or failed for this Session. */
-  readonly useLayerSplits: SnapshotSelectorHook<readonly LayerSplitActivityItem[]>
-  /** Remove one failed attempt from the main page. */
-  readonly dismiss: (id: number) => void
-  readonly t: TranslateNS<'image2'>
-}) {
-  const items = useLayerSplits(current => current)
-  const card = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (items.length === 0) return
-    card.current?.scrollIntoView({ block: 'nearest' })
-  }, [items])
-  if (items.length === 0) return null
-  return (
-    <div ref={card} className={css.activity}>
-      {items.map((item) => {
-        const failed = item.phase === 'failed'
-        return (
-          <div key={item.id} className={row.card} data-image2-layer-activity={item.phase} data-state={failed ? 'failed' : 'running'}>
-            <div className={row.row}>
-              <span className={row.icon}><IconLayersOutlineRegular size={14} /></span>
-              <span className={row.title}>{t('layers.action')}</span>
-              <span className={failed ? row.error : row.status} role={failed ? 'alert' : 'status'}>
-                {failed ? (item.message || t('layers.failed')) : t('layers.pending')}
-              </span>
-              {failed && (
-                <Button size="sm" variant="ghost" onClick={() => { dismiss(item.id) }}>{t('layers.dismiss')}</Button>
-              )}
-            </div>
-          </div>
-        )
-      })}
+      <LayerViewer key={stack.splitId} stack={stack} loadImage={loadImage} t={t} />
     </div>
   )
 }

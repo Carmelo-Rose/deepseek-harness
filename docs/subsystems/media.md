@@ -333,7 +333,7 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
 /**
  * Decompose an existing or uploaded image and commit one layer stack to the Session.
  * @param request - owning Session and the image to split.
- * @returns the stack in back-to-front order or a failure before it was committed.
+ * @returns a start receipt when requested, the stack in back-to-front order, or a failure.
  */
 @Remote('splitLayers') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>
 ```

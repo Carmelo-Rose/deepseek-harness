@@ -51,8 +51,12 @@ function readSourceIndex(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
 }
 
-/** Narrow one meta image entry; an invalid entry drops out of the gallery. */
-function readImage(value: unknown): GeneratedImage | undefined {
+/**
+ * Read a gallery or layer attachment from a stored event.
+ * @param value - untrusted image metadata.
+ * @returns the image reference, or undefined for an invalid entry.
+ */
+export function readImage(value: unknown): GeneratedImage | undefined {
   if (!isRecord(value)) return undefined
   const { attachmentId, mediaType, bytes, width, height, name, sourceIndex } = value
   if (typeof attachmentId !== 'string' || attachmentId === '') return undefined

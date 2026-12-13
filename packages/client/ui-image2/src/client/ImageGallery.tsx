@@ -5,8 +5,9 @@ import {
 import { createPortal } from 'react-dom'
 import { zipSync } from 'fflate/browser'
 import {
-  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
+  Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
+  Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
@@ -166,6 +167,9 @@ function GalleryImage({
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [layerConfirmOpen, setLayerConfirmOpen] = useState(false)
+  const [layerOriginal, setLayerOriginal] = useState<string | null>(null)
+  const [layerPreviewFailed, setLayerPreviewFailed] = useState(false)
   const { attach, reached } = useNearViewport(PRELOAD_MARGIN)
 
   useEffect(() => {
@@ -178,6 +182,23 @@ function GalleryImage({
       .catch(() => { if (live) setError(true) })
     return () => { live = false }
   }, [attempt, image, loadImage, reached])
+
+  useEffect(() => {
+    if (!layerConfirmOpen) {
+      setLayerOriginal(null)
+      setLayerPreviewFailed(false)
+      return
+    }
+    let live = true
+    setLayerOriginal(null)
+    setLayerPreviewFailed(false)
+    void loadImage(image, 'original').then((url) => {
+      if (live) setLayerOriginal(url)
+    }, () => {
+      if (live) setLayerPreviewFailed(true)
+    })
+    return () => { live = false }
+  }, [image, layerConfirmOpen, loadImage])
 
   const named = sourceIndex ?? index
   const name = image.name ?? (sourceIndex === undefined
@@ -327,7 +348,7 @@ function GalleryImage({
             {onSplitLayers !== undefined && (
               <button type="button" className={css.tileAction}
                 title={t('layers.action')} aria-label={t('layers.actionNamed', { name })}
-                onClick={() => { onSplitLayers(image) }}>
+                onClick={() => { setLayerConfirmOpen(true) }}>
                 <IconLayersOutlineRegular size={14} />
               </button>
             )}
@@ -343,6 +364,49 @@ function GalleryImage({
           </div>
         </>
       )}
+      <Modal
+        open={layerConfirmOpen}
+        onClose={() => { setLayerConfirmOpen(false) }}
+        title={t('layers.confirm.title')}
+        description={t('layers.confirm.description')}
+        closeLabel={t('layers.confirm.close')}
+        className={css.layerConfirmDialog}
+        footer={(
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-image2-layer-cancel
+              onClick={() => { setLayerConfirmOpen(false) }}
+            >
+              {t('layers.confirm.cancel')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              data-image2-layer-confirm
+              disabled={layerOriginal === null}
+              onClick={() => {
+                if (layerOriginal === null || onSplitLayers === undefined) return
+                onSplitLayers(image)
+                setLayerConfirmOpen(false)
+              }}
+            >
+              {t('layers.confirm.submit')}
+            </Button>
+          </>
+        )}
+      >
+        <div className={css.layerConfirmBody} aria-busy={layerOriginal === null && !layerPreviewFailed || undefined}>
+          {layerOriginal !== null
+            ? <img className={css.layerConfirmImage} src={layerOriginal} alt={t('layers.original')} />
+            : <span className={css.layerConfirmStatus} role={layerPreviewFailed ? 'alert' : 'status'}>
+              {layerPreviewFailed ? t('layers.previewFailed') : t('layers.loading')}
+            </span>}
+        </div>
+      </Modal>
     </div>
   )
 }

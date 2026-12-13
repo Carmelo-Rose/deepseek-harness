@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-12-image2-layer-tasks.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-12-image2-layer-tasks.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-12-image2-layer-tasks:
+  en: a900d0412018d18d
+  zh: 4b2f85af1e881228
+/2026-12-12-image2-layer-tasks/summary:
+  en: e8138816b53a7749
+  zh: 2efa4f8e256e0cd1
+/2026-12-12-image2-layer-tasks/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-12-image2-layer-tasks/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-12-image2-layer-tasks/compatibility:
+  en: b303e5d600e5c8eb
+  zh: 101c3dbb490571c6
+/2026-12-12-image2-layer-tasks/verification:
+  en: 2712ece848c89f48
+  zh: d7582fe228b1b59d
+/2026-12-12-image2-layer-tasks/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

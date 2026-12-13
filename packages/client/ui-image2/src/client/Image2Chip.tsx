@@ -51,6 +51,8 @@ export interface Image2ChipInjected {
   releaseDraftAttachment: (id: DraftAttachmentId) => void
   /** Keep only image-kind ids from the current generic attachment draft. */
   imageAttachmentIds: (ids: readonly DraftAttachmentId[]) => readonly DraftAttachmentId[]
+  /** Serialize one composer image and submit it as a persisted layer split. */
+  splitLayerDraft: (id: DraftAttachmentId) => Promise<{ ok: true } | { ok: false; message: string }>
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
   /**
@@ -146,7 +148,7 @@ const REFERENCE_MODEL_PREFIX = 'reference-model:'
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
+  splitLayerDraft, setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
   loadImage, useModelStatus, recordUiAction = () => undefined, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
@@ -239,6 +241,7 @@ export function Image2Chip({
   const stateRef = useRef(sendState)
   stateRef.current = sendState
   const structured = template?.structuredMode !== undefined
+  const layerSplitTemplate = template?.operation === 'split-layers'
   const logoTemplate = templateId === IMAGE2_MINISO_LOGO_TEMPLATE_ID
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
@@ -249,17 +252,17 @@ export function Image2Chip({
   useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   useEffect(() => {
-    setPlaceholder(active ? t('placeholder.generate') : null)
+    setPlaceholder(active ? layerSplitTemplate ? t('layers.placeholder') : t('placeholder.generate') : null)
     return () => { setPlaceholder(null) }
-  }, [active, setPlaceholder, t])
+  }, [active, layerSplitTemplate, setPlaceholder, t])
 
   // Subjects are live only while this chip owns a free-form composer: a
   // structured template has two named slots and no third implicit reference,
   // and outside Image2 a subject chip has nobody to compile it.
   useEffect(() => {
-    setSubjectBlock(!active ? 'inactive' : structured || logoTemplate ? 'structured' : undefined)
+    setSubjectBlock(!active ? 'inactive' : structured || logoTemplate || layerSplitTemplate ? 'structured' : undefined)
     return () => { setSubjectBlock('inactive') }
-  }, [active, structured, logoTemplate, setSubjectBlock])
+  }, [active, structured, logoTemplate, layerSplitTemplate, setSubjectBlock])
 
   // A reference image leaving the rail takes its subjects — and their chips —
   // with it, so the draft never keeps a `@name` whose picture is gone. A
@@ -275,9 +278,10 @@ export function Image2Chip({
     if (!active) setPresentation({ kind: 'rail' })
     else if (structured) setPresentation({ kind: 'structured' })
     else if (logoTemplate) setPresentation({ kind: 'rail' })
+    else if (layerSplitTemplate) setPresentation({ kind: 'rail', maxImages: 1, requiresImage: true })
     else setPresentation({ kind: 'rail', maxImages: IMAGE2_MAX_IMAGES - baseSlots })
     return () => { setPresentation({ kind: 'rail' }) }
-  }, [active, setPresentation, structured, logoTemplate, baseSlots])
+  }, [active, setPresentation, structured, logoTemplate, layerSplitTemplate, baseSlots])
 
   useEffect(() => {
     return registerSubmitInterceptor(async (request) => {
@@ -303,6 +307,17 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
+        if (selected?.operation === 'split-layers') {
+          if (requestImageIds.length !== 1) {
+            return { kind: 'error', text: t('submit.error.layerImageCount') }
+          }
+          const outcome = await splitLayerDraft(requestImageIds[0]!)
+          if (!outcome.ok) return { kind: 'error', text: outcome.message }
+          actions.markGenerated()
+          releaseDraftAttachment(requestImageIds[0]!)
+          committed = true
+          return { kind: 'success' }
+        }
         const builtin = image2Template(selected?.id)
         const operation = selected?.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? state.logoOperation : undefined
         const prompt = operation === IMAGE2_MINISO_LOGO_OPERATION ? (builtin?.prompt ?? '')
@@ -353,7 +368,7 @@ export function Image2Chip({
         endSubjectSend(subjectRefs, committed)
       }
     })
-  }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
+  }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, splitLayerDraft, submit, t])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.
@@ -431,7 +446,7 @@ export function Image2Chip({
           </ModeChip.Segment>
         )}
       />
-      {!logoTemplate && (<>
+      {!logoTemplate && !layerSplitTemplate && (<>
         <span className={css.modelChipWrap}>
           <Menu
             open={open === 'model'}
@@ -641,7 +656,7 @@ export function Image2Chip({
           </span>
         </>
       )}
-      {!logoTemplate && (lockedVariants === undefined ? (
+      {!logoTemplate && !layerSplitTemplate && (lockedVariants === undefined ? (
         <QuickMenu
           open={open === 'variants'}
           label={t('control.variants')}
@@ -672,6 +687,10 @@ export function Image2Chip({
         onClick={() => {
           setOpen(null)
           if (transparentTemplate) actions.clearTransparency()
+          if (layerSplitTemplate) {
+            actions.setTemplateId(null)
+            inputActions?.setDraft('')
+          }
           setFocus(null)
         }}
       />

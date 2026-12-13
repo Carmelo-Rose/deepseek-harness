@@ -129,7 +129,7 @@ describe('Grsai layer splitting', () => {
 
     expect(result.provider).toBe('grsai')
     expect(requestBody(fetchMock)).toMatchObject({
-      model: 'nano-banana-3', imageSize: '2K', aspectRatio: 'auto', replyType: 'async',
+      model: 'nano-banana-3', imageSize: '4K', aspectRatio: 'auto', replyType: 'async',
       images: ['data:image/png;base64,AQID'],
     })
     expect(fetchMock.mock.calls.map(([url]) => {

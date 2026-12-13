@@ -868,6 +868,34 @@
 .selectionAction svg,
 .selectionActionPrimary svg { flex: none; }
 
+.layerConfirmDialog {
+  width: min(720px, calc(100vw - 40px));
+  max-height: min(84vh, 840px);
+}
+
+.layerConfirmBody {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  max-height: min(64vh, 620px);
+  overflow: hidden;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.layerConfirmImage {
+  display: block;
+  max-width: 100%;
+  max-height: min(64vh, 620px);
+  object-fit: contain;
+}
+
+.layerConfirmStatus {
+  padding: 16px;
+  color: var(--dsw-alias-label-secondary);
+  text-align: center;
+}
+
 @media (max-width: 600px) {
   .tiles { grid-template-columns: minmax(0, 1fr); }
 }

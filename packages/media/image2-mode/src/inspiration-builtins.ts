@@ -29,6 +29,7 @@ export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
     name: '透明背景',
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
+  { id: 'tpl-split-layers', name: '拆分图层', prompt: '' },
   {
     id: 'tpl-replace-product',
     name: '替换产品',

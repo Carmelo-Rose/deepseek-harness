@@ -46,6 +46,13 @@ describe('image2TemplateCards', () => {
     expect(cards.map(card => card.id)).toEqual([...IMAGE2_TEMPLATE_IDS, 's1'])
     expect(cards[0]).toMatchObject({ kind: 'builtin', title: '批量 Logo 处理' })
     expect(cards[1]).toMatchObject({ kind: 'builtin', title: '电商详情页' })
+    expect(cards.slice(0, 4).map(card => card.id)).toEqual([
+      'tpl-miniso-logo', 'tpl-ecommerce', 'tpl-transparent', 'tpl-split-layers',
+    ])
+    expect(cards[3]).toMatchObject({
+      kind: 'builtin', title: '拆分图层', prompt: '', operation: 'split-layers',
+    })
+    expect(cards[3]?.thumbnail).toMatch(/^data:image\/svg\+xml,/)
     expect(cards.at(-1)).toMatchObject({ kind: 'saved', title: '我的一号', prompt: '我的一号 的提示词' })
   })
 
@@ -100,6 +107,9 @@ describe('image2TemplateCard', () => {
   it('resolves one card by id, and nothing for an absent or unset id', () => {
     const cards = image2TemplateCards({ saved: [], order: [], t })
     expect(image2TemplateCard(cards, 'tpl-ecommerce')?.kind).toBe('builtin')
+    expect(image2TemplateCard(cards, 'tpl-split-layers')).toMatchObject({
+      prompt: '', operation: 'split-layers',
+    })
     expect(image2TemplateCard(cards, null)).toBeUndefined()
     expect(image2TemplateCard(cards, undefined)).toBeUndefined()
     expect(image2TemplateCard(cards, 'tpl-gone')).toBeUndefined()

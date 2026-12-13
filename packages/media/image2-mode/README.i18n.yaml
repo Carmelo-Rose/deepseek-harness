@@ -3,8 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/image2-mode/README.md
 /:
-  en: b79c3c2db2485302
-  zh: 150e334346ec4986
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-image2-composer-mode-host-remote-ctx-image2-generate-and-re-roll-image-jobs-over-the-shared-image-generation-kernel-split-a-generated-collage-into-its-panels-write-ignorable-job-session-events-and-keep-workspace-level-history-and-saved-inspiration-templates-the-web-composer-reaches-it-only-through-the-api-remotes-client-kind-package-reference:
+  en: 93c8b561ecfb7e81
+  zh: 5d5c468d8b955f21
 /deepseek-ai-dsh-image2-mode:
   en: 6f27e8abb07df834
   zh: 6ec72b8946cb8287
@@ -12,11 +15,11 @@
   en: 7643f56889fe519b
   zh: e191bc6253f49024
 /deepseek-ai-dsh-image2-mode/table-of-contents:
-  en: 1e39240b4c9f4900
-  zh: fc98b2ddd886b144
+  en: c0572c46189f69a6
+  zh: 9f240893a30e9fb5
 /deepseek-ai-dsh-image2-mode/remote:
-  en: fdb06242f90ef7e3
-  zh: 6ef87865e2907804
+  en: b204ad1ecb541119
+  zh: 8d8ba1c7cd899bec
 /deepseek-ai-dsh-image2-mode/panel-split:
   en: 9a6dcd1f7888a28a
   zh: d724a72fa1928da0
@@ -24,8 +27,8 @@
   en: 617c97818ffd0db2
   zh: 35b929f691ced92a
 /deepseek-ai-dsh-image2-mode/split-an-image-into-layers:
-  en: 6c8b71a224ad3761
-  zh: c92b52a096cf3168
+  en: a745b3ea4c35dbd2
+  zh: 8cf631ac83244ca5
 /deepseek-ai-dsh-image2-mode/model-experience:
   en: 75ea0ccd35c445ad
   zh: b71102354adfd5ec
@@ -33,8 +36,8 @@
   en: 8267d0f32e7d0c57
   zh: 4995e43bc634d941
 /deepseek-ai-dsh-image2-mode/known-limitations-and-deferred-work:
-  en: a44275f6761ea0b5
-  zh: b79d4c6742e492e8
+  en: 50920c95b7d56170
+  zh: 0ea7d3b854312096
 /deepseek-ai-dsh-image2-mode/known-limitations-and-deferred-work/dev-note:
-  en: 13440329aaf972ab
-  zh: d2f4b601d7fb7d3e
+  en: e270a1204a04d732
+  zh: dfd40b17b0f94e24

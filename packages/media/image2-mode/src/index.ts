@@ -27,7 +27,7 @@ import type {} from '@deepseek-ai/dsh-session-title'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { backfillInspirationTemplateUsage, inspirationDispatchUse, jsonStorageRoot, recordInspirationTemplateUse } from './inspiration-usage.ts'
-import { image2HistoryDomainSpec, image2TemplatesDomainSpec, parseImage2InspirationUse } from './spec.ts'
+import { image2HistoryDomainSpec, image2TemplatesDomainSpec, imageRefSchema, parseImage2InspirationUse } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import { addMinisoLogo } from './miniso-logo.ts'
@@ -67,6 +67,7 @@ import type {
   Image2JobSlot,
   Image2JobSnapshot,
   Image2LayerSplit,
+  Image2LayerTask,
   Image2LayerSplitRequest,
   Image2LayerSplitResult,
   Image2ListRequest,
@@ -227,36 +228,52 @@ function mergeSlot(
  */
 export interface Image2OpenJobsState {
   readonly jobs: readonly Image2JobEventData[]
+  readonly layerTasks: readonly Image2LayerTask[]
 }
 
-const EMPTY_OPEN_JOBS: Image2OpenJobsState = Object.freeze({ jobs: Object.freeze([]) })
+const EMPTY_OPEN_JOBS: Image2OpenJobsState = Object.freeze({ jobs: Object.freeze([]), layerTasks: Object.freeze([]) })
 
-/**
- * The fold keeps the whole last payload rather than re-validating it: it is
- * this service's own event data, and a job written before a schema narrowed
- * must still be found and closed.
- */
+const layerTaskSchema = z.object({
+  splitId: z.string().min(1).transform(id => id as Image2SplitId),
+  source: imageRefSchema,
+  attempt: z.number().int().positive(),
+  status: z.enum(['running', 'failed', 'interrupted']),
+  message: z.string().optional(),
+})
+
 const openJobsStateSchema = z.object({
+  layerTasks: z.array(layerTaskSchema),
+  // Tolerate historical job snapshots whose model vocabulary has since narrowed.
   jobs: z.array(z.custom<Image2JobEventData>(value => typeof value === 'object' && value !== null)),
 }) as z.ZodType<Image2OpenJobsState>
 
 /** Fold one committed event into the open-job set; unrelated events keep the reference. */
 function foldOpenJobs(state: Image2OpenJobsState, event: SessionEvent): Image2OpenJobsState {
+  if (event.type === 'image2/layer-task' || event.type === 'image2/layers') {
+    const rest = state.layerTasks.filter(task => task.splitId !== event.data.splitId)
+    if (event.type === 'image2/layers') {
+      return rest.length === state.layerTasks.length ? state : { ...state, layerTasks: rest }
+    }
+    const parsedTask = layerTaskSchema.parse(event.data)
+    const { message, ...taskFields } = parsedTask
+    const task: Image2LayerTask = message === undefined ? taskFields : { ...taskFields, message }
+    return { ...state, layerTasks: [...rest, task] }
+  }
   if (event.type !== 'image2/job-start' && event.type !== 'image2/job-progress' && event.type !== 'image2/job-end') {
     return state
   }
   const data: Image2JobEventData = event.data
   const rest = state.jobs.filter(job => job.jobId !== data.jobId)
   if (event.type === 'image2/job-end') {
-    return rest.length === state.jobs.length ? state : Object.freeze({ jobs: Object.freeze(rest) })
+    return rest.length === state.jobs.length ? state : Object.freeze({ ...state, jobs: Object.freeze(rest) })
   }
-  return Object.freeze({ jobs: Object.freeze([...rest, data]) })
+  return Object.freeze({ ...state, jobs: Object.freeze([...rest, data]) })
 }
 
 /** Open Image2 jobs projection used by restart recovery and tests. */
 export const image2OpenJobsProjection = {
   key: 'image2OpenJobs',
-  stateVersion: 1,
+  stateVersion: 2,
   stateSchema: openJobsStateSchema,
   init: () => EMPTY_OPEN_JOBS,
   apply: foldOpenJobs,
@@ -727,7 +744,12 @@ export class Image2ModeService extends TypertRemoteService {
     return this.ctx.get('grsaiModelStatus')?.snapshot() ?? null
   }
 
-  private readonly activeLayerSplits = new Map<string, Promise<Image2LayerSplitResult>>()
+  private openJobs: Promise<ProjectionHandle<Image2OpenJobsState>> | undefined
+  private readonly activeLayerSplits = new Map<string, {
+    readonly splitId: Image2SplitId
+    readonly receipt: Promise<Image2LayerSplitResult>
+    readonly result: Promise<Image2LayerSplitResult>
+  }>()
 
   /** Json storage directory that holds `image_inspiration_template_usage.json`. */
   private usageDirectory = ''
@@ -772,6 +794,8 @@ export class Image2ModeService extends TypertRemoteService {
     ctx.inject(['sessionProjections'], (scope: Context) => {
       // Open Image2 jobs of one Session; host-only, never sent to clients.
       const openJobs = scope.sessionProjections.register(image2OpenJobsProjection)
+      this.openJobs = openJobs
+      scope.effect(() => () => { if (this.openJobs === openJobs) this.openJobs = undefined })
       scope.on('session/created', (session) => {
         void openJobs.then(
           (handle) => { this.recoverSession(handle, session) },
@@ -827,17 +851,6 @@ export class Image2ModeService extends TypertRemoteService {
     if (denial === undefined) return undefined
     if (denial.reason === 'not-allowed') throw new Error(`image2: ${denial.message}`)
     return quotaDenialText()
-  }
-
-  /**
-   * Spend one unit of daily quota per image this run actually committed.
-   * @param selection - the selection the run used.
-   * @param produced - slots that finished with a committed image.
-   * @returns nothing, once every affected count is durable.
-   */
-  private async consumeEntitlements(selection: Image2ModelSelection, produced: number): Promise<void> {
-    if (produced <= 0) return
-    await this.entitlements?.consume(image2Charges(selection), produced)
   }
 
   /** Commit one output's quota exactly once, including after process recovery. */
@@ -2112,58 +2125,112 @@ export class Image2ModeService extends TypertRemoteService {
     }))
   }
 
+  /** Persist a terminal event without turning a committed outcome into a second submission. */
+  private async flushLayerOutcome(session: Session, splitId: Image2SplitId): Promise<void> {
+    try {
+      await this.ctx.sessions.flush(session)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`image2: could not flush layer outcome ${splitId}: ${String(error)}`)
+    }
+  }
+
   /**
    * Decompose an existing or uploaded image and commit one layer stack to the Session.
    * @param request - owning Session and the image to split.
-   * @returns the stack in back-to-front order or a failure before it was committed.
+   * @returns a start receipt when requested, the stack in back-to-front order, or a failure.
    */
   @Remote('splitLayers')
   async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
-    const selection = { model: 'nano-banana-3', quality: 'hd', size: '2K' } as const
+    const selection = { model: 'nano-banana-3', quality: 'hd', size: '4K' } as const
     const charges = image2Charges(selection)
     const denial = this.entitlements?.check(charges, 1)
     if (denial !== undefined) return rejected({ code: 'layer-split-failed', message: denial.message })
     let source: ImageAttachmentRef
-    if (isAttachmentRef(request.image)) {
+    const retry = request.retry
+    if (retry !== undefined) {
+      const handle = await this.openJobs
+      if (this.ctx.sessions.get(session.id) !== session) return this.sessionNotFound(session.id)
+      const prior = handle?.stateOf(session).layerTasks.find(task => task.splitId === retry.splitId)
+      if (prior === undefined || prior.status === 'running' || prior.attempt !== retry.attempt
+        || !isAttachmentRef(request.image) || prior.source.attachmentId !== request.image.attachmentId) {
+        return rejected({ code: 'layer-split-failed', message: '图层任务已更新，请刷新后再试。' })
+      }
+      source = prior.source
+    } else if (isAttachmentRef(request.image)) {
       source = request.image
     } else {
-      const admitted = await admitEncodedImages(this.ctx.attachments, [request.image])
-      const upload = admitted[0]
-      if (upload === undefined) {
-        return rejected({ code: 'layer-split-failed', message: '无法保存上传图片' })
-      }
+      const [upload] = await admitEncodedImages(this.ctx.attachments, [request.image])
+      if (upload === undefined) return rejected({ code: 'layer-split-failed', message: '无法保存上传图片' })
       source = upload
     }
+    if (this.ctx.sessions.get(session.id) !== session) return this.sessionNotFound(session.id)
     const key = `${request.sessionId}:${source.attachmentId}`
     const active = this.activeLayerSplits.get(key)
-    if (active !== undefined) return active
+    if (active !== undefined) {
+      if (retry && active.splitId !== retry.splitId) {
+        return rejected({ code: 'layer-split-failed', message: '该图片正在拆分，请稍后再试。' })
+      }
+      return request.returnOnStart ? active.receipt : active.result
+    }
+    const splitId = retry?.splitId ?? (randomUUID() as Image2SplitId)
+    const receipt = Promise.withResolvers<Image2LayerSplitResult>()
     const operation = this.trackOperation(session, async (signal): Promise<Image2LayerSplitResult> => {
       const currentDenial = this.entitlements?.check(charges, 1)
       if (currentDenial !== undefined) return rejected({ code: 'layer-split-failed', message: currentDenial.message })
+      const task: Image2LayerTask = {
+        splitId,
+        attempt: (retry?.attempt ?? 0) + 1,
+        source,
+        status: 'running',
+      }
+      if (request.returnOnStart && retry === undefined && !isAttachmentRef(request.image)) {
+        this.titleSessionIfUntitled(session, '拆分图层-')
+      }
+      session.appendIgnorable('image2/layer-task', task)
       let result: Awaited<ReturnType<typeof this.ctx.imageGeneration.splitNanoLayers>>
       try {
+        await this.ctx.sessions.flush(session)
+        signal.throwIfAborted()
+        receipt.resolve(success(task))
         result = await this.ctx.imageGeneration.splitNanoLayers(source, signal)
+        signal.throwIfAborted()
       } catch (error: unknown) {
-        return rejected({
-          code: 'layer-split-failed',
-          message: error instanceof Error ? error.message : '拆分图层失败',
-        })
+        const message = error instanceof Error ? error.message : '拆分图层失败'
+        session.appendIgnorable('image2/layer-task', signal.aborted
+          ? { ...task, status: 'interrupted' }
+          : { ...task, status: 'failed', message })
+        await this.flushLayerOutcome(session, splitId)
+        return rejected({ code: 'layer-split-failed', message, recorded: true })
       }
-      signal.throwIfAborted()
       const stack: Image2LayerSplit = Object.freeze({
-        splitId: randomUUID() as Image2SplitId,
+        splitId: task.splitId,
+        attempt: task.attempt,
         source,
         layers: Object.freeze([...result.layers]),
         provider: result.provider,
       })
       session.appendIgnorable('image2/layers', stack)
-      await this.consumeEntitlements(selection, 1)
+      await this.flushLayerOutcome(session, splitId)
+      try {
+        await this.meterOutput(`image2:layers:${task.splitId}`, charges)
+      } catch (error: unknown) {
+        // The result is already visible. A metering failure must never invite another vendor request.
+        this.ctx.logger.warn(`image2: layer metering failed for ${task.splitId}: ${String(error)}`)
+      }
       return success(stack)
     }).finally(() => { this.activeLayerSplits.delete(key) })
-    this.activeLayerSplits.set(key, operation)
-    return operation
+    // A denial or disposal can settle the operation before the start receipt.
+    const accepted = Promise.race([receipt.promise, operation]).catch(() => {
+      // The tracked operation reports its original error even after early acknowledgement.
+      return rejected({ code: 'layer-split-failed', message: '图层任务未能启动，请稍后重试。' })
+    })
+    void operation.catch((error: unknown) => {
+      this.ctx.logger.warn(`image2: layer operation ${splitId} failed: ${String(error)}`)
+    })
+    this.activeLayerSplits.set(key, { splitId, receipt: accepted, result: operation })
+    return request.returnOnStart ? accepted : operation
   }
 
   /**
@@ -2443,7 +2510,14 @@ export class Image2ModeService extends TypertRemoteService {
   private recoverSession(projections: ProjectionHandle<Image2OpenJobsState>, session: Session): void {
     queueMicrotask(() => {
       if (this.ctx.sessions.get(session.id) !== session) return
-      const open = projections.stateOf(session).jobs
+      const { jobs: open, layerTasks } = projections.stateOf(session)
+      for (const task of layerTasks) {
+        const active = this.activeLayerSplits.get(`${session.id}:${task.source.attachmentId}`)
+        if (task.status !== 'running' || active?.splitId === task.splitId) continue
+        // The layer provider has no resumable task id. Replay never dispatches or charges.
+        session.appendIgnorable('image2/layer-task', { ...task, status: 'interrupted' })
+        void this.flushLayerOutcome(session, task.splitId)
+      }
       for (const { jobId } of open) {
         if (this.liveJobs.has(jobId)) continue
         if (this.table?.get(jobId)?.needsSessionSync === true) continue
@@ -2664,11 +2738,11 @@ export class Image2ModeService extends TypertRemoteService {
    * (a prompt-derived fallback or an explicit user rename) are left alone, and
    * repeat generations never overwrite the first date.
    */
-  private titleSessionIfUntitled(session: Session): void {
+  private titleSessionIfUntitled(session: Session, prefix = IMAGE2_TITLE_PREFIX): void {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     if (session.snapshotEvents().some(event => event.type === 'session/title')) return
     session.append('session/title', {
-      title: `${IMAGE2_TITLE_PREFIX}${monthDay(Date.now())}`,
+      title: `${prefix}${monthDay(Date.now())}`,
       messageSeqs: [],
       // A message-less title is only valid as a user rename; the date name is
       // fixed on purpose, so it also pins against automatic regeneration.

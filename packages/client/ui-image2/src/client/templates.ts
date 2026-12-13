@@ -22,6 +22,7 @@ export const IMAGE2_TEMPLATE_IDS = [
   IMAGE2_MINISO_LOGO_TEMPLATE_ID,
   'tpl-ecommerce',
   IMAGE2_TRANSPARENT_TEMPLATE_ID,
+  'tpl-split-layers',
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
@@ -57,6 +58,9 @@ export function viralHeroPrompt(): string {
 /** Structured dual-slot mode compiled only in the UI. */
 export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
 
+/** A built-in template that submits an operation instead of image generation. */
+export type Image2TemplateOperation = 'split-layers'
+
 /** Locale keys naming structured image roles. */
 export type Image2SlotKey = 'slot.product' | 'slot.scene' | 'slot.inspiration' | 'slot.design' | 'slot.photo'
 
@@ -66,7 +70,9 @@ export interface Image2Template {
   readonly titleKey: `template.${Image2TemplateId}.title`
   readonly descriptionKey: `template.${Image2TemplateId}.description`
   readonly prompt: string
-  readonly thumbnail: string
+  readonly thumbnail?: string
+  /** A direct Image2 action that replaces ordinary generation on submit. */
+  readonly operation?: Image2TemplateOperation
   readonly aspectRatio?: Image2AspectRatio
   readonly structuredMode?: Image2StructuredMode
   readonly slotKeys?: readonly [Image2SlotKey, Image2SlotKey]
@@ -133,6 +139,14 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
     model: IMAGE2_TRANSPARENT_MODEL,
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
+  },
+  {
+    id: 'tpl-split-layers',
+    titleKey: 'template.tpl-split-layers.title',
+    descriptionKey: 'template.tpl-split-layers.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-split-layers'],
+    operation: 'split-layers',
+    prompt: '',
   },
   {
     id: 'tpl-replace-product',

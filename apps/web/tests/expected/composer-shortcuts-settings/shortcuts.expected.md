@@ -14,9 +14,6 @@
       - text: Generate image
       - switch "Remove Generate image from the composer" [checked]
     - listitem:
-      - text: Split layers
-      - switch "Remove Split layers from the composer" [checked]
-    - listitem:
       - text: Generate video Beta
       - switch "Pin Generate video to the composer"
     - listitem:
