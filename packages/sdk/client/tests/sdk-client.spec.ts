@@ -706,7 +706,7 @@ describe('HarnessClient', () => {
     await expect(parked).rejects.toThrow(TransportClosedError)
   })
 
-  it('scopes the session tree across multi-hop lineage and ignores foreign sessions', async () => {
+  it('scopes the session tree across multi-hop lineage, a parent cycle, and foreign sessions', async () => {
     const client = processClient(fakeLaunch())
     cleanups.push(() => client.close())
     await client.initialize({ cwd: process.cwd(), provider: 'p', model: 'm' })
@@ -743,6 +743,11 @@ describe('HarnessClient', () => {
     expect((await tree.next()).method).toBe('subagent.finished')
     // The foreign-root edge and stranger event were filtered; next is the root-child edge.
     expect((await tree.next()).params.childSessionId).toBe('root')
+    inject('subagent.started', { parentSessionId: 'a', childSessionId: 'b' })
+    inject('subagent.started', { parentSessionId: 'b', childSessionId: 'a' })
+    inject('session.event', { sessionId: 'a', event: { type: 'cycle' } })
+    inject('session.event', { sessionId: 'root', event: { type: 'after-cycle' } })
+    expect((await tree.next()).params).toEqual({ sessionId: 'root', event: { type: 'after-cycle' } })
     tree.close()
     await client.close()
   })

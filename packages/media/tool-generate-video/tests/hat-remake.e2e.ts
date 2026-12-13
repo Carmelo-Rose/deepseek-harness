@@ -174,6 +174,7 @@ function resolvedVideoConfig(ffmpeg: string, ffprobe: string): ResolvedConfig {
     enabledModels: ['minimax-h3', 'wan-3.0'],
     replyType: 'async',
     timeoutMs: 20 * 60_000,
+    submissionTimeoutMs: 120_000,
     pollIntervalMs: 5_000,
     maxSourceBytes: 100 * 1024 * 1024,
     maxVideoBytes: 512 * 1024 * 1024,

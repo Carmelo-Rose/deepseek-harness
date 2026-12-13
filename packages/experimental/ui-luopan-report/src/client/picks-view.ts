@@ -186,6 +186,8 @@ export interface PickSelection {
   select: (address: string, seq: string | number) => void
   /** The selected row of one card, or absence before any choice. */
   useSelected: (address: string) => string | number | undefined
+  /** Read the current row before moving selection after an asynchronous action. */
+  selected: (address: string) => string | number | undefined
 }
 
 /**
@@ -205,5 +207,6 @@ export function createPickSelection(): PickSelection {
       for (const listener of listeners) listener()
     },
     useSelected: address => useSyncExternalStore(subscribe, () => values.get(address)),
+    selected: address => values.get(address),
   }
 }

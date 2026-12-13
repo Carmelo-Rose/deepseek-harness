@@ -382,6 +382,16 @@ describe('package payload constraints', () => {
     } })).toContainEqual(expect.stringContaining('exports["./run-code"] must expose'))
   })
 
+  it('publishes the tenant recommendation grant as a Loader entry', () => {
+    const dir = 'packages/experimental/luopan-report'
+    const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+    expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+    const exports = { ...manifest.exports }
+    delete exports['./picks-access']
+    expect(checkWorkspaceManifest({ dir, manifest: { ...manifest, exports } }))
+      .toContainEqual(expect.stringContaining('exports["./picks-access"] must expose'))
+  })
+
   it('publishes the directory of each locale detail document after the locale resources', () => {
     const dir = mkdtempSync(join(tmpdir(), 'dsh-detail-files-'))
     onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })

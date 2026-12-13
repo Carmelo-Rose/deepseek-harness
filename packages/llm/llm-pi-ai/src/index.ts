@@ -64,7 +64,7 @@ import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@dee
 import type { AdapterRegistrationHandle, DirectoryRegistrationHandle, LlmConfigurableProvider } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-fs'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
-import { readManagedQianwenKey, readManagedQianwenPlanKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { managedConversationKey, readManagedQianwenKey, readManagedQianwenPlanKey } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import { PiAiAdapter } from './adapter.ts'
 import { authContextFrom, credentialStoreFrom } from './auth.ts'
 import { catalogProvider, catalogProviderIds } from './catalog.ts'
@@ -211,6 +211,7 @@ export function apply(ctx: Context, config: Config): void {
   const resolveApiKey = async (
     provider: string,
     profile: ResolvedPiAiProviderProfile,
+    signal?: AbortSignal,
   ): Promise<string | undefined> => {
     const ref = profile.apiKeyEnv
     // Only a profile that names no credential at all defers to pi-ai's
@@ -220,10 +221,10 @@ export function apply(ctx: Context, config: Config): void {
     // deployment meant to authenticate differently.
     if (ref === undefined) return undefined
     if (provider === 'baoluo-qianwen' && ref === 'DSH_QIANWEN_MANAGED_KEY') {
-      return assertUsableApiKey(readManagedQianwenKey(), 'llm-pi-ai', ref)
+      return assertUsableApiKey(managedConversationKey(signal, 'qianwen') ?? readManagedQianwenKey(), 'llm-pi-ai', ref)
     }
     if (provider === 'baoluo-qianwen-plan' && ref === 'DSH_QIANWEN_PLAN_MANAGED_KEY') {
-      return assertUsableApiKey(readManagedQianwenPlanKey(), 'llm-pi-ai', ref)
+      return assertUsableApiKey(managedConversationKey(signal, 'qianwen-plan') ?? readManagedQianwenPlanKey(), 'llm-pi-ai', ref)
     }
     const credentials = ctx.get('credentials')
     const hit = credentials !== undefined

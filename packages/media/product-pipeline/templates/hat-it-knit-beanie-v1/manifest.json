@@ -1,0 +1,29 @@
+{
+  "version": "hat-it-knit-beanie-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "766ab8c38f90b5f9660503b042253fc84b04d1e3eea966e03dea54f05b8d45b2",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "e3595035f78b658c4a0cf30d0c611883c9d0cd663bef11380ac6fc6ca8d7860c",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "5f9a8f398df743d6d89bc261b7541f7ef2a46945f2ef3759caa957c8deb86c13",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "cb0c38f459da961c3251b3249a6179dcd35cf2e5843aebebb4076d5e1ac2843d",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "3a2a5a2d1f83d635c0ecfc8de0b3b2da4e2f7714c8334c9ee7b08e58ee8c3ca3",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "6175cd8cb156d956eaaffc50b60e938fc308ca4f6c7df4b7c790b444c854fd76",
+      "kind": "template"
+    }
+  }
+}

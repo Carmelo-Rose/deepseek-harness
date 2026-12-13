@@ -1,0 +1,53 @@
+{
+  "version": "fairwhale-warm-mask-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "bbdf6af2ddd4808fe8be00ae8e96b0eed9496f7197dde0825e8f7895bc1591b6",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "bbdf6af2ddd4808fe8be00ae8e96b0eed9496f7197dde0825e8f7895bc1591b6",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "6c2b79e844b046925ca5995c7f81cf3ed4886eac14de0aec30deb4bbd260537b",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "beef93f4c4eff2fa19aed3a90db768632a40faa7ca36439de0696654716bc7fc",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "ebe56ce5711793983fcc39944a40a09a42be9dace35ce5d00b8354adee871a1b",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "450cad83b39f96f2b4290799b515f4d5a6e1d1d259401265bc61e451c7908f3c",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "db6c61e7af8b09d88fbf66383323a5b93277ba967c963f5663384f6d86029643",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "18f36e8b0032ae231e59bbe285c55a7d8e778b89fbd81bf72951a0d272b8c4cf",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "5c5b37e6428d0c64ce3bfbebce0e3a366cbbc0ae3deaa7133dc653d29947da56",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "c6ca2d5fae824d8df3c3029eb312f2ddbc21c5be06d4979ff8b0c742526b4436",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "96fc3c26b1456666b206834427c21f948fa62f3930e8613095f022bd738953c1",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "cfb8079c4dde0f79b00e4d9a88041adff478bbf38b2c1946e168f7259851bcbe",
+      "kind": "template"
+    }
+  }
+}

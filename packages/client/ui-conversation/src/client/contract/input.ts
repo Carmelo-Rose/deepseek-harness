@@ -12,7 +12,7 @@ import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftQuote, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
+import type { ArbitrateKey, ArbitrateOutcome, DraftInput, DraftQuote, DraftSnapshot, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
 import type { ComposerSubmitFocus } from './submit-interceptors.ts'
 
@@ -184,6 +184,8 @@ export interface InputTarget {
 
 /** Per-session input facade owned by the conversation wiring layer. */
 export interface SessionInput extends InputTarget {
+  /** Semantic editor contents, excluding browser-owned attachment ids. */
+  readonly draftSnapshot: DraftSnapshot
   /**
    * Insert text as an atomic quote.
    * @param text - nonblank selection; the sent message carries it as a Markdown blockquote.

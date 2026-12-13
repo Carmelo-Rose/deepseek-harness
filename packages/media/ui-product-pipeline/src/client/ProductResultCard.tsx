@@ -86,8 +86,8 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
     ].join('\n'))
     setFeedback(prefillRetry(text))
   }
-  return <section className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}
-    onErrorCapture={() => { closePreview(); setUnavailable(true) }}>
+  // Only a failed directory read marks the card unavailable. An image error stays in the lightbox.
+  return <section className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}>
     <div className={css.location}>
       <code className={css.path}>{preview?.directory ?? result.relativePath}</code>
       {hasOutput && <div className={css.controls}>

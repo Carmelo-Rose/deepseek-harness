@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import { DomainError } from '@deepseek-ai/dsh-storage-domain'
@@ -16,6 +16,7 @@ import { bootProductJobs, bootProductStorage } from './fixtures/storage-composit
 import { productJobRecordSchema } from '../src/product-jobs.ts'
 import { ProductPipelineStateFailure } from '../src/job-state-error.ts'
 import { productTemplateReviewDomain } from '../src/template-review.ts'
+import { PRODUCT_TEMPLATE_PREVIEW_PATH } from '../src/template-preview.ts'
 
 // Each private Session root has one writer; the native lease implementation has its own tests.
 vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
@@ -49,7 +50,7 @@ async function fixture() {
   await writeFile(join(folder, 'mask-01.png'), mask)
   await writeFile(join(folder, 'overlay-01.png'), await sharp(source).composite([{ input: mask, blend: 'dest-out' }]).png().toBuffer())
   await writeFile(join(folder, 'preview.jpg'), await sharp(source).jpeg().toBuffer())
-  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-heart-u-v1', import.meta.url)))
+  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1', import.meta.url)))
   if (base.detail === undefined) throw new Error('fixture template needs a detail design')
   const { approvedModel: _model, approvedPromptHashes: _prompts, brandMark: _brand, ...unsigned } = base
   const { careAsset: _care, careHeight: _height, ...detail } = base.detail
@@ -93,7 +94,47 @@ it('exposes only the explicitly selected unsigned beta candidate through the nor
   if (!catalog.ok) throw new Error('expected private review catalog')
   expect(catalog.value.templates).toHaveLength(1)
   expect(catalog.value.templates[0]).toMatchObject({ workflowId, release: 'beta', supportedRanges: ['images'], paidCount: 1 })
-  expect(catalog.value.templates[0]?.preview).toMatch(/^data:image\/jpeg;base64,/u)
+  expect(catalog.value.templates[0]?.preview).toMatch(/^api\/product-pipeline\/template-preview\?/u)
+})
+
+it('restores concurrent old preview URLs after a Host restart with one catalog validation', async () => {
+  const f = await fixture()
+  const first = await boot(f.root, f.config)
+  const catalog = await first.productPipeline.listTemplates({})
+  if (!catalog.ok) throw new Error('expected private review catalog')
+  const url = catalog.value.templates[0]?.preview
+  if (url === undefined) throw new Error('expected preview URL')
+  const routes = new Map<string, (request: Request) => Promise<Response>>()
+  class ConnectionStub extends Service {
+    constructor(ctx: Context) { super(ctx, 'connection') }
+    readonly fetch = {
+      register: (route: { path: string; fetch: (request: Request) => Promise<Response> }): (() => Promise<void>) => {
+        routes.set(route.path, route.fetch)
+        return async () => { routes.delete(route.path) }
+      },
+    }
+  }
+  const restarted = await boot(f.root, f.config)
+  await restarted.plugin(ConnectionStub)
+  const list = vi.spyOn(restarted.productPipeline, 'listTemplates')
+  const route = routes.get(PRODUCT_TEMPLATE_PREVIEW_PATH)
+  if (route === undefined) throw new Error('expected registered preview route')
+  const responses = await Promise.all(Array.from({ length: 3 }, () => route(new Request(new URL(url, 'http://localhost')))))
+  expect(responses.map(response => response.status)).toEqual([200, 200, 200])
+  expect(list).toHaveBeenCalledTimes(1)
+
+  const broken = await boot(f.root, f.config)
+  await broken.plugin(ConnectionStub)
+  const retryList = vi.spyOn(broken.productPipeline, 'listTemplates')
+  const brokenRoute = routes.get(PRODUCT_TEMPLATE_PREVIEW_PATH)
+  if (brokenRoute === undefined) throw new Error('expected registered preview route')
+  const previewFile = join(f.folder, 'preview.jpg')
+  const original = await readFile(previewFile)
+  await writeFile(previewFile, 'corrupt')
+  expect((await brokenRoute(new Request(new URL(url, 'http://localhost')))).status).toBe(503)
+  await writeFile(previewFile, original)
+  expect((await brokenRoute(new Request(new URL(url, 'http://localhost')))).status).toBe(200)
+  expect(retryList).toHaveBeenCalledTimes(2)
 })
 
 it('refuses a direct private review run before source preparation or paid admission', async () => {

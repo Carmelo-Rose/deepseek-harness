@@ -81,7 +81,7 @@ export type Image2DockProps =
  * gone.
  */
 export function Image2Dock({
-  sessionId, session, useStore, actions, inputActions: baseInputActions, useToolFocus, useSubjectPanel,
+  sessionId, session, useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useSubjectPanel,
   useSavedTemplates, refreshTemplates, attachImages, listHistory, setFavorite, deleteJob, saveTemplate,
   renameTemplate, deleteTemplate, setTemplateOrder, useTemplateReveal, clearTemplateReveal, takeFocus,
   listReferences, listSubjectHistory, loadImage, createSubject, closeSubjectPanel, reedit, bindRefill, t,
@@ -93,6 +93,7 @@ export function Image2Dock({
   const historyOpen = useStore(s => s.historyOpen)
   const templatesOpen = useStore(s => s.templatesOpen)
   const generated = useStore(s => s.generated)
+  const draftHasContent = useInput(state => state.draft.trim() !== '')
   const subjectPanelOpen = useSubjectPanel(open => open)
   const saved = useSavedTemplates(state => state)
   const reveal = useTemplateReveal(current => current)
@@ -193,8 +194,9 @@ export function Image2Dock({
       setModel: actions.setModel,
       setVariants: actions.setVariants,
       setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
+      draftHasContent,
     })
-  }, [actions, inputActions])
+  }, [actions, draftHasContent, inputActions])
 
   if (!active) return null
 

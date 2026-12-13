@@ -1,0 +1,53 @@
+{
+  "version": "fairwhale-baseball-cap-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "996a7e68d30cd2a7cc7a919d104ea719ad725ebbaa129828aec4a3f8e3d0939f",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "996a7e68d30cd2a7cc7a919d104ea719ad725ebbaa129828aec4a3f8e3d0939f",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "e7c96fbd8ab5fa846f88f048017a585a7a57eee43ebf395a18e05660314b1ca3",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "1ebd4335facb0ddeae2216fb3a140e472d480a2ac6b0f51ded099861a6aabfad",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "8ff27b3ed935998067a0b8f64bf32340fb8871ed364fe955b3be81acd7ab4908",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "dad2329823ca20376bb45ea4da9b456297e94423ce5d8b5900e13c34b7c30b98",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "efc1988a95ba6fa3be87a988f647c657f7af4e250cf267f18edf345e4807cadf",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "abbf2ed9080132b7939005501a3fe8d1b5457b4086ded4cdae4c435cfd6360cf",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "9901f94a9ddd0d4f329f427601d90bf860ac2790e1e5669b8543a194a7062fdd",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "61b541838a0cda8a490f411684d4b4a8611805e7977e0deb42c86a7e1735cd2c",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "e054fbfde11639b2719c27075a5082acaf97febca643139cca3901f6b96f344a",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "1a7996db0efbd59fdabcba96de33dd4194fd00230ae6c7b034e8be250355a8a5",
+      "kind": "template"
+    }
+  }
+}

@@ -8,6 +8,7 @@
 import path from 'node:path'
 import type { Stats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
+import type { ProductPipelineBrowseEntry } from './types.ts'
 
 /** One product folder eligible for a product-set run. */
 export interface ProductCandidate {
@@ -104,6 +105,7 @@ export async function assertProductFolder(absolute: string, subject = 'product f
  * @param sourceRoot - absolute configured source root.
  * @param detailRoot - absolute configured detail root, or undefined when unset.
  * @param publishedPath - output path below `detailRoot` for a candidate.
+ * @param concurrency - maximum simultaneous directory reads and output checks.
  * @returns sorted candidates; empty when the root is missing.
  * @throws {ProductRootFailureError} when a root is denied or unreachable mid-walk.
  */
@@ -111,49 +113,131 @@ export async function listProductCandidates(
   sourceRoot: string,
   detailRoot: string | undefined,
   publishedPath: (relativePath: string) => string = relativePath => relativePath,
+  concurrency = 1,
 ): Promise<readonly ProductCandidate[]> {
   const found: ProductCandidate[] = []
   const queue: { absolute: string; relative: string; depth: number }[] = [
     { absolute: sourceRoot, relative: '', depth: 0 },
   ]
 
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (current === undefined) continue
+  async function inspect(current: { absolute: string; relative: string; depth: number }): Promise<{
+    candidate?: ProductCandidate
+    children: { absolute: string; relative: string; depth: number }[]
+  }> {
     let entries
     try {
       entries = await readdir(current.absolute, { withFileTypes: true })
     } catch (error: unknown) {
       if (isVanished(error)) {
-        if (current.relative === '') return []
         // The folder was removed while the walk was in flight; it is no longer a candidate.
-        continue
+        return { children: [] }
       }
       throw toRootFailure(error, current.relative === '' ? 'source root' : 'product folder', current.absolute)
     }
 
     const hasOriginals = entries.some(entry => entry.isDirectory() && entry.name === '原图')
     if (hasOriginals && current.relative !== '') {
-      found.push({
+      return { candidate: {
         relativePath: current.relative,
         hasPublishedOutput: detailRoot === undefined
-          ? false
-          : await directoryExists(path.join(detailRoot, publishedPath(current.relative))),
-      })
-      // A product folder is a leaf for discovery; do not descend into 原图 or siblings.
-      continue
+          ? false : await directoryExists(path.join(detailRoot, publishedPath(current.relative))),
+      }, children: [] }
     }
 
-    if (current.depth >= CANDIDATE_MAX_DEPTH) continue
+    const children: { absolute: string; relative: string; depth: number }[] = []
+    if (current.depth >= CANDIDATE_MAX_DEPTH) return { children }
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === '原图') continue
       const absolute = path.join(current.absolute, entry.name)
       const relative = current.relative === '' ? entry.name : `${current.relative}/${entry.name}`
-      queue.push({ absolute, relative, depth: current.depth + 1 })
+      children.push({ absolute, relative, depth: current.depth + 1 })
+    }
+    return { children }
+  }
+
+  for (let offset = 0; offset < queue.length;) {
+    const batch = queue.slice(offset, offset + concurrency)
+    offset += batch.length
+    const results = await Promise.allSettled(batch.map(inspect))
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+      if (result.value.candidate !== undefined) found.push(result.value.candidate)
+      queue.push(...result.value.children)
     }
   }
 
   return found.sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+}
+
+/**
+ * Path module for the style that accepted `absolute`.
+ * Windows also treats a leading `/` as absolute, so a POSIX root is chosen
+ * when POSIX accepts the path. A drive-letter or `\\` UNC root does not.
+ */
+function pathStyle(absolute: string): path.PlatformPath {
+  if (path.posix.isAbsolute(absolute)) return path.posix
+  return path.win32.isAbsolute(absolute) ? path.win32 : path.posix
+}
+
+/**
+ * Join one `/`-separated path onto an absolute browse root.
+ * The join keeps the path style that accepted `root`. A leading slash is
+ * absolute on Windows too, so that root stays POSIX.
+ * @param root - configured absolute folder.
+ * @param relativePath - empty selects `root`; otherwise `/`-separated child names.
+ * @returns the absolute child path.
+ * @throws {Error} when a segment is empty, `.`, `..`, or the joined path leaves `root`.
+ */
+export function browseChildPath(root: string, relativePath: string): string {
+  const style = pathStyle(root)
+  if (relativePath === '') return root
+  if (style.isAbsolute(relativePath) || path.win32.isAbsolute(relativePath) || path.posix.isAbsolute(relativePath)) {
+    throw new Error('product-pipeline: browse path must be relative to the browse root')
+  }
+  const parts = relativePath.split('/')
+  if (parts.some(part => part === '' || part === '.' || part === '..' || part.includes('\\') || part.includes(':'))) {
+    throw new Error('product-pipeline: browse path must stay inside the browse root')
+  }
+  const resolved = style.join(root, ...parts)
+  const relative = style.relative(root, resolved)
+  if (relative.startsWith('..') || style.isAbsolute(relative)) {
+    throw new Error('product-pipeline: browse path must stay inside the browse root')
+  }
+  return resolved
+}
+
+/**
+ * List the immediate children of one directory.
+ * Directories come first, then files, each ordered by name.
+ * @param absolute - directory to read.
+ * @returns one entry per child name.
+ * @throws {ProductRootFailureError} when the directory cannot be read.
+ */
+export async function listDirectoryEntries(absolute: string): Promise<readonly ProductPipelineBrowseEntry[]> {
+  const style = pathStyle(absolute)
+  let entries
+  try {
+    entries = await readdir(absolute, { withFileTypes: true })
+  } catch (error: unknown) {
+    throw toRootFailure(error, 'browse root', absolute)
+  }
+  const listed: ProductPipelineBrowseEntry[] = []
+  for (const entry of entries) {
+    let directory = entry.isDirectory()
+    if (!directory && !entry.isFile()) {
+      const child = style.join(absolute, entry.name)
+      const info = await stat(child).catch((error: unknown) => {
+        throw toRootFailure(error, 'browse root', child)
+      })
+      directory = info.isDirectory()
+    }
+    listed.push({ name: entry.name, kind: directory ? 'directory' : 'file' })
+  }
+  listed.sort((left, right) => {
+    if (left.kind !== right.kind) return left.kind === 'directory' ? -1 : 1
+    return left.name.localeCompare(right.name)
+  })
+  return listed
 }
 
 /**

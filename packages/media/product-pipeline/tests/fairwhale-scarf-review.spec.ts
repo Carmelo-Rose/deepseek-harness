@@ -60,8 +60,9 @@ it('offers the unsigned scarf only through an isolated Host review and keeps all
   expect(samples).toHaveLength(8)
   for (const [index, url] of (samples ?? []).entries()) {
     const name = `preview-${String(index + 1).padStart(2, '0')}.jpg`
-    expect(url.startsWith('data:image/jpeg;base64,')).toBe(true)
-    expect(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').equals(await readFile(join(bundle, name)))).toBe(true)
+    const parsed = new URL(url, 'http://localhost')
+    expect(parsed.pathname).toBe('/api/product-pipeline/template-preview')
+    expect(parsed.searchParams.get('file')).toBe(name)
   }
   expect(await readdir(fileURLToPath(new URL('../templates/', import.meta.url)))).not.toContain(workflowId)
   const template = await loadProductTemplate(bundle)

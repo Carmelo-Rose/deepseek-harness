@@ -1,0 +1,41 @@
+{
+  "version": "miniso-simple-two-piece-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "95f584c6b7358135d7bc0850762163a1204cceb28bbfd50fbcaefeb3105f25d3",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "19776a68af23c176809d1ce6993006e65a4449171eeaa9b19042e61d8e19e0b3",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "7359f288f253df5f6954d81d30917a164be11ad94211e034f5564ff552d3b9d8",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "3319fc9d1ecefd8dc5996678cb18cc5ff6be526890649e9d28c452073de5a8c7",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "9da5db2221b8e56bad80ba6b85a3207b8e985165437cfb930d0f8e90377e02cc",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "48b1cc1d505c0e39339dff5e6cd89a74fab8c3ab913ce761389193f48b356d65",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "12acf7ebc64aff41caa702f8a9af3ba485dca2c9b12f3e7d1c793e3c7d30037c",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "b97393ecfbd177a49851c1823f7c36bfa1ec74a1c94d85ee37c2757ab884384e",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "f332a825166b3a209a5715730de83afc4c3dea1ffab5704b6d48f9aff5825fe1",
+      "kind": "template"
+    }
+  }
+}

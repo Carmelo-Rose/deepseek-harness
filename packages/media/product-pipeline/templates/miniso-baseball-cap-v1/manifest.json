@@ -1,0 +1,53 @@
+{
+  "version": "miniso-baseball-cap-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "0114d12f6336572db21b0867ec6cc1560d5b5ce3ca20211482fae7024d021d03",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "0114d12f6336572db21b0867ec6cc1560d5b5ce3ca20211482fae7024d021d03",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "68e6ed59c05e0a36fc4d70baf978eb703c189462896a484d80e19740ee9b57e7",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "ea79a35a0e5001327900e28d79f64145042befff61ab9329a56d8c5282e2ccf0",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "0fcedbde7aac6020ae5681acadcd1bf5801d0c9dbb87965d364ed2f4d16b1403",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "0a231d51b632c989b21ba71d775e0088c6db7bceb8e686378f216e0a092b74a5",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "506c2a58005502df666ee2fa5e20a92821d6e27624cb04211f21e912c46957e1",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "4fc9f305445d84745415566a8a9e45e1caa97e8728b2f6a4f6d2a1133e11010a",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "daed976eb1d5c96c390540a263ae33cafb1f28833005b90b4664a749dfddcda8",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "87f735bd8cd6a0eafe1929fc58b69975dbd2a481b049c21c5b79a3ba834560e2",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "14f0f7459d269906149df4e040fd30fa804c7fa68071b5bc434709ab8d69b8f4",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "6e2be9b6d1e4a0358edc1a50bf9b0ceb763b06c8a02907d0df509c756723020f",
+      "kind": "template"
+    }
+  }
+}

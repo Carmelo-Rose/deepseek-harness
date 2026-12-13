@@ -1,0 +1,109 @@
+{
+  "provider": "刘蓬霞",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rWvirp",
+  "brandProject": "马华-耳罩",
+  "selection": "该品牌-项目中尚未入库的另一条记录",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 790,
+      "height": 1223,
+      "originalPrompt": "一张电商详情页品牌封面图，竖构图半身回眸特写。画面顶部白色横幅居中黑色粗体「MARK FAIRWHALE」。主体是一位年轻甜美的亚洲女性，栗棕色长微卷发、空气刘海，侧身回眸看向镜头，神情温柔，妆容清透，粉腮红、水光粉唇。她佩戴浅灰色毛绒耳套：粗花呢针织头箍连接两只蓬松的银灰长毛绒圆护耳，下颌系深棕色针织蝴蝶结系带。身穿奶白色长毛绒外套。背景为纯净浅灰影棚，柔和均匀平光，低饱和高级灰调，高清写实商业摄影，8k。左上排黑色文字「马克华菲 MARK FAIRWHALE」，底部灰色横幅白色英文「AUTUMN/WINTER COLLECTION NOW AVAILABLE」。",
+      "sourceFile": "001详情1_01.jpg"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 790,
+      "height": 1085,
+      "originalPrompt": "一张电商详情页左文右图版式图，浅灰背景。左上黑色品牌字「马克华菲 MARK FAIRWHALE」。左侧排黑色大字标题「毛绒绒 软糯亲肤」，下配细横线与三行小字「毛毛耳包设计，」「戴上耳朵毛绒绒」「软绵绵亲肤不扎肤」。右侧近景特写：一位年轻亚洲女性，栗棕长卷发空气刘海，佩戴杏米色长毛绒耳套，棕色粗花呢头箍，下颌深棕针织蝴蝶结系带，一只手轻抬至下巴侧，眼神柔和直视镜头，妆容清透粉嫩。身穿奶白色毛绒外套。柔和影棚平光，暖灰奶油调，高清写实摄影，8k。",
+      "sourceFile": "001详情1_02.jpg"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 790,
+      "height": 1084,
+      "originalPrompt": "一张电商详情页右文左图版式图，浅灰背景。主体近景正面特写偏左：一位年轻甜美的亚洲女性，栗棕色长微卷发、空气刘海，直视镜头，妆容清透，粉腮红、水光唇。她佩戴奶白色蓬松长毛绒耳套，雾蓝灰色粗花呢针织头箍，下颌系深棕色针织蝴蝶结系带，身穿奶白色毛绒外套。右上黑色品牌字「马克华菲 MARK FAIRWHALE」，右侧黑色大字「毛绒面料」配小字「持久锁温」，右下角竖排黑字「亲/肤/不/扎/手」以斜杠分隔。柔和均匀影棚光，低饱和蓝白灰调，高清写实商业摄影，8k。",
+      "sourceFile": "001详情1_03.jpg"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageField": "详情4",
+      "promptField": "详情4（提示词）",
+      "retainedImage": "source-image4.jpg",
+      "width": 790,
+      "height": 745,
+      "originalPrompt": "一张电商详情页色卡陈列图，纯白背景。顶部居中黑色粗体英文「COLOR DISPLAY」，下方黑色中文「颜色展示」。主体为六副毛绒耳套按两行三列等距排列，均为粗花呢针织头箍加深棕针织蝴蝶结系带，护耳颜色依次为：纯黑、米白（灰头箍）、奶白（蓝灰头箍）、浅灰、棕咖、燕麦米色；每副正面平铺、双毛球护耳朝下、系带自然垂落打结。柔和均匀平光，几乎无阴影，居中对称构图，留白充足，高清商业静物摄影，8k。",
+      "sourceFile": "001详情1_05.jpg"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageField": "详情5",
+      "promptField": "详情5（提示词）",
+      "retainedImage": "source-image5.jpg",
+      "width": 790,
+      "height": 1328,
+      "originalPrompt": "一张电商详情页模特展示图，顶部白色横幅居中黑色粗体「MODEL PRESENTATION」与中文「模特展示」。主体面部大特写：一位年轻甜美的亚洲女性，栗棕色长卷发、空气刘海，微笑直视镜头，妆容清透，粉腮红、水光粉唇。她佩戴棕咖色蓬松长毛绒耳套，同色粗花呢头箍，下颌深棕针织蝴蝶结系带垂下两条带尾。她一只手在脸侧比出剪刀手，裸粉美甲。身穿奶白色长毛绒外套。浅灰纯净背景，柔和影棚平光，暖棕灰调，高清写实摄影，8k。",
+      "sourceFile": "001详情1_06.jpg"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageField": "详情6",
+      "promptField": "详情6（提示词）",
+      "retainedImage": "source-image6.jpg",
+      "width": 790,
+      "height": 1196,
+      "originalPrompt": "一张电商详情页模特满幅特写图，无文字。主体是一位年轻亚洲女性，栗棕色长微卷发、空气刘海，微微侧脸直视镜头，双唇微张，妆容清透，粉嫩腮红、水光唇。她佩戴纯黑色蓬松长毛绒耳套，深灰粗花呢针织头箍，下颌系深棕色针织蝴蝶结系带，毛纤维在光线下根根分明。身穿奶白色长毛绒外套。浅灰背景，柔和侧顺光凸显黑毛球轮廓与皮肤质感，低饱和高级灰调，高清写实商业摄影，8k。",
+      "sourceFile": "001详情1_07.jpg"
+    },
+    {
+      "slot": "07",
+      "detail": 7,
+      "imageField": "详情7",
+      "promptField": "详情7（提示词）",
+      "retainedImage": "source-image7.jpg",
+      "width": 790,
+      "height": 1052,
+      "originalPrompt": "一张电商详情页细节特写图，竖构图。顶部白色横幅居中黑色粗体「MODEL PRESENTATION」与中文「细节展示」。主体满幅为棕咖色长毛绒耳套微距：蓬松护耳毛纤维丰盈顺滑、呈自然倒伏层次，与灰棕色粗花呢针织头箍交叠处清晰可见，立体饱满有型。底部白色留白区居中排「— DETAILED DISPLAY —」与黑色大字「立体有型」。柔和侧光，暖棕色调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "001详情1_08.jpg"
+    },
+    {
+      "slot": "08",
+      "detail": 8,
+      "imageField": "详情8",
+      "promptField": "详情8（提示词）",
+      "retainedImage": "source-image8.jpg",
+      "width": 790,
+      "height": 850,
+      "originalPrompt": "一张电商详情页细节特写图。主体满幅为棕咖色长毛绒耳套内侧微距：外圈蓬松长绒毛自然围拢，中心露出浅咖色细针织布内里贴片，织纹平整细腻、走线干净，边缘绒毛向中心聚拢。底部白色留白区居中排「— DETAILED DISPLAY —」与黑色大字「舒适内里」。柔和平光凸显内外材质对比，暖棕低饱和调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "001详情1_09.jpg"
+    },
+    {
+      "slot": "09",
+      "detail": 9,
+      "imageField": "详情9",
+      "promptField": "详情9（提示词）",
+      "retainedImage": "source-image9.jpg",
+      "width": 790,
+      "height": 865,
+      "originalPrompt": "一张电商详情页细节特写图。主体满幅为棕咖色长毛绒耳套与系带交接处微距：上方蓬松长绒毛纤维分明、柔亮顺滑，下方深棕色粗针织蝴蝶结系带纹理立体，线圈饱满、带尾自然垂落，毛与针织两种材质形成质感对比。底部白色留白区居中排「— DETAILED DISPLAY —」与黑色大字「甄选材质」。柔和侧光，暖棕色调，超高清微距商业静物摄影，8k。",
+      "sourceFile": "001详情1_10.jpg"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import sharp from 'sharp'
+import { TemplatePreviewStore } from '../src/template-preview.ts'
+
+it('serves only published, unchanged preview assets and downsizes the thumbnail', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'dsh-template-preview-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await mkdir(path.join(root, 'example'))
+  const image = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#713f28' } }).jpeg().toBuffer()
+  const file = path.join(root, 'example', 'preview.jpg')
+  await writeFile(file, image)
+  const digest = createHash('sha256').update(image).digest('hex')
+  const store = new TemplatePreviewStore()
+  const catalog = store.begin()
+  const original = catalog.url('example', 'preview.jpg', digest, false)
+  const thumbnail = catalog.url('example', 'preview.jpg', digest, true)
+  const request = (url: string, method = 'GET'): Request => new Request(new URL(url, 'http://localhost'), { method })
+  expect((await store.respond(request(original), root)).status).toBe(404)
+  catalog.publish([{ workflowId: 'example' }])
+  const response = await store.respond(request(original), root)
+  expect(response.status).toBe(200)
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(image)
+  const small = await store.respond(request(thumbnail), root)
+  expect(small.headers.get('content-type')).toBe('image/webp')
+  expect(await sharp(Buffer.from(await small.arrayBuffer())).metadata()).toMatchObject({ width: 240, height: 180 })
+  expect((await store.respond(request(original, 'HEAD'), root)).body).toBeNull()
+  expect((await store.respond(request(original.replace(digest, '0'.repeat(64))), root)).status).toBe(404)
+  expect((await store.respond(request(`${original}&thumb=2`), root)).status).toBe(404)
+  const cancelled = new AbortController()
+  cancelled.abort()
+  await expect(store.respond(new Request(new URL(original, 'http://localhost'), { signal: cancelled.signal }), root)).rejects.toThrow()
+  expect((await store.respond(request(original.replace('preview.jpg', '..%2Fother.jpg')), root)).status).toBe(404)
+  await writeFile(file, 'changed')
+  expect((await store.respond(request(original), root)).status).toBe(404)
+  const replacement = store.begin()
+  replacement.publish([])
+  expect((await store.respond(request(original), root)).status).toBe(404)
+})
+
+it('keeps the newest catalog when overlapping reads finish out of order', () => {
+  const store = new TemplatePreviewStore()
+  const older = store.begin()
+  const newer = store.begin()
+  const digest = '1'.repeat(64)
+  const nextDigest = '2'.repeat(64)
+  older.url('shared', 'preview.jpg', digest, false)
+  older.url('removed', 'preview.jpg', digest, false)
+  newer.url('shared', 'preview.jpg', nextDigest, false)
+  expect(newer.publish([{ workflowId: 'shared' }])).toBe(true)
+  expect(older.publish([{ workflowId: 'shared' }, { workflowId: 'removed' }])).toBe(false)
+  const sameOlder = store.begin()
+  const sameNewer = store.begin()
+  sameOlder.url('shared', 'preview.jpg', nextDigest, false)
+  sameNewer.url('shared', 'preview.jpg', nextDigest, false)
+  expect(sameNewer.publish([{ workflowId: 'shared' }])).toBe(true)
+  expect(sameOlder.publish([{ workflowId: 'shared' }])).toBe(true)
+})

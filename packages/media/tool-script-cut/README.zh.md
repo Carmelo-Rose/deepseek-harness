@@ -31,6 +31,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 实现
 
+`script_cut` 工具仅在 `scriptCut` 服务可用时提供；服务缺失不会阻止 preset 启动。
+
 <details>
 <summary>实现说明</summary>
 

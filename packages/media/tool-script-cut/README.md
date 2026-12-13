@@ -31,6 +31,8 @@ Mount the tool beside [script-cut](../script-cut/README.md) and background job c
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+The `script_cut` tool is available only while the `scriptCut` service is available; its absence does not prevent a preset from starting.
+
 <details>
 <summary>Implementation internals — click to expand</summary>
 

@@ -1,0 +1,37 @@
+{
+  "version": "pierre-cardin-striped-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "b3de95033131613f988962a48a449af61dfe115241c4fd9256d0f0ca0060cd9d",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "a2768d1ab8089d04af7877ad5ab452f06eae9e8864730f76edd5930bceffb188",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "a7ca2f89aa93ee0056c79f7f9f27ca7f847c1468489d86fc46c20bf8ce184569",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "393f6831b9c436008ab1bcec7390da58a9c851ee961b52618c125dc0ad59012d",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "cb1273b06faeccdcb4b78d2b3006be4e832d957541114c4eaaf63513fb889762",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "64913ac22020c28789d5cf6ed3673c25f16cf9869a23e690a736d1b6a484dd5a",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "797e0e69a4c7e1af53730b2654f5115b667af60bf503c72d3391eaff02926369",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "5dce4a9906dd0fc6875d3f1b1805ab7ebd4e3bae9d915021d416934600084ccb",
+      "kind": "template"
+    }
+  }
+}

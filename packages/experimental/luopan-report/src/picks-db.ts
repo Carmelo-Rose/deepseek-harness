@@ -2,8 +2,8 @@
  * The recommendation store `picks.db`: frozen pick batches imported from a
  * recommendation sheet, read by the delivery and card-data routes.
  *
- * The store is separate from the collector's `compass.db` and only the import
- * script writes it. A batch's sheet content is immutable once written: its id
+ * The store is separate from the collector's `compass.db`. An imported batch's
+ * sheet content is immutable once written: its id
  * is a digest of source, category, and file bytes, so importing the same file
  * twice finds the existing batch instead of writing a second one. Each row also
  * keeps the collector's main image and product link as they were at import, so
@@ -120,10 +120,11 @@ const SCHEMA = `
 /**
  * Open `picks.db` for writing and create its tables when missing.
  * @param path - database file path.
+ * @param busyTimeoutMs - how long one statement waits for a concurrent writer.
  * @returns the writable connection; the caller owns closing it.
  */
-export function openPicksDatabaseForWrite(path: string): DatabaseSync {
-  const db = new DatabaseSync(path, { timeout: 10_000 })
+export function openPicksDatabaseForWrite(path: string, busyTimeoutMs = 10_000): DatabaseSync {
+  const db = new DatabaseSync(path, { timeout: busyTimeoutMs })
   try {
     db.exec('BEGIN IMMEDIATE')
     if (db.prepare('PRAGMA application_id').get()?.application_id !== 0) {
@@ -273,6 +274,16 @@ export function listPickItems(db: DatabaseSync, batchId: string): PickRow[] {
  * @param items - parsed rows.
  */
 export function insertPickBatch(db: DatabaseSync, batch: PickBatch, items: readonly PickRow[]): void {
+  insertPickBatchInTransaction(db, batch, items)
+}
+
+/**
+ * Write a batch and its rows as part of the caller's SQLite transaction.
+ * @param db - writable connection with an active transaction.
+ * @param batch - batch header.
+ * @param items - parsed rows in sheet order.
+ */
+export function insertPickBatchInTransaction(db: DatabaseSync, batch: PickBatch, items: readonly PickRow[]): void {
   db.prepare('INSERT INTO pick_batch VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
     batch.batchId, batch.beijingTime, batch.category, batch.source, batch.fileSha256,
     batch.rowCount, batch.dataWindow, batch.importedAt,

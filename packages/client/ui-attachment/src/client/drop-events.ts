@@ -52,7 +52,7 @@ export function installDocumentDropEvents(
     if (dataTransfer === null) return
     event.preventDefault()
     dragDepth.current += 1
-    if (!dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE)) setDragActive(true)
+    if (!dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE) && document.querySelector('[data-composer-file-drop]') === null) setDragActive(true)
   }
   const onDragOver = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
@@ -71,9 +71,10 @@ export function installDocumentDropEvents(
   const onDrop = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
     if (dataTransfer === null) return
+    const handled = event.defaultPrevented
     event.preventDefault()
     reset()
-    if (canAcceptDrop) {
+    if (canAcceptDrop && !handled) {
       const image = dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE) ? readFileDrag(dataTransfer) : undefined
       const files = image === undefined ? [...dataTransfer.files] : [image]
       if (files.length > 0) onAddFiles(files, droppedDirectories(dataTransfer, files))

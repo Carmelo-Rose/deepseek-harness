@@ -1,0 +1,29 @@
+{
+  "version": "miniso-fine-knit-gloves-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "8f44c9f403ef8b29d4ccc1d1800b66bda8cae5ad2f7a75f5f323e7bb0ccb4747",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "01e75342aa61b3a9636ef7c287bf2608c46e786e3671d20b0814318a03ed9e69",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "1fda688c474cc51490370b10a4d8ca05c3383aed29a5d685eb74c22fa4bab072",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "64a7b46836144be9699cbaf3320b7e1c4307d3cab89ff9f85784132ef8de2fb4",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "06decd70efea9567990fc88c7b5ce88b21bde7898f09384f8d011456bcb9fe48",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "06621dc4c8497c8479a9ae711d3aef06d6f7043f46ad4c92f1daf80ff29de19b",
+      "kind": "template"
+    }
+  }
+}

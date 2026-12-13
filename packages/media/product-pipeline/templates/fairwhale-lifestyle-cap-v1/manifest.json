@@ -1,0 +1,29 @@
+{
+  "version": "fairwhale-lifestyle-cap-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "424ef3f6822b87e3ab14de965d1e4905caf4045527564af8b3ca0670f60860e3",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "29c8f240062cc7010548845398527ebbf6d8e5ffd70554006329c7b0318b5a7a",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "634e2ca0e7c5ceb424fbfe5c9bbbf7ba6e042bee0cfbf77e2c6665b4e5505d16",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "43dda7256f1ba92b8e72493e820809623efc7644ed9697542c8fbef2be5cafe5",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "f450263581ea086f134487f3c129baecffcd6f8e35a8437043fa5f167d232dfb",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "9565ccef966f460a73b514eba5cfbee3e70b1e43b0d3afa36af47edee16d086b",
+      "kind": "template"
+    }
+  }
+}

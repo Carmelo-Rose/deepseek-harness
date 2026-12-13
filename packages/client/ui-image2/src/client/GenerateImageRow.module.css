@@ -130,6 +130,11 @@
   width: 100%;
 }
 
+.tile[data-natural-ratio] {
+  --image2-tile-max-height: 680px;
+  max-width: min(100%, calc(var(--image2-tile-max-height) * var(--image2-tile-ratio)));
+}
+
 /* Pending and committed previews share the requested aspect ratio. */
 .tileButton {
   display: grid;
@@ -138,7 +143,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: var(--image2-tile-width, 200) / var(--image2-tile-height, 200);
-  max-height: 680px;
+  max-height: var(--image2-tile-max-height, 680px);
   padding: 0;
   overflow: hidden;
   border: 0.5px solid var(--dsw-alias-border-l2);

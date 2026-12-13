@@ -31,7 +31,7 @@ async function image(width: number, height: number, background: string): Promise
 }
 
 async function fixture(root: string): Promise<ProductTemplate> {
-  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-heart-u-v1/', import.meta.url)))
+  const base = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1/', import.meta.url)))
   const unbranded = { ...base }
   delete unbranded.brandMark
   const detail = { ...base.detail! }

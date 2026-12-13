@@ -483,12 +483,16 @@ export const InputBar = memo(function InputBar({
     return translated !== hintKey ? translated : rawHint
   })()
 
-  const placeholderText = placeholder ?? (disabled
-    ? t('placeholder.unavailable')
-    // The steer hint outranks plan mode while the whole-queue gesture is available.
-    : canSteerQueue
-      ? t('placeholder.steerQueue')
-      : planActive ? t('placeholder.plan') : toolPlaceholder ?? t('placeholder.default'))
+  // The focused tool replaces the hero line. Steer, plan, and a blocked or
+  // unavailable placeholder still win.
+  const placeholderText = !disabled && !canSteerQueue && !planActive && toolPlaceholder
+    ? toolPlaceholder
+    : placeholder ?? (disabled
+      ? t('placeholder.unavailable')
+      // The steer hint outranks plan mode while the whole-queue gesture is available.
+      : canSteerQueue
+        ? t('placeholder.steerQueue')
+        : planActive ? t('placeholder.plan') : t('placeholder.default'))
 
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
@@ -564,6 +568,7 @@ export const InputBar = memo(function InputBar({
               open={plusMenuOpen}
               portal
               side="top"
+              className={css.plusMenu}
               items={[
                 {
                   id: 'attachment',

@@ -24,6 +24,7 @@
  */
 
 import { DatabaseSync } from 'node:sqlite'
+import { roundLabel } from './round-label.ts'
 
 /** Ranking-event types the luopan differ writes, ordered highest jump first. */
 export const EVENT_TYPES = ['RANK_UP_150', 'RANK_UP_100', 'RANK_UP_50', 'NEW_ENTRY'] as const
@@ -254,9 +255,6 @@ export interface ProductQuery {
   maxPoints: number
 }
 
-/** Beijing is UTC+8 with no daylight saving; the collector writes `run_id` in UTC. */
-const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1_000
-
 /** Rank stand-in ordering `NEW_ENTRY` rows that carry no rank last within their group. */
 const UNRANKED_SORT_KEY = 1_000_000
 
@@ -296,17 +294,7 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&')
 }
 
-/**
- * Render a collector `run_id` as a Beijing-time round label, matching the
- * label the luopan Feishu sync wrote.
- * @param runId - ISO-8601 timestamp; a value without a zone is read as UTC.
- * @returns `YYYY-MM-DD HH:MM` in Beijing time, or the raw `run_id` prefix when it does not parse.
- */
-export function roundLabel(runId: string): string {
-  const parsed = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(runId) ? runId : `${runId}Z`)
-  if (Number.isNaN(parsed)) return runId.slice(0, 16)
-  return new Date(parsed + BEIJING_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ')
-}
+export { roundLabel }
 
 /** Coerce one SQLite text column, mapping SQL NULL to the empty string. */
 function textOf(value: unknown): string {

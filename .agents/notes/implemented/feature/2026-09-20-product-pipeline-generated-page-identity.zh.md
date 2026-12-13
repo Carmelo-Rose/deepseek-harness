@@ -8,7 +8,7 @@ Status: implemented
 
 [围巾货架决策](2026-09-19-product-pipeline-slot-masters-and-scarf-shelf.zh.md)只给付费槽留了一条携带人物的路：`role: 'person'` 的 `master` 资产，写进模板包、列入 `manifest.json` 哈希清单、在校验时读取字节。该决策考虑过"把生成页复用作后续页身份"，并否决了它，理由是只有外部母版才能让商品参考图继续充当外观的唯一定夺者，而内核不做跨页身份承诺。
 
-这个否决把"没有自带人物"的风格留在了门外。`scarf-sweet-model-v1` 正是其中之一：客户给的是围巾，不是模特，而目标观感——甜美亲和的成年东亚女性、暖白棚拍——本身就是生成目标。没有人物参考，每一张人物页都会重新发明一张脸，六张人物页读起来就是六个人，这套图也就丢掉了它唯一要交付的东西。补一张人物母版也不可行：这个风格没有可提交的照片，而把一张生成的脸当作模板包资产提交，等于把某一次供应商输出冻结进包里。
+这个否决把"没有自带人物"的风格留在了门外。`scarf-sweet-model-v1` 曾是其中之一，现已不再随仓库打包：客户给的是围巾，不是模特，而目标观感——甜美亲和的成年东亚女性、暖白棚拍——本身就是生成目标。没有人物参考，每一张人物页都会重新发明一张脸，六张人物页读起来就是六个人，这套图也就丢掉了它唯一要交付的东西。补一张人物母版也不可行：这个风格没有可提交的照片，而把一张生成的脸当作模板包资产提交，等于把某一次供应商输出冻结进包里。
 
 ## Decision
 
@@ -20,7 +20,7 @@ Status: implemented
 
 `openDetailPublication` 接受 `identitySources`（后续页到来源页），当来源页未完成时删除已完成后续页的记录与 JPEG，因此人物参考一旦丢失或损坏，其后续页会被持久地判为失效。`runProductSet` 传入这张映射，并把 `onlySlots` 扩展为包含所选来源页的全部后续页，因此重做已发布的人物也会重做建立在它之上的所有人物页。
 
-型麦／围巾货架上架 `scarf-sweet-model-v1`（围巾·甜美同模特（实验）），沿用其他围巾模板包的十三页、12 次付费生成形态。第 01 页确定人物，04、05、08、09、10 页沿用它。
+已生成人物页的机制仍在。最早声明 `identityFrom` 的实验围巾模板包不再随仓库打包。
 
 ## Alternatives considered
 
@@ -47,4 +47,4 @@ Status: implemented
 
 ## Testing
 
-`packages/media/product-pipeline/tests/slot-masters.spec.ts` 覆盖校验矩阵——来源缺失、自引用、链式来源、信息页、hero 页、与母版冲突。`packages/media/product-pipeline/tests/scarf-templates.spec.ts` 钉住后续页提示词、参考图 1 字节、复用保留来源页的重试，以及来源不可用时的失败原因。`packages/media/product-pipeline/tests/detail-publication.spec.ts` 覆盖持久失效与恢复运行。`packages/media/product-pipeline/tests/loader-composition.spec.ts` 对 mock 供应商 HTTP 发布模板包并断言重试的付费调用增量。`packages/media/product-pipeline/tests/templates.spec.ts` 与 `packages/media/ui-product-pipeline/tests/product-pipeline.client.spec.tsx` 覆盖货架条目。`packages/media/product-pipeline/tests/scarf-identity-live.e2e.ts` 是对真实供应商的按需实况验收。
+`packages/media/product-pipeline/tests/slot-masters.spec.ts` 覆盖校验矩阵——来源缺失、自引用、链式来源、信息页、hero 页、与母版冲突——以及已生成人物页路径：后续页提示词、参考图 1、来源不在完成记录中时重做后续页，以及来源不可用时的失败原因。`packages/media/product-pipeline/tests/detail-publication.spec.ts` 覆盖持久失效与恢复运行。`packages/media/product-pipeline/tests/loader-composition.spec.ts` 对 mock 供应商 HTTP 发布一份打过补丁的近景模板包，并断言重试来源页时其后续页也计入付费调用。

@@ -624,6 +624,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
         toggleCommandMenu: inputTriggers === undefined
           ? undefined
           : (selection) => {
+            if (conversation.toolFocus.literalInputFor(sessionId)) return
             shell.dismissPopup()
             const snapshot = shell.snapshot
             inputTriggers.toggleSource('command', {

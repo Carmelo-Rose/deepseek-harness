@@ -24,6 +24,7 @@ const corpusRoot = join(repoRoot, 'snapshots')
 const profiles = ['acp', 'sdk', 'session', 'web'] as const
 const snapshotAdapters = [
   'apps/web/tests/code-language.snapshot.ts',
+  'apps/web/tests/image2-logo-session.snapshot.ts',
   'apps/web/tests/luopan-picks.snapshot.ts',
   'apps/web/tests/media-tool-isolation.snapshot.ts',
   'apps/web/tests/message-feedback-protocol.snapshot.ts',

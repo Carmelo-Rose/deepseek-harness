@@ -24,6 +24,11 @@ const ABSENT_PRESENTATION = {
   subscribe: () => () => {},
 }
 
+const ABSENT_ATTACHMENT_TOOL = {
+  getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
+
 /**
  * Register composer attachments and the shared gallery with its domain adapters.
  * @param ctx - client plugin context with the Slot registry.
@@ -51,6 +56,7 @@ export function apply(ctx: ClientContext): void {
         presentation: sessionId === undefined
           ? ABSENT_PRESENTATION
           : ctx.conversation.attachmentPresentation.storeFor(sessionId),
+        attachmentTool: sessionId === undefined ? ABSENT_ATTACHMENT_TOOL : ctx.conversation.toolFocus.storeFor(sessionId),
       },
     }),
   }, ComposerAttachments))

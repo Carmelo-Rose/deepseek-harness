@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const source = resolve(process.argv[2] ?? process.cwd())
+const script = join(dirname(fileURLToPath(import.meta.url)), 'patch-runtime-dependencies.mjs')
+const require = createRequire(join(source, 'package.json'))
+const scratch = mkdtempSync(join(tmpdir(), 'dsh-release-patches-'))
+const runtime = join(scratch, 'runtime')
+const pkg = (name, from) => dirname(require.resolve(`${name}/package.json`, { paths: [join(source, from)] }))
+const specs = [
+  { name: 'node-pty', version: '1.2.0-beta.15', from: 'packages/subprocess/subprocess-local', patch: 'patches/node-pty@1.2.0-beta.15.patch' },
+  { name: 'exceljs', version: '4.4.0', from: 'packages/media/product-compliance', patch: 'patches/exceljs@4.4.0.patch' },
+]
+const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' })
+const compare = (left, right) => assert.deepEqual(readFileSync(left), readFileSync(right))
+try {
+  for (const spec of specs) {
+    const root = pkg(spec.name, spec.from)
+    const patch = join(source, spec.patch)
+    const paths = [...readFileSync(patch, 'utf8').matchAll(/^diff --git a\/(\S+) b\/\1$/gm)].map(match => match[1])
+    assert.ok(paths.length > 0)
+    for (const nested of ['', 'other/node_modules/']) {
+      const dest = join(runtime, 'node_modules', nested, spec.name)
+      mkdirSync(dest, { recursive: true })
+      for (const path of new Set(['package.json', ...paths])) {
+        mkdirSync(dirname(join(dest, path)), { recursive: true })
+        cpSync(join(root, path), join(dest, path))
+      }
+      execFileSync('git', ['-c', 'core.autocrlf=false', 'apply', '--reverse', patch], { cwd: dest, stdio: 'pipe' })
+    }
+  }
+  const unrelated = join(runtime, 'node_modules', 'other', 'node_modules', '@earendil-works', 'pi-ai')
+  mkdirSync(unrelated, { recursive: true })
+  writeFileSync(join(unrelated, 'package.json'), JSON.stringify({ name: '@earendil-works/pi-ai', version: '1.4.0' }))
+  const scoped = join(runtime, 'node_modules', '@deepseek-ai')
+  for (const name of ['dsh', 'dsh-base', 'dsh-web-app']) {
+    const dir = join(scoped, name)
+    mkdirSync(join(dir, 'lib'), { recursive: true })
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: `@deepseek-ai/${name}`, version: '1.0.0' }))
+  }
+  writeFileSync(join(scoped, 'dsh', 'lib', 'bin.js'), '')
+  writeFileSync(join(scoped, 'dsh-base', 'cordis.patch.yml'), '')
+  writeFileSync(join(scoped, 'dsh-web-app', 'cordis.patch.yml'), '')
+  const subprocess = join(scoped, 'dsh-subprocess-local')
+  mkdirSync(subprocess, { recursive: true })
+  writeFileSync(join(subprocess, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-subprocess-local', version: '1.0.0', dependencies: { 'node-pty': '1.2.0-beta.15' } }))
+  const nestedScoped = join(runtime, 'node_modules', 'other', 'node_modules', '@deepseek-ai')
+  for (const scope of [scoped, nestedScoped]) {
+    const terminalConsumer = join(scope, 'dsh-subprocess-local')
+    const spreadsheetConsumer = join(scope, 'dsh-product-compliance')
+    mkdirSync(terminalConsumer, { recursive: true })
+    mkdirSync(spreadsheetConsumer, { recursive: true })
+    writeFileSync(join(terminalConsumer, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-subprocess-local', version: '1.0.0', dependencies: { 'node-pty': '1.2.0-beta.15' } }))
+    writeFileSync(join(spreadsheetConsumer, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-product-compliance', version: '1.0.0', dependencies: { exceljs: '4.4.0' } }))
+  }
+  const frontend = join(scoped, 'dsh-web-frontend', 'dist', 'assets')
+  mkdirSync(frontend, { recursive: true })
+  writeFileSync(join(frontend, 'index-fixture.js'), 'ModeChip')
+  mkdirSync(join(runtime, 'tarballs'), { recursive: true })
+  writeFileSync(join(runtime, 'tarballs', 'pack-manifest.json'), JSON.stringify([{ name: '@deepseek-ai/dsh', version: '1.0.0' }]))
+  const gateway = join(scratch, 'gateway')
+  mkdirSync(gateway)
+  const verify = () => spawnSync(process.execPath, [join(dirname(script), 'cand-verify.mjs'), runtime, source, 'fixture', gateway], { encoding: 'utf8' })
+  const beforeGate = verify()
+  assert.notEqual(beforeGate.status, 0, 'candidate acceptance must reject missing patches')
+  assert.match(beforeGate.stderr, /workspace dependency patches/)
+  const before = run('check', runtime, source)
+  assert.notEqual(before.status, 0, 'check must reject upstream, unpatched packages')
+  assert.match(before.stderr, /node-pty|exceljs/)
+  const applied = run('apply', runtime, source)
+  assert.equal(applied.status, 0, applied.stderr)
+  const afterGate = verify()
+  assert.equal(afterGate.status, 0, afterGate.stderr)
+  assert.match(afterGate.stdout, /installed workspace-patched dependencies verified/)
+  const verified = run('check', runtime, source)
+  assert.equal(verified.status, 0, verified.stderr)
+  for (const spec of specs) {
+    const root = pkg(spec.name, spec.from)
+    const patch = readFileSync(join(source, spec.patch), 'utf8')
+    for (const match of patch.matchAll(/^diff --git a\/(\S+) b\/\1$/gm)) {
+      for (const nested of ['', 'other/node_modules/']) compare(join(runtime, 'node_modules', nested, spec.name, match[1]), join(root, match[1]))
+    }
+  }
+  assert.equal(JSON.parse(readFileSync(join(unrelated, 'package.json'), 'utf8')).version, '1.4.0')
+  for (const [name, nested, wrong, wanted] of [
+    ['node-pty', 'other/node_modules', '1.2.3', '1.2.0-beta.15'],
+    ['exceljs', '', '4.3.0', '4.4.0'],
+    ['exceljs', 'other/node_modules', '4.3.0', '4.4.0'],
+  ]) {
+    const manifest = join(runtime, 'node_modules', nested, name, 'package.json')
+    const original = readFileSync(manifest, 'utf8')
+    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(original), version: wrong }))
+    const result = verify()
+    assert.notEqual(result.status, 0, `candidate acceptance must reject ${name} ${wrong} at ${nested || 'root'}`)
+    assert.match(result.stderr, new RegExp(`${name} version ${wrong.replaceAll('.', '\\.') } does not match ${wanted.replaceAll('.', '\\.')}`))
+    writeFileSync(manifest, original)
+  }
+  for (const name of ['node-pty', 'exceljs']) {
+    const nested = join(runtime, 'node_modules', 'other', 'node_modules', name)
+    const root = join(runtime, 'node_modules', name)
+    const movedNested = join(scratch, `nested-${name}`)
+    const movedRoot = join(scratch, `root-${name}`)
+    renameSync(nested, movedNested)
+    const fallback = verify()
+    assert.equal(fallback.status, 0, `nested consumer must resolve the matching root ${name}: ${fallback.stderr}`)
+    renameSync(root, movedRoot)
+    const missing = verify()
+    assert.notEqual(missing.status, 0, `candidate acceptance must reject missing ${name}`)
+    assert.match(missing.stderr, new RegExp(name))
+    renameSync(movedRoot, root)
+    renameSync(movedNested, nested)
+  }
+  const nestedPty = join(runtime, 'node_modules', 'other', 'node_modules', 'node-pty')
+  const originalNestedPty = join(scratch, 'original-nested-pty')
+  renameSync(nestedPty, originalNestedPty)
+  mkdirSync(nestedPty)
+  writeFileSync(join(nestedPty, 'index.js'), 'module.exports = {}\n')
+  const terminalRequire = createRequire(join(nestedScoped, 'dsh-subprocess-local', 'package.json'))
+  assert.equal(realpathSync(terminalRequire.resolve('node-pty')), realpathSync(join(nestedPty, 'index.js')))
+  const shadowedPty = verify()
+  assert.notEqual(shadowedPty.status, 0, 'a nearer node-pty without a manifest must be rejected')
+  assert.match(shadowedPty.stderr, /node-pty.*package\.json/)
+  renameSync(nestedPty, join(scratch, 'malformed-nested-pty'))
+  renameSync(originalNestedPty, nestedPty)
+  const scopedConsumer = join(nestedScoped, 'dsh-product-compliance', 'package.json')
+  const scopedBefore = readFileSync(scopedConsumer, 'utf8')
+  writeFileSync(scopedConsumer, JSON.stringify({ ...JSON.parse(scopedBefore), optionalDependencies: { '@botiverse/oar': '0.67.0' } }))
+  const malformedScoped = join(runtime, 'node_modules', 'other', 'node_modules', '@botiverse', 'oar')
+  mkdirSync(malformedScoped, { recursive: true })
+  writeFileSync(join(malformedScoped, 'index.js'), 'module.exports = {}\n')
+  const scopedRequire = createRequire(scopedConsumer)
+  assert.equal(realpathSync(scopedRequire.resolve('@botiverse/oar')), realpathSync(join(malformedScoped, 'index.js')))
+  const shadowedScoped = verify()
+  assert.notEqual(shadowedScoped.status, 0, 'a nearer scoped package without a manifest must be rejected')
+  assert.match(shadowedScoped.stderr, /@botiverse[/\\]oar.*package\.json/)
+  renameSync(malformedScoped, join(scratch, 'malformed-scoped'))
+  writeFileSync(scopedConsumer, scopedBefore)
+  for (const [name, version, filename, label] of [
+    ['node-pty', '1.2.0-beta.15', 'node-pty.js', 'pty'],
+    ['@botiverse/oar', '0.67.0', '@botiverse/oar.js', 'scoped'],
+  ]) {
+    const consumer = join(nestedScoped, `file-shadow-${label}`)
+    mkdirSync(consumer, { recursive: true })
+    writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: `file-shadow-${label}`, version: '1.0.0', dependencies: { [name]: version } }))
+    const shadow = join(runtime, 'node_modules', 'other', 'node_modules', filename)
+    mkdirSync(dirname(shadow), { recursive: true })
+    writeFileSync(shadow, 'module.exports = {}\n')
+    assert.equal(realpathSync(createRequire(join(consumer, 'package.json')).resolve(name)), realpathSync(shadow))
+    const result = verify()
+    assert.notEqual(result.status, 0, `a nearer ${name} file must be rejected`)
+    assert.match(result.stderr, /file without package\.json/)
+    renameSync(shadow, join(scratch, `file-shadow-${label}.js`))
+    if (label === 'scoped') renameSync(consumer, join(scratch, 'scoped-shadow-consumer'))
+  }
+  const selfConsumer = join(runtime, 'node_modules', 'other', 'node_modules', 'self-reference-fixture')
+  mkdirSync(selfConsumer)
+  writeFileSync(join(selfConsumer, 'package.json'), JSON.stringify({ name: 'node-pty', version: '1.2.3', exports: './index.js', dependencies: { 'node-pty': '1.2.0-beta.15' } }))
+  writeFileSync(join(selfConsumer, 'index.js'), 'module.exports = {}\n')
+  assert.equal(realpathSync(createRequire(join(selfConsumer, 'package.json')).resolve('node-pty')), realpathSync(join(selfConsumer, 'index.js')))
+  const selfResult = verify()
+  assert.notEqual(selfResult.status, 0, 'a wrong-version package self-reference must be rejected')
+  assert.match(selfResult.stderr, /node-pty version 1\.2\.3 does not match 1\.2\.0-beta\.15/)
+  renameSync(selfConsumer, join(scratch, 'self-reference-fixture'))
+  const rangeConsumer = join(nestedScoped, 'dsh-product-compliance', 'package.json')
+  const rangeBefore = readFileSync(rangeConsumer, 'utf8')
+  const rangeExcel = join(runtime, 'node_modules', 'other', 'node_modules', 'exceljs', 'package.json')
+  const rangeExcelBefore = readFileSync(rangeExcel, 'utf8')
+  writeFileSync(rangeConsumer, JSON.stringify({ ...JSON.parse(rangeBefore), dependencies: { exceljs: '^4.4.0' } }))
+  writeFileSync(rangeExcel, JSON.stringify({ ...JSON.parse(rangeExcelBefore), version: '4.4.1' }))
+  const rangeResult = verify()
+  assert.equal(rangeResult.status, 0, `semver ranges must not be treated as exact versions: ${rangeResult.stderr}`)
+  writeFileSync(rangeConsumer, rangeBefore)
+  writeFileSync(rangeExcel, rangeExcelBefore)
+  const optionalConsumer = join(nestedScoped, 'dsh-product-compliance', 'package.json')
+  const optionalBefore = readFileSync(optionalConsumer, 'utf8')
+  writeFileSync(optionalConsumer, JSON.stringify({ ...JSON.parse(optionalBefore), optionalDependencies: { '@botiverse/oar': '0.67.0' } }))
+  assert.equal(verify().status, 0, 'missing optional patched dependencies must remain optional')
+  const wrongOptional = join(runtime, 'node_modules', 'other', 'node_modules', '@botiverse', 'oar')
+  mkdirSync(wrongOptional, { recursive: true })
+  writeFileSync(join(wrongOptional, 'package.json'), JSON.stringify({ name: '@botiverse/oar', version: '0.66.0' }))
+  const optionalResult = verify()
+  assert.notEqual(optionalResult.status, 0, 'an installed optional exact-version dependency must match')
+  assert.match(optionalResult.stderr, /@botiverse\/oar version 0\.66\.0 does not match 0\.67\.0/)
+  renameSync(wrongOptional, join(scratch, 'wrong-optional'))
+  writeFileSync(optionalConsumer, optionalBefore)
+  const ptyManifest = join(runtime, 'node_modules', 'node-pty', 'package.json')
+  const ptyManifestContents = readFileSync(ptyManifest, 'utf8')
+  writeFileSync(ptyManifest, JSON.stringify({ ...JSON.parse(ptyManifestContents), version: '1.2.3' }))
+  const wrongVersion = verify()
+  assert.notEqual(wrongVersion.status, 0, 'candidate acceptance must reject the wrong required node-pty version')
+  assert.match(wrongVersion.stderr, /node-pty version 1\.2\.3 does not match 1\.2\.0-beta\.15/)
+  writeFileSync(ptyManifest, ptyManifestContents)
+  const requiredPty = join(runtime, 'node_modules', 'node-pty')
+  const movedPty = join(scratch, 'moved-node-pty')
+  renameSync(requiredPty, movedPty)
+  const missingPty = verify()
+  assert.notEqual(missingPty.status, 0, 'candidate acceptance must reject a missing required node-pty')
+  assert.match(missingPty.stderr, /node-pty/)
+  renameSync(movedPty, requiredPty)
+  const second = run('apply', runtime, source)
+  assert.equal(second.status, 0, second.stderr)
+  writeFileSync(join(runtime, 'node_modules', 'node-pty', 'lib', 'windowsPtyAgent.js'), 'invalid\n')
+  assert.notEqual(run('check', runtime, source).status, 0, 'check must reject corrupt patch contents')
+  mkdirSync(join(runtime, 'management'), { recursive: true })
+  writeFileSync(join(runtime, 'management', 'release.json'), '{}')
+  assert.notEqual(run('apply', runtime, source).status, 0, 'a sealed runtime must never be modified')
+  console.log('PASS: patches, consumer resolution, nested versions, optional dependencies, semver ranges and sealed runtime checks')
+} finally {
+  const path = relative(realpathSync(tmpdir()), realpathSync(scratch))
+  if (!path || path === '..' || path.startsWith(`..${sep}`) || isAbsolute(path)) throw new Error('temporary test path escaped the temp directory')
+  rmSync(scratch, { recursive: true, force: true })
+}

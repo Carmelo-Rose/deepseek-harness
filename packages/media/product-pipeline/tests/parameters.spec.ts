@@ -48,7 +48,7 @@ it('writes a JPEG for escaped text and refuses oversized text without truncation
 })
 
 it('keeps the parameter slot only when confirmed facts exist', async () => {
-  const template = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-rainbow-v2/', import.meta.url)))
+  const template = await loadProductTemplate(fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v2/', import.meta.url)))
   expect(activeTemplateSlots(template, undefined).some(slot => slot[0] === '02')).toBe(false)
   expect(activeTemplateSlots(template, EMPTY_PRODUCT_PARAMETERS).some(slot => slot[0] === '02')).toBe(false)
   expect(activeTemplateSlots(template, { ...EMPTY_PRODUCT_PARAMETERS, size: '55-60cm' }).find(slot => slot[0] === '02')?.[3]).toBe('parameters')

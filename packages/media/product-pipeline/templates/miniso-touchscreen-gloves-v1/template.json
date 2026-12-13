@@ -89,7 +89,8 @@
       "zh": "十页暖调影棚模特、触屏演示与面料微距提示词，纯提示词无母版，只生成商品详情图。",
       "en": "Ten warm-studio model, touchscreen-demo and fabric-macro prompts; prompt-only without masters, detail images only."
     },
-    "release": "beta",
+    "provider": "周强",
+    "release": "stable",
     "listed": true,
     "taxonomy": {
       "brand": {

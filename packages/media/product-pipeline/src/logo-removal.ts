@@ -1,6 +1,6 @@
 /**
- * Batch logo removal. Original bytes and repaired bytes are stored as files
- * under `logoStoreDir`, never through the attachment normalizer.
+ * Folder batches keep originals and repairs under `logoStoreDir`.
+ * Image2 owns storage for its admitted attachments and returned results.
  * A flat surround is repaired in-process. A textured surround calls the
  * injected inpainter, which production wires to the LaMa workflow.
  * One configurable concurrency limit is shared by every batch in this process,
@@ -16,6 +16,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import sharp from 'sharp'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import type { ImageLogoRemoval } from '@deepseek-ai/dsh-image-generation'
 import { SessionId, type SessionId as SessionIdBrand } from '@deepseek-ai/dsh-session/types'
 import type { ComfyClient } from './comfyui.ts'
 import { runLogoInpaint } from './comfyui.ts'
@@ -26,7 +27,7 @@ import type { LogoRemovalPublication } from './types.ts'
 import {
   boxesDisagree, countLogoRed, decodeLogoRaster, detectLogo, encodeLogoMask, encodeLogoRaster,
   pixelFromRelative, repairLogo,
-  type LogoCrop, type LogoCropInpainter, type LogoRelativeBox,
+  type LogoCrop, type LogoCropInpainter, type LogoRaster, type LogoRelativeBox,
 } from './logo-pixels.ts'
 
 /** Document path of the batch page and its JSON operations. */
@@ -169,6 +170,7 @@ export class LogoRemovalService {
   private readonly published = new Map<string, BatchRecord>()
   private readonly writes = new Map<string, Promise<void>>()
   private readonly workers = new Set<Promise<void>>()
+  private readonly imageJobs = new Set<() => Promise<void>>()
   private readonly requests = new Set<Promise<Response>>()
   private readonly mutations = new Map<string, Promise<Response>>()
   private readonly ready: Promise<void>
@@ -192,6 +194,41 @@ export class LogoRemovalService {
     await Promise.allSettled(this.writes.values())
     if (this.failure !== undefined) throw this.failure
     for (const batch of this.batches.values()) await this.persist(batch)
+  }
+
+  /** Process an Image2 attachment through the same worker limit as folder batches. */
+  readonly removeImage: ImageLogoRemoval['remove'] = async (input, callerSignal) => {
+    const signal = AbortSignal.any([this.stopping.signal, callerSignal])
+    await this.ready
+    if (this.failure !== undefined) throw this.failure
+    signal.throwIfAborted()
+    return new Promise((resolve, reject) => {
+      const cancel = (): void => {
+        if (this.imageJobs.delete(run)) reject(this.failure ?? (signal.reason instanceof Error ? signal.reason : new DOMException('Logo removal aborted', 'AbortError')))
+      }
+      const run = async (): Promise<void> => {
+        signal.removeEventListener('abort', cancel)
+        try {
+          signal.throwIfAborted()
+          const needsPng = input.mediaType !== 'image/png' && input.mediaType !== 'image/jpeg'
+          const source = needsPng ? await sharp(input.data).png().toBuffer() : input.data
+          const raster = await decodeLogoRaster(source)
+          signal.throwIfAborted()
+          const detected = detectLogo(raster.rgba, raster.width, raster.height)
+          if (detected?.uncertain === true) {
+            throw new LogoRemovalError('Logo location is uncertain; image was not changed', 400, 'needs-confirm')
+          }
+          const data = detected === null ? source : await this.repairRaster(raster, detected.box, signal)
+          signal.throwIfAborted()
+          resolve({ data, mediaType: raster.format === 'png' ? 'image/png' : 'image/jpeg' })
+        } catch (error: unknown) {
+          reject(this.failure ?? (error instanceof LogoRemovalError ? error : new Error(safeReason(error), { cause: error })))
+        }
+      }
+      this.imageJobs.add(run)
+      signal.addEventListener('abort', cancel, { once: true })
+      this.kick()
+    })
   }
 
   /**
@@ -425,9 +462,12 @@ export class LogoRemovalService {
   private kick(): void {
     if (this.closed || this.failure !== undefined) return
     while (this.workers.size < this.options.concurrency) {
-      const job = this.claim()
-      if (job === undefined) return
-      const task = this.runOne(job.batch, job.item).catch((error: unknown) => { this.fail(error) }).finally(() => {
+      const imageJob = this.imageJobs.values().next().value
+      const folderJob = imageJob === undefined ? this.claim() : undefined
+      if (imageJob !== undefined) this.imageJobs.delete(imageJob)
+      const work = folderJob === undefined ? imageJob?.() : this.runOne(folderJob.batch, folderJob.item)
+      if (work === undefined) return
+      const task = work.catch((error: unknown) => { this.fail(error) }).finally(() => {
         this.workers.delete(task)
         this.kick()
       })
@@ -458,14 +498,7 @@ export class LogoRemovalService {
         if (item.verdict !== 'no-logo') {
           if (item.box === null || item.format === null) throw new Error('product-pipeline: logo box is missing')
           const raster = await decodeLogoRaster(source)
-          this.stopping.signal.throwIfAborted()
-          const box = pixelFromRelative(item.box, raster.width, raster.height)
-          const repaired = await repairLogo(raster.rgba, raster.width, raster.height, box, this.inpaint, this.stopping.signal)
-          this.stopping.signal.throwIfAborted()
-          if (countLogoRed(repaired.rgba, raster.width, raster.height, box) > 0) {
-            throw new Error('product-pipeline: logo red remains inside the box')
-          }
-          encoded = await encodeLogoRaster(repaired.rgba, raster.width, raster.height, raster.format)
+          encoded = await this.repairRaster(raster, item.box, this.stopping.signal)
         }
         this.stopping.signal.throwIfAborted()
         await writeFileAtomic(await this.resultFile(batch.id, item.id), encoded, { mode: 0o644 })
@@ -487,6 +520,17 @@ export class LogoRemovalService {
     }
     if (!batch.items.some(entry => entry.status === 'queued' || entry.status === 'processing')) batch.phase = 'done'
     await this.persist(batch)
+  }
+
+  private async repairRaster(raster: LogoRaster, relativeBox: LogoRelativeBox, signal: AbortSignal): Promise<Uint8Array> {
+    signal.throwIfAborted()
+    const box = pixelFromRelative(relativeBox, raster.width, raster.height)
+    const repaired = await repairLogo(raster.rgba, raster.width, raster.height, box, this.inpaint, signal)
+    signal.throwIfAborted()
+    if (countLogoRed(repaired.rgba, raster.width, raster.height, box) > 0) {
+      throw new Error('product-pipeline: logo red remains inside the box')
+    }
+    return encodeLogoRaster(repaired.rgba, raster.width, raster.height, raster.format)
   }
 
   private get inpaint(): LogoCropInpainter {

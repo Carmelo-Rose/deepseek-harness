@@ -1,0 +1,6 @@
+- id: agent-default-model
+  config:
+    provider: smoke-default
+    model: fallback-fixture
+- id: session-title-llm
+  disabled: true

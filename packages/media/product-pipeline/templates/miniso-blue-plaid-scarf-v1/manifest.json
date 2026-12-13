@@ -1,0 +1,57 @@
+{
+  "version": "miniso-blue-plaid-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "a22a6ec674d0143ca32825dbe71ee322b53479a523e72f82aef8683807467452",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "5c00c789db072cc0ca0325ce53bdfc7831a7f5e3d5b088b8c7fae3ff9b567412",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "294225bccbf1d07b4bb27cf862ba66796b1a48b5ae1ac7db02b5f76080663f5f",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "265115142c6ad0f14e94e5ac9717041ae693b1644456b7399a82d05a228f03ea",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "d552e6b23480039bad8c2862727a61841a83822edd3f62a95c4edaf263471452",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "3648b1f325170aacbfa9d7c31e7abc9a03db81b4acb67d01d493ce8d5e89f11f",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "6b8a36136dc7cce2afc5ef68d118359ff68481cbee0ef94e4cb590b9096ba59b",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "639b0aac5b0385aeb135891763b8fc84b1e469449b77a473d62e7856d569ea11",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "ec4716c347822e0dd1771a7148239a9af7574ccbf962d46932d40f9a5cbce1f1",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "0752f5c47e87e36ca4a0de5d205b93f529dafd08bfe7c6b3c1304356936c8cbb",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "7d271ff73161e312e193fe82abcf52caf132f1f6e15e7f594dc41d2934ceadf2",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "ae5ef19856f1cc749ed68b5f0adabb9a126d1f70da52239dc9eaa28929978c2e",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "ca7650a0d2b280c27590636dc622654d41318473e5fbb2a3035f6c548ba2331e",
+      "kind": "template"
+    }
+  }
+}

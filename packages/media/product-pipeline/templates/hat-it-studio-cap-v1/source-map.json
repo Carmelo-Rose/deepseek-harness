@@ -1,0 +1,32 @@
+{
+  "provider": "黄友鹏",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rzu8QF",
+  "brandProject": "型麦-IT棒球帽",
+  "selection": "该品牌-项目中尚未入库的另一条记录",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "商业电商时尚摄影，一名亚洲年轻美女模特，带着一顶棒球帽，整体色调明亮又和谐，背景是在一个极简的白色影棚内，细节高度清晰，类似于专业时尚摄影照。模特保留了雀斑妆、自然碎发，整体呈现出 Y2K 甜酷 ，弱化了硬广感，更贴近年轻人喜欢的日常穿搭。\n",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "商业电商时尚摄影，一名亚洲年轻帅气男模特，带着一顶棒球帽，,背景是在一个极简的浅灰色影棚内，细节高度清晰，专业时尚摄影照。整体呈现出美式复古感，更贴近年轻人喜欢的日常穿搭。",
+      "sourceFile": "image.png"
+    }
+  ]
+}

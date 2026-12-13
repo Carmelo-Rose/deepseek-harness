@@ -1,0 +1,57 @@
+{
+  "version": "miniso-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "c7940bef2fcbd3de5f2772fa8d7603a69c489223212f6f47839f19e80599892e",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "c7940bef2fcbd3de5f2772fa8d7603a69c489223212f6f47839f19e80599892e",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "c94b1941ac57f30347b594e5d61153cdd3c68c11be90169d9e6c2517ab75fee7",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "63b3ac4b11ef3e75daf6f16b5240f4d247b3168fd46c45519c08e2a076cc282a",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "257cf42e9d2e81466780843e5771cf965e69ad3f0d6cc9ca85c526054bbcca24",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "68b193651fc0bb634d55a6d4482a13d9a41596e6acf8710d57ad3ff933b8383b",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "55e803109272449829c1ea1a4e613af6ed8fbba7f87561a3c9468050fa1e912f",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "f910809f9ad119572e65292e563c46dbb766697cce8727b9de5d03665edf8c9b",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "86c09c9a1d6c74b189834908509cef0304a5019870b78f8b54276e5dfee4193a",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "6fc7ad8e82165d2bda0a6d7ac1d47dbb02ea5c9e5a7de49601323aff22182226",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "1b0e7ab369e727e41ed751eadd34361777ca53f73df6277ade8e53fbb61fb838",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "7e69c3d5869e1294f519bbc4bb57849e2b9a86469cf8fe2c7dac1771c07cd27f",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "c6486bbc37ff60a5c4b5c27badf16c3ac6f4a75788a06694c711a9a56c4012b7",
+      "kind": "template"
+    }
+  }
+}

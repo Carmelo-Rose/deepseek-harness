@@ -13,7 +13,7 @@ import Subprocess from '@deepseek-ai/dsh-subprocess-local'
 import Jobs from '@deepseek-ai/dsh-jobs-local'
 import ScriptCut from '@deepseek-ai/dsh-script-cut'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import * as Tool from '../src/index.ts'
 
 let root: string | undefined
@@ -21,6 +21,18 @@ let ctx: Context | undefined
 afterEach(async () => {
   await ctx?.fiber.dispose()
   if (root !== undefined) await rm(root, { recursive: true, force: true })
+})
+it('registers the tool only while the script-cut service is available', async () => {
+  ctx = new Context()
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(Tools)
+  await ctx.plugin(Tool)
+  expect(ctx.tools.get('script_cut')).toBeUndefined()
+
+  const withdraw = ctx.provide('scriptCut', {} as never)
+  await vi.waitFor(() => { expect(ctx!.tools.get('script_cut')).toBeDefined() })
+  withdraw()
+  await vi.waitFor(() => { expect(ctx!.tools.get('script_cut')).toBeUndefined() })
 })
 it('boots the real calculators, skill provider and tool through a Loader composition', async () => {
   root = await mkdtemp(join(tmpdir(), 'script-cut-loader-'))

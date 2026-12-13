@@ -15,6 +15,11 @@ import type { BoundProcessOwner } from './managed-owner.ts'
 import type { ProcessIdentity, ProcessInspector, ProcessSnapshot } from './process-inspector.ts'
 import type { ShellActivity } from './shell-activity.ts'
 
+type LocalPty = IPty & {
+  closeConptyResources?: () => void
+  waitForConptyClose?: () => Promise<void>
+}
+
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const finish = (): void => {
@@ -67,6 +72,8 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
   private cleanup: Promise<void> | undefined
   private managedOwnerCleaned = false
   private exited = false
+  private windowsPtyClose: { error: unknown } | null | undefined
+  private windowsPtyJoin: Promise<void> | undefined
   private outputPaused = false
   private trackedDescendants: ProcessIdentity[] = []
   private activityRevision = 0
@@ -83,7 +90,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
    * @param platform - host platform; defaults to the running platform, injectable for deterministic tests.
    */
   constructor(
-    private readonly terminal: IPty,
+    private readonly terminal: LocalPty,
     private readonly inspector: ProcessInspector,
     private readonly graceMs: number,
     private readonly platform: NodeJS.Platform = process.platform,
@@ -124,6 +131,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
         signal: signalName(exitSignal),
       }
       try {
+        if (this.platform === 'win32' && this.supportsWindowsPtyClose()) this.closeWindowsPty()
         this.outcome.resolve(this.resolveManagedOutcome?.(outcome) ?? outcome)
       } catch (error) {
         this.outcome.reject(error)
@@ -244,20 +252,35 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
   }
 
   private forceStopShell(): void {
-    if (this.exited) return
+    if (this.exited) {
+      this.closeWindowsPtyForHostExit()
+      return
+    }
     if (this.rootIdentity !== undefined) {
       try {
         this.inspector.signalProcess(this.rootIdentity, 'SIGKILL')
       } catch (_rootExitedDuringHostExit) {
         // Exact identity signalling contains both exit races and PID reuse.
       }
+      this.closeWindowsPtyForHostExit()
       return
     }
+    if (this.closeWindowsPtyForHostExit()) return
     try {
-      this.terminal.kill('SIGKILL')
+      if (this.platform === 'win32') this.terminal.kill()
+      else this.terminal.kill('SIGKILL')
     } catch (_unidentifiedShellExitedDuringHostExit) {
       // Without a captured identity, node-pty is the only root kill primitive.
     }
+  }
+
+  private closeWindowsPtyForHostExit(): boolean {
+    if (this.platform !== 'win32' || !this.supportsWindowsPtyClose()) return false
+    try { this.closeWindowsPty() }
+    catch (_conptyCloseFailedDuringHostExit) {
+      // Host exit cannot await or retry a close with unknown native state.
+    }
+    return true
   }
 
   private survivors(members: ProcessIdentity[], observed: ProcessSnapshot): ProcessIdentity[] {
@@ -371,7 +394,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     // the parent has no console, while the bundled OpenConsole runs a native
     // kill plus conout teardown. taskkill tree escalation is the teardown path,
     // fenced on the shell's start identity like every descendant; a root
-    // identity miss falls back to the bare kill. taskkill termination also does
+    // identity miss falls back to node-pty's close operation. taskkill termination also does
     // not reliably fire node-pty's exit notification, so the tiers verify the
     // shell's absence through the inspector instead of waiting on `done` alone.
     const shellGone = (): boolean =>
@@ -382,17 +405,58 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     }
     if (!shellGone() && this.rootIdentity === undefined) {
       try {
-        this.terminal.kill()
-      } catch (_topLevelAlreadyExitedDuringKill) {
-        // The exit callback is authoritative.
+        if (this.supportsWindowsPtyClose()) this.closeWindowsPty()
+        else this.terminal.kill()
+      } catch (_topLevelCloseFailed) {
+        // Patched close failures are retained until the worker has stopped.
       }
-      await Promise.race([this.done.then(() => undefined), delay(this.graceMs)])
+      const settled = this.supportsWindowsPtyClose()
+        ? this.done.then(() => undefined, () => undefined)
+        : this.done.then(() => undefined)
+      await Promise.race([settled, delay(this.graceMs)])
     }
     if (!shellGone() && this.rootIdentity !== undefined) {
       this.inspector.signalProcess(this.rootIdentity, 'SIGKILL')
       await this.waitForWindowsShellExit()
     }
     if (!shellGone()) throw new Error(`terminal cleanup failed; surviving pid: ${this.pid}`)
+    const waitForClose = this.terminal.waitForConptyClose
+    if (this.terminal.closeConptyResources !== undefined && waitForClose !== undefined) {
+      let closeFailure: { error: unknown } | undefined
+      try { this.closeWindowsPty() }
+      catch (error) { closeFailure = { error } }
+      try { await this.joinWindowsPtyClose(waitForClose) }
+      catch (error) {
+        if (closeFailure !== undefined) throw new AggregateError([closeFailure.error, error], 'ConPTY close and worker cleanup failed')
+        throw error
+      }
+      if (closeFailure !== undefined) throw closeFailure.error
+    }
+  }
+
+  private supportsWindowsPtyClose(): boolean {
+    return this.terminal.closeConptyResources !== undefined && this.terminal.waitForConptyClose !== undefined
+  }
+
+  private joinWindowsPtyClose(waitForClose: () => Promise<void>): Promise<void> {
+    if (this.windowsPtyJoin === undefined) {
+      this.windowsPtyJoin = Promise.resolve().then(() => waitForClose.call(this.terminal))
+    }
+    return this.windowsPtyJoin
+  }
+
+  private closeWindowsPty(): void {
+    if (this.windowsPtyClose !== undefined) {
+      if (this.windowsPtyClose !== null) throw this.windowsPtyClose.error
+      return
+    }
+    const close = this.terminal.closeConptyResources
+    if (close === undefined) throw new Error('ConPTY close operation unavailable')
+    // node-pty's bundled ConPTY owns an input pipe and output worker after shell exit.
+    // Set the state before closing: a synchronous exit callback may re-enter this method.
+    this.windowsPtyClose = null
+    try { close.call(this.terminal) }
+    catch (error) { this.windowsPtyClose = { error }; throw error }
   }
 
   private async waitForWindowsShellExit(): Promise<void> {
@@ -414,18 +478,30 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
       }
       return
     }
-    let survivors = await this.stopDescendants()
-    if (survivors.length > 0) {
-      throw new Error(`terminal cleanup failed; surviving pids: ${survivors.map(member => member.pid).join(', ')}`)
+    try {
+      let survivors = await this.stopDescendants()
+      if (survivors.length > 0) {
+        throw new Error(`terminal cleanup failed; surviving pids: ${survivors.map(member => member.pid).join(', ')}`)
+      }
+      await this.stopShell()
+      survivors = await this.stopDescendants()
+      if (survivors.length > 0) {
+        throw new Error(`terminal cleanup failed; surviving pids: ${survivors.map(member => member.pid).join(', ')}`)
+      }
+      this.settleExitIfGone()
+      this.dataDisposable.dispose()
+      this.exitDisposable.dispose()
+    } catch (error) {
+      const waitForClose = this.terminal.waitForConptyClose
+      if (this.platform === 'win32' && this.windowsPtyClose !== undefined && this.windowsPtyJoin === undefined && waitForClose !== undefined) {
+        const failures: unknown[] = [error]
+        if (this.windowsPtyClose !== null && this.windowsPtyClose.error !== error) failures.push(this.windowsPtyClose.error)
+        try { await this.joinWindowsPtyClose(waitForClose) }
+        catch (joinError) { failures.push(joinError) }
+        if (failures.length > 1) throw new AggregateError(failures, 'Terminal cleanup and ConPTY worker cleanup failed')
+      }
+      throw error
     }
-    await this.stopShell()
-    survivors = await this.stopDescendants()
-    if (survivors.length > 0) {
-      throw new Error(`terminal cleanup failed; surviving pids: ${survivors.map(member => member.pid).join(', ')}`)
-    }
-    this.settleExitIfGone()
-    this.dataDisposable.dispose()
-    this.exitDisposable.dispose()
   }
 
   private cleanupManagedOwner(owner: BoundProcessOwner): void {

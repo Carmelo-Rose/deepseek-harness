@@ -6,6 +6,7 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - text: 生成一个竖屏视频：一只纸飞机穿过云层，6 秒，768p。 {{date}} {{clock}}
 - button "Copy"
 - status: Completed
@@ -20,7 +21,7 @@
   - button "Edit again"
   - text: Review and send to generate again
   - paragraph: The video cannot be played right now. You can still try downloading the file.
-  - text: 6s · 768p · Portrait
+  - text: Model not recorded · 6s · 768p · 9:16
   - link "Download MP4":
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
 - paragraph: 视频已经生成，可以直接预览或下载。

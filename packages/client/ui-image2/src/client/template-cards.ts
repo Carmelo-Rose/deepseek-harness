@@ -1,5 +1,6 @@
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { IMAGE2_MINISO_LOGO_TEMPLATE_ID } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
@@ -50,7 +51,7 @@ function builtinCards(t: TranslateNS<'image2'>): readonly Image2TemplateCard[] {
     kind: 'builtin' as const,
     title: t(template.titleKey),
     description: t(template.descriptionKey),
-    prompt: template.prompt,
+    prompt: template.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? t('logoTemplate.operation.miniso-logo') : template.prompt,
     thumbnail: template.thumbnail,
     ...template.aspectRatio === undefined ? {} : { aspectRatio: template.aspectRatio },
     ...template.model === undefined ? {} : { model: template.model },

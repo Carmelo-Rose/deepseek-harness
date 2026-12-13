@@ -19,6 +19,8 @@ export interface ComposerTool {
    * entry has no capsule, so callers render the name alone.
    */
   readonly tag?: string
+  /** Entry reached through another control and mounted only while focused. */
+  readonly focusedOnly?: true
 }
 
 /**
@@ -48,7 +50,10 @@ export function composerToolRoster(
       if (id === undefined) continue
       const label = resolveSlotLabel(entry.options.label) ?? id
       const tag = resolveSlotLabel(entry.options.tag)
-      tools.push(tag === undefined ? { id, label } : { id, label, tag })
+      tools.push({ id, label,
+        ...(tag === undefined ? {} : { tag }),
+        ...(entry.options.focusedOnly === true ? { focusedOnly: true } : {}),
+      })
     }
     snapshot = tools
     return snapshot

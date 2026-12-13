@@ -5,9 +5,16 @@ function Ok($m)  { "PASS  $m" }
 function Bad($m) { "FAIL  $m"; [void]$fail.Add($m) }
 
 $cfgPath = 'D:\hyk_sort\dsh-lan\config\gateway.config.yaml'
-$m = [regex]::Match([IO.File]::ReadAllText($cfgPath), '(?m)^\s*repoRoot:\s*(\S+)\s*$')
-if (-not $m.Success) { Bad 'no repoRoot in gateway config'; "RESULT: FAIL ($($fail.Count))"; exit 1 }
-$rt = $m.Groups[1].Value -replace '/', '\'
+$cfgText = [IO.File]::ReadAllText($cfgPath)
+$rt = $null
+if ($cfgText.TrimStart().StartsWith('{')) {
+  try { $rt = ($cfgText | ConvertFrom-Json -ErrorAction Stop).harness.repoRoot } catch { Bad 'invalid JSON gateway config' }
+} else {
+  $m = [regex]::Match($cfgText, '(?m)^\s*repoRoot:\s*(\S+)\s*$')
+  if ($m.Success) { $rt = $m.Groups[1].Value }
+}
+if (-not $rt) { Bad 'no repoRoot in gateway config'; "RESULT: FAIL ($($fail.Count))"; exit 1 }
+$rt = $rt -replace '/', '\'
 $rtName = Split-Path $rt -Leaf
 "repoRoot: $rt"
 
@@ -55,8 +62,13 @@ $hits = @()
 Get-ChildItem D:\hyk_sort\dsh-lan\tenants -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-20) } | ForEach-Object {
   # only the section after the LAST "=== <iso> spawn on port N ===" marker: logs keep history across spawns, so matching the whole file reports old errors as new (10-20 false FAIL)
   $f = $_; $txt = $null; try { $fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite'); try { $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8); $txt = $sr.ReadToEnd() } finally { $fs.Dispose() } } catch { $hits += ("{0}: log unreadable: {1}" -f $f.Directory.Name, $_.Exception.Message); return }
-  $mm = [regex]::Matches($txt, '(?m)^=== \S+ spawn on port \d+ ===')
-  if ($mm.Count -gt 0) { $txt = $txt.Substring($mm[$mm.Count - 1].Index) }
+  $mm = [regex]::Matches($txt, '(?m)^=== (\S+) spawn on port \d+ ===')
+  if ($mm.Count -gt 0) {
+    $last = $mm[$mm.Count - 1]
+    $started = [DateTimeOffset]::MinValue
+    if ($gp -and [DateTimeOffset]::TryParse($last.Groups[1].Value, [ref]$started) -and $started.UtcDateTime -lt $gp.StartTime.ToUniversalTime()) { return }
+    $txt = $txt.Substring($last.Index)
+  }
   [regex]::Matches($txt, "(?m)^.*($pat).*$") | Select-Object -Last 2 | ForEach-Object { $hits += ("{0}: {1}" -f $f.Directory.Name, ($_.Value.Trim() -replace '[^\x20-\x7E]', '?')) }
 }
 if ($hits.Count -eq 0) { Ok 'no startup/module errors in tenant logs (last 20 min)' } else { Bad ("tenant log errors: " + ($hits | Select-Object -First 3) -join ' | ') }

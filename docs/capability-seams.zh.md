@@ -338,6 +338,7 @@ flowchart LR
   pkg_image_generation["image-generation"]
   svc_imageGeneration["ctx.imageGeneration<br/>Image-generation vendor kernel"]
   pkg_product_pipeline["product-pipeline"]
+  svc_imageLogoRemoval["ctx.imageLogoRemoval<br/>Optional batch logo-removal processor"]
   svc_image2["ctx.image2<br/>Image2 composer-mode Host Remote"]
   pkg_grsai_model_status["grsai-model-status"]
   svc_grsaiModelStatus["ctx.grsaiModelStatus<br/>Grsai model maintenance"]
@@ -440,6 +441,7 @@ flowchart LR
   pkg_host_webserver --> svc_webServer
   pkg_image2_mode --> svc_image2
   pkg_image_generation --> svc_imageGeneration
+  pkg_image_generation --> svc_imageLogoRemoval
   pkg_inspector --> svc_inspector
   pkg_jobs --> svc_jobs
   pkg_jobs_local --> svc_jobs
@@ -466,6 +468,7 @@ flowchart LR
   pkg_plugin_package_inventory_deepseek --> svc_deepseekLlmApiExtensions
   pkg_plugin_recommendations --> svc_pluginRecommendations
   pkg_product_compliance --> svc_productCompliance
+  pkg_product_pipeline --> svc_imageLogoRemoval
   pkg_product_pipeline --> svc_productPipeline
   pkg_ptc_runtime --> svc_ptcRuntime
   pkg_ptc_runtime_node --> svc_ptcRuntime
@@ -595,6 +598,7 @@ flowchart LR
   svc_imageGeneration --> pkg_image2_mode
   svc_imageGeneration --> pkg_product_pipeline
   svc_imageGeneration --> pkg_tool_generate_image
+  svc_imageLogoRemoval --> pkg_image2_mode
   svc_jobs --> pkg_api_job_controller
   svc_jobs --> pkg_tool_bash
   svc_jobs --> pkg_tool_jobs
@@ -846,10 +850,11 @@ flowchart LR
 | `ctx.workflowEngine` | `seam` | [`workflow`](../packages/workflow/workflow) | [`workflow-ptc`](../packages/workflow/workflow-ptc) | [`tool-workflow`](../packages/workflow/tool-workflow), [`tool-ralph`](../packages/experimental/tool-ralph) | - | 每个上下文使用一个引擎，与 bash 相同，且没有具名提供方注册表；通用工作流与固定 Ralph 消费方启动运行，其中的 agent() 调用通过 ctx.subagents 扇出。 |
 | `ctx.webhookRuntime` | `core` | [`webhook`](../packages/experimental/webhook) | - | [`webhook-github`](../packages/experimental/webhook-github) | - | 提供方适配器分派已认证交付；可信插件注册独立的进程本地规则，runtime 把非 null 结果转换为普通的 Workspace-backed Session，不保留交付或完成状态。 |
 | `ctx.lsp` | `seam` | [`lsp`](../packages/lsp/lsp) | [`lsp-stdio`](../packages/lsp/lsp-stdio) | [`tool-lsp`](../packages/lsp/tool-lsp) | - | 提供方注册与选择，加上恰好四种操作的标准化查询执行；该 seam 不提供协议逃生口，后端必须转换为标准化请求和结果。 |
-| `ctx.luopanPicksAccess` | `service` | [`experimental-luopan-report`](../packages/experimental/luopan-report) | - | [`experimental-luopan-report`](../packages/experimental/luopan-report) | - | 报告插件启用选品访问控制时，只有挂载此授权的租户才能投递推荐并读取选品数据。 |
+| `ctx.luopanPicksAccess` | `service` | [`experimental-luopan-report`](../packages/experimental/luopan-report) | - | [`experimental-luopan-report`](../packages/experimental/luopan-report) | - | 报告插件要求选品授权时，挂载此授权的租户可以使用推荐投递和数据接口。 |
 | `ctx.luopanReportAccess` | `seam` | `tool-luopan` | [`experimental-luopan-report`](../packages/experimental/luopan-report) | [`experimental-tool-luopan`](../packages/experimental/tool-luopan) | - | The report-delivery plugin resolves a published report for the owning Session; the board tools consume the resolution to pin queries to a frozen collector batch. |
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | 拥有内存定义注册表、Host 半的 vm 沙箱和 request-run 往返流程；浏览器页面通过其 Remote 命名空间在线访问同一服务。 |
 | `ctx.imageGeneration` | `core` | [`image-generation`](../packages/media/image-generation) | - | [`tool-generate-image`](../packages/media/tool-generate-image), [`image2-mode`](../packages/media/image2-mode), [`product-pipeline`](../packages/media/product-pipeline) | - | Owns parallel variant generation over the MONO_IMAGE vendor: admission, polling, retries, soft cancel, and attachment persistence; consumers share the one kernel-configured endpoint. |
+| `ctx.imageLogoRemoval` | `seam` | [`image-generation`](../packages/media/image-generation) | [`product-pipeline`](../packages/media/product-pipeline) | [`image2-mode`](../packages/media/image2-mode) | - | The image-generation declaration names the optional processor for the fixed corner logo; product-pipeline mounts the implementation when its logo storage is configured, and Image2 admits logo templates only when the capability is present. |
 | `ctx.image2` | `core` | [`image2-mode`](../packages/media/image2-mode) | - | - | - | Owns generate/cancel admission, ignorable image2/job session events, and workspace-level history; progress is the session event stream, and generation waits for the kernel result instead of HTTP polling. |
 | `ctx.grsaiModelStatus` | `core` | [`grsai-model-status`](../packages/media/grsai-model-status) | - | [`image2-mode`](../packages/media/image2-mode) | - | Scheduled vendor image-model maintenance announcements; Image2 reads observations, and the monitor rejects matching generation routes through admission. |
 | `ctx.videoGeneration` | `core` | [`tool-generate-video`](../packages/media/tool-generate-video) | - | [`client-ui-generate-video`](../packages/client/ui-generate-video) | - | Shares the model tool provider for direct generation, records durable Session checkpoints, and settles local cancellation and abandoned jobs without creating model Turns. |

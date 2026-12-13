@@ -1,0 +1,43 @@
+{
+  "provider": "黄友鹏",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rWVJc7",
+  "brandProject": "马华-棒球帽",
+  "selection": "该品牌-项目中尚未入库的另一条记录",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "candid 生活方式摄影,一名30岁左右的亚洲人(女)，带着一顶棒球帽，背景为白色带一点点灰，编辑级生活方式摄影风格，构图偏右。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "candid 生活方式摄影,一名30岁左右的亚洲人(男)，带着一顶灰色棒球帽，背景为极简白色带一点点灰。镜头聚焦于模特的腰部及以上的上半身。休闲的拍照姿势。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "candid 生活方式摄影,两名30岁左右的亚洲人合拍(男女)，分别带着一顶棒球帽，背景为白色带一点点灰，编辑级生活方式摄影风格。",
+      "sourceFile": "image.png"
+    }
+  ]
+}

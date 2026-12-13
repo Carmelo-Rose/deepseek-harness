@@ -1,0 +1,49 @@
+{
+  "version": "miniso-plush-bucket-hat-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "4e447b675e4dbc4e326194221c34d5b8c037d989b0a8e47567e3259f28db5ca9",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "7ef8b470c572cef7b061ecd9f0cd6ee3504cd856db07af87f312e78d996fe458",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "33c089448ac3dbec8837a039c1da0319a48a7c9a8e607b1a20d15d96bc72c2e1",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "4c4b20431f16b45a6e88d93d8bea1a33d705a176e97a0cc1907e1c4ffc876482",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "c7034bf1906a44d851ff54aa053cbfd4db18eae6aaaa7f152e4e0b80fb4033a0",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "0de9f48ec12175d60b64739086064de9b925ba7aba3cf07873c7e0a0d6f8a65d",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "e7af9afa086248b9dd339d221d6aa2b7c779e27bb9aa22bf2d1f03df15030bc2",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "0599844727dc681200d1ea817d2f7b39620dddae9cd58d6f140009233594623a",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "6479dc46b64d1d674cbae520f31f71f0fcc7741f2fc9b3e9794edb7abc7c7a5c",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "a235f46299692438a9a852c424918a833235f37aa2fce7e95f71b35198c67c0c",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "c885b4133d5b7096f2ecf2464e6e1e6482a192f014bd89c618e7e989f28897b7",
+      "kind": "template"
+    }
+  }
+}

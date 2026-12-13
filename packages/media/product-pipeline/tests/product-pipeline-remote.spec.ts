@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import ProductPipeline, { type Config } from '../src/index.ts'
 import { ProductFolderGate } from '../src/scheduler.ts'
+import { PRODUCT_ORIGINAL_PREVIEW_PATH } from '../src/original-preview.ts'
 import { bootProductJobs } from './fixtures/storage-composition.ts'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import sharp from 'sharp'
@@ -106,7 +107,7 @@ describe('productPipeline Remote', () => {
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
     expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['capabilities',
       'commitUpload', 'discardUpload', 'templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel',
-      'listCandidates', 'listTemplates'])
+      'listCandidates', 'listBrowseRoot', 'listTemplates'])
   })
 
   it('returns a tagged invalid request before it admits a background job', async () => {
@@ -158,13 +159,13 @@ describe('productPipeline Remote', () => {
     const current = await session(mounted.ctx)
     for (const selection of [{ range: 'images' }, { range: 'all' }, { range: 'main-sku', onlySlots: ['01'] }] as const) {
       const result = await mounted.ctx.productPipeline.start({
-        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v1', ...selection,
+        sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-62604171-v2', ...selection,
       })
       expect(result).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
     }
     const catalog = await mounted.ctx.productPipeline.listTemplates({})
     const listed = catalog.ok ? catalog.value.templates.map(template => template.workflowId) : []
-    expect(listed).toContain('hat-heart-u-v2')
+    expect(listed).toContain('hat-closeup-ulzzang-v2')
     expect(listed).not.toContain('hat-62604171-v1')
   })
 
@@ -364,6 +365,166 @@ describe('productPipeline Remote', () => {
     expect(unavailable.error.message).not.toContain(sourceRoot)
   })
 
+  it('returns a browse-root label without reading that absolute folder', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】', '马克华菲-品牌/【原片-待制作】'] as const
+    const browseRoot = 'P:\\团队空间\\包罗\\【商品套图-原图-运营】'
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot] })
+    fiber = mounted.fiber
+
+    await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+      ok: true,
+      value: {
+        browseFolders,
+        browseRootLabels: ['【商品套图-原图-运营】'],
+        candidates: [],
+      },
+    })
+    await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseRoot })).resolves.toMatchObject({
+      ok: false, error: { code: 'invalid-request' },
+    })
+  })
+
+  it('lists the immediate children of a browse root and of a child directory', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const browseRoot = mkdtempSync(join(tmpdir(), 'dsh-browse-root-'))
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】'] as const
+    mkdirSync(join(browseRoot, 'PD62610294'))
+    mkdirSync(join(browseRoot, 'PD00000000'))
+    writeFileSync(join(browseRoot, 'zzz.txt'), 'note')
+    writeFileSync(join(browseRoot, 'PD62610294', 'back.jpg'), 'b')
+    writeFileSync(join(browseRoot, 'PD62610294', 'front.jpg'), 'a')
+    const mounted = await mount({ sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot] })
+    fiber = mounted.fiber
+    const label = basename(browseRoot)
+    try {
+      await expect(mounted.ctx.productPipeline.listCandidates({})).resolves.toEqual({
+        ok: true,
+        value: { browseFolders, browseRootLabels: [label], candidates: [] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: '' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'PD00000000', kind: 'directory' },
+          { name: 'PD62610294', kind: 'directory' },
+          { name: 'zzz.txt', kind: 'file' },
+        ] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: 'PD62610294' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'back.jpg', kind: 'file' },
+          { name: 'front.jpg', kind: 'file' },
+        ] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: 'PD00000000' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [] },
+      })
+      const escaped = await mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: 'PD62610294/../../outside' })
+      expect(escaped).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+      if (escaped.ok) throw new Error('expected an escaping browse path to be rejected')
+      expect(escaped.error.message).not.toContain(browseRoot)
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label: 'missing-root', relativePath: '' })).resolves.toMatchObject({
+        ok: false, error: { code: 'invalid-request' },
+      })
+    } finally {
+      rmSync(browseRoot, { recursive: true, force: true })
+    }
+    const missing = await mounted.ctx.productPipeline.listBrowseRoot({ label, relativePath: '' })
+    expect(missing).toMatchObject({ ok: false, error: { code: 'root-unavailable', reason: 'missing' } })
+    if (missing.ok) throw new Error('expected a removed browse root to be rejected')
+    expect(missing.error.message).not.toContain(browseRoot)
+  })
+
+  it('runs an operations product folder without an 原图 child and still requires one for a brand', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const parent = mkdtempSync(join(tmpdir(), 'dsh-browse-parent-'))
+    const operations = '【商品套图-原图-运营】'
+    const browseRoot = join(parent, operations)
+    const relativePath = `${operations}/PD62610294`
+    mkdirSync(join(browseRoot, 'PD62610294'), { recursive: true })
+    mkdirSync(join(sourceRoot, 'IT-GZO-品牌', '【IT-帽子】', 'N4K0019'), { recursive: true })
+    const browseFolders = ['IT-GZO-品牌/【IT-帽子】'] as const
+    const request = { relativePath, workflowId: 'hat-62604171-v1', range: 'main' as const }
+    try {
+      const mounted = await mount({
+        sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot], testMode: true,
+      })
+      fiber = mounted.fiber
+      await expect(mounted.ctx.productPipeline.run(request)).resolves.toMatchObject({
+        publishedRoot: join(detailRoot, operations, 'PD62610294'),
+      })
+      expect(existsSync(join(detailRoot, operations, 'PD62610294', 'TEST_RESULT.txt'))).toBe(true)
+
+      const flatRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-flat-'))
+      runtimeRoots.push(flatRoot)
+      const flat = await mount({
+        sourceRoot, detailRoot: flatRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot],
+        outputFolderLayout: 'flat', testMode: true,
+      })
+      await expect(flat.ctx.productPipeline.run(request)).resolves.toMatchObject({
+        publishedRoot: join(flatRoot, 'PD62610294-AI'),
+      })
+
+      const live = await mount({
+        sourceRoot, detailRoot, browseFolders: [...browseFolders], browseRoots: [browseRoot],
+      })
+      let listed = ''
+      try {
+        await live.ctx.productPipeline.run(request)
+      } catch (error: unknown) {
+        listed = error instanceof Error ? error.message : String(error)
+      }
+      expect(listed).toContain('原图 has no usable JPG/JPEG/PNG files')
+      expect(listed).not.toContain('原图 directory is missing')
+      await expect(live.ctx.productPipeline.run({
+        relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019',
+        workflowId: 'hat-62604171-v1',
+        range: 'main',
+      })).rejects.toThrow('原图 directory is missing')
+
+      mkdirSync(join(detailRoot, operations, 'PD62610294'), { recursive: true })
+      mkdirSync(join(browseRoot, 'EMPTY1'))
+      writeFileSync(join(browseRoot, 'readme.txt'), 'note')
+      writeFileSync(join(browseRoot, 'PD62610294', 'front.jpg'), 'a')
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label: operations, relativePath: '' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'EMPTY1', kind: 'directory', hasPublishedOutput: false },
+          { name: 'PD62610294', kind: 'directory', hasPublishedOutput: true },
+          { name: 'readme.txt', kind: 'file' },
+        ] },
+      })
+      await expect(mounted.ctx.productPipeline.listBrowseRoot({ label: operations, relativePath: 'PD62610294' })).resolves.toEqual({
+        ok: true,
+        value: { entries: [{ name: 'front.jpg', kind: 'file' }] },
+      })
+      await expect(mounted.ctx.productPipeline.listCandidates({ browseFolder: browseFolders[0] })).resolves.toEqual({
+        ok: true,
+        value: {
+          browseFolders,
+          browseRootLabels: [operations],
+          candidates: [],
+        },
+      })
+      const flatListed = await flat.ctx.productPipeline.listBrowseRoot({ label: operations, relativePath: '' })
+      expect(flatListed).toEqual({
+        ok: true,
+        value: { entries: [
+          { name: 'EMPTY1', kind: 'directory', hasPublishedOutput: false },
+          { name: 'PD62610294', kind: 'directory', hasPublishedOutput: true },
+          { name: 'readme.txt', kind: 'file' },
+        ] },
+      })
+    } finally {
+      rmSync(parent, { recursive: true, force: true })
+    }
+  })
+
   it('rejects listCandidates when sourceRoot is unset', async () => {
     const mounted = await mount({})
     fiber = mounted.fiber
@@ -383,7 +544,7 @@ it('records the admitted parameter snapshot even when the caller changes its obj
     ctx = mounted.ctx
     const current = await session(mounted.ctx)
     const parameters = { code: '123', brand: '', name: '', material: '棉', size: '' }
-    const pending = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-heart-u-v2', parameters })
+    const pending = mounted.ctx.productPipeline.start({ sessionId: current.value.id, relativePath: 'sku-1', workflowId: 'hat-closeup-ulzzang-v2', parameters })
     parameters.material = '羊毛'
     const started = await pending
     expect(started.ok).toBe(true)
@@ -479,7 +640,7 @@ describe('productPipeline uploads', () => {
     root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
     const driveOnly = await mount({ sourceRoot: root, detailRoot: root })
     expect(driveOnly.ctx.productPipeline.capabilities({})).toEqual({ upload: null, downloadRoute: 'api/product-pipeline/download',
-      mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip' })
+      originalPreviewRoute: 'api/product-pipeline/original-preview', mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip' })
     expect(driveOnly.ctx.productPipeline.delivery).toBe('path')
     await driveOnly.fiber.dispose()
 
@@ -488,10 +649,43 @@ describe('productPipeline uploads', () => {
       mainBackend: 'cloud', cloudMainModel: 'gpt-image-2-vip',
       upload: { folder: UPLOAD_FOLDER, route: 'api/product-pipeline/upload', maxFileBytes: 52_428_800, maxFiles: 3 },
       downloadRoute: 'api/product-pipeline/download',
+      originalPreviewRoute: 'api/product-pipeline/original-preview',
     })
     expect(mounted.ctx.productPipeline.delivery).toBe('download')
     expect(mounted.ctx.productPipeline.downloadHref(`${UPLOAD_FOLDER}/p1`))
       .toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: `${UPLOAD_FOLDER}/p1` }).toString()}`)
+  })
+
+  it('registers the advertised source preview on the Host connection and withdraws it on disposal', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-upload-'))
+    mkdirSync(join(root, '货号', '原图'), { recursive: true })
+    const mounted = await mount({ sourceRoot: root })
+    fiber = mounted.fiber
+    const routes = new Map<string, (request: Request) => Promise<Response>>()
+    class ConnectionStub extends Service {
+      constructor(ctx: Context) { super(ctx, 'connection') }
+      readonly fetch = {
+        register(route: { path: string; fetch: (request: Request) => Promise<Response> }): () => void {
+          routes.set(route.path, route.fetch)
+          return () => { routes.delete(route.path) }
+        },
+      }
+    }
+    await mounted.ctx.plugin(ConnectionStub)
+    const advertised = mounted.ctx.productPipeline.capabilities({}).originalPreviewRoute
+    expect(advertised).toBe(PRODUCT_ORIGINAL_PREVIEW_PATH.slice(1))
+    const route = routes.get(PRODUCT_ORIGINAL_PREVIEW_PATH)
+    if (route === undefined) throw new Error('expected original preview route')
+    const response = await route(new Request(`http://localhost/${advertised}?${new URLSearchParams({ relativePath: '货号' })}`))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ files: [], versions: {} })
+    await mounted.fiber.dispose()
+    expect(routes.has(PRODUCT_ORIGINAL_PREVIEW_PATH)).toBe(false)
+
+    const unconfigured = await mount({})
+    expect(unconfigured.ctx.productPipeline.capabilities({})).not.toHaveProperty('originalPreviewRoute')
+    await unconfigured.ctx.plugin(ConnectionStub)
+    expect(routes.has(PRODUCT_ORIGINAL_PREVIEW_PATH)).toBe(false)
   })
 
   it('commits a staged batch into a product the picker lists', async () => {

@@ -1,0 +1,25 @@
+{
+  "version": "miniso-chunky-knit-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "606227dfd9f16c7632ba6cb8d5a20bcc5fa332ee048c74dd90e59bb9eef6dbcf",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "95011fdd90e0d8678540d930fdba0f99fc187006f21c6d2f33177d350b850f3b",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "db83b6a36389c7675d58102e765604c3e5da7c2c69f569f48fe1a94124de772b",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "82952edb863397c720b77f463b4833bf60b5ebbd5b9751c94abc71efac78400f",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "26cb94d0cdbb18ded5f10d303cb8a878ef5ab0773ffdb081e05a2a3c4c2e8b20",
+      "kind": "template"
+    }
+  }
+}

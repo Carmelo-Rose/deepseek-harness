@@ -537,6 +537,16 @@ describe('cloud failed task retries', () => {
     expect(f.saved.get('rear')).toMatchObject({ state: 'accepted', taskId: 'task-1', failureLog: [{ errorCode: 'deadline-exceeded' }] })
   })
 
+  it('settles a confirmed moderation violation without a replacement task', async () => {
+    const f = await fixture()
+    const code = 'vendor-task-violation'
+    const generate = scripted(f, [failed('task-1', { errorCode: code, error: 'content policy' })])
+    const result = await f.run(retrying(f, generate, 2))
+    expect(result.failedMain[0]).toMatchObject({ reason: 'content policy', attempts: 1, retryable: false })
+    expect(f.saved.get('rear')).toMatchObject({ state: 'failed', taskId: 'task-1', failureLog: [{ errorCode: code }] })
+    expect(generate).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the vendor reason when the retry delay would pass the job deadline', async () => {
     const f = await fixture()
     const generate = scripted(f, [failed('task-1'), 'ok'])

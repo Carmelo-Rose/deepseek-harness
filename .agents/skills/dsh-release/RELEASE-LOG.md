@@ -17,6 +17,42 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-12-06（`6c86b9fff09`，06:32 PST 生效）
+
+- 产物：runtime `baoluo-dsh-runtime-20261206-dev6c86b9fff09-release`，沿用网关 `baoluo-gateway-1d0d9cf-video-delivery`，封印 `063e5c76`。网关 PID 18840 → 28612，9090 和 9091 共用该进程。
+- 相对上一版：合并 `544beef5161` 与远端 `d3bef075565`，保留线上视频交付预览、未读提醒和罗盘 AI 选款权限修复。已部署提交是合并提交的父提交。远端包含 #354、#356、#357，本次带入素材反推自动路由、罗盘报告默认展开商品详情和 Windows 终端清理。
+- 新入口、新上游或 key、新必填配置、新取值：无。生产网关已支持视频复刻角色和交付。Console 沿用当前策略目录，模型控制默认值保持原配置，租户部署 registry 不存在。
+- 更新日志：原样恢复 2026-12-02、2026-12-03 两条线上公告，已与线上 bundle 逐条比对。本次新增的两项用户可见变化写入台账。
+- 构建：本机和服务机构建均为 10 项通过。343 项定向测试、6 项 Windows 原生终端测试、6 项浏览器回放、Image2 快照回放和发布依赖补丁测试通过。服务机打包 429 个 tarball，安装后核对 236 个正式策略引用及 `exceljs`、`node-pty` 两个补丁。
+- 线上：页面冒烟通过，两个正式商品套图模板各 9 张预览可加载。封印通过，5 个活跃租户后端均已切到新版。租户扫描首次按默认模型规则报出已有的千问覆盖，带上先前发布记录里的精确预期后复验 40 个租户，0 失败、0 警告。
+- 功能探针：DeepSeek 对话、千问文字和图片请求、商品套图依赖均通过。分类探针 5/6 可解析，1 次因达到 token 限额返回空正文。Image2 付费探针 94 秒出图。商品套图近 24 小时内切换前后均为 0 单，真实任务分类记录 9 条、0 个坏 JSON。
+- 未验证：生产租户真实发起的视频复刻交付、罗盘写入、商品套图出图及视频反推的 `video_url` 请求。视频交付、罗盘选款和素材反推使用本机浏览器回放验证。
+- 回滚：备份 `D:\hyk_sort\backups\dsh-release-20261206-6c86b9fff09` 包含网关配置、Console 项目配置、模型控制配置、6 份违禁检测报告及视频复刻任务库。若回退 runtime，先用备份的 `gateway.config.yaml` 恢复 `repoRoot` 到 `D:\hyk_sort\releases\baoluo-dsh-runtime-544beef5-video-delivery`，再核对并重启 `run-gateway.cmd` 进程树。
+
+## 2026-12-02（`35479fe52aa`，06:29 PST 生效）
+
+- 产物：runtime `baoluo-dsh-runtime-20261202-dev35479fe52aa-release`，封印 `1c00b533`，沿用 `apps\baoluo-console\gateway`。配置和六处违禁检测报告存储备份位于 `D:\hyk_sort\backups\dsh-release-20261202-35479fe5`。网关 PID 9860 → 13308，BC Model Control PID 1800 → 23580，端口 9092 和 `DSH_MODEL_DEFAULT_RELEASE=prod-35479fe5-release` 已核对。
+- 相对上一版：`origin/main` 基线 `235c443deff`，加更新日志、Image2 回放修复、罗盘选品权限与页面核对脚本。WebP 转 PNG 和 Image2 联合改图已在基线中，两个 Image2 回放通过。商品套图货号原图预览、加载提速与名创耳罩模板，以及视频结果重试通过定向测试。
+- 新入口和上游或 key 无。Console 已配 `requirePicksAccess` 和 `luopan-report/picks-access`，本版补齐兼容并验证安装包导出。授权、拒绝、撤销、买手交件及 Notion 轮询由实际 Loader 测试覆盖。网关策略和角色授权保持当时配置。无 tenant registry，模型默认值已更新。
+- 更新日志：新增 `2026-12-02` 四条，用户确认。先前两条延后记录保留待写。
+- 检查：本地完整构建通过，选品、更新日志及工作区约束相关 242 项通过，商品套图和视频 107 项通过、2 项跳过，Image2 回放 2 项通过。服务机构建 10 项和候选定向测试 47 项通过。
+- 线上：release-check PASS（4 个正在运行的租户后端均在新版本），smoke-page PASS（八个入口、两个正式模板各九张预览、提需求、违禁检测选取、库存核对样例、字标快照及更新日志弹窗）。scan-tenants 39 个 0 FAIL 0 WARN，验证已有千问 Token Plan 覆盖。smoke-func 非付费 PASS，分类 6/6，付费 Image2 27 秒出图 PASS。商品套图近 24 小时有 3 单在发布前，其中 2 单失败，发布后暂时 0 单。分类器 99 次、0 个 badJson。
+- 发布中恢复：首次切换脚本的提交字段和 Windows 原子替换参数分别纠正。恢复了缺失的名创标准图，35 份历史快照 SHA-256 一致，页面复验通过。租户扫描改为对已有千问覆盖检查精确模型值。没有实际发起千问租户对话、选品交件或 Notion 发布，商品套图无切换后真实样本。
+- 回滚：已用实际网关校验 `D:\hyk_sort\releases\baoluo-dsh-runtime-20261202-dev231a8b9495f-rollback`（封印 `4dc05aad`）。回滚前核对角色仍未启用旧版缺少的选品插件；用 `switch-repo-root.ps1 -To` 指向该目录，恢复 `model-control.env.before-cutover` 后重启网关和 BC Model Control。
+
+## 2026-11-24 晚（`231a8b9495f`，服务机时间 11-25 13:11:56 重启网关后生效）
+
+热修：只带图片生成「图片1、图片2」读成同一张任务，不带 main 上还没发过的罗盘「推荐」和重启公告。第一次按 `86978e19c3f` 构建时，host 聚合检查在快照断言上报 TS2352；用户同意把未合并的 #323 三笔快照修复一起挑进来之后，构建 10 项通过。
+
+- 产物：runtime `baoluo-dsh-runtime-20261124-dev231a8b9495f-release`，封印 `64607f9d`，策略目录沿用 `apps\baoluo-console\gateway`（对临时副本 `D:\hyk_sort\tmp\gw-seal-20261124-231a8b94` 封印，再对真实目录校验；overlay 没改，哈希仍是 `48710F0D…`），备份 `D:\hyk_sort\backups\dsh-release-20261124-231a8b94`，网关 pid 26004 → 12268（13:11:56 用 `taskkill /F /T` 结束 `run-gateway` 的 cmd 包装，ConsoleAgent 拉起）。
+- 相对上一版：从线上 `9cd8ff1cf40` 挑了 #322（`86978e19c3f`）和 #323 的三笔快照提交（`2fcf7cbe05c`、`13932083d3b`、`231a8b9495f`）。`git cherry` 相对 `86978e19` 没有线上独有的热修。#317、#321 没带。registry 不存在（只有 `tenant-deployments.json.retired-20261106-154148` 和更早的备份）。dsh-dev HEAD 仍是 `e7aa2e8df78`，没有快进。
+- 新入口：无。新上游或 key：无。新必填配置：无。新增取值词表：无。BC 跟进：无（服务机 BC 仍是 `58671c3`；GitHub main 上的重启公告依赖没发的 #321）。`DSH_MODEL_DEFAULT_RELEASE` 仍是 `prod-cf4fa08e-release`（无 registry，未改）。
+- 更新日志：延后（本次 1 条入台账，连同今早那条共 2 条待写）。`release-notes.json` 未改，安装时核对为 released entries unchanged。
+- 核对结果：smoke-page PASS；release-check PASS（封印 `64607f9d`，10 个租户后端都在新 runtime，ModeChip 在 `index-CG_-udsG.js`）；scan-tenants 39 个 0 FAIL、1 WARN（zhouqiang 的错误行写于重启前 `2026-11-24T15:08Z`）；smoke-func 非付费 PASS，付费 `gpt-image-2.5` 24 秒出图 PASS；scan-product-jobs 发布前后 24h 都是 0 个任务；scan-classifier 近 3 天无记录。静态核对：新 runtime 的 `dsh-image-generation\lib\types\reference-dispatch.js` 含「逐张修改不能同时出参考模型」，旧 runtime 没有。
+- 未验证：真实浏览器里用「图片1、图片2」那句提示词出图（探针打的是上游，不能证明提示词解析）；#322 和 #323 的单测、快照重放这次没重跑。第一次构建留下的 `D:\hyk_sort\apps\dsh-cand-86978e19c3f` 有文件被锁，删不掉，留着。
+- 回滚：`switch-repo-root.ps1 -To D:\hyk_sort\releases\baoluo-dsh-runtime-20261124-dev9cd8ff1cf40-release` 后同样要重启网关；配置备份 `gateway.config.yaml.before-baoluo-dsh-runtime-20261124-dev231a8b9495f-release-20261125-131149`。
+- 同步回 main：#322 已在 origin/main（`e7aa2e8df78`）。#323 仍是 open PR，下次从 main 构建前要先合进去，否则会再次停在同一处 TS2352。
+
 ## 2026-11-24（`9cd8ff1cf40`，服务机时间 11-24 10:35 切 `repoRoot`，10:46:37 重启网关后生效）
 
 快速通道：只带一个前端小修，不跑探针与扫描。用户 2026-11-24 要求「怎么快怎么来」。**更正**：最初记成「不重启网关也会生效」是错的，网关只在启动时读 `repoRoot`，切换后必须重启（见下方「教训」）。

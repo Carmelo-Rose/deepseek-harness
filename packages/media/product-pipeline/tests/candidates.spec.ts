@@ -3,14 +3,51 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  assertProductFolder, CANDIDATE_MAX_DEPTH, classifyProductRootFailure, flatProductOutputName,
-  listProductCandidates, ProductRootFailureError, productRootFailureText,
+  assertProductFolder, browseChildPath, CANDIDATE_MAX_DEPTH, classifyProductRootFailure, flatProductOutputName,
+  listDirectoryEntries, listProductCandidates, ProductRootFailureError, productRootFailureText,
 } from '../src/candidates.ts'
 
 /** A rejection carrying one Node filesystem `code`. */
 function fsError(code: string): Error {
   return Object.assign(new Error(`${code}: ${code} failed`), { code })
 }
+
+describe('browseChildPath', () => {
+  const root = 'P:\\团队空间\\包罗\\【商品套图-原图-运营】'
+
+  it('joins a child with the path style of the absolute root', () => {
+    expect(browseChildPath(root, '')).toBe(root)
+    expect(browseChildPath(root, 'PD62610294')).toBe(`${root}\\PD62610294`)
+    expect(browseChildPath(root, 'PD62610294/nested')).toBe(`${root}\\PD62610294\\nested`)
+    expect(browseChildPath('/tmp/products', 'PD62610294')).toBe('/tmp/products/PD62610294')
+  })
+
+  it('rejects a path that leaves the browse root', () => {
+    expect(() => browseChildPath(root, '..')).toThrow('browse path must stay inside the browse root')
+    expect(() => browseChildPath(root, 'PD62610294/../../outside')).toThrow('browse path must stay inside the browse root')
+    expect(() => browseChildPath(root, 'P:\\other')).toThrow('browse path must be relative to the browse root')
+  })
+})
+
+describe('listDirectoryEntries', () => {
+  let root: string | undefined
+
+  afterEach(() => {
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+    root = undefined
+  })
+
+  it('returns the immediate directories and files and does not walk further', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-browse-entries-'))
+    mkdirSync(join(root, 'PD62610294'))
+    writeFileSync(join(root, 'readme.txt'), 'note')
+    writeFileSync(join(root, 'PD62610294', 'front.jpg'), 'a')
+    await expect(listDirectoryEntries(root)).resolves.toEqual([
+      { name: 'PD62610294', kind: 'directory' },
+      { name: 'readme.txt', kind: 'file' },
+    ])
+  })
+})
 
 describe('classifyProductRootFailure', () => {
   it('separates an absent root from a denied one and an unreachable share', () => {
@@ -100,6 +137,27 @@ describe('listProductCandidates', () => {
   it('returns an empty list when sourceRoot is missing', async () => {
     await expect(listProductCandidates(join(tmpdir(), 'missing-product-source'), undefined))
       .resolves.toEqual([])
+  })
+
+  it('returns the same sorted results with concurrent reads and observes later folder changes', async () => {
+    root = mkdtempSync(join(tmpdir(), 'dsh-product-candidates-concurrent-'))
+    const source = join(root, 'source')
+    const detail = join(root, 'detail')
+    for (let index = 0; index < 24; index++) {
+      const code = `sku-${String(index).padStart(2, '0')}`
+      mkdirSync(join(source, 'brand', code, '原图'), { recursive: true })
+      if (index % 2 === 0) mkdirSync(join(detail, `${code}-AI`), { recursive: true })
+    }
+    // A product is a discovery leaf even if it contains nested eligible folders.
+    mkdirSync(join(source, 'brand', 'sku-00', 'nested', '原图'), { recursive: true })
+    const output = (relative: string) => `${relative.split('/').at(-1)}-AI`
+    const serial = await listProductCandidates(source, detail, output, 1)
+    expect(serial).toHaveLength(24)
+    expect(serial.filter(candidate => candidate.hasPublishedOutput)).toHaveLength(12)
+    expect(await listProductCandidates(source, detail, output, 8)).toEqual(serial)
+    rmSync(join(source, 'brand', 'sku-00'), { recursive: true })
+    const refreshed = await listProductCandidates(source, detail, output, 8)
+    expect(refreshed).toEqual(serial.filter(candidate => candidate.relativePath !== 'brand/sku-00'))
   })
 
   it('does not descend past the candidate depth ceiling', async () => {

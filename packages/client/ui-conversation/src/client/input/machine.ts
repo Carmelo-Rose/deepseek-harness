@@ -143,7 +143,7 @@ export class SubmitMachine {
   private onEnter(ev: Extract<InputEvent, { type: 'enter' }>): readonly InputEffect[] {
     if (this.phase === 'adjudicating' || this.phase === 'submitting' || this.phase === 'sending') return []
     const { mode, draft, occurrences, quotes, attachmentIds, submission, promptToolFeature, composerFocus } = ev
-    if (this.phase === 'claimed' && this.claim !== undefined) {
+    if (composerFocus?.literal !== true && this.phase === 'claimed' && this.claim !== undefined) {
       const attempt = this.beginAttempt(mode, draft, occurrences, quotes, attachmentIds, submission, promptToolFeature, composerFocus)
       this.phase = 'submitting'
       return [{ type: 'begin-submit', attempt, claim: this.claim, args: argsAfter(draft, this.claim.token) }]
@@ -151,7 +151,7 @@ export class SubmitMachine {
     const trimmed = draft.trim()
     if (trimmed === '' && attachmentIds.length === 0 && ev.allowEmpty !== true) return []
     const attempt = this.beginAttempt(mode, draft, occurrences, quotes, attachmentIds, submission, promptToolFeature, composerFocus)
-    if (trimmed.startsWith('/')) {
+    if (composerFocus?.literal !== true && trimmed.startsWith('/')) {
       this.phase = 'adjudicating'
       return [{ type: 'adjudicate', attempt, draft }]
     }

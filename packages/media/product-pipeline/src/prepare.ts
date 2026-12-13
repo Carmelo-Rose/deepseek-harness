@@ -15,8 +15,8 @@ import { requestCutoutBytes } from './cutout.ts'
 import type { CutoutScheduler } from './scheduler.ts'
 import { passthroughScheduler } from './scheduler.ts'
 import { timeStage } from './timing.ts'
+import { originalImageType } from './original-image.ts'
 
-const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png'])
 const DETAIL_SHOT_PATTERN = /^x_(\d+)$/iu
 /** Per-frame tries (cutout + compose) before the frame is skipped. */
 const FRAME_ATTEMPTS = 2
@@ -96,7 +96,7 @@ export async function listSourceImages(originalDir: string): Promise<SourceImage
   const taken = new Set<string>()
   const result: SourceImage[] = []
   for (const entry of entries) {
-    if (!entry.isFile() || !IMAGE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue
+    if (!entry.isFile() || originalImageType(entry.name) === undefined) continue
     const stem = path.basename(entry.name, path.extname(entry.name))
     if (taken.has(stem.toLocaleLowerCase())) {
       throw new Error(`product-pipeline: duplicate 原图 stem: ${stem}`)

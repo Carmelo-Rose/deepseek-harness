@@ -1,0 +1,53 @@
+{
+  "version": "miniso-geometric-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "7bd919b6d96d5a0d6055be3fb3a15d46dfa4828fedbdc5a99c7eedc7636b76a4",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "a9448e8001f42decf6333991bad3c4092b1dceacc0f6c500656a86a7b450d4b2",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "40a54db96cd0296ebd7af31daa7376f2448caaee3229d82fae5cafa25c664651",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "3270473e9cbd42534acedf3e4ccb3e2b615e3136b045ce5ba2aa814bb0a1de2e",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "8f72e1b16f7552933f85ee10e00b33dfbf3cda59b2fa2015e267ed990debd03a",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "cd14cea8e58d6cd43d51c45366badcb2e76b52b022dd612b1bc2a52b4d6d7609",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "74e6aeeee6f483a6a293c6d909794ed4fe33cd177d57baf2bde17fb8a2fcd787",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "fac44be266d9fb9d0cce1f5da223291e570e13805362028833dbf7e3b4533fe5",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "df604a24c4163ffef90c4df27d4eaf686be6504213a2765d7d244b4a385212f1",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "a32e183fbb0fd319633a6c666567bb5f8bccffa7746ea35bb4dfe8e7dcf3e366",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "05d9cafe9fd69ec30e8abfb3e8b074733c384d53f8dc0cc4f08289262f23356c",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "27932d803b048382536fc609b78486a42e222836c78ed644c5cee67f41f37aed",
+      "kind": "template"
+    }
+  }
+}

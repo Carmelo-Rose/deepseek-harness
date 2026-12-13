@@ -144,14 +144,14 @@ it('retains the previous set until all pages are ready and removes obsolete file
   await expect(readFile(join(resumed.root, 'identity.json'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
-it('keeps original-model and new-model scarf recovery pages separate', async () => {
+it('keeps recovery pages for two workflow ids separate', async () => {
   const input = await setup()
-  const original = await openDetailPublication({ ...input, workflowId: 'scarf-original-v1' })
+  const original = await openDetailPublication({ ...input, workflowId: 'workflow-a' })
   await save(original, '01')
-  const fresh = await openDetailPublication({ ...input, workflowId: 'scarf-new-model-v1' })
+  const fresh = await openDetailPublication({ ...input, workflowId: 'workflow-b' })
   expect(fresh.root).not.toBe(original.root)
   expect(fresh.completed).toEqual([])
-  const resumed = await openDetailPublication({ ...input, workflowId: 'scarf-original-v1' })
+  const resumed = await openDetailPublication({ ...input, workflowId: 'workflow-a' })
   expect(resumed.completed.map(record => record.slot)).toEqual(['01'])
 })
 

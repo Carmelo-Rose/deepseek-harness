@@ -11,7 +11,7 @@ import type { ProductTemplate } from '../src/template.ts'
 import { runImagesBranch } from '../src/images.ts'
 import type { SourceMetric } from '../src/classify.ts'
 
-const source = fileURLToPath(new URL('../templates/hat-heart-u-v1', import.meta.url))
+const source = fileURLToPath(new URL('../templates/hat-closeup-ulzzang-v1', import.meta.url))
 let root: string | undefined
 afterEach(async () => { if (root !== undefined) await rm(root, { recursive: true, force: true }) })
 
@@ -213,4 +213,55 @@ it('crops only opted-in original product references and keeps the full fringe', 
   expect(corner[1]).toBeGreaterThan(100)
   const fringePixel = await sharp(cropped).extract({ left: 24, top: 58, width: 1, height: 1 }).raw().toBuffer()
   expect(Math.max(...fringePixel)).toBeLessThan(70)
+})
+
+it('generates an identity source before its dependent and withholds the dependent when the source fails', async () => {
+  const { folder, template } = await fixture()
+  const next: ProductTemplate = {
+    ...template,
+    modelSlots: { ...template.modelSlots, '04': { framing: 'Same person later.', identityFrom: '03' } },
+    detail: { ...template.detail!, slots: [...template.detail!.slots, ['04', 100, 140, 'model'] as const] },
+  }
+  await save(folder, next)
+  const loaded = await loadProductTemplate(folder)
+  expect(buildModelPrompt(loaded, '04', 0, 100, 140)).toContain('【人物一致性 · 参考图1】')
+  const metric: SourceMetric = { lab: [50, 0, 0], coverage: 0.5, edgeRatio: 0.1, box: { left: 0, top: 0, width: 1, height: 1 } }
+  const file = join(folder, 'product-0.jpg')
+  await sharp({ create: { width: 80, height: 80, channels: 3, background: '#225588' } }).jpeg().toFile(file)
+  const representative = { path: file, metric }
+  const data = await sharp({ create: { width: 80, height: 80, channels: 3, background: '#225588' } }).jpeg().toBuffer()
+  const ref = { attachmentId: AttachmentId('identity'), mediaType: 'image/jpeg' as const, bytes: data.length, width: 80, height: 80 }
+  const generate = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => ({
+    cancel() {}, result: Promise.resolve({ slots: [{ index: 0, status: 'succeeded', attempt: 1, image: ref }],
+      succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2' }),
+  }))
+  const input = {
+    template: loaded, templateRoot: folder, baseName: 'scarf', stagingRoot: folder,
+    classification: { colors: [{ rank: 0, lab: metric.lab, representative, members: [representative] }],
+      details: [], warnings: [] }, namedDetails: [],
+    prepared: [{ source: { path: file, name: 'product.jpg', stem: 'product', size: 0, mtimeMs: 0, hash: '' },
+      master: file, metric, foreground: data, skuForeground: data }],
+    imageGeneration: { generate }, attachments: { async readImage() { return { ref, data } } },
+    signal: new AbortController().signal, paidSlotConcurrency: 1,
+  }
+  const result = await runImagesBranch(input)
+  expect(result.failedSlots).toEqual([])
+  const follower = generate.mock.calls.find(([request]) => request.prompt.includes('【人物一致性 · 参考图1】'))
+  if (follower === undefined) throw new Error('identity follower was not generated')
+  const sourceJpeg = await sharp(await readFile(join(folder, 'images/scarf_03.jpg'))).jpeg({ quality: 90 }).toBuffer()
+  expect(follower[0].referenceImages?.[0]).toBe(`data:image/jpeg;base64,${sourceJpeg.toString('base64')}`)
+  const before = generate.mock.calls.length
+  const retried = await runImagesBranch({
+    ...input, completed: result.records.filter(record => record.slot !== '04'), onlySlots: ['04'],
+  })
+  expect(retried.failedSlots).toEqual([])
+  expect(generate.mock.calls.length - before).toBe(1)
+  const failing = vi.fn((_request: ImageGenerationRequest): ImageGenerationRun => { throw new Error('vendor down') })
+  const failed = await runImagesBranch({
+    ...input, imageGeneration: { generate: failing }, baseName: 'failed-scarf', onlySlots: ['03', '04'],
+  })
+  expect(failing).toHaveBeenCalledTimes(3)
+  expect(failed.failedSlots).toContainEqual({
+    slot: '04', reason: 'person reference page 03 is incomplete; retry it with this page',
+  })
 })

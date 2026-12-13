@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { ImageToPromptChip } from './ImageToPromptChip.tsx'
 import { IMAGE_TO_PROMPT_TOOL_ID } from './constants.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
+import { resolveImageToPromptFeature } from './match.ts'
 
 export type { ImageToPromptKey } from './locales.ts'
 
@@ -28,6 +29,10 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, {
     zh, en, ja, es, fr, de, ru, pt,
   }), 'ui-image-to-prompt: dictionaries')
+  ctx.effect(
+    () => ctx.conversation.registerPromptToolFeatureResolver(resolveImageToPromptFeature),
+    'ui-image-to-prompt: auto tool feature',
+  )
   const t = ctx.locale.bind(NS)
   ctx.slots.inject('conversation.input.left', () => {
     const sessions = new Set<SessionId>()

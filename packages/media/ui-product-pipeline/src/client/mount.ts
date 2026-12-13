@@ -7,7 +7,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteContribution, TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
 import type {
-  ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
+  ProductPipelineBrowseEntry, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
+  ProductTemplateUsage,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type {} from '@deepseek-ai/dsh-product-pipeline/remote'
 import {
@@ -92,6 +93,33 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     return result.value
   }
 
+  const browseCached = new Map<string, readonly ProductPipelineBrowseEntry[]>()
+  const browseInflight = new Map<string, Promise<readonly ProductPipelineBrowseEntry[]>>()
+  const listBrowseRoot = async (label: string, relativePath: string, force = false): Promise<readonly ProductPipelineBrowseEntry[]> => {
+    const key = `${label}\0${relativePath}`
+    if (!force) {
+      const previous = browseCached.get(key)
+      if (previous !== undefined) return previous
+    }
+    const existing = browseInflight.get(key)
+    if (existing !== undefined) return existing
+    const pending = (async (): Promise<readonly ProductPipelineBrowseEntry[]> => {
+      const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
+      const response = await remote.listBrowseRoot({ label, relativePath })
+      if (!response.ok) throw new Error(response.error.message)
+      if (!response.value.ok) throw new Error(response.value.error.message)
+      const entries = response.value.value.entries
+      browseCached.set(key, entries)
+      return entries
+    })()
+    browseInflight.set(key, pending)
+    try {
+      return await pending
+    } finally {
+      browseInflight.delete(key)
+    }
+  }
+
   const listCandidates = async (force = false, browseFolder?: string): Promise<ProductPipelineListCandidatesValue> => {
     const key = browseFolder ?? ''
     const previous = cached.get(key)
@@ -123,6 +151,15 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       if (!response.ok) throw new Error(response.error.message)
       return response.value
     },
+    listTemplateUsage: async (): Promise<{ readonly counts: ReadonlyMap<string, number>; readonly aggregated: boolean }> => {
+      const response = await remoteOf().templateUsage({})
+      if (!response.ok) throw new Error(response.error.message)
+      const rows: readonly ProductTemplateUsage[] = response.value
+      return {
+        counts: new Map(rows.map(row => [row.workflowId, row.useCount])),
+        aggregated: rows.some(row => row.aggregated === true),
+      }
+    },
     listTemplates: async (force = false): Promise<readonly ProductTemplateChoice[]> => {
       if (!force && templates !== null) return templates
       if (templatePending !== null) return templatePending
@@ -142,6 +179,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       }
     },
     listCandidates,
+    listBrowseRoot,
     getCachedCandidates: (browseFolder?: string) => cached.get(browseFolder ?? '') ?? null,
     capabilities: () => {
       capabilities ??= Promise.resolve().then(() => remoteOf().capabilities({})).then((response) => {

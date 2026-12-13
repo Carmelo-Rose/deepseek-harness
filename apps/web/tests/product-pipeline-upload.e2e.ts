@@ -1,9 +1,10 @@
-/** Browser upload and published-set download through the real Web Host. */
+/** Browser originals, upload, and published-set download through the real Web Host. */
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
+import sharp from 'sharp'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureIdentity,
@@ -16,10 +17,13 @@ import {
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/product-pipeline-upload', import.meta.url))
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/session/product-template-range/session.v4.jsonl', import.meta.url))
 const UI_EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
+const PREVIEW_EXPECTED = join(SNAPSHOT_DIR, 'preview.expected.md')
 const IMAGE_FIXTURE = fileURLToPath(new URL('../../../snapshots/session/read-image/workspace/red.png', import.meta.url))
+const LANDSCAPE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAHUlEQVR4nGN44+1MU8QwasGoBaMWjFowasFQsAAAfmv0Hz1pq9sAAAAASUVORK5CYII=', 'base64')
+const PORTRAIT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAgCAIAAACU62+bAAAAHElEQVR4nGNwq95DEmIY1TCqYVTDqIZRDSNBAwBC0/ofwK2D5gAAAABJRU5ErkJggg==', 'base64')
 const UPLOAD_FOLDER = '上传/商品'
 
-it('uploads originals, selects the product and downloads a published set', async () => {
+it('uploads and previews originals, selects a product, and downloads a published set', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-product-pipeline-upload-web-'))
   const resources: {
     browser?: Browser
@@ -42,9 +46,13 @@ it('uploads originals, selects the product and downloads a published set', async
 
   const sourceRoot = join(root, 'source')
   const detailRoot = join(root, 'detail')
-  const previousOriginals = join(sourceRoot, ...UPLOAD_FOLDER.split('/'), 'existing', '原图')
+  const uploadRoot = join(sourceRoot, ...UPLOAD_FOLDER.split('/'))
+  const previousOriginals = join(uploadRoot, 'existing', '原图')
   await mkdir(previousOriginals, { recursive: true })
-  await writeFile(join(previousOriginals, 'old.jpg'), 'original')
+  await writeFile(join(previousOriginals, '01.png'), await sharp(LANDSCAPE).resize(1200, 600).png().toBuffer())
+  await writeFile(join(previousOriginals, '02.png'), await sharp(PORTRAIT).resize(600, 1200).png().toBuffer())
+  await mkdir(join(uploadRoot, 'empty', '原图'), { recursive: true })
+  await mkdir(join(uploadRoot, 'without-originals'))
   const publishedMain = join(detailRoot, 'existing-AI', '主图')
   await mkdir(publishedMain, { recursive: true })
   await writeFile(join(publishedMain, '01.jpg'), 'published')
@@ -134,17 +142,76 @@ it('uploads originals, selects the product and downloads a published set', async
   await form.getByRole('button', { name: 'Upload', exact: true }).click()
   await expect.poll(async () => await form.getByRole('status').textContent(), { timeout: 15_000 })
     .toBe('Uploaded 1 originals')
-  await expect.poll(async () => await page.getByRole('radio', { name: /p9/ }).isChecked(), { timeout: 10_000 })
-    .toBe(true)
-  expect(await readFile(join(sourceRoot, ...UPLOAD_FOLDER.split('/'), 'p9', '原图', 'original.png'))).toEqual(original)
+  const uploadedCode = page.getByRole('radio', { name: /^p9\b/ })
+  const existingCode = page.getByRole('radio', { name: /^existing\b/ })
+  await expect.poll(() => uploadedCode.isChecked(), { timeout: 10_000 }).toBe(true)
+  expect(await readFile(join(uploadRoot, 'p9', '原图', 'original.png'))).toEqual(original)
+  expect(await page.getByRole('radio', { name: /^without-originals\b/ }).count()).toBe(0)
+  await page.getByRole('radio', { name: /^empty\b/ }).scrollIntoViewIfNeeded()
+  await page.getByText('No originals', { exact: true }).waitFor()
 
+  await existingCode.scrollIntoViewIfNeeded()
+  const opener = page.getByRole('button', { name: 'View original images: existing', exact: true })
+  const thumbnail = opener.locator('img')
+  await expect.poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  expect(await thumbnail.getAttribute('src')).toContain('thumb=1')
+  await opener.click()
+  const preview = page.getByRole('dialog', { name: 'Original images: existing', exact: true })
+  const fullImage = preview.getByRole('img')
+  await expect.poll(() => fullImage.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([1200, 600])
+  expect(await fullImage.getAttribute('src')).not.toContain('thumb=1')
+  expect(await uploadedCode.isChecked()).toBe(true)
+  let releaseImage = (): void => {}
+  const imageGate = new Promise<void>((resolve) => { releaseImage = resolve })
+  onTestFinished(() => { releaseImage() })
+  const displayRoute = '**/api/product-pipeline/original-preview?*'
+  await page.route(displayRoute, async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get('file') !== '02.png' || url.searchParams.has('thumb')) {
+      await route.continue()
+      return
+    }
+    await imageGate
+    await route.continue()
+  })
+  const imageRequested = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname.endsWith('/original-preview') && url.searchParams.get('file') === '02.png' && !url.searchParams.has('thumb')
+  }, { timeout: 15_000 })
+  await preview.getByRole('button', { name: 'Image 2', exact: true }).click()
+  await imageRequested
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) })
+  }))
+  const pendingFrame = await fullImage.evaluate(image => image.parentElement?.getBoundingClientRect().width)
+  releaseImage()
+  expect(pendingFrame).toBeGreaterThan(300)
+  await expect.poll(() => fullImage.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([600, 1200])
+  await expect.poll(async () => (await fullImage.boundingBox())?.height).toBeGreaterThan(300)
+  await page.unroute(displayRoute)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => fullImage.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([1200, 600])
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => fullImage.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([600, 1200])
+  await compareOrRefreshGolden(PREVIEW_EXPECTED,
+    await captureStableAria(page, '[role="dialog"][aria-label="Original images: existing"]', scaffold.workspaceCwd), webSnapshotMode())
+  await page.keyboard.press('Escape')
+  await preview.waitFor({ state: 'hidden' })
+  await expect.poll(() => opener.evaluate(button => button === document.activeElement)).toBe(true)
+  expect(await uploadedCode.isChecked()).toBe(true)
+
+  await page.getByText('Has output', { exact: true }).click()
+  expect(await uploadedCode.isChecked()).toBe(true)
   const download = page.getByRole('link', { name: 'Download the finished set of existing as a ZIP', exact: true })
-  const downloadHref = await download.getAttribute('href')
-  if (downloadHref === null) throw new Error('published product download has no href')
-  const response = await scaffold.hostFetch(downloadHref)
-  expect(response.status).toBe(200)
-  expect(response.headers.get('content-disposition')).toContain('existing-AI.zip')
-  expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0)
+  const [archive] = await Promise.all([page.waitForEvent('download'), download.click()])
+  expect(archive.suggestedFilename()).toBe('existing-AI.zip')
+  expect((await readFile(await archive.path())).byteLength).toBeGreaterThan(0)
+  expect(await uploadedCode.isChecked()).toBe(true)
+  await page.getByText('existing', { exact: true }).click()
+  expect(await existingCode.isChecked()).toBe(true)
+  await uploadedCode.check()
+  const uploadedPreview = page.getByRole('button', { name: 'View original images: p9', exact: true })
+  await uploadedPreview.waitFor()
 
   const ranges = page.getByRole('radiogroup', { name: 'Deliverables', exact: true }).getByRole('radio')
   expect(await ranges.count()).toBe(3)
@@ -155,6 +222,14 @@ it('uploads originals, selects the product and downloads a published set', async
     await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd),
     webSnapshotMode(),
   )
-  await assertFixtureInventory(SNAPSHOT_DIR, ['ui.expected.md'])
+
+  await form.getByRole('textbox', { name: 'Product code', exact: true }).fill('p9')
+  await form.getByLabel('Choose images', { exact: true }).setInputFiles({
+    name: 'replacement.png', mimeType: 'image/png', buffer: PORTRAIT,
+  })
+  await form.getByRole('button', { name: 'Upload', exact: true }).click()
+  await expect.poll(() => uploadedPreview.locator('img').getAttribute('src'), { timeout: 15_000 }).toContain('file=replacement.png')
+  expect(await uploadedCode.isChecked()).toBe(true)
+  await assertFixtureInventory(SNAPSHOT_DIR, ['preview.expected.md', 'ui.expected.md'])
   expect(tripwire.pageErrors).toEqual([])
 })

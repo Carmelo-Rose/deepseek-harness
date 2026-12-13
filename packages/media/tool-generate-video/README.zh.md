@@ -29,7 +29,7 @@ kind: "package-reference"
 |---|---|---|
 | `generate_video` | 必填 `prompt`；可选启用的 `model`、数值比例 `aspectRatio`、`resolution`、`duration`、`seed`、H3专属 `promptSkill`；图片/音频链接、成对 `firstFrame`/`lastFrame`，或本次消息的 `referenceVideoAttachmentId` 及 `startSeconds`/`requireAudio` | 校验模型限制，提交一次、轮询并持久保存第一份 MP4。省略图片链接时使用最后一条直接用户消息的图片，显式空数组禁用。首尾帧排斥其他参考素材，视频参考排斥独立音频。 |
 
-H3 支持 `16:9`/`9:16`、480p/768p/1080p、1–15秒（1080p为1–10秒）、九张图与三段音频。Wan 支持 `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`、480p/720p/1080p、3–15秒、十张图与五段各不超过十五秒的音频。默认五秒、`16:9`；H3默认768p，Wan默认720p。远端音频时长由服务商验证。
+H3 支持 `16:9`/`9:16`、480p/768p/1080p、1–15秒（1080p为1–10秒）、九张图与三段音频。Wan 支持 `16:9`/`9:16`/`21:9`/`4:3`/`1:1`/`3:4`、480p/720p/1080p、3–15秒、十张图与五段各不超过十五秒的音频。默认五秒、`9:16`；H3默认768p，Wan默认720p。远端音频时长由服务商验证。
 
 Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos[].url`，明确指定起始秒数与声音策略。直接调用方提供归当前 Session 所有的上传凭据，模型工具选择最后一条用户消息附上的文件。源视频与输出附件使用不同角色，输入字节与完整编码请求大小在提交前受限。此接口允许视频参考与图片组合，不与首尾帧或独立音频组合。
 
@@ -39,6 +39,10 @@ Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos
 ## 配置
 
 挂载 Session、Session Projection 与 Agent 服务时，此包还为 [Web 输入框](../../client/ui-generate-video/README.zh.md)提供生成的视频 Remote。直接请求使用同一份服务商配置，不创建 LLM Turn。运行与终态检查点保存提示词、输出参数、参考图和持久 MP4，供 Session 回放使用。服务商错误记录为失败检查点，本地取消记录为停止检查点。Host 重启后恢复 Session 时，将遗留任务标记为停止，不再次提交厂商请求。
+
+挂载 Session 标题服务时，未命名会话受理首个直接视频任务后，以 Host 本地日期命名为 `视频生成 - MMDD`。后续任务保留会话名。
+
+查询结果时遇到网络故障，或 GrsAI 返回结果不存在，生成器会在 `timeoutMs` 内继续查询原任务 ID。MP4 下载遇到连接失败时最多尝试三次，相邻两次间隔 `pollIntervalMs`。仅在发送前连接失败时自动重试一次；提交超时、中断或重定向时结果不确定，不会重新提交。请配置最终生成地址：提交不会跟随重定向。Host 在 `$DSH_HOME/storages/video_generation_diagnostics.jsonl` 追加任务 ID、可用的会话 ID、阶段、收到的厂商任务 ID、厂商状态及安全错误代码或类别，不记录提示词、素材、链接或凭据。
 
 | 键 | 默认值 | 含义 |
 |---|---|---|
@@ -52,7 +56,8 @@ Wan 视频参考请求由 Host 将一个 MP4 编码为 data URI，置于 `videos
 | `maxReferenceVideoBytes` | `33554432` | 参考 MP4 字节上限，编码前及读取中检查。 |
 | `maxRequestBytes` | `134217728` | base64编码后完整 JSON 请求的字节上限。 |
 | `replyType` | `async` | `async` 轮询或厂商 `json` 响应模式。 |
-| `timeoutMs` | `1200000` | 整次调用预算。 |
+| `timeoutMs` | `1200000` | 生成预算；异步直接调用和工具调用会加上提交预算。帽子参考模板将其作为整次调用预算。 |
+| `submissionTimeoutMs` | `120000` | 异步提交和响应的最长时间，两次连接尝试共用。同步 `json` 响应使用 `timeoutMs`。 |
 | `pollIntervalMs` | `5000` | 两次结果读取之间的等待时间。 |
 | `maxVideoBytes` | `536870912` | MP4 下载字节上限。 |
 | `registerTool` | `true` | 是否注册面向模型的 `generate_video` 工具。`false` 时只保留 `videoGeneration` Remote（共享 web-app bundle 使用此值，使生成保留在直接 Remote 路径上）。 |
@@ -117,6 +122,7 @@ schema 不变时前缀稳定。
 - **前台等待**：厂商任务运行期间工具保持活跃，不向模型暴露百分比进度。
 - **单个返回视频**：只持久化第一个有效结果 URL。
 - **MP4 校验有意保持窄范围**：下载器检查 ISO BMFF `ftyp` 标志和字节上限，不校验全部编解码器或轨道。
+- **无法确认是否送达的提交不会重试**：检查点会说明服务商可能已经接受该任务。该任务仍可能完成并计费。
 
 <a id="dev-note"></a>
 ### 开发备注

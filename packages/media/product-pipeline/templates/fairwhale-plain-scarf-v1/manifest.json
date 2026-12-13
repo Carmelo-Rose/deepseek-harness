@@ -1,0 +1,33 @@
+{
+  "version": "fairwhale-plain-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "3fb3e04b9dd650b6251e6640fd9d93cd818c49ca948dbf6e132992126cb032f1",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "e89fd1268935880855ef7dd70c1211f324574d47dc6eca2350b33b4ed4e496f1",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "16e6a70fa4c4a445c8c373fb8f7fd8ac76fc4682a800a06f0f4f92cffe97d07a",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "7073037c03ec8c0c5c1833ce6e2a250b88cb167ade77c08f79ca7c1ee9899134",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "aa8645bd7d433d51070eac66e1a6a5318a3753928c6140f1c8560852703edbef",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "9244a9cd024d2718638defb9334e9836b1698a83e2fbdf05f912afc728ab07a4",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "c02f2cb4fe723be4c5f2f5d559c2197874141577993b8f074c1a81e9568aaf49",
+      "kind": "template"
+    }
+  }
+}

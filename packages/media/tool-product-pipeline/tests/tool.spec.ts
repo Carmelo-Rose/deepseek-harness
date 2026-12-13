@@ -184,7 +184,7 @@ describe('renderProductSetJobOutput', () => {
     const publishedRoot = '\\\\192.168.1.99\\picture\\型麦-得物-品牌\\【详情页】-待审\\测试333'
     const text = renderProductSetJobOutput({
       relativePath: '测试333',
-      workflowId: 'hat-s-mark-v1',
+      workflowId: 'hat-closeup-ulzzang-v2',
       stagingRoot: 'C:\\stage',
       publishedRoot,
       warnings: [],
@@ -334,7 +334,7 @@ describe('renderProductSetJobOutput', () => {
 
 it('passes exactly the user-confirmed parameter snapshot to the background run', async () => {
   const parameters = { code: '123', brand: '', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '' }
-  const call = await callProductSet({ relativePath: 'sku-1', range: 'images', workflowId: 'hat-heart-u-v2', parameters })
+  const call = await callProductSet({ relativePath: 'sku-1', range: 'images', workflowId: 'hat-closeup-ulzzang-v2', parameters })
   expect(call.isError).toBe(false)
   expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-start')?.data).toMatchObject({ parameters })
   const value = call.value as { jobId: string }

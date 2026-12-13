@@ -1,0 +1,57 @@
+{
+  "version": "miniso-panda-set-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "1b0b42b11ddbba8aedd4033011a8477a8b4f7001157454c11ea8e739d6d98af7",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "fe9c6b3ca42cf64fdf29f334cf09cf8fe0f30f2aa8e63b4ebbc584f2616dcfb9",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "3ba3657501b5e4479f4e2b2cf85cc4f56fa4754943dd869c1fbf640ddf35f509",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "20683d91b3db8558f9786b314c29bd3f479b247d46d1f7d4a4bee87b9cf16c9e",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "027cc580ad376ddc53361b8bedab1ca73ebff2c0fa66f2c7b7cf3f17186f8680",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "31e057aa7c96d6c41922efdd3ad4fcb461fd1f510d5254fd38a877bb202661e8",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "780a3a04d895b3e6b62fc28281d55baf98b53e2c0687bb4fbc66e36b178c4f44",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "38c342a7d0b2b54beea5d851e2813641cc6022ec2da2cd5bfc653691bd2cb152",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "2410c2d37a295a31aada645511943a1199a2001cc0c3b2452dadc3a6f01f8815",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "d6c1e86c6aa74ed281a708ca528de28a6656afdf62c9c547b819d8ea2bda1b73",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "17c23d2fee5877319386330dd1d1240e6b78c9afabd43741bb6ac9d9f5c64d3f",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "ccd37a13ba60f0a476d9432bc8aac0cd45e84feac8e3db21f6f12da02e6ecd1c",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "f9f1d8c448207fbcdc2ac1fbe684e1eeecf655b2f89dafafc51c851754f3e66a",
+      "kind": "template"
+    }
+  }
+}

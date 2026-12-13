@@ -1,0 +1,57 @@
+{
+  "version": "miniso-ribbed-beanie-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "96f827a5d29fc9dcbc201ef9f76e71e808ba4352cd0346fc7ff02119f88fa5d9",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "6e9f181930b1fb260e337f73e1d27c167cc1a4a178fd15f02b7e757a70fd27c3",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "df0810a31b81f971df7fc754c4c70bf84af6cb9cab52819b94091fdfef71453c",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "30e4031b2fcd87526d60f96f0c22c53be4eefad0d9862df86145899a1380c905",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "efcb36f6b24f0cf02917507021ba00561d2974ada10f6fdd160edc005060622b",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "160814c2af734d1de34f4a1d8d59a787be5d065191ceb856a1710c05035f9140",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "d596da79516452008861360e4d90e51d470adb1e176d1b8e7cd309a49aee2ab1",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "46a776f4877ff010531a891d80c0136ee8530dab9aec58f7f2fb6577d49c1ae4",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "0308d9dd3737635e7818989a8ff3190cfb79cdcfebbbf9c5bafc9cdf6f9961cf",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "91d6865a02bd6968838e1b9e336b780545cacd48f1594005cbf10d65c4f377aa",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "ba021d3c1ee9a8594f8ecd3a6beb427b8281270e2f70ecb0422bf563bc939b43",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "62c7669cb9d53dde885075d8e6966235bd68b9da9b5278f14bc3253965c1ead8",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "734de9d220b33cb9221a319c375a5328ecbd58050fde3834b72252e72b312615",
+      "kind": "template"
+    }
+  }
+}

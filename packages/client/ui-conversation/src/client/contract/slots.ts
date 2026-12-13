@@ -119,6 +119,8 @@ export interface ComposerToolOwnerProps {
 
 /** Input state handed to the optional attachment presentation plugin. */
 export interface ComposerAttachmentsOwnerProps {
+  /** Focused composer tool, when a mode owns the attachment presentation. */
+  composerTool?: string | null
   /** Browser-owned draft attachments in input order. */
   attachments: readonly ComposerAttachment[]
   /** Whether a document-level file drop may add attachments now. */

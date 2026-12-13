@@ -10,9 +10,12 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import type {
-  ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
+  ComposerAttachment, ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { ComposerToolFocusRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/composer/tool-focus.ts'
+import {
+  ComposerPromptToolFeatureResolverRegistry,
+} from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/prompt-feature-resolvers.ts'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -20,6 +23,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { VideoToPromptChip, type VideoToPromptChipProps } from '../src/client/VideoToPromptChip.tsx'
 import * as VideoToPromptClient from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
+import { resolveVideoToPromptFeature } from '../src/client/match.ts'
 
 const SLOTS = 'test-video-to-prompt-client-slots'
 const SERVICES = 'test-video-to-prompt-client-services'
@@ -31,6 +35,7 @@ const UI = '@deepseek-ai/dsh-ui-video-to-prompt/client'
 let root: string | undefined
 let context: Context | undefined
 let toolRow: { remove: () => void; restore: () => void } | undefined
+let resolverRegistry: ComposerPromptToolFeatureResolverRegistry | undefined
 
 /** The composer roster the framework publishes while this chip holds the tool row. */
 const TOOLS: readonly ComposerTool[] = [{ id: 'video-to-prompt', label: '视频反推' }]
@@ -121,11 +126,13 @@ async function loadComposition(): Promise<Context> {
     inject: ['slots'],
     apply(ctx: Context): void {
       const toolFocus = new ComposerToolFocusRegistry()
+      resolverRegistry = new ComposerPromptToolFeatureResolverRegistry()
       setToolFocus.mockImplementation(toolFocus.set.bind(toolFocus))
       toolFocus.set = setToolFocus
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
       ctx.provide('conversation', {
         toolFocus,
+        registerPromptToolFeatureResolver: resolverRegistry.register.bind(resolverRegistry),
         composerToolChip: (sessionId: string) => ({
           setFocus: (id: string | null) => { setToolFocus(sessionId, id) },
           hooks: {
@@ -561,5 +568,114 @@ describe('real Loader composition', () => {
 
     expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
     expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+  })
+
+  it('registers the video auto-route resolver on mount and unregisters it on fiber dispose', async () => {
+    const ctx = await loadComposition()
+    const sessionId = SessionId('session-1')
+    expect(resolverRegistry?.resolve({
+      sessionId,
+      text: '反推这个视频的提示词 https://v.douyin.com/xxxx/',
+      draftText: '反推这个视频的提示词 https://v.douyin.com/xxxx/',
+      attachments: [],
+    })).toBe('video_to_prompt')
+
+    const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
+    if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
+    await uiEntry.fiber.dispose()
+
+    expect(resolverRegistry?.resolve({
+      sessionId,
+      text: '反推这个视频的提示词 https://v.douyin.com/xxxx/',
+      draftText: '反推这个视频的提示词 https://v.douyin.com/xxxx/',
+      attachments: [],
+    })).toBeUndefined()
+  })
+})
+
+describe('resolveVideoToPromptFeature', () => {
+  const sessionId = SessionId('session-video-match')
+  const videoAttachment: ComposerAttachment = {
+    kind: 'file',
+    id: 'vid-1' as DraftAttachmentId,
+    file: new File([Uint8Array.of(1)], 'clip.mp4', { type: 'video/mp4' }),
+  }
+  const pdfAttachment: ComposerAttachment = {
+    kind: 'file',
+    id: 'doc-1' as DraftAttachmentId,
+    file: new File([Uint8Array.of(1)], 'notes.pdf', { type: 'application/pdf' }),
+  }
+  const imageAttachment: ComposerAttachment = {
+    kind: 'image',
+    id: 'img-1' as DraftAttachmentId,
+    previewUrl: 'blob:img-1',
+    file: new File([Uint8Array.of(1)], 'img-1.png', { type: 'image/png' }),
+  }
+  const match = (text: string, attachments: readonly ComposerAttachment[] = []): string | undefined =>
+    resolveVideoToPromptFeature({ sessionId, text, draftText: text, attachments })
+
+  it.each([
+    '反推这个视频，生成逐镜头拉片和提示词',
+    '拉片一下这个视频',
+    '要这个视频的 prompt',
+  ])('matches attached video with explicit intent: %s', (text) => {
+    expect(match(text, [videoAttachment])).toBe('video_to_prompt')
+  })
+
+  it.each([
+    '反推这个视频 https://v.douyin.com/xxxx/',
+    '给我这段视频的提示词 https://cdn.example.com/demo.mov?sign=1',
+    'reverse prompt https://www.bilibili.com/video/BV1xx411c7mD',
+  ])('matches video URL or share link with explicit intent: %s', (text) => {
+    expect(match(text)).toBe('video_to_prompt')
+  })
+
+  it.each([
+    ['分析这段视频，生成提示词', 'video_to_prompt'],
+    ['分析这张图片，生成提示词', undefined],
+    ['分析这张图片和这段视频，生成提示词', 'video_to_prompt'],
+    ['分别给图片和视频生成提示词', 'video_to_prompt'],
+    ['图片和视频生成提示词', 'video_to_prompt'],
+    ['反推一下', 'video_to_prompt'],
+    ['视频的提示词 https://example.com/image.png', 'video_to_prompt'],
+    ['请参考图片，视频反推提示词', 'video_to_prompt'],
+    ['请参考视频，图片反推提示词', undefined],
+    ['反推图片和视频', 'video_to_prompt'],
+    ['反推这张图和这段视频', 'video_to_prompt'],
+    ['反推这段视频和这张图', 'video_to_prompt'],
+    ['反推图片以及视频', 'video_to_prompt'],
+    ['反推这个视频，并给图片写提示词', 'video_to_prompt'],
+    ['参考图片，视频反推，并给图片写提示词', 'video_to_prompt'],
+    ['参考视频，图片反推，并给视频写提示词', 'video_to_prompt'],
+    ['video-to-prompt using this image as reference', 'video_to_prompt'],
+    ['image-to-prompt using this video as reference', undefined],
+    ['图片和视频都上传了，只反推这个视频', 'video_to_prompt'],
+    ['图片和视频都上传了，只反推这张图片', undefined],
+    ['图片和视频都上传了，反推这张图片', undefined],
+    ['只反推图片，不要视频', undefined],
+    ['反推这张图片，提示词用于视频创作', undefined],
+    ['只反推这张图片，并给视频写提示词', 'video_to_prompt'],
+    ['参考图片和视频，反推这个视频', 'video_to_prompt'],
+    ['参考图片和视频，图片反推', undefined],
+    ['参考图片，分析这段视频并生成提示词', 'video_to_prompt'],
+    ['参考视频，分析这张图并生成提示词', undefined],
+    ['分析这张图片和这段视频，生成提示词', 'video_to_prompt'],
+    ['生成提示词 data:image/png;base64,AAAA', 'video_to_prompt'],
+  ])('claims the video side of a mixed-media request (%s)', (text, expected) => {
+    expect(match(text, [imageAttachment, videoAttachment])).toBe(expected)
+  })
+
+  it.each([
+    ['', [videoAttachment]],
+    ['总结一下这个视频说了什么', [videoAttachment]],
+    ['帮我反推提示词', [pdfAttachment]],
+    ['反推这个视频', []],
+    ['反推 https://example.com/article.html', []],
+    ['看看 https://[::1 的视频提示词', []],
+    ['不要反推这个视频', [videoAttachment]],
+    ['修改系统提示词', [videoAttachment]],
+    ['图片反推提示词', [videoAttachment]],
+  ])('returns undefined for non-matching case (%s)', (text, attachments) => {
+    expect(match(text, attachments)).toBeUndefined()
   })
 })

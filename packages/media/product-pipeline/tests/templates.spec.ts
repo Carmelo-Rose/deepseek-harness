@@ -23,6 +23,49 @@ const MINISO_PERSON: Record<string, readonly string[]> = {
   'miniso-touchscreen-gloves-v1': ['01', '02', '04', '05', '06', '07'],
   'miniso-antler-gloves-v1': ['01', '02', '03', '04', '05', '06', '07'],
   'miniso-rabbit-gloves-v1': ['01', '02', '04', '05', '06', '07', '08'],
+  'miniso-earmuffs-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-scarf-v1': ['01', '04', '05', '06', '07', '08'],
+  'miniso-baseball-cap-v1': ['01', '03', '04', '05', '06', '07'],
+  'miniso-two-piece-hat-v1': ['01', '04', '05', '07', '08'],
+  'miniso-warm-mask-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-cat-ear-hat-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-cable-earflap-hat-v1': ['01', '04', '05', '06', '07', '08'],
+  'miniso-ribbed-beanie-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-plush-bucket-hat-v1': ['01', '04', '05', '06'],
+  'miniso-outdoor-knit-hat-v1': ['01', '02', '03', '04', '05', '06'],
+  'miniso-snapshot-bucket-hat-v1': ['01', '02', '03', '04'],
+  'miniso-mohair-scarf-v1': ['01', '04', '05', '06', '07', '08'],
+  'miniso-braided-scarf-v1': ['01', '04', '05', '07'],
+  'miniso-blue-plaid-scarf-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-geometric-scarf-v1': ['01', '04', '05', '06'],
+  'miniso-covered-scarf-v1': ['01', '02', '03', '04'],
+  'miniso-chunky-knit-scarf-v1': ['01', '02'],
+  'miniso-fine-knit-gloves-v1': ['02'],
+  'miniso-mirror-two-piece-hat-v1': ['01', '04', '05', '06', '07', '08', '09'],
+  'miniso-simple-two-piece-hat-v1': ['01', '02', '03', '04', '05', '06'],
+  'miniso-panda-set-v1': ['01', '04', '05', '06', '07'],
+  'miniso-low-brim-cap-v1': ['01', '02', '03', '04'],
+  'miniso-couple-mask-v1': ['01', '04', '05', '06', '07'],
+  'miniso-upward-mask-v1': ['01', '02', '03', '04', '05'],
+}
+/** Person-marked pages on the new Pierre Cardin prompt-only bundles. */
+const PIERRE_PERSON: Record<string, readonly string[]> = {
+  'pierre-cardin-striped-scarf-v1': ['01', '03', '04', '05'],
+  'pierre-cardin-gloves-v1': ['01', '03'],
+  'pierre-cardin-baseball-cap-v1': ['01', '03', '04', '05', '06', '07'],
+}
+/** Person-marked pages on the smartsheet prompt-only bundles under Mark Fairwhale. */
+const SHEET_PERSON: Record<string, readonly string[]> = {
+  'fairwhale-winter-hat-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-plaid-scarf-v1': ['01', '02', '03', '04', '05'],
+  'fairwhale-baseball-cap-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-earmuffs-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-warm-mask-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-glance-earmuffs-v1': ['01', '02', '03', '05', '06'],
+  'fairwhale-upward-earmuffs-v1': ['01', '02', '03', '04', '05'],
+  'fairwhale-lifestyle-cap-v1': ['01', '02', '03'],
+  'fairwhale-plain-scarf-v1': ['01', '02', '03', '04'],
+  'fairwhale-stripe-scarf-v1': ['01', '02'],
 }
 /** Shelf category id per MINISO bundle. */
 const MINISO_CATEGORY: Record<string, string> = {
@@ -31,6 +74,40 @@ const MINISO_CATEGORY: Record<string, string> = {
   'miniso-touchscreen-gloves-v1': 'gloves',
   'miniso-antler-gloves-v1': 'gloves',
   'miniso-rabbit-gloves-v1': 'gloves',
+  'miniso-earmuffs-v1': 'earmuffs',
+  'miniso-scarf-v1': 'scarf',
+  'miniso-baseball-cap-v1': 'baseball-cap',
+  'miniso-two-piece-hat-v1': 'two-piece-hat',
+  'miniso-warm-mask-v1': 'warm-mask',
+  'fairwhale-winter-hat-v1': 'winter-hat',
+  'fairwhale-plaid-scarf-v1': 'scarf',
+  'fairwhale-baseball-cap-v1': 'baseball-cap',
+  'fairwhale-earmuffs-v1': 'earmuffs',
+  'fairwhale-warm-mask-v1': 'warm-mask',
+  'miniso-cat-ear-hat-v1': 'winter-hat',
+  'miniso-cable-earflap-hat-v1': 'winter-hat',
+  'miniso-ribbed-beanie-v1': 'winter-hat',
+  'miniso-plush-bucket-hat-v1': 'winter-hat',
+  'miniso-outdoor-knit-hat-v1': 'winter-hat',
+  'miniso-snapshot-bucket-hat-v1': 'winter-hat',
+  'miniso-mohair-scarf-v1': 'scarf',
+  'miniso-braided-scarf-v1': 'scarf',
+  'miniso-blue-plaid-scarf-v1': 'scarf',
+  'miniso-geometric-scarf-v1': 'scarf',
+  'miniso-covered-scarf-v1': 'scarf',
+  'miniso-chunky-knit-scarf-v1': 'scarf',
+  'miniso-fine-knit-gloves-v1': 'gloves',
+  'miniso-mirror-two-piece-hat-v1': 'two-piece-hat',
+  'miniso-simple-two-piece-hat-v1': 'two-piece-hat',
+  'miniso-panda-set-v1': 'three-piece-set',
+  'miniso-low-brim-cap-v1': 'baseball-cap',
+  'miniso-couple-mask-v1': 'warm-mask',
+  'miniso-upward-mask-v1': 'warm-mask',
+  'fairwhale-glance-earmuffs-v1': 'earmuffs',
+  'fairwhale-upward-earmuffs-v1': 'earmuffs',
+  'fairwhale-lifestyle-cap-v1': 'baseball-cap',
+  'fairwhale-plain-scarf-v1': 'scarf',
+  'fairwhale-stripe-scarf-v1': 'scarf',
 }
 
 it('adds the business skin-texture wording only to packaged person photographs', async () => {
@@ -48,7 +125,9 @@ it('adds the business skin-texture wording only to packaged person photographs',
           : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
             : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
               : entry.name.startsWith('miniso-') ? MINISO_PERSON[entry.name]!
-                : ['01', '04', '05', '08', '09', '10']
+                : entry.name.startsWith('fairwhale-') ? SHEET_PERSON[entry.name]!
+                  : entry.name.startsWith('pierre-cardin-') ? PIERRE_PERSON[entry.name]!
+                    : (() => { throw new Error(`no person-page list for ${entry.name}`) })()
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
@@ -56,7 +135,7 @@ it('adds the business skin-texture wording only to packaged person photographs',
       expect(prompt.split(skin).length - 1, `${entry.name}/${id}`).toBe(person ? 1 : 0)
     }
   }
-})
+}, 30_000)
 
 it('leaves unmarked and explicitly non-person photographs without skin-texture wording', async () => {
   const template = await loadProductTemplate(join(templates, 'scarf-universal-v1'))
@@ -70,53 +149,189 @@ it('leaves unmarked and explicitly non-person photographs without skin-texture w
 it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy callable', async () => {
   /** Paid and information page counts each packaged bundle publishes, in authored shelf order. */
   const shelf: Record<string, readonly [number, number]> = {
-    'hat-heart-u-v2': [7, 3],
-    'hat-rainbow-v2': [7, 3],
-    'hat-s-mark-v2': [7, 3],
     'hat-closeup-ulzzang-v2': [4, 3],
     'hat-it-street-style-v1': [6, 2],
-    'hat-k-street-v2': [7, 3],
-    'scarf-original-v1': [12, 1],
-    'scarf-new-model-v1': [12, 1],
-    'scarf-sweet-model-v1': [12, 1],
+    'hat-it-knit-beanie-v1': [3, 0],
+    'hat-it-studio-cap-v1': [2, 0],
     'scarf-universal-v1': [9, 1],
     'scarf-pierre-cardin-v1': [9, 1],
+    'pierre-cardin-striped-scarf-v1': [5, 0],
+    'pierre-cardin-gloves-v1': [7, 0],
+    'pierre-cardin-baseball-cap-v1': [7, 0],
     'miniso-winter-hat-v1': [10, 0],
+    'miniso-cat-ear-hat-v1': [10, 0],
+    'miniso-cable-earflap-hat-v1': [10, 0],
+    'miniso-ribbed-beanie-v1': [10, 0],
+    'miniso-plush-bucket-hat-v1': [8, 0],
+    'miniso-outdoor-knit-hat-v1': [6, 0],
+    'miniso-snapshot-bucket-hat-v1': [4, 0],
     'miniso-three-piece-set-v1': [10, 0],
+    'miniso-panda-set-v1': [10, 0],
+    'miniso-scarf-v1': [10, 0],
+    'miniso-mohair-scarf-v1': [10, 0],
+    'miniso-braided-scarf-v1': [10, 0],
+    'miniso-blue-plaid-scarf-v1': [10, 0],
+    'miniso-geometric-scarf-v1': [9, 0],
+    'miniso-covered-scarf-v1': [4, 0],
+    'miniso-chunky-knit-scarf-v1': [2, 0],
     'miniso-touchscreen-gloves-v1': [10, 0],
     'miniso-antler-gloves-v1': [9, 0],
     'miniso-rabbit-gloves-v1': [10, 0],
+    'miniso-fine-knit-gloves-v1': [3, 0],
+    'miniso-earmuffs-v1': [10, 0],
+    'miniso-baseball-cap-v1': [9, 0],
+    'miniso-low-brim-cap-v1': [4, 0],
+    'miniso-two-piece-hat-v1': [10, 0],
+    'miniso-mirror-two-piece-hat-v1': [10, 0],
+    'miniso-simple-two-piece-hat-v1': [6, 0],
+    'miniso-warm-mask-v1': [10, 0],
+    'miniso-couple-mask-v1': [9, 0],
+    'miniso-upward-mask-v1': [5, 0],
+    'fairwhale-winter-hat-v1': [9, 0],
     'hat-fairwhale-v1': [7, 2],
     'scarf-fairwhale-v2': [8, 1],
+    'fairwhale-plaid-scarf-v1': [8, 0],
+    'fairwhale-plain-scarf-v1': [4, 0],
+    'fairwhale-stripe-scarf-v1': [2, 0],
+    'fairwhale-earmuffs-v1': [9, 0],
+    'fairwhale-glance-earmuffs-v1': [9, 0],
+    'fairwhale-upward-earmuffs-v1': [7, 0],
+    'fairwhale-baseball-cap-v1': [9, 0],
+    'fairwhale-lifestyle-cap-v1': [3, 0],
+    'fairwhale-warm-mask-v1': [9, 0],
   }
   const choices = await listProductTemplates(templates)
   expect(choices.map(choice => choice.workflowId)).toEqual(Object.keys(shelf))
   expect(choices.filter(choice => choice.release === 'stable').map(choice => [choice.workflowId, choice.name.zh, choice.category.zh]))
     .toEqual([['hat-closeup-ulzzang-v2', '年轻人群25-40', 'IT棒球帽'],
-      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'], ['scarf-universal-v1', '围巾·通用', '围巾'],
-      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'], ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
-      ['scarf-fairwhale-v2', '马克华菲·围巾', '围巾']])
+      ['hat-it-street-style-v1', '男女街头穿搭', 'IT棒球帽'],
+      ['hat-it-knit-beanie-v1', '型麦·编织帽', 'IT棒球帽'],
+      ['hat-it-studio-cap-v1', '型麦·棚拍棒球帽', 'IT棒球帽'],
+      ['scarf-universal-v1', '围巾·通用', '围巾'],
+      ['scarf-pierre-cardin-v1', '皮卡·围巾', '围巾'],
+      ['pierre-cardin-striped-scarf-v1', '皮卡·条纹流苏围巾', '围巾'],
+      ['pierre-cardin-gloves-v1', '皮卡·手套', '手套'],
+      ['pierre-cardin-baseball-cap-v1', '皮卡·棒球帽', '棒球帽'],
+      ['miniso-winter-hat-v1', '名创·小熊耳朵冬帽', '冬帽'],
+      ['miniso-cat-ear-hat-v1', '名创·猫耳针织帽', '冬帽'],
+      ['miniso-cable-earflap-hat-v1', '名创·麻花护耳帽', '冬帽'],
+      ['miniso-ribbed-beanie-v1', '名创·罗纹翻边冷帽', '冬帽'],
+      ['miniso-plush-bucket-hat-v1', '名创·毛绒渔夫帽', '冬帽'],
+      ['miniso-outdoor-knit-hat-v1', '名创·户外针织帽', '冬帽'],
+      ['miniso-snapshot-bucket-hat-v1', '名创·随拍渔夫帽', '冬帽'],
+      ['miniso-three-piece-set-v1', '名创·小熊三件套', '三合一'],
+      ['miniso-panda-set-v1', '名创·熊猫三件套', '三合一'],
+      ['miniso-scarf-v1', '名创·围巾', '围巾'],
+      ['miniso-mohair-scarf-v1', '名创·马海毛围巾', '围巾'],
+      ['miniso-braided-scarf-v1', '名创·编织围巾', '围巾'],
+      ['miniso-blue-plaid-scarf-v1', '名创·蓝白格纹围巾', '围巾'],
+      ['miniso-geometric-scarf-v1', '名创·几何围巾', '围巾'],
+      ['miniso-covered-scarf-v1', '名创·遮口针织围巾', '围巾'],
+      ['miniso-chunky-knit-scarf-v1', '名创·粗针织围巾', '围巾'],
+      ['miniso-touchscreen-gloves-v1', '名创·触屏针织手套', '手套'],
+      ['miniso-antler-gloves-v1', '名创·鹿角半指手套', '手套'],
+      ['miniso-rabbit-gloves-v1', '名创·兔子翻盖半指手套', '手套'],
+      ['miniso-fine-knit-gloves-v1', '名创·细针织手套', '手套'],
+      ['miniso-earmuffs-v1', '名创·耳罩', '耳罩'],
+      ['miniso-baseball-cap-v1', '名创·棒球帽', '棒球帽'],
+      ['miniso-low-brim-cap-v1', '名创·压檐棒球帽', '棒球帽'],
+      ['miniso-two-piece-hat-v1', '名创·二合一帽', '二合一帽'],
+      ['miniso-mirror-two-piece-hat-v1', '名创·对镜二合一帽', '二合一帽'],
+      ['miniso-simple-two-piece-hat-v1', '名创·简约二合一帽', '二合一帽'],
+      ['miniso-warm-mask-v1', '名创·保暖口罩', '保暖口罩'],
+      ['miniso-couple-mask-v1', '名创·情侣口罩', '保暖口罩'],
+      ['miniso-upward-mask-v1', '名创·仰拍口罩', '保暖口罩'],
+      ['fairwhale-winter-hat-v1', '马克华菲·冬帽', '冬帽'],
+      ['hat-fairwhale-v1', '马克华菲·帽子', '帽子'],
+      ['scarf-fairwhale-v2', '马克华菲·围巾', '围巾'],
+      ['fairwhale-plaid-scarf-v1', '马克华菲·格纹围巾', '围巾'],
+      ['fairwhale-plain-scarf-v1', '马克华菲·极简围巾', '围巾'],
+      ['fairwhale-stripe-scarf-v1', '马克华菲·条纹围巾', '围巾'],
+      ['fairwhale-earmuffs-v1', '马克华菲·耳罩', '耳罩'],
+      ['fairwhale-glance-earmuffs-v1', '马克华菲·回眸耳罩', '耳罩'],
+      ['fairwhale-upward-earmuffs-v1', '马克华菲·仰头耳罩', '耳罩'],
+      ['fairwhale-baseball-cap-v1', '马克华菲·棒球帽', '棒球帽'],
+      ['fairwhale-lifestyle-cap-v1', '马克华菲·生活方式棒球帽', '棒球帽'],
+      ['fairwhale-warm-mask-v1', '马克华菲·口罩', '保暖口罩']])
+  expect(Object.fromEntries(choices.flatMap(choice => choice.provider === undefined ? [] : [[choice.workflowId, choice.provider]])))
+    .toEqual({
+      'hat-it-street-style-v1': '李剑',
+      'scarf-universal-v1': '周强',
+      'scarf-pierre-cardin-v1': '周强',
+      'pierre-cardin-striped-scarf-v1': '徐浩泽',
+      'pierre-cardin-gloves-v1': '徐浩泽',
+      'pierre-cardin-baseball-cap-v1': '徐浩泽',
+      'miniso-winter-hat-v1': '周强',
+      'miniso-three-piece-set-v1': '周强',
+      'miniso-scarf-v1': '林成钩',
+      'miniso-touchscreen-gloves-v1': '周强',
+      'miniso-antler-gloves-v1': '周强',
+      'miniso-rabbit-gloves-v1': '周强',
+      'miniso-earmuffs-v1': '刘蓬霞',
+      'miniso-baseball-cap-v1': '林成钩',
+      'miniso-two-piece-hat-v1': '林成钩',
+      'miniso-warm-mask-v1': '刘蓬霞',
+      'fairwhale-winter-hat-v1': '林成钩',
+      'hat-fairwhale-v1': '周强',
+      'scarf-fairwhale-v2': '周强',
+      'fairwhale-plaid-scarf-v1': '周强',
+      'fairwhale-earmuffs-v1': '刘蓬霞',
+      'fairwhale-baseball-cap-v1': '林成钩',
+      'fairwhale-warm-mask-v1': '刘蓬霞',
+      'hat-it-knit-beanie-v1': '黄友鹏',
+      'hat-it-studio-cap-v1': '黄友鹏',
+      'miniso-cat-ear-hat-v1': '林成钩',
+      'miniso-cable-earflap-hat-v1': '林成钩',
+      'miniso-ribbed-beanie-v1': '刘蓬霞',
+      'miniso-plush-bucket-hat-v1': '林成钩',
+      'miniso-outdoor-knit-hat-v1': '黄友鹏',
+      'miniso-snapshot-bucket-hat-v1': '黄友鹏',
+      'miniso-panda-set-v1': '林成钩',
+      'miniso-mohair-scarf-v1': '林成钩',
+      'miniso-braided-scarf-v1': '刘蓬霞',
+      'miniso-blue-plaid-scarf-v1': '林成钩',
+      'miniso-geometric-scarf-v1': '林成钩',
+      'miniso-covered-scarf-v1': '黄友鹏',
+      'miniso-chunky-knit-scarf-v1': '黄友鹏',
+      'miniso-fine-knit-gloves-v1': '黄友鹏',
+      'miniso-low-brim-cap-v1': '黄友鹏',
+      'miniso-mirror-two-piece-hat-v1': '刘蓬霞',
+      'miniso-simple-two-piece-hat-v1': '黄友鹏',
+      'miniso-couple-mask-v1': '林成钩',
+      'miniso-upward-mask-v1': '黄友鹏',
+      'fairwhale-plain-scarf-v1': '黄友鹏',
+      'fairwhale-stripe-scarf-v1': '黄友鹏',
+      'fairwhale-glance-earmuffs-v1': '刘蓬霞',
+      'fairwhale-upward-earmuffs-v1': '林成钩',
+      'fairwhale-lifestyle-cap-v1': '黄友鹏',
+    })
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
     const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
-      : choice.workflowId === 'scarf-pierre-cardin-v1' ? 'pierre-cardin'
+      : choice.workflowId === 'scarf-pierre-cardin-v1' || choice.workflowId.startsWith('pierre-cardin-') ? 'pierre-cardin'
         : choice.workflowId.startsWith('miniso-') ? 'miniso'
           : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
     const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
-      : choice.workflowId.startsWith('miniso-') ? MINISO_CATEGORY[choice.workflowId]!
-        : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
-          : ['hat-closeup-ulzzang-v2', 'hat-it-street-style-v1'].includes(choice.workflowId) ? 'it-cap' : 'cap'
+      : choice.workflowId === 'pierre-cardin-striped-scarf-v1' ? 'scarf'
+        : choice.workflowId.startsWith('pierre-cardin-gloves-') ? 'gloves'
+          : choice.workflowId.startsWith('pierre-cardin-baseball-cap-') ? 'baseball-cap'
+            : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
+              ? MINISO_CATEGORY[choice.workflowId]!
+              : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
+                : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
     const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
-      : choice.workflowId === 'hat-it-street-style-v1' ? 6
-        : choice.workflowId.startsWith('miniso-') ? (choice.workflowId === 'miniso-antler-gloves-v1' ? 9 : 10) : 1
+      : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('hat-it-') || choice.workflowId.startsWith('pierre-cardin-')
+        ? shelf[choice.workflowId]![0]
+        : 1
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
     if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
-    const sampleNames = choice.workflowId.startsWith('miniso-')
+    const sampleNames = choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('pierre-cardin-')
+      || choice.workflowId === 'hat-it-knit-beanie-v1' || choice.workflowId === 'hat-it-studio-cap-v1'
       ? choice.previews.map((_, index) => `source-image${index + 1}.jpg`)
       : choice.workflowId === 'hat-it-street-style-v1'
         ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
@@ -137,7 +352,7 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   }
   const legacy = await loadProductTemplate(join(templates, 'hat-62604171-v1'))
   expect(templateSlots(legacy)).toHaveLength(11)
-})
+}, 30_000)
 
 it('keeps the four released portrait prompts in their authored page order', async () => {
   const template = await loadProductTemplate(join(templates, 'hat-closeup-ulzzang-v1'))
@@ -168,7 +383,7 @@ async function shelve(
   supportedRanges: readonly ProductPipelineRange[] = ['main-sku', 'images', 'all'],
 ): Promise<void> {
   const folder = join(root, id)
-  await cp(join(templates, 'hat-heart-u-v1'), folder, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), folder, { recursive: true })
   const data = JSON.parse(await readFile(join(folder, 'template.json'), 'utf8')) as Record<string, unknown>
   data.version = id
   data.supportedRanges = supportedRanges
@@ -232,11 +447,11 @@ it('refuses a catalog that labels one shelf id two different ways', async () => 
 })
 
 it('admits only the ranges a bundle declares', async () => {
-  const cap = await loadProductTemplate(join(templates, 'hat-heart-u-v1'))
+  const cap = await loadProductTemplate(join(templates, 'hat-62604171-v1'))
   const scarf: ProductTemplate = { ...cap, supportedRanges: ['images'] }
 
-  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', undefined) }).not.toThrow()
-  expect(() => { assertTemplateServesRange(cap, 'hat-heart-u-v1', 'main-sku') }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-62604171-v1', undefined) }).not.toThrow()
+  expect(() => { assertTemplateServesRange(cap, 'hat-62604171-v1', 'main-sku') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'images') }).not.toThrow()
   expect(() => { assertTemplateServesRange(scarf, 'scarf-v1', 'main-sku') })
     .toThrow('does not serve range main-sku')
@@ -246,14 +461,14 @@ it('admits only the ranges a bundle declares', async () => {
 
 it('refuses corrupted bundles before generation', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   await writeFile(join(root, 'preview.jpg'), 'broken')
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('corrupted')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('corrupted')
 })
 
 it('requires exactly one parameter slot when a bundle declares its page inclusion policy', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-parameters-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   const template = await loadProductTemplate(root)
   for (const slots of [[], [['02', 790, 730, 'parameters'], ['09', 790, 730, 'parameters']]]) {
     await writeFile(join(root, 'template.json'), JSON.stringify({ ...template,
@@ -266,11 +481,11 @@ it('requires exactly one parameter slot when a bundle declares its page inclusio
 
 it('requires hashes for every referenced preview and fixed image', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-test-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   const manifest = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as { files: Record<string, unknown> }
   delete manifest.files['preview.jpg']
   await writeFile(join(root, 'manifest.json'), JSON.stringify(manifest))
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('unverified template asset')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('unverified template asset')
 })
 
 for (const name of ['scarf-universal-v1', 'scarf-pierre-cardin-v1']) {
@@ -330,7 +545,7 @@ it('keeps successful information pages when a sibling page fails and retries wit
 
 it('rejects duplicate, unreadable, and wrong-format preview samples', async () => {
   root = await mkdtemp(join(tmpdir(), 'dsh-template-previews-'))
-  await cp(join(templates, 'hat-heart-u-v1'), root, { recursive: true })
+  await cp(join(templates, 'hat-closeup-ulzzang-v1'), root, { recursive: true })
   const template = await loadProductTemplate(root)
   const detail = template.detail
   if (detail === undefined) throw new Error('expected a detail design')
@@ -343,22 +558,22 @@ it('rejects duplicate, unreadable, and wrong-format preview samples', async () =
     await writeFile(join(base, 'manifest.json'), `${JSON.stringify(await computeTemplateManifest(base))}\n`)
   }
   await publish(['preview.jpg', 'preview-02.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).resolves.toHaveProperty('version', 'hat-heart-u-v1')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).resolves.toHaveProperty('version', 'hat-closeup-ulzzang-v1')
   await publish(['preview.jpg', 'preview.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('duplicate preview sample preview.jpg')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('duplicate preview sample preview.jpg')
   await writeFile(join(root, 'notes.txt'), 'not an image')
   await publish(['notes.txt'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample notes.txt must be JPEG or PNG')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('preview sample notes.txt must be JPEG or PNG')
   await writeFile(join(root, 'preview-02.jpg'), 'not really jpeg')
   await publish(['preview-02.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
   await writeFile(join(root, 'preview-02.jpg'), png)
   await publish(['preview-02.jpg'])
-  await expect(validateTemplateBundle(root, 'hat-heart-u-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
+  await expect(validateTemplateBundle(root, 'hat-closeup-ulzzang-v1')).rejects.toThrow('preview sample preview-02.jpg must be JPEG or PNG')
 })
 
 it('preserves every paid portrait prompt and frame when adding operator parameter pages', async () => {
-  for (const id of ['hat-62604171', 'hat-heart-u', 'hat-rainbow', 'hat-s-mark', 'hat-closeup-ulzzang', 'hat-k-street']) {
+  for (const id of ['hat-62604171', 'hat-closeup-ulzzang']) {
     const previous = await loadProductTemplate(join(templates, `${id}-v1`))
     const next = await loadProductTemplate(join(templates, `${id}-v2`))
     expect(next.detail?.frame.margin).toBe(previous.detail?.frame.margin ?? 0)

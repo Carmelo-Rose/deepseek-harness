@@ -28,6 +28,19 @@
     runnerFailureSignatures:
       - 'passthrough-runner: profile rejected'
 
+# The shared prompt sidecar includes the Bash tool guidance.
+- id: bash-sandbox
+  disabled: false
+
+- id: pwsh-sandbox
+  disabled: true
+
+- id: tool-bash
+  disabled: false
+
+- id: tool-pwsh
+  disabled: true
+
 - insert:
     - id: llm-replay
       name: '@deepseek-ai/dsh-llm-replay'
@@ -53,8 +66,9 @@
 
     - id: tool-generate-video
       name: '@deepseek-ai/dsh-tool-generate-video'
+      inject: [videoResultFixture]
       config:
-        baseUrl: 'http://127.0.0.1:43126/v1/api/generate'
-        resultUrl: 'http://127.0.0.1:43126/v1/api/result'
+        baseUrl: !!js ctx.videoResultFixture.baseURL + '/v1/api/generate'
+        resultUrl: !!js ctx.videoResultFixture.baseURL + '/v1/api/result'
         apiKey: 'snapshot-key'
         pollIntervalMs: 1

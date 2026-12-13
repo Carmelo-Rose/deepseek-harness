@@ -31,7 +31,7 @@ kind: "package-reference"
 
 控制器通过可选服务方法 `agentPresets.presetForSession(session)` 读取 Session 已记录的预设。null 结果表示未记录预设；服务缺席表示控制器无法获知预设身份。
 
-在每个普通对话轮次开始前，控制器通过 `@deepseek-ai/dsh-util-values/managed-model-routing` 读取部署为 `conversation` 槽位指定的管理模型策略。策略给出路由时以策略模型选择提供方 `baoluo-qianwen`，并把切换记录为持久 `model/selection`；策略为 null 且当前提供方正是该管理路由时，恢复 `agentDefaultModel.currentSelection()`。策略不可读取或无效时该轮次直接失败，不会回退到配置的模型。
+控制器在每个普通对话轮次开始时读取当前已发布的 `conversation` 路由，并为该轮的请求保留对应凭据。路由变化写入持久 `model/selection`。路由为 null 时，正在使用托管千问提供方的 Session 恢复到配置的默认模型。发布策略无效时，该轮失败。
 
 历史页与 follow opening 快照为每个持久 Session 事件携带一条 `{ type: 'event', event: SessionWireEvent }` record。Client 把每条已接受 record 保留为一个持久 `SessionEventLikeEntry`；Assistant token 边界保留在 `assistant/message` 或 `assistant/attempt` 的紧凑流内。工具参数、结果内容、失败信息和 `tool/result.data.meta` 原样通过；控制器不解析工具定义、不运行展示转换器，也不附加 UI 数据。
 
@@ -49,7 +49,7 @@ Client journal 在发布 follow 快照、live entry 或历史页之前验证当�
 
 Host 仅在配置的工作时间片耗尽时，于完整条目之间让出事件循环；剩余工作较少时直接返回，不强制让出。每行及每次让出之后检查请求取消，取消时拒绝返回部分结果。每行同步计算；列表不承诺跨 Session 的统一快照。已经进入冷态队列的 Session 若在让出期间接入，仍返回缓存行：Client 对进行中请求的变更重放会纠正其可用性，带序号的投影会覆盖缓存提示。已接入 Session 的摘要通过 `sessionListMetadata` 投影句柄读取是否为空和最后一次提示词的最近活动时间，其投影提示携带通过 `snapshot` 计算的每个摘要 key。已接入 Session 的首次摘要在其完整内存日志上计算这些投影，之后的摘要增量推进；这次计算在单行的同步工作内进行，`listWorkSliceMs` 无法切分它。
 
-Client 列表行和驻留 Session 使用当前 `sessionListMetadata` 投影纠正过期的空白会话提示；最近活动时间取摘要时间戳与投影中最后一次人工提示词或已受理独立活动时间的较晚值。轮次开始、人工提示词入档、所属后台 job 登记，或已支持的 Image2、视频生成、库存往来核对及 Luopan 报告活动入档后，Session 即不再为空白；仅有标题等配置记录时仍为空白。当 SessionManager 在列表行到达前创建实例时，会使用已保留的该 Session 元数据对账空白状态。因此，即使旧列表响应仍将会话标为空白，新会话操作也不会复用已打开的对话或已受理的独立 job。
+Client 列表行和驻留 Session 使用当前 `sessionListMetadata` 投影纠正过期的空白会话提示；最近活动时间取摘要时间戳与投影中最后一次人工提示词或已受理独立活动时间的较晚值。轮次开始、人工提示词入档、所属后台 job 登记，或已支持的 Image2、视频生成、视频复刻、库存往来核对及 Luopan 报告活动入档后，Session 即不再为空白；仅有标题等配置记录时仍为空白。当 SessionManager 在列表行到达前创建实例时，会使用已保留的该 Session 元数据对账空白状态。因此，即使旧列表响应仍将会话标为空白，新会话操作也不会复用已打开的对话或已受理的独立 job。
 
 `session.create` 返回一个用于新对话的 Session，响应指明实际使用的 Session。请求指明的 `sessionId` 在满足以下条件时被复用：仍为空白（尚无轮次、人工提示词或已受理的独立活动）、属于请求的目录、是请求的工作区中未归档的成员，且未被其他写者占用；活动 Session 原地复用，持久化 Session 被恢复并持续持有其写锁。被复用的 Session 运行请求的 `agentPreset`，请求未指明时运行配置的默认 preset：不解析它记录的 preset，变更在 Agent 发布前记录为 `agent-preset/selected`。指明的 Session 若已有轮次或活动、不满足工作区归属，或被其他写者占用，则保持不变，改为新建 Session。没有对应已存储 Session 的 `sessionId` 成为新 Session 的标识。指明其他目录中的 Session 返回 `session/conflict`，指明由 subagent 路由拥有的 Session 返回 `session/agent-busy`；这两项检查先于 preset 解析。指明同一标识的创建请求按到达顺序执行，preset 解析也包含在内，每个响应报告其自身请求完成时该 Session 运行的 preset。`session.list` 根据缓存元数据列出持久化空白会话，不打开冷日志正文。
 
@@ -104,7 +104,9 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 
 `workspacePathApplications({ path })` 使用与 `openWorkspacePath` 相同的文件系统映射校验，返回服务端桌面上该文件的关联应用。打开请求中的可选 `application` 指定当前关联的应用，不修改系统默认应用。应用名称、默认项、图标和平台支持范围由 [native-command](../../util/native-command/README.zh.md) 提供。这些操作不激活 Agent，也不追加会话事件。原生操作失败时返回简短消息，原始命令异常作为 Host 端原因保留。
 
-GUI 模型选择要求确切提供方／模型对出现在可用目录中；不可用的选择以 `session/model-unavailable` 拒绝。提示词准入保留已保存的路由，不按目录可用性阻断发送，由请求执行报告凭据缺失或模型不可用。`initializeDefaultModel()` 在账号登录后、其他提供方均未配置 API key 时，将第一个可用账号模型保存为默认模型；凭据检查使用已配置的引用，不依赖模型是否可用。提供方没有可用模型时，初始化以 `session/provider-models-unavailable` 拒绝。可用性变化不会替换模型或改写会话选择。
+GUI 模型选择要求确切的提供方和模型组合出现在可用目录中。不可用的选择以 `session/model-unavailable` 拒绝。提示词准入通常保留已保存的路由，由请求执行报告凭据缺失或模型不可用。`initializeDefaultModel()` 在账号登录后、其他提供方均未配置 API key 时，将第一个可用账号模型保存为默认模型。提供方没有可用模型时，初始化以 `session/provider-models-unavailable` 拒绝。
+
+网关账号的 `tenantSelection` 为 `enabled` 时，目录只列出已授权的对话模型。选择仅在当前会话生效，不更新个人默认值。新对话优先使用租户默认模型，其次使用授权范围内已发布的全局对话模型，最后回退至授权列表首项。每轮对话都会重新校验选择。撤权后，下一轮自动选择当前默认模型，并为该会话发出 `api-session/model-selection-revoked` 事件。`tenantSelection` 为 `disabled` 时，客户端隐藏选择器，服务端拒绝直接选择请求。未返回该字段时沿用部署原有的选择器行为。
 
 `selectModel` 成功返回表示会话模型选择已记录，不等待默认 profile 设置保存。循环注册该投影；变更从下一个步骤开始生效，已准备的步骤保留捕获的选择。默认设置在后台按提交顺序保存；保存失败会记录警告，并保留会话选择。尚未记录选择或请求的会话通过 `AgentOptions` 的动态访问器读取最近一次成功保存的默认值。当该模型 id 以 `:free` 结尾且目录中还有不以 `:free` 结尾的模型时，`modelCatalog` 把第一个非免费模型作为默认值，优先 `deepseek-account`，然后是 `deepseek-official` 或 `deepseek`，其余按目录顺序；目录生成之后，尚未记录选择的会话也走这条路由。模型的上下文窗口放不下预留补全加上 65536 token 压缩余量时，目录不再列出它；如果这样会删光所有模型，目录会保留它们。目录里还有非免费模型时，选择 `:free` 模型不会改写已保存的默认值。部署把压缩 `headroomTokens` 调到 65536 以上时，这个检查仍可能留下放不下的模型，切换失败后的恢复会处理那次请求。显式选择即使与默认值相同也会记录。省略推理强度会清除显式强度，让每次请求使用适配器默认值。把组合里的 `agent-default-model` 的 `provider` 和 `model` 设成非免费路由，无头调用 `currentSelection()` 才会和工作台一致。再次打开空白会话时，如果它已经记下了另一个模型，会改选这个目录默认模型。
 

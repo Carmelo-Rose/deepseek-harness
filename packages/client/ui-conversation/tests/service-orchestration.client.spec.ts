@@ -15,6 +15,7 @@ import type {
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 import { InputHub } from '../src/client/input/hub.ts'
+import type { PromptToolFeatureResolver } from '../src/client/contract/prompt-feature-resolvers.ts'
 import { reportMessageSubmission } from '../src/client/input/submission-analytics.ts'
 import { ConversationController } from '../src/client/service.ts'
 import { zh } from '../src/client/locales.ts'
@@ -781,6 +782,99 @@ describe('sendSession submission echo', () => {
       b.shell.submit()
       await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(2) })
       expect(b.prompt.mock.calls[1]?.[4]).toBeUndefined()
+    } finally {
+      b.restore()
+      await b.runtime.dispose()
+    }
+  })
+
+  it('resolves an unambiguous promptToolFeature only for ordinary unfocused non-subagent sends', async () => {
+    const b = await echoBench()
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      const [attachment] = b.root.createDrafts(session.sessionId, [
+        new File([Uint8Array.of(1)], 'source.png', { type: 'image/png' }),
+      ], INLINE_IMAGES)
+      const ignoredEmpty = vi.fn<PromptToolFeatureResolver>(() => '')
+      const ignoredUndefined = vi.fn<PromptToolFeatureResolver>(() => undefined)
+      const primary = vi.fn<PromptToolFeatureResolver>(input =>
+        input.attachments.some(item => item.kind === 'image') && input.text.includes('反推')
+          ? 'image_to_prompt'
+          : undefined)
+      const agreeing = vi.fn<PromptToolFeatureResolver>(() => 'image_to_prompt')
+      const disposeEmpty = b.root.registerPromptToolFeatureResolver(ignoredEmpty)
+      const disposeUndefined = b.root.registerPromptToolFeatureResolver(ignoredUndefined)
+      const disposePrimary = b.root.registerPromptToolFeatureResolver(primary)
+      const disposeAgreeing = b.root.registerPromptToolFeatureResolver(agreeing)
+
+      b.shell.addAttachments([attachment!.id])
+      b.shell.setDraft('反推这张图')
+      b.shell.submit()
+      await b.begun
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(1) })
+      expect(b.prompt.mock.calls[0]?.[4]).toBe('image_to_prompt')
+      expect(primary).toHaveBeenCalledWith(expect.objectContaining({
+        sessionId: 's1',
+        text: '反推这张图',
+        draftText: '反推这张图',
+        attachments: [expect.objectContaining({ id: attachment!.id, kind: 'image' })],
+      }))
+      b.retire.onRetire?.({ reason: 'observed', attachments: [] })
+
+      // Explicit chip focus always wins without consulting fallback resolvers.
+      primary.mockClear()
+      b.root.toolFocus.set(session.sessionId, 'video-to-prompt', { promptToolFeature: 'video_to_prompt' })
+      b.shell.setDraft('反推')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(2) })
+      expect(b.prompt.mock.calls[1]?.[4]).toBe('video_to_prompt')
+      expect(primary).not.toHaveBeenCalled()
+
+      // Another focused chip without promptToolFeature keeps fallback resolvers out.
+      b.root.toolFocus.set(session.sessionId, 'product-pipeline')
+      b.shell.setDraft('反推')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(3) })
+      expect(b.prompt.mock.calls[2]?.[4]).toBeUndefined()
+      expect(primary).not.toHaveBeenCalled()
+      b.root.toolFocus.set(session.sessionId, null)
+
+      // Conflicting resolvers fall back to ordinary tools.
+      const disposeConflict = b.root.registerPromptToolFeatureResolver(() => 'video_to_prompt')
+      const [secondAttachment] = b.root.createDrafts(session.sessionId, [
+        new File([Uint8Array.of(2)], 'source-2.png', { type: 'image/png' }),
+      ], INLINE_IMAGES)
+      b.shell.addAttachments([secondAttachment!.id])
+      b.shell.setDraft('反推')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(4) })
+      expect(b.prompt.mock.calls[3]?.[4]).toBeUndefined()
+      b.retire.onRetire?.({ reason: 'observed', attachments: [] })
+      disposeConflict()
+
+      // Subagent sessions never receive resolved toolFeature.
+      primary.mockClear()
+      const snapshot = session.getSnapshot()
+      const snapshotSpy = vi.spyOn(session, 'getSnapshot').mockReturnValue({
+        ...snapshot,
+        subagent: { address: { parentSessionId: 'parent', childSessionId: 'child', mode: 'continuable' } as never },
+      })
+      b.shell.setDraft('反推')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(5) })
+      expect(b.prompt.mock.calls[4]?.[4]).toBeUndefined()
+      expect(primary).not.toHaveBeenCalled()
+      snapshotSpy.mockRestore()
+
+      // Disposing every claiming resolver clears resolution.
+      disposeEmpty()
+      disposeUndefined()
+      disposePrimary()
+      disposeAgreeing()
+      b.shell.setDraft('反推')
+      b.shell.submit()
+      await vi.waitFor(() => { expect(b.prompt).toHaveBeenCalledTimes(6) })
+      expect(b.prompt.mock.calls[5]?.[4]).toBeUndefined()
     } finally {
       b.restore()
       await b.runtime.dispose()

@@ -1,5 +1,8 @@
 /** Direct jobs: no LLM dependency, Session ownership, cancellation, and restart recovery. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
@@ -11,6 +14,7 @@ import { createScope } from '@deepseek-ai/dsh-scope'
 import SessionStore, { type Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
+import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideo from '../src/index.ts'
@@ -48,9 +52,12 @@ class RemoteTestAttachments extends TestAttachments {
 describe('direct video jobs', () => {
   let ctx: Context
   let fiber: Awaited<ReturnType<Context['plugin']>>
+  let home: string
   const sid = SessionId('direct-video-test')
 
   beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'dsh-video-direct-'))
+    vi.stubEnv('DSH_HOME', home)
     ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjections)
@@ -67,6 +74,8 @@ describe('direct video jobs', () => {
   afterEach(async () => {
     await ctx.fiber.dispose()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    await rm(home, { recursive: true, force: true })
   })
 
   const request = (over: Partial<DirectVideoRequest> = {}): DirectVideoRequest => ({
@@ -142,6 +151,32 @@ describe('direct video jobs', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('titles the first accepted video job and preserves earlier dates and user titles', async () => {
+    await ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 40, maxTitleBytes: 80 })
+    vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate' ? JSON_RESPONSE() : new Response(VIDEO)))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 8, 11, 12))
+      const session = ctx.sessions.create(sid)
+      await expect(ctx.get('videoGeneration')!.generate(request({ resolution: '1080p', duration: 15 }))).rejects.toThrow('1080p duration')
+      expect(ctx.sessionTitle.get(session)).toBeUndefined()
+      await ctx.get('videoGeneration')!.generate(request())
+      const first = ctx.sessionTitle.get(session)
+      expect(first).toMatchObject({ title: '视频生成 - 0911', source: { kind: 'user' } })
+
+      vi.setSystemTime(new Date(2026, 8, 12, 12))
+      await ctx.get('videoGeneration')!.generate(request())
+      expect(ctx.sessionTitle.get(session)).toEqual(first)
+
+      const named = ctx.sessions.create(SessionId('named-video-session'))
+      const custom = ctx.sessionTitle.rename(named, '已定标题')
+      await ctx.get('videoGeneration')!.generate(request({ sessionId: named.id }))
+      expect(ctx.sessionTitle.get(named)).toEqual(custom)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('fences cancellation by Session and records the stop after network work settles', async () => {
     const session = ctx.sessions.create(sid)
     const other = ctx.sessions.create(SessionId('other-video-session'))
@@ -160,6 +195,167 @@ describe('direct video jobs', () => {
     expect(await ctx.get('videoGeneration')!.cancel({ sessionId: sid, jobId })).toEqual({ ok: true, value: { stopped: false } })
   })
 
+  it('keeps the transport cause on a failed direct checkpoint', async () => {
+    ctx.sessions.create(sid)
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) })
+    }))
+    expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({
+      ok: true, value: { status: 'failed', error: expect.stringContaining('ECONNREFUSED') as string },
+    })
+  })
+
+  it('ends an unconfirmed submission without a second POST and records its stage', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolVideo, { apiKey: 'test-key', baseUrl: 'https://video.example/generate', submissionTimeoutMs: 47 })
+    ctx.sessions.create(sid)
+    const submitTimeout = new AbortController()
+    const originalTimeout = AbortSignal.timeout.bind(AbortSignal)
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 47 ? submitTimeout.signal : originalTimeout(ms))
+    let entered: () => void = () => undefined
+    const started = new Promise<void>((resolve) => { entered = resolve })
+    const fetchMock = vi.fn((_input: string | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true })
+      entered()
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const pending = ctx.get('videoGeneration')!.generate(request())
+      await started
+      submitTimeout.abort(new DOMException('expired', 'TimeoutError'))
+      expect(await pending).toMatchObject({ ok: true, value: { status: 'stopped', reason: 'timeout' } })
+      expect(fetchMock).toHaveBeenCalledOnce()
+      const logs = await readFile(join(home, 'storages', 'video_generation_diagnostics.jsonl'), 'utf8')
+      expect(logs).toContain('"stage":"submitting"')
+      expect(logs).toContain('VIDEO_SUBMISSION_TIMEOUT')
+      expect(logs).toContain(sid)
+      expect(logs).not.toContain('test-key')
+      expect(logs).not.toContain('纸飞机')
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
+  it('records the vendor task ID before querying the result', async () => {
+    ctx.sessions.create(sid)
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      const url = String(input)
+      if (url === 'https://video.example/generate') return Response.json({ id: 'vendor-task-123', status: 'running' })
+      if (url.includes('/v1/api/result')) {
+        expect(await readFile(join(home, 'storages', 'video_generation_diagnostics.jsonl'), 'utf8')).toContain('"vendorTaskId":"vendor-task-123"')
+        return JSON_RESPONSE()
+      }
+      return new Response(VIDEO)
+    }))
+    expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({ ok: true, value: { status: 'succeeded' } })
+    const logs = await readFile(join(home, 'storages', 'video_generation_diagnostics.jsonl'), 'utf8')
+    expect(logs).toContain('"stage":"downloading"')
+    expect(logs).toContain('"stage":"completed"')
+  })
+
+  it('keeps a result timeout stopped while retaining the vendor ID in backend diagnostics', async () => {
+    await fiber.dispose()
+    fiber = await ctx.plugin(ToolVideo, {
+      apiKey: 'test-key', baseUrl: 'https://video.example/generate', timeoutMs: 30, pollIntervalMs: 1,
+    })
+    ctx.sessions.create(sid)
+    const timer = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timer.signal)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input) === 'https://video.example/generate') return Response.json({ id: 'vendor-timeout-id', status: 'running' })
+      clock.mockReturnValue(1030)
+      return Response.json({ status: 'running' })
+    }))
+    try {
+      const result = await ctx.get('videoGeneration')!.generate(request())
+      expect(result).toMatchObject({ ok: true, value: { status: 'stopped', reason: 'timeout' } })
+      expect(JSON.stringify(result)).not.toContain('vendor-timeout-id')
+      const logs = await readFile(join(home, 'storages', 'video_generation_diagnostics.jsonl'), 'utf8')
+      expect(logs).toContain('vendor-timeout-id')
+      expect(logs).toContain('VIDEO_RESULT_TIMEOUT')
+    } finally {
+      clock.mockRestore()
+      timeout.mockRestore()
+    }
+  })
+
+  it('keeps concurrent job diagnostics as complete, independently identifiable records', async () => {
+    ctx.sessions.create(sid)
+    const other = ctx.sessions.create(SessionId('second-video-session'))
+    vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate'
+      ? JSON_RESPONSE() : new Response(VIDEO)))
+
+    const [first, second] = await Promise.all([
+      ctx.get('videoGeneration')!.generate(request()),
+      ctx.get('videoGeneration')!.generate(request({ sessionId: other.id })),
+    ])
+
+    expect(first).toMatchObject({ ok: true, value: { status: 'succeeded' } })
+    expect(second).toMatchObject({ ok: true, value: { status: 'succeeded' } })
+    const text = await readFile(join(home, 'storages', 'video_generation_diagnostics.jsonl'), 'utf8')
+    const records = text.trimEnd().split('\n').map(line => JSON.parse(line) as { sessionId: string; stage: string })
+    expect(records.filter(record => record.stage === 'completed').map(record => record.sessionId).sort())
+      .toEqual([sid, other.id].sort())
+  })
+
+  it('reports an unavailable diagnostics file without abandoning a provider result', async () => {
+    ctx.sessions.create(sid)
+    await writeFile(join(home, 'storages'), 'not a directory')
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate'
+      ? JSON_RESPONSE() : new Response(VIDEO)))
+    try {
+      expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({ ok: true, value: { status: 'succeeded' } })
+      expect(stderr).toHaveBeenCalledWith('videoGeneration: diagnostic output unavailable\n')
+    } finally {
+      stderr.mockRestore()
+    }
+  })
+
+  it('keeps the provider result if both diagnostic outputs fail', async () => {
+    ctx.sessions.create(sid)
+    await writeFile(join(home, 'storages'), 'not a directory')
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => { throw new Error('closed stderr') })
+    const warning = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => { throw new Error('closed logger') })
+    vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate'
+      ? JSON_RESPONSE() : new Response(VIDEO)))
+    try {
+      expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({ ok: true, value: { status: 'succeeded' } })
+      expect(warning).toHaveBeenCalled()
+    } finally {
+      warning.mockRestore()
+      stderr.mockRestore()
+    }
+  })
+
+  it('keeps the accepted job when its result is temporarily missing or unreachable', async () => {
+    const session = ctx.sessions.create(sid)
+    const requests: string[] = []
+    let polls = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(input)
+      requests.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`)
+      if (url.pathname === '/generate') return Response.json({ id: 'accepted-job', status: 'running' })
+      if (url.pathname === '/v1/api/result') {
+        polls += 1
+        if (polls === 1) return Response.json({ error: 'result not exist, valid for 2 hours' }, { status: 404 })
+        if (polls === 2) throw new TypeError('fetch failed', { cause: Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }) })
+        return JSON_RESPONSE()
+      }
+      return new Response(VIDEO)
+    }))
+
+    expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({
+      ok: true, value: { status: 'succeeded', output: { name: 'minimax-h3.mp4' } },
+    })
+    expect(requests).toEqual([
+      'POST /generate', 'GET /v1/api/result?id=accepted-job', 'GET /v1/api/result?id=accepted-job',
+      'GET /v1/api/result?id=accepted-job', 'GET /video.mp4',
+    ])
+    expect(session.snapshotEvents().flatMap(event => event.type === 'video/generation-v2' ? [event.data.status] : [])).toEqual(['running', 'succeeded'])
+  })
+
   it('records provider failures and clears the open-job projection', async () => {
     const session = ctx.sessions.create(sid)
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'failed', error: 'generation rejected' }))))
@@ -169,6 +365,20 @@ describe('direct video jobs', () => {
     expect(session.snapshotEvents().map(event => event.type === 'video/generation-v2' ? event.data.status : event.type))
       .toEqual(['running', 'failed'])
     expect(await openJobsOf(session)).toEqual({ jobs: [] })
+  })
+
+  it('records a vendor connection reset without copying the vendor URL into diagnostics', async () => {
+    ctx.sessions.create(sid)
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      if (String(input) === 'https://video.example/generate') return Response.json({ id: 'vendor-failed-id', status: 'running' })
+      return Response.json({ status: 'failed', error: 'Get https://private.example/file?token=secret: connection reset by peer' })
+    }))
+    expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({ ok: true, value: { status: 'failed' } })
+    const logs = await readFile(join(home, 'storages', 'video_generation_diagnostics.jsonl'), 'utf8')
+    expect(logs).toContain('"vendorStatus":"failed"')
+    expect(logs).toContain('"vendorErrorCategory":"connection-reset"')
+    expect(logs).not.toContain('private.example')
+    expect(logs).not.toContain('token=secret')
   })
 
   it('waits for cancelled provider work before disposing the service', async () => {

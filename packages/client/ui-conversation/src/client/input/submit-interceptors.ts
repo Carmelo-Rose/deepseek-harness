@@ -33,6 +33,8 @@ export interface ComposerSubmitFocus {
   readonly id: string | null
   /** Whether the focused entry requires an interceptor to handle Send. */
   readonly direct: boolean
+  /** Skip command adjudication and give the focused tool slash-prefixed text. */
+  readonly literal?: true
 }
 
 /** One Send attempt the default sink is about to deliver. */

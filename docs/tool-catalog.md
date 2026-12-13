@@ -3151,7 +3151,7 @@ Start one product-set image pipeline for a relative product folder under the Hos
     },
     "relativePath": {
       "type": "string",
-      "description": "Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot (for example `123` or `brand/123`)."
+      "description": "Product folder path relative to PRODUCT_SOURCE_ROOT / sourceRoot (for example `123` or `brand/123`). `【商品套图-原图-运营】/<code>` is that operations folder itself; copy it unchanged. Its images are the folder's direct files, not an `原图/` child."
     },
     "workflowId": {
       "type": "string",
@@ -3192,7 +3192,7 @@ Starts the product kernel’s persistent task under the initiating Session and r
 
 ### `image_to_prompt`
 
-把图片反推成可用于 AI 文生图的中文提示词。用户消息已附带图片时直接调用且不要填写 imageUrl；只有用户给了 http(s) 图片链接时才传 imageUrl。不要向用户索取 URL，不要编造 URL，不要改用 bash 找文件，也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。成功时提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。
+把图片反推成可用于 AI 文生图的中文提示词。用户消息已附带图片时直接调用且不要填写 imageUrl；只有用户给了 http(s) 图片链接时才传 imageUrl。不要向用户索取 URL，不要编造 URL，不要改用 bash 找文件，也不要自己编造提示词。返回的提示词可直接用于文生图（如 Midjourney / 可灵 / 即梦）。成功时提示词已直接展示并可复制，当前轮次自动结束，无需再整理回复。失败时把错误原文转述给用户并停下，不要自己编造提示词充数。
 
 ```json
 {
@@ -3250,7 +3250,7 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
 
 ### `generate_image`
 
-调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1 / nano-banana-3，省略使用配置的默认模型）；imageSize 可选（1K/2K/4K，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
 
 ```json
 {
@@ -3264,13 +3264,15 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
       "type": "string",
       "description": "Optional image model. Omit to use the configured default model.",
       "enum": [
-        "nano-banana-2.1"
+        "nano-banana-2.1",
+        "nano-banana-3"
       ]
     },
     "imageSize": {
       "type": "string",
-      "description": "Optional HD resolution. Nano Banana 2.1 defaults to 2K.",
+      "description": "Optional resolution. Nano Banana 2.1 defaults to 2K.",
       "enum": [
+        "1K",
         "2K",
         "4K"
       ]
@@ -3353,7 +3355,7 @@ generate_image and image_to_prompt share the media group but not a seam: generat
     },
     "resolution": {
       "type": "string",
-      "description": "Model-supported resolution; H3 uses 768p, Wan uses 720p.",
+      "description": "Model-supported resolution. Omitted uses 480p.",
       "enum": [
         "480p",
         "720p",

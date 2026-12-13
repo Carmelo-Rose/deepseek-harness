@@ -6,8 +6,8 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue, ProductTemplateChoice,
-  ProductParameterHistory,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineCapabilities, ProductPipelineListCandidatesValue,
+  ProductTemplateChoice, ProductParameterHistory,
   ProductParameterHistoryRequest, ProductParameterSaveRequest, ProductParameterVersion,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
@@ -30,13 +30,25 @@ export interface ProductPipelineCandidateListing {
   /** Fetch the verified template catalog and its inline previews. */
   listTemplates: (force?: boolean) => Promise<readonly ProductTemplateChoice[]>
   /**
+   * Read template start counts. `aggregated` is true when each count is the sum
+   * across login homes. A failed read leaves the cards unlabeled.
+   */
+  listTemplateUsage: () => Promise<{ readonly counts: ReadonlyMap<string, number>; readonly aggregated: boolean }>
+  /**
    * Return the cached catalog when present and `force` is false; otherwise fetch.
    * @param force - when true, bypass the cache and replace it.
    */
   listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  /**
+   * List one directory level under a configured absolute browse root.
+   * @param label - last path segment of that root.
+   * @param relativePath - `/`-separated path below it; empty lists the root.
+   * @param force - when true, bypass the cache and replace it.
+   */
+  listBrowseRoot: (label: string, relativePath: string, force?: boolean) => Promise<readonly ProductPipelineBrowseEntry[]>
   /** Last successful listing, or `null` before the first fetch completes. */
   getCachedCandidates: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
-  /** Upload and download features this Host offers; cached after the first read. */
+  /** Optional upload, download, and preview features advertised by the Host. */
   capabilities: () => Promise<ProductPipelineCapabilities>
   /** Post and commit one batch of originals; resolves the product path. */
   uploadOriginals: ProductUploadFormProps['onUpload']
@@ -83,7 +95,8 @@ function failureMessage(reason: unknown): string {
  */
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
-  listCandidates, getCachedCandidates, listTemplates, parameterHistory, saveParameters, capabilities, uploadOriginals,
+  listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, listTemplateUsage,
+  parameterHistory, saveParameters, capabilities, uploadOriginals,
   setFocus, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
@@ -103,8 +116,11 @@ export function ProductPipelineChip({
   )
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [browseFolders, setBrowseFolders] = useState<readonly string[]>(() => getCachedCandidates()?.browseFolders ?? [])
+  const [browseRootLabels, setBrowseRootLabels] = useState<readonly string[]>(() => getCachedCandidates()?.browseRootLabels ?? [])
   const [candidatesError, setCandidatesError] = useState<string | null>(null)
   const [templates, setTemplates] = useState<readonly ProductTemplateChoice[] | null>(null)
+  const [templateUses, setTemplateUses] = useState<ReadonlyMap<string, number> | null>(null)
+  const [templateUsesAggregated, setTemplateUsesAggregated] = useState(false)
   const [templatesLoading, setTemplatesLoading] = useState(false)
   const [templatesError, setTemplatesError] = useState<string | null>(null)
   // Fetch requests are counters, 0 meaning "never asked": a request runs its
@@ -112,8 +128,7 @@ export function ProductPipelineChip({
   // re-issue one by bumping the counter.
   const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string }>({ seq: 0, force: false })
   const [templateRequest, setTemplateRequest] = useState(0)
-  // Upload and download controls stay hidden until the Host says it offers
-  // them, and a Host that cannot answer simply keeps the drive-only panel.
+  // Older Hosts keep the basic code picker until a capability is advertised.
   const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
   const activate = useCallback(() => {
     setPanelOpen(true)
@@ -134,11 +149,13 @@ export function ProductPipelineChip({
   // fetch effects below read it through a ref so their identity is not a
   // trigger for another network round-trip.
   const listing = useRef({
-    getCachedCandidates, listCandidates, listTemplates, parameterHistory,
+    getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage, parameterHistory,
     saveParameters, capabilities, uploadOriginals,
   })
-  listing.current = { getCachedCandidates, listCandidates, listTemplates, parameterHistory, saveParameters,
-    capabilities, uploadOriginals }
+  listing.current = {
+    getCachedCandidates, listCandidates, listBrowseRoot, listTemplates, listTemplateUsage,
+    parameterHistory, saveParameters, capabilities, uploadOriginals,
+  }
 
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
@@ -170,6 +187,7 @@ export function ProductPipelineChip({
         if (cancelled) return
         setCatalog(next)
         setBrowseFolders(next.browseFolders)
+        setBrowseRootLabels(next.browseRootLabels ?? [])
         setCandidatesLoading(false)
       },
       (reason: unknown) => {
@@ -191,15 +209,20 @@ export function ProductPipelineChip({
     setTemplatesLoading(true)
     setTemplatesError(null)
     const pending = templateRequest === 1 ? listing.current.listTemplates() : listing.current.listTemplates(true)
-    void pending.then(
-      (next) => {
+    const usesPending = listing.current.listTemplateUsage().catch((_reason: unknown) => null)
+    void Promise.all([pending, usesPending]).then(
+      ([next, uses]) => {
         if (cancelled) return
         setTemplates(next)
+        setTemplateUses(uses?.counts ?? null)
+        setTemplateUsesAggregated(uses?.aggregated ?? false)
         setTemplatesLoading(false)
       },
       (reason: unknown) => {
         if (cancelled) return
         setTemplates(null)
+        setTemplateUses(null)
+        setTemplateUsesAggregated(false)
         setTemplatesError(failureMessage(reason))
         setTemplatesLoading(false)
       },
@@ -262,6 +285,8 @@ export function ProductPipelineChip({
   // A search from the folder tree needs every business folder's codes, not
   // only the open one. Each folder keeps its own cache entry, so a repeated
   // search reuses the scans and `force` is the only way to re-walk the drive.
+  const listRoot = useCallback((label: string, relativePath: string, force = false) =>
+    listing.current.listBrowseRoot(label, relativePath, force), [])
   const listAllCandidates = useCallback(async (
     folders: readonly string[], force: boolean,
   ): Promise<readonly ProductPipelineCandidate[]> => {
@@ -374,16 +399,21 @@ export function ProductPipelineChip({
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
+          originalPreviewRoute={hostCapabilities?.originalPreviewRoute ?? null}
           recordUiAction={recordUiAction}
           selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
+          browseRootLabels={browseRootLabels}
+          onListBrowseRoot={listRoot}
           candidatesLoading={candidatesLoading}
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}
           onRequestCandidates={requestCandidates}
           onListAllCandidates={listAllCandidates}
           templates={templates}
+          templateUses={templateUses}
+          templateUsesAggregated={templateUsesAggregated}
           templatesLoading={templatesLoading}
           templatesError={templatesError}
           onRequestTemplates={ensureTemplates}

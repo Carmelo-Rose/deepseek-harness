@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../../util/home-paths"
+    },
+    {
       "path": "../../util/brand"
     },
     {
@@ -16,6 +19,9 @@
     },
     {
       "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../session/session-title"
     },
     {
       "path": "../../typert/protocol"

@@ -110,8 +110,8 @@ describe('generate_image schema', () => {
     }
     expect(parameters.required).toEqual(['prompt'])
     expect(Object.keys(parameters.properties).sort()).toEqual(['aspectRatio', 'imageSize', 'model', 'prompt', 'referenceImageUrls', 'variants'])
-    expect(parameters.properties.model?.enum).toEqual(['nano-banana-2.1'])
-    expect(parameters.properties.imageSize?.enum).toEqual(['2K', '4K'])
+    expect(parameters.properties.model?.enum).toEqual(['nano-banana-2.1', 'nano-banana-3'])
+    expect(parameters.properties.imageSize?.enum).toEqual(['1K', '2K', '4K'])
     expect(parameters.properties.aspectRatio?.enum).toEqual(['1:1', '3:4', '9:16', '4:3', '16:9'])
     expect(parameters.properties.variants?.enum).toEqual([1, 2, 4, 6, 8])
   })
@@ -138,15 +138,18 @@ describe('generate_image execute()', () => {
       .toMatchObject({ model: 'nano-banana-2.1', imageSize: '2K' })
   })
 
-  it.each(['2K', '4K'])('sends Nano Banana 2.1 at %s to the vendor', async (imageSize) => {
+  it.each([
+    ['nano-banana-2.1', '2K'], ['nano-banana-2.1', '4K'],
+    ['nano-banana-3', '1K'], ['nano-banana-3', '2K'], ['nano-banana-3', '4K'],
+  ])('sends %s at %s to the vendor', async (model, imageSize) => {
     const fetchMock = generateVendor()
     vi.stubGlobal('fetch', fetchMock)
-    const out = await call('generate_image', { prompt: 'a cat', model: 'nano-banana-2.1', imageSize })
+    const out = await call('generate_image', { prompt: 'a cat', model, imageSize })
     expect(out.isError).toBe(false)
     const request = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname === '/v1/api/generate')
     expect(request).toBeDefined()
     const init = (request as [string | URL, RequestInit])[1]
-    expect(JSON.parse(init.body as string)).toMatchObject({ model: 'nano-banana-2.1', imageSize })
+    expect(JSON.parse(init.body as string)).toMatchObject({ model, imageSize })
   })
 
   it.each([{ model: 'unsupported' }, { imageSize: '8K' }])('rejects unsupported selections %j', async (selection) => {
@@ -214,7 +217,7 @@ describe('generate_image execute()', () => {
     expect((out.meta as { variants: number }).variants).toBe(8)
   })
 
-  it('renders a text summary with counts, sizes, and failure reasons', async () => {
+  it('renders counts, sizes, and unknown acceptance when the vendor returns HTTP 503', async () => {
     let generateCount = 0
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
       const url = new URL(String(input))
@@ -232,14 +235,16 @@ describe('generate_image execute()', () => {
       images: unknown[]
       failedSlots: Array<{ error: string; errorSource?: string; errorDetail?: string }>
     }
+    const unknownAcceptance = '图片请求接单结果未知；供应商或代理未能确认接单'
+    expect(generateCount).toBe(2)
     expect(value.images).toHaveLength(1)
-    expect(value.failedSlots[0]?.error).toContain('503')
+    expect(value.failedSlots[0]?.error).toBe(unknownAcceptance)
     expect(value.failedSlots[0]?.errorSource).toBe('vendor')
     expect(value.failedSlots[0]?.errorDetail).toBeUndefined()
     const text = out.content.filter(b => b.type === 'text').map(b => (b as { text?: string }).text).join('')
     expect(text).toContain('已生成 1/2 张图片')
     expect(text).toContain('512x512 png')
-    expect(text).toContain('503')
+    expect(text).toContain(unknownAcceptance)
   })
 
   it('forwards explicit referenceImageUrls to the vendor body', async () => {
@@ -259,11 +264,11 @@ describe('generate_image execute()', () => {
     const urls = [
       'https://img.example/a.png', 'https://img.example/b.png', 'https://img.example/c.png', 'https://img.example/d.png',
     ]
-    const bodies: { prompt?: string; images?: string[] }[] = []
+    const bodies: { prompt?: string; images?: string[]; replyType?: string }[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input))
       if (url.pathname !== '/v1/api/generate') return pngResponse()
-      const body = JSON.parse((init as { body?: string } | undefined)?.body as string) as { prompt?: string; images?: string[] }
+      const body = JSON.parse((init as { body?: string } | undefined)?.body as string) as (typeof bodies)[number]
       bodies.push(body)
       if (body.images?.[0] === urls[1]) return new Response('down', { status: 503 })
       return jsonResponse(directResult('https://cdn.example/out.png'))
@@ -288,17 +293,14 @@ describe('generate_image execute()', () => {
     expect(mapped.images.map(image => image.sourceIndex)).toEqual([0, 2, 3])
     expect(mapped.sources?.map(source => source.state)).toEqual(['succeeded', 'failed', 'succeeded', 'succeeded'])
     expect(mapped.sources?.map(source => source.sourceIndex)).toEqual([0, 1, 2, 3])
-    expect(bodies.every(body => body.prompt === prompt && body.images?.length === 1)).toBe(true)
-    // One parallel call: every source is sent once, the failing one retried
-    // inside its own slot, and no source waits on another.
-    expect(bodies.map(body => body.images?.[0]).sort()).toEqual([
-      urls[0], urls[1], urls[1], urls[1], urls[2], urls[3],
-    ].sort())
+    expect(bodies.every(body => body.prompt === prompt && body.images?.length === 1 && body.replyType === 'async')).toBe(true)
+    expect(bodies.map(body => body.images?.[0]).sort()).toEqual(urls)
     const text = out.content.filter(block => block.type === 'text').map(block => (block as { text?: string }).text).join('')
     expect(text).toContain('第 1 张：')
     expect(text).toContain('第 2 张：')
     expect(text).toContain('第 3 张：')
     expect(text).toContain('第 4 张：')
+    expect(text).toContain('图片请求接单结果未知；供应商或代理未能确认接单')
   })
 
   it('keeps an explicit poster joint when it also says to retain every product', async () => {

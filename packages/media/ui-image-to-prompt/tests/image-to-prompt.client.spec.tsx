@@ -10,9 +10,12 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import type {
-  ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
+  ComposerAttachment, ComposerTool, DraftAttachmentId, InputActions, InputState, PickedAttachments,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { ComposerToolFocusRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/composer/tool-focus.ts'
+import {
+  ComposerPromptToolFeatureResolverRegistry,
+} from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/prompt-feature-resolvers.ts'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -20,6 +23,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ImageToPromptChip, type ImageToPromptChipProps } from '../src/client/ImageToPromptChip.tsx'
 import * as ImageToPromptClient from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
+import { resolveImageToPromptFeature } from '../src/client/match.ts'
 
 const SLOTS = 'test-image-to-prompt-client-slots'
 const SERVICES = 'test-image-to-prompt-client-services'
@@ -31,6 +35,7 @@ const UI = '@deepseek-ai/dsh-ui-image-to-prompt/client'
 let root: string | undefined
 let context: Context | undefined
 let toolRow: { remove: () => void; restore: () => void } | undefined
+let resolverRegistry: ComposerPromptToolFeatureResolverRegistry | undefined
 
 /** The composer roster the framework publishes while this chip holds the tool row. */
 const TOOLS: readonly ComposerTool[] = [{ id: 'image-to-prompt', label: '图片反推' }]
@@ -114,11 +119,13 @@ async function loadComposition(): Promise<Context> {
     inject: ['slots'],
     apply(ctx: Context): void {
       const toolFocus = new ComposerToolFocusRegistry()
+      resolverRegistry = new ComposerPromptToolFeatureResolverRegistry()
       setToolFocus.mockImplementation(toolFocus.set.bind(toolFocus))
       toolFocus.set = setToolFocus
       ctx.provide('locale', { register: vi.fn(() => () => undefined), bind: () => t })
       ctx.provide('conversation', {
         toolFocus,
+        registerPromptToolFeatureResolver: resolverRegistry.register.bind(resolverRegistry),
         composerToolChip: (sessionId: string) => ({
           setFocus: (id: string | null) => { setToolFocus(sessionId, id) },
           hooks: {
@@ -439,5 +446,120 @@ describe('real Loader composition', () => {
 
     expect(ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()).toBeNull()
     expect(ctx.conversation.toolFocus.promptToolFeatureFor(sessionId)).toBeUndefined()
+  })
+
+  it('registers the auto-route resolver on mount and unregisters it on fiber dispose', async () => {
+    const ctx = await loadComposition()
+    const sessionId = SessionId('session-1')
+    const imageAttachment: ComposerAttachment = {
+      kind: 'image',
+      id: 'att-1' as DraftAttachmentId,
+      previewUrl: 'blob:att-1',
+      file: new File([Uint8Array.of(1)], 'att-1.png', { type: 'image/png' }),
+    }
+    expect(resolverRegistry?.resolve({
+      sessionId,
+      text: '反推这张图片，生成可复用的 AI 生图提示词',
+      draftText: '反推这张图片，生成可复用的 AI 生图提示词',
+      attachments: [imageAttachment],
+    })).toBe('image_to_prompt')
+
+    const uiEntry = [...ctx.loader.entries()].find(candidate => candidate.options.name === UI)
+    if (uiEntry?.fiber === undefined) throw new Error('expected UI Loader fiber')
+    await uiEntry.fiber.dispose()
+
+    expect(resolverRegistry?.resolve({
+      sessionId,
+      text: '反推这张图片，生成可复用的 AI 生图提示词',
+      draftText: '反推这张图片，生成可复用的 AI 生图提示词',
+      attachments: [imageAttachment],
+    })).toBeUndefined()
+  })
+})
+
+describe('resolveImageToPromptFeature', () => {
+  const sessionId = SessionId('session-match')
+  const imageAttachment: ComposerAttachment = {
+    kind: 'image',
+    id: 'img-1' as DraftAttachmentId,
+    previewUrl: 'blob:img-1',
+    file: new File([Uint8Array.of(1)], 'img-1.png', { type: 'image/png' }),
+  }
+  const videoAttachment: ComposerAttachment = {
+    kind: 'file',
+    id: 'vid-1' as DraftAttachmentId,
+    file: new File([Uint8Array.of(1)], 'clip.mp4', { type: 'video/mp4' }),
+  }
+  const match = (text: string, attachments: readonly ComposerAttachment[] = []): string | undefined =>
+    resolveImageToPromptFeature({ sessionId, text, draftText: text, attachments })
+
+  it.each([
+    '反推这张图片，生成可复用的 AI 生图提示词。',
+    '反推一下',
+    '帮我写这张图的提示词，重点看光影',
+    '要它的 prompt',
+    '出这个图的生图词',
+    'reverse prompt for this image',
+  ])('matches attached image with explicit prompt request: %s', (text) => {
+    expect(match(text, [imageAttachment])).toBe('image_to_prompt')
+  })
+
+  it.each([
+    '反推 https://img.example.com/a/cat.png?token=123',
+    '给我这个图片的提示词 https://img.example.com/photo.jpeg。',
+    'reverse prompt data:image/png;base64,AAAA',
+  ])('matches explicit image URL with prompt request: %s', (text) => {
+    expect(match(text)).toBe('image_to_prompt')
+  })
+
+  it.each([
+    ['分析这段视频，生成提示词', undefined],
+    ['分析这张图片，生成提示词', 'image_to_prompt'],
+    ['分析这张图片和这段视频，生成提示词', 'image_to_prompt'],
+    ['分别给图片和视频生成提示词', 'image_to_prompt'],
+    ['图片和视频生成提示词', 'image_to_prompt'],
+    ['反推一下', 'image_to_prompt'],
+    ['图片的提示词 https://example.com/video.mp4', 'image_to_prompt'],
+    ['请参考图片，视频反推提示词', undefined],
+    ['请参考视频，图片反推提示词', 'image_to_prompt'],
+    ['反推图片和视频', 'image_to_prompt'],
+    ['反推这张图和这段视频', 'image_to_prompt'],
+    ['反推这段视频和这张图', 'image_to_prompt'],
+    ['反推图片以及视频', 'image_to_prompt'],
+    ['反推这个视频，并给图片写提示词', 'image_to_prompt'],
+    ['参考图片，视频反推，并给图片写提示词', 'image_to_prompt'],
+    ['参考视频，图片反推，并给视频写提示词', 'image_to_prompt'],
+    ['video-to-prompt using this image as reference', undefined],
+    ['image-to-prompt using this video as reference', 'image_to_prompt'],
+    ['图片和视频都上传了，只反推这个视频', undefined],
+    ['图片和视频都上传了，反推这个视频', undefined],
+    ['图片和视频都上传了，只反推这张图片', 'image_to_prompt'],
+    ['只反推视频，不要图片', undefined],
+    ['反推这个视频，生成生图提示词', undefined],
+    ['只反推这个视频，并给图片写提示词', 'image_to_prompt'],
+    ['参考图片和视频，反推这个视频', undefined],
+    ['参考图片和视频，图片反推', 'image_to_prompt'],
+    ['参考图片，分析这段视频并生成提示词', undefined],
+    ['参考视频，分析这张图并生成提示词', 'image_to_prompt'],
+    ['分析这张图片和这段视频，生成提示词', 'image_to_prompt'],
+    ['生成提示词 data:image/png;base64,AAAA', 'image_to_prompt'],
+  ])('claims the image side of a mixed-media request (%s)', (text, expected) => {
+    expect(match(text, [imageAttachment, videoAttachment])).toBe(expected)
+  })
+
+  it.each([
+    ['', [imageAttachment]],
+    ['看看这张图里有什么', [imageAttachment]],
+    ['把背景换成海边', [imageAttachment]],
+    ['提取图里的文字', [imageAttachment]],
+    ['帮我写一段赛博朋克猫的提示词', []],
+    ['看看 https://example.com/prompt.png', []],
+    ['看看 https://[::1 这张图的提示词', []],
+    ['不要反推这张图，直接描述画面', [imageAttachment]],
+    ['帮我修改截图里的系统提示词', [imageAttachment]],
+    ['帮我做视频反推 https://v.douyin.com/xxxx/', [imageAttachment, videoAttachment]],
+    ['反推这个视频的提示词 https://example.com/clip.mp4', []],
+  ])('returns undefined for non-matching case (%s)', (text, attachments) => {
+    expect(match(text, attachments)).toBeUndefined()
   })
 })

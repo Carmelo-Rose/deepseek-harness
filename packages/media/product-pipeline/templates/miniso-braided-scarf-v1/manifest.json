@@ -1,0 +1,57 @@
+{
+  "version": "miniso-braided-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "3cd8e04be15f81da428e98f06fd9db07ad40c0a6ddb935f68346eefe348d4d66",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "2a5d2e4b98686452d37c0f4929a941bcab91863a9451da4813aafa4c650b3c31",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "8be68b98f4fe452a3e388ca3f433bbcf2ba1a56708690726b8a72d3b57b1a96e",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "6a46d825c70430b4478455aa5e33aacc7169a4a408a3c2e3880cc37cf976cbdb",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "e7af2147d2f3afc953aab8acd067330f5677cf6ca010cef4306d1fd223b6c57c",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "202678069bfabe8cb85546f7ebf4d9b95f2f335462fbfd8883e254278734c2bb",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "28f96fb53235ddce5168c99cc8e7db0f7354f7d3b613c049e6106e378b108614",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "5f8b6baf5b030838909146521bc6969dc7fed197a99293d16844758a3f4ff1e7",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "82e5f024489d88fd3b8f68600d87b1f35bd22a64c9d6a497a941b3760d8005cb",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "883a02c00986be117c3ed86c4546e613b4dcfc1dbb2775aa6c106f02516c95fe",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "9a702e87b617a3a8f916b8a28d51b6951ec5858ca725993f8c55176dc9dd11f2",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "e7598410bb4606ae2a6aa10302553a2f0bf548e9e77ca43d927ca83a1bfff346",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "e98fa94fe7c0bbe62e186f8ada156bb08dd6ec27b93dcd55ce506aa21c08a0d4",
+      "kind": "template"
+    }
+  }
+}

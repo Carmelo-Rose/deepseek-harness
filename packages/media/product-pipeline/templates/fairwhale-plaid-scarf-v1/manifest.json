@@ -1,0 +1,49 @@
+{
+  "version": "fairwhale-plaid-scarf-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "13eef051e3178930ba0b0bb70ce03d53af066adbdcb714dbe52da2b12bd488ee",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "13eef051e3178930ba0b0bb70ce03d53af066adbdcb714dbe52da2b12bd488ee",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "81f9bab75c68aca9fad8921772508a8936d1d9d10d3bc7f9d136e5ba6aa19834",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "dab197ec2db23de2a83d390ac3658e40d7cb3dd26062860587a6d209e2cdf143",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "b2d2e80a11734f5818abeb3b782a94d9899b19e212cacd26e8f9bcf46b9aa1b9",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "a73fe51d532a9cfda47c14a6228afe7177f8d6153fcd31ef26182bfef4dd0bbe",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "26266c814eeb2a0108624acc3996962871992c167a4f5fad22992e139226e0da",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "471bdf9693958caad4a5a49df0056472bdde47bae9b63893d4e4ff1e3aad6ac7",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "c2742c44f93dbdfa751abe8509da88a06701c32454b64254111f7902402a0a13",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "4dd85718c58475c6f3938f5ad89f2b2f911ec969e74f426586e64030843d009b",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "752f8323e0fbd4a29e2dda3038eb5d4c41275102278d61a33e6a5c08fc57459c",
+      "kind": "template"
+    }
+  }
+}

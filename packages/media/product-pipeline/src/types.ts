@@ -97,13 +97,15 @@ export interface ProductTemplateChoice {
    * absent means the picker composes the heading from `brand` and `category`.
    */
   readonly shelfName?: { readonly zh: string }
+  /** Source-sheet creator shown under the template name. Absent when that sheet recorded none. */
+  readonly provider?: string
   /** Deliverable branches this template serves; other ranges are refused. */
   readonly supportedRanges: readonly ProductPipelineRange[]
-  /** Card thumbnail, as a JPEG or PNG data URL. */
+  /** Card image URL; the Host catalog serves a compact thumbnail. */
   readonly preview: string
   /**
-   * Page-ordered sample images for the enlarged preview, as data URLs.
-   * A bundle that does not declare extra samples repeats `preview` once.
+   * Page-ordered sample image URLs for the enlarged preview.
+   * A bundle without extra samples includes the card image as its only page.
    */
   readonly previews: readonly string[]
   readonly paidCount: number
@@ -134,6 +136,8 @@ export interface ProductTemplateUsage {
   readonly lastUsedAt: number | null
   /** False when a previously used template is absent from the current picker catalog. */
   readonly available: boolean
+  /** True when `useCount` is the sum across tenant homes, matching Baoluo Console. */
+  readonly aggregated?: boolean
 }
 
 /** Template catalog, with a card image and page-ordered sample images. */
@@ -257,6 +261,11 @@ export interface ProductPipelineCandidate {
 export interface ProductPipelineListCandidatesValue {
   /** Configured brand/business folders, in picker order, relative to `sourceRoot`. */
   readonly browseFolders: readonly string[]
+  /**
+   * Last path segment of each configured `browseRoots` entry, in config order.
+   * Omitted when none are configured. Absolute paths stay on the Host.
+   */
+  readonly browseRootLabels?: readonly string[]
   /** Sorted relative product folders. */
   readonly candidates: readonly ProductPipelineCandidate[]
 }
@@ -264,6 +273,38 @@ export interface ProductPipelineListCandidatesValue {
 /** Result returned by the `listCandidates` Remote operation. */
 export type ProductPipelineListCandidatesResult =
   | ProductPipelineSuccess<ProductPipelineListCandidatesValue>
+  | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>
+
+/** One immediate child of a configured absolute browse root. */
+export interface ProductPipelineBrowseEntry {
+  /** Child file or directory name, one path segment. */
+  readonly name: string
+  /** `directory` can be opened; `file` is a leaf of this listing. */
+  readonly kind: 'directory' | 'file'
+  /**
+   * True when this product's mapped publish folder already exists.
+   * Present only on a directory listed directly under `【商品套图-原图-运营】`.
+   */
+  readonly hasPublishedOutput?: boolean
+}
+
+/** Request for one directory level under a configured absolute browse root. */
+export interface ProductPipelineListBrowseRootRequest {
+  /** Last path segment of one configured `browseRoots` entry. */
+  readonly label: string
+  /** `/`-separated path below that root. Empty lists the root itself. */
+  readonly relativePath: string
+}
+
+/** Immediate children of one browse-root directory. */
+export interface ProductPipelineListBrowseRootValue {
+  /** Directories first, then files, each ordered by name. */
+  readonly entries: readonly ProductPipelineBrowseEntry[]
+}
+
+/** Result returned by the `listBrowseRoot` Remote operation. */
+export type ProductPipelineListBrowseRootResult =
+  | ProductPipelineSuccess<ProductPipelineListBrowseRootValue>
   | ProductPipelineRejected<ProductPipelineInvalidRequest | ProductPipelineRootUnavailable>
 
 /** Empty request for the `capabilities` Remote operation. */
@@ -291,6 +332,8 @@ export interface ProductPipelineCapabilities {
   readonly upload: ProductPipelineUploadCapability | null
   /** Document-relative route answering `?relativePath=` with the published set as a ZIP. */
   readonly downloadRoute: string
+  /** Document-relative route for the product's source-image list, thumbnails and originals when configured. */
+  readonly originalPreviewRoute?: string
 }
 
 /** One finished or abandoned upload batch. */

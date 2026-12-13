@@ -616,43 +616,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-account-notifications -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
-<a id="deepseek-aidsh-client-ui-feature-request"></a>
-
-## `@deepseek-ai/dsh-client-ui-feature-request`
-
-- `inject`: `connection` · `credentials`
-- `source`: [`packages/client/ui-feature-request/src/index.ts:15`](../packages/client/ui-feature-request/src/index.ts)
-
-```ts config-catalog
-/** Deployment-owned request submission policy. */
-export interface Config {
-  /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
-  enabled: boolean
-  /** Server-owned GitHub owner/repository destination, never accepted from a browser. */
-  repository: string
-  /** Existing target-repository label applied to every new Issue. */
-  issueLabel: string
-  /** Existing credential reference name; never a token value. */
-  credentialRef?: string
-  /** Title limit in UTF-16 code units. */
-  titleLimit: number
-  /** Description limit in UTF-16 code units. */
-  descriptionLimit: number
-  /** GitHub write and response deadline in milliseconds. */
-  timeoutMs: number
-  /** Global admission window for this deployment's single operator. */
-  rateWindowMs: number
-  /** Maximum new writes per admission window. */
-  maxSubmissions: number
-  /** Exact-content success deduplication window; successful ids remain reserved until unload. */
-  dedupeMs: number
-  /** Maximum retained request ids; successful and uncertain writes persist until unload. */
-  maxRecords: number
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-inventory-reconciliation -->
 <a id="deepseek-aidsh-client-ui-inventory-reconciliation"></a>
 
@@ -2319,7 +2282,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:152`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:155`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -2344,11 +2307,11 @@ export interface Config {
   /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
-   * Vendor `replyType` for the generate call: `json` (synchronous, the
-   * default) or `async` (task id + kernel-driven polling). Set `async` when a
-   * proxy read timeout is shorter than a slow render.
+   * Reply strategy. `auto` (default) polls for 4K or batched output and uses
+   * synchronous JSON for other single images. `json` and `async` pin the
+   * vendor mode unless the caller supplies a per-request override.
    */
-  replyType?: ReplyType
+  replyType?: (typeof REPLY_STRATEGIES)[number]
   /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
@@ -2357,10 +2320,20 @@ export interface Config {
   pollBackoffMaxMs?: number
   /** Vendor attempts per slot. Defaults to 3. */
   maxAttempts?: number
+  /** Provider selection for Nano Banana 3 transparent output. */
+  nanoAlphaProvider?: NanoNativeProvider
+  /** Provider selection for Nano Banana 3 raster layers. */
+  nanoLayersProvider?: NanoNativeProvider
+  /** Model name exposed by the Grsai Gemini-compatible endpoint. */
+  nanoGrsaiModel?: string
+  /** Google Cloud project for Nano Banana 3 on Vertex AI, using Application Default Credentials. */
+  nanoGoogleProject?: string
+  /** Optional Google Cloud Storage bucket for Vertex AI layer output. */
+  nanoGoogleOutputBucket?: string
 }
 
-/** One accepted vendor `replyType`. */
-export type ReplyType = (typeof REPLY_TYPES)[number]
+/** Nano Banana 3 routing for one native operation. */
+export type NanoNativeProvider = 'auto' | 'grsai' | 'google'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-image-generation -->
 
@@ -3596,7 +3569,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:146`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:154`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3643,6 +3616,15 @@ export interface Config {
   sourceRoot?: string
   /** Two-segment brand/business folders shown before product codes. Empty keeps the flat picker. */
   browseFolders?: string[]
+  /**
+   * Absolute folders listed after the brand rows. Each row name is the path's
+   * last segment. Opening a row lists that folder one level at a time.
+   * A child directory of `【商品套图-原图-运营】` is a product run. Other roots
+   * are not run sources. Omitted leaves the brand list unchanged.
+   */
+  browseRoots?: string[]
+  /** Concurrent directory operations during product discovery; defaults to 8. */
+  candidateScanConcurrency?: number
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
@@ -3728,6 +3710,12 @@ export interface Config {
    * Omitted disables renaming.
    */
   templateNamesFile?: string
+  /**
+   * Absolute directory of tenant homes. When set, usage queries sum each child's
+   * `storages/product_template_usage.json`, the same total as Baoluo Console.
+   * Omitted reads only this workspace. Recording stays in this workspace either way.
+   */
+  templateUsageTenantsDir?: string
   /** Private unsigned candidate admission and durable paid-submission budget; requires isolated explicit roots. */
   templateReview?: TemplateReviewConfig | undefined
   /**
@@ -5301,7 +5289,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-generate-video`
 
 - `inject`: `attachments` · `tools`
-- `source`: [`packages/media/tool-generate-video/src/generation.ts:19`](../packages/media/tool-generate-video/src/generation.ts)
+- `source`: [`packages/media/tool-generate-video/src/generation.ts:24`](../packages/media/tool-generate-video/src/generation.ts)
 
 ```ts config-catalog
 /** Video provider configuration. */
@@ -5320,10 +5308,12 @@ export interface Config {
   model?: string
   /** Distinct supported model IDs available to callers. */
   enabledModels?: string[]
-  /** Vendor response mode; async submits once and polls for the result. */
+  /** Vendor response mode; async polls for the result. */
   replyType?: typeof REPLY_TYPES[number]
-  /** Whole generation budget in milliseconds. */
+  /** Generation budget in milliseconds; async direct and tool calls add the submission budget. */
   timeoutMs?: number
+  /** Maximum time to submit and receive a provider response in milliseconds. */
+  submissionTimeoutMs?: number
   /** Delay between asynchronous result reads in milliseconds. */
   pollIntervalMs?: number
   /** Maximum bytes downloaded for one generated MP4. */
@@ -5957,6 +5947,31 @@ export type ApprovalPolicy = 'ask' | 'never'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-video-remake -->
+<a id="deepseek-aidsh-video-remake"></a>
+
+## `@deepseek-ai/dsh-video-remake`
+
+- `inject`: `webServer` · `connection` · `attachments` · `sessions` · `sessionController` · `sessionProjections` · `sessionPersistence` · `workspaceRegistry`
+- `source`: [`packages/experimental/video-remake/src/image-classification.ts:11`](../packages/experimental/video-remake/src/image-classification.ts)
+
+```ts config-catalog
+/** Deployment settings for image classification. */
+export interface Config {
+  /** OpenAI-compatible vision API base URL. */
+  visionBaseUrl?: string
+  /** Image-capable model identifier. */
+  visionModel?: string
+  /** Environment variable containing the vision API credential. */
+  visionApiKeyEnv: string
+  /** Deadline for one classification request. */
+  visionTimeoutMs: number
+  /** Maximum bytes accepted for an image. */
+  visionMaxImageBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-video-remake -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-video-resolve-douyin -->
 <a id="deepseek-aidsh-video-resolve-douyin"></a>
 
@@ -6021,7 +6036,7 @@ export interface WebRuntimeConfig {
 ## `@deepseek-ai/dsh-web-app`
 
 - `inject`: `webServer`
-- `source`: [`packages/bundle/web-app/src/index.ts:55`](../packages/bundle/web-app/src/index.ts)
+- `source`: [`packages/bundle/web-app/src/index.ts:56`](../packages/bundle/web-app/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: composed deployment settings plus per-invocation command-line values. */
@@ -6378,7 +6393,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
 | `@deepseek-ai/dsh-tool-executor-native` | `tools` | [`packages/core/tool-executor-native/src/index.ts`](../packages/core/tool-executor-native/src/index.ts) |
 | `@deepseek-ai/dsh-tool-schedule` | `tools` · `systemPrompt` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
-| `@deepseek-ai/dsh-tool-script-cut` | `tools` · `scriptCut` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
+| `@deepseek-ai/dsh-tool-script-cut` | `tools` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
 | `@deepseek-ai/dsh-tools` | `systemPrompt` | [`packages/core/tools/src/index.ts`](../packages/core/tools/src/index.ts) |
 | `@deepseek-ai/dsh-ui-action-log` | — | [`packages/feedback/ui-action-log/src/index.ts`](../packages/feedback/ui-action-log/src/index.ts) |

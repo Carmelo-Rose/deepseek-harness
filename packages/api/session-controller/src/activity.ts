@@ -1,6 +1,6 @@
 /** Session-list activity shared by summary folding and Session reuse policy. */
 
-import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf, type SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-commands/types'
 
 /**
@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-commands/types'
  * @returns whether the event starts a turn, records a direct human message, or records standalone activity.
  */
 export function isSessionListActivity(event: SessionEvent): boolean {
+  const pluginType = pluginRecordOf(event)?.type
   return event.type === 'turn/start'
     || (event.type === 'user/message' && event.data.source.kind === 'user')
     || (event.type === 'command/run' && event.data.name === 'inventory-reconciliation')
@@ -20,4 +21,6 @@ export function isSessionListActivity(event: SessionEvent): boolean {
     || event.type.startsWith('productPipeline/logo-removal')
     || event.type.startsWith('job/registered')
     || event.type.startsWith('job/settled')
+    || pluginType === 'plugin:video-remake/status-v1'
+    || pluginType === 'plugin:video-remake/operator-v1'
 }

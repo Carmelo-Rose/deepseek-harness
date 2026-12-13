@@ -6,6 +6,7 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - article "Generate video":
   - text: 一只纸飞机穿过云层
   - status: Generated
@@ -13,7 +14,7 @@
   - button "Edit again"
   - text: Review and send to generate again
   - paragraph: The video cannot be played right now. You can still try downloading the file.
-  - text: {{duration}} · 768p · Portrait
+  - text: Model not recorded · {{duration}} · 768p · 9:16
   - link "Download MP4":
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
 - textbox "Message or run a task, / commands, @ files or sessions"
@@ -32,6 +33,7 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - article "Generate video":
   - text: 一只纸飞机穿过云层
   - status: Generated
@@ -39,49 +41,28 @@
   - button "Edit again"
   - text: Review and send to generate again
   - paragraph: The video cannot be played right now. You can still try downloading the file.
-  - text: 5s · 768p · Portrait
+  - text: Model not recorded · 5s · 768p · 9:16
   - link "Download MP4":
     - /url: /api/session-attachment?sessionId={{seededId}}&attachmentId=sha256%3Ac43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35
 - button "Back to bottom"
-- textbox "Describe the subject, action, scene, camera movement, and sound…":
+- button "Upload attachment"
+- 'textbox "Describe the subject, action, and camera move. Add reference images on the left. Example: a girl turns in a field as the camera moves in."':
   - paragraph: 一只纸飞机穿过云层
 - button "Add"
 - button "Generate video" [disabled]
-- button "Generation template": General
-- button "Choose video template": Shot illustrations
-- button "Orientation": Portrait
-- button "Video resolution": 768p
-- button "Video duration": 5s
-- button "Reference materials"
+- button "Video model": MiniMax H3
+- button "Video generation settings": 9:16 · 768p · 5s
 - button "Exit video generation"
 - button "More"
 - button "Send message"
 - menu:
-  - region "Video duration":
-    - text: Video duration
-    - menuitemradio "5s": 5s Quick showcase
-    - menuitemradio "10s": 10s Complete action
-    - menuitemradio "15s": 15s More shots
-    - text: Custom duration
-    - spinbutton "Custom duration": "6"
-    - text: seconds
-    - paragraph: Enter a whole number from 1 to 15 seconds
-- menu:
-  - region "Choose video template":
-    - text: Choose video template Shot illustrations
-    - paragraph: Choose a shot sequence, then edit the description for your video
-    - menuitemradio "Product showcase": Product showcase Overview → Detail → Hold
-    - menuitemradio "Lifestyle scene" [checked]: Lifestyle scene Setting → Use → Close-up
-    - menuitemradio "Cinematic shot": Cinematic shot Wide shot → Follow → Finish
-    - text: Lifestyle scene
-    - paragraph: "Show the subject in an everyday setting: establish the surroundings, show it in use, then highlight details in a close-up. Use natural light, smooth motion, and a warm atmosphere. Add the subject, setting, and action."
-    - text: Replaces the current description; keeps references and settings
-    - button "Replace description and use"
-- menu:
-  - region "Reference materials":
-    - text: Image references (optional)
-    - paragraph: Add up to 9 images to guide the subject, setting, or style. Without images, the video uses your description.
-    - button "Add reference images"
-    - checkbox "Use images attached to this request as references" [checked]
-    - text: Use images attached to this request as references
-    - group: Audio references (optional)
+  - group "Aspect ratio":
+    - button "16:9" [pressed]
+    - button "9:16"
+  - text: Resolution
+  - tablist "Resolution":
+    - tab "480p"
+    - tab "768p" [selected]
+    - tab "1080p"
+  - text: Video duration 6s
+  - slider "Video duration": "6"

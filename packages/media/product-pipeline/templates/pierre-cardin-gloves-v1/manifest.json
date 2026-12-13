@@ -1,0 +1,45 @@
+{
+  "version": "pierre-cardin-gloves-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "4e7781d7111dc26535727081e3d68cab57a0e242e89222e113593eefc0e6defe",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "cff618c86f2e4c70aec7bc8e91c1cf4eb8cc47eb51dea5bed5cad4befee9953e",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "e8e7e414e9d13346d2032f6a4b270a1e9d1f2cf2fba78f6520b00f0cf5484fd3",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "42fe6a29ea29952c03c7c67bc7c75ff6a00722e76b2fb264c81039782178f967",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "4478eb3cbcfb5b12077aac4629e650250b166f2d2aea35896b213b901ed166f4",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "97d5b945cc8e28e540c6f50281d4a96d3b64821eef9ff206f8e82b402a199b25",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "03b124b64544ac721e3e9d84f5e3734ce2d57f9ebcca42be2880745f9cc11c7a",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "cffbebfa0ec12ed3c5566b55b374534cbdd0257253024fa68bddcf31db18f0dc",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "4ed574e44a95438bff11759518d4f69b64b8e6819146068f2e2b19502683b838",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "dea609e913ec543af1f363b843d915a5a362e15341d003f884f72d22c9f72140",
+      "kind": "template"
+    }
+  }
+}

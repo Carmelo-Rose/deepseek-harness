@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { VideoToPromptChip } from './VideoToPromptChip.tsx'
 import { VIDEO_TO_PROMPT_TOOL_ID } from './constants.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
+import { resolveVideoToPromptFeature } from './match.ts'
 
 export type { VideoToPromptKey } from './locales.ts'
 
@@ -28,6 +29,10 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, {
     zh, en, ja, es, fr, de, ru, pt,
   }), 'ui-video-to-prompt: dictionaries')
+  ctx.effect(
+    () => ctx.conversation.registerPromptToolFeatureResolver(resolveVideoToPromptFeature),
+    'ui-video-to-prompt: auto tool feature',
+  )
   const t = ctx.locale.bind(NS)
   ctx.slots.inject('conversation.input.left', () => {
     const sessions = new Set<SessionId>()

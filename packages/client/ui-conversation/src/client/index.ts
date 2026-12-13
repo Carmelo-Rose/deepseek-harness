@@ -106,6 +106,9 @@ export type {
   ComposerSubmitFocus, ComposerSubmitInterceptor, ComposerSubmitReference, ComposerSubmitRequest, SubmitInterceptorRegistry,
 } from './input/submit-interceptors.ts'
 export type {
+  PromptToolFeatureResolveInput, PromptToolFeatureResolver, PromptToolFeatureResolverRegistry,
+} from './contract/prompt-feature-resolvers.ts'
+export type {
   BeginCommandRequest, CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions,
   DraftInitializationResult, InputActions,
   InputState, InsertReferenceRequest, InsertTextRequest, PickOutcome, SessionInput,

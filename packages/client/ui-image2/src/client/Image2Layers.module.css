@@ -1,0 +1,66 @@
+.dialog.dialog {
+  width: min(840px, 100%);
+}
+
+.content {
+  padding-inline: 16px;
+}
+
+.viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(132px, 24%);
+  align-items: start;
+  gap: 12px;
+}
+
+.canvas {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background:
+    conic-gradient(from 90deg,
+      var(--dsw-alias-bg-layer-2) 25%, var(--dsw-alias-bg-layer-1) 0 50%,
+      var(--dsw-alias-bg-layer-2) 0 75%, var(--dsw-alias-bg-layer-1) 0) 0 0 / 16px 16px;
+}
+
+.canvas > img {
+  grid-area: 1 / 1;
+  display: block;
+  width: 100%;
+  max-height: min(60dvh, 560px);
+  object-fit: contain;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.controls button {
+  justify-content: flex-start;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status {
+  margin-block: 8px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+@media (max-width: 540px) {
+  .viewer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .controls {
+    flex-flow: row wrap;
+  }
+}

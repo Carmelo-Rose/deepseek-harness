@@ -19,6 +19,8 @@ describe('ComposerAttachmentPresentationRegistry', () => {
     expect(store.getSnapshot()).toEqual({ kind: 'structured' })
     registry.set(sessionId, { kind: 'rail', maxImages: 6 })
     expect(store.getSnapshot()).toEqual({ kind: 'rail', maxImages: 6 })
+    registry.set(sessionId, { kind: 'leading' })
+    expect(store.getSnapshot()).toEqual({ kind: 'leading' })
     registry.forget(sessionId)
     expect(registry.storeFor(sessionId).getSnapshot()).toEqual(DEFAULT_ATTACHMENT_PRESENTATION)
   })

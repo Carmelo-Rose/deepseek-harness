@@ -51,12 +51,14 @@ function pageBehavior(): ScrollBehavior {
  * @param props.items - attachments in draft order.
  * @param props.labels - rail-level strings (group name and paging arrows).
  * @param props.renderItem - render one attachment card in draft order.
+ * @param props.room - extra space above each card so a hover scale and corner control stay visible.
  * @returns the rail group with its paging arrows.
  */
-export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, renderItem }: {
+export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, renderItem, room = false }: {
   items: readonly T[]
   labels: AttachmentRailLabels
   renderItem: (item: T) => ReactNode
+  room?: boolean
 }) {
   const railRef = useRef<HTMLDivElement | null>(null)
   // null marks the first layout pass: a rail that MOUNTS over an existing
@@ -153,7 +155,7 @@ export function AttachmentRail<T extends AttachmentRailItem>({ items, labels, re
         onScroll={updateEdges}
       >
         {items.map(item => (
-          <div key={item.id} className={css.item}>{renderItem(item)}</div>
+          <div key={item.id} className={clsx(css.item, room && css.itemRoom)}>{renderItem(item)}</div>
         ))}
       </div>
       {edges.right && (

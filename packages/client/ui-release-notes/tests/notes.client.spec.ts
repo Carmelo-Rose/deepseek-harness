@@ -23,8 +23,30 @@ function notes(versions: unknown[]): Record<string, unknown> {
 }
 
 it('ships the confirmed release notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-11-23')
+  expect(bundledLatestConfirmedId).toBe('2026-12-03')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-12-03',
+    confirmed: true,
+    features: [item('商品套图：新增名创和马克华菲详情模板')],
+    improvements: [
+      item('商品套图：模板显示提供者'),
+      item('商品套图：运营原图可按货号制作'),
+      item('图片生成：多张参考图可一起修改'),
+    ],
+    fixes: [],
+  }, {
+    id: '2026-12-02',
+    confirmed: true,
+    features: [
+      item('商品套图：货号列表可预览商品原图'),
+      item('商品套图：新增名创耳罩详情模板'),
+    ],
+    improvements: [
+      item('商品套图：加快货号列表加载'),
+      item('视频生成：视频结果拉取自动重试'),
+    ],
+    fixes: [],
+  }, {
     id: '2026-11-23',
     confirmed: true,
     features: [

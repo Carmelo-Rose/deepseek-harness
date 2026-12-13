@@ -42,6 +42,7 @@ describe('productPipeline Config schema', () => {
     expect(resolved.comfyUrl).toBeUndefined()
     expect(resolved.gatewayUrl).toBeUndefined()
     expect(resolved.sourceRoot).toBeUndefined()
+    expect(resolved.candidateScanConcurrency).toBe(8)
     expect(resolved.comfyTimeoutMs).toBe(600_000)
     expect(resolved.timeoutMs).toBe(3_600_000)
     expect(resolved.activeFolders).toBe(4)
@@ -61,6 +62,8 @@ describe('productPipeline Config schema', () => {
     expect(() => Config({ perFolderCutouts: 7 })).toThrow()
     expect(() => Config({ globalCutouts: 13 })).toThrow()
     expect(() => Config({ paidSlotConcurrency: 9 })).toThrow()
+    expect(() => Config({ candidateScanConcurrency: 0 })).toThrow()
+    expect(() => Config({ candidateScanConcurrency: 33 })).toThrow()
   })
 
   it('rejects a non-positive timeout', () => {
@@ -97,6 +100,18 @@ describe('productPipeline HMR and run validation', () => {
   it('rejects unsafe browse folders and flat output without a picker tree at load', async () => {
     await expect(mount({ browseFolders: ['brand/../outside'] })).rejects.toThrow('browseFolder')
     await expect(mount({ outputFolderLayout: 'flat' })).rejects.toThrow('flat output requires browseFolders')
+    await expect(mount({ candidateScanConcurrency: 0 })).rejects.toThrow('candidateScanConcurrency')
+  })
+
+  it('rejects a browse root that is relative, repeats a label, or reuses a brand name', async () => {
+    await expect(mount({ browseRoots: ['品牌/业务'] })).rejects.toThrow('browseRoot must be an absolute path')
+    await expect(mount({
+      browseRoots: ['P:\\团队空间\\包罗\\【商品套图-原图-运营】', 'D:\\其他\\【商品套图-原图-运营】'],
+    })).rejects.toThrow('duplicate browseRoot label')
+    await expect(mount({
+      browseFolders: ['IT-GZO-品牌/【IT-帽子】'],
+      browseRoots: ['P:\\团队空间\\IT-GZO-品牌'],
+    })).rejects.toThrow('browseRoot label matches a browseFolder brand')
   })
 
   it('fails loud when sourceRoot is unconfigured', async () => {
@@ -183,7 +198,7 @@ describe('productPipeline HMR and run validation', () => {
     mkdirSync(join(sourceRoot, 'sku-1', '原图'), { recursive: true })
     const templatesDir = mkdtempSync(join(tmpdir(), 'dsh-product-templates-'))
     const bundle = join(templatesDir, 'scarf-v1')
-    cpSync(new URL('../templates/hat-heart-u-v1', import.meta.url), bundle, { recursive: true })
+    cpSync(new URL('../templates/hat-closeup-ulzzang-v1', import.meta.url), bundle, { recursive: true })
     const authored = JSON.parse(readFileSync(join(bundle, 'template.json'), 'utf8')) as Record<string, unknown>
     authored.version = 'scarf-v1'
     authored.supportedRanges = ['images']

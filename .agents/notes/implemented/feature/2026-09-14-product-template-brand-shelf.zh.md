@@ -20,7 +20,7 @@ Status: implemented
 
 `computeTemplateManifest` 负责哈希模板包目录，`scripts/author-template.ts` 驱动它：`--hash` 重写 `manifest.json` 并按运行时的方式加载校验；`--from-published` 从一套已完成的详情页——`<detailRoot>\【备份】\<货号>-<风格>\images` 下的成品即参考风格——量出页序、像素尺寸与固定页素材，提示词与文案留作占位待作者填写。
 
-第一个货架上除原有两种风格外又补了三个模板包：`hat-rainbow-v1`、`hat-heart-u-v1`、`hat-s-mark-v1`，由 `--from-published` 按 `【备份】` 下的已发布成品制作。页序与像素尺寸从那些成品量出，尺码信息页与洗护素材直接取自成品，洗护条高度取成品页高减去版式常数假定的 610 像素平铺画布。它们沿用成品原有的页号，所以其中两套以 `13`／`14` 而不是 `09`／`10` 收尾。名创、IT 与围巾货架仍需要制作素材。[详情模板决策](2026-09-11-product-detail-templates.zh.md)继续负责恢复与发布。
+第一个货架上曾补过三个模板包，现已不再随仓库打包：`hat-rainbow-v1`、`hat-heart-u-v1`、`hat-s-mark-v1`，由 `--from-published` 按 `【备份】` 下的已发布成品制作。页序与像素尺寸从那些成品量出，尺码信息页与洗护素材直接取自成品，洗护条高度取成品页高减去版式常数假定的 610 像素平铺画布。它们沿用成品原有的页号，所以其中两套以 `13`／`14` 而不是 `09`／`10` 收尾。名创、IT 与围巾货架仍需要制作素材。[详情模板决策](2026-09-11-product-detail-templates.zh.md)继续负责恢复与发布。
 
 ## Alternatives considered
 

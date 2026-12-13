@@ -38,7 +38,7 @@ function slot(over: Partial<InspirationUsageSlotProbe> = {}): InspirationUsageSl
 
 function job(over: Partial<InspirationUsageHistoryJob> = {}): InspirationUsageHistoryJob {
   return {
-    prompt: '生成这个产品的电商详情页',
+    prompt: '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。',
     snapshot: { slots: [slot({ status: 'succeeded', attempt: 1 })] },
     ...over,
   }
@@ -218,7 +218,7 @@ describe('backfillInspirationTemplateUsage', () => {
 
   it('counts identifiable dispatched rows and skips the rest without guessing', async () => {
     const dir = await directory()
-    const ecommerce = '生成这个产品的电商详情页'
+    const ecommerce = '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。'
     const report = await backfillInspirationTemplateUsage({
       directory: dir,
       saved,
@@ -261,7 +261,7 @@ describe('backfillInspirationTemplateUsage', () => {
 
   it('skips a prompt shared by a built-in and a saved template', async () => {
     const dir = await directory()
-    const prompt = '生成这个产品的电商详情页'
+    const prompt = '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。'
     const report = await backfillInspirationTemplateUsage({
       directory: dir,
       saved: [{ id: 'saved-same', name: '同词', prompt }],

@@ -1,5 +1,8 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { IMAGE2_EDGE_STYLES, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, image2SelectionForNewRun,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
@@ -16,8 +19,9 @@ import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
 /** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
 export const IMAGE2_TEMPLATE_IDS = [
+  IMAGE2_MINISO_LOGO_TEMPLATE_ID,
   'tpl-ecommerce',
-  'tpl-transparent',
+  IMAGE2_TRANSPARENT_TEMPLATE_ID,
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
@@ -108,19 +112,26 @@ const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
  */
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
   {
+    id: IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+    titleKey: 'template.tpl-miniso-logo.title',
+    descriptionKey: 'template.tpl-miniso-logo.description',
+    thumbnail: IMAGE2_MINISO_LOGO_DATA_URL,
+    prompt: '添加Logo',
+    minImages: 1,
+  },
+  {
     id: 'tpl-ecommerce',
     titleKey: 'template.tpl-ecommerce.title',
     descriptionKey: 'template.tpl-ecommerce.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ecommerce'],
-    prompt: '生成这个产品的电商详情页',
+    prompt: '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。',
   },
   {
-    id: 'tpl-transparent',
+    id: IMAGE2_TRANSPARENT_TEMPLATE_ID,
     titleKey: 'template.tpl-transparent.title',
     descriptionKey: 'template.tpl-transparent.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
-    // Transparent output targets sunburst at HD 4K, which accepts `background`.
-    model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
+    model: IMAGE2_TRANSPARENT_MODEL,
     prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
   {
@@ -191,10 +202,8 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
- * Apply one template card to the composer mode: id, optional aspect, model,
- * and count overrides, and draft prompt. Built-in templates and the cards a
- * reader saved apply through this one path, so a saved prompt reaches the
- * composer exactly as a shipped one does.
+ * Apply the template's settings and prompt. The transparent-background card
+ * leaves an existing prompt in the editor.
  * @param template - the selected card's id, prompt, and forced settings.
  * @param write - store and draft writers.
  * @returns nothing; writers run synchronously.
@@ -213,6 +222,7 @@ export function applyImage2Template(
     setModel?: (model: Image2ModelSelection) => void
     setVariants?: (count: Image2VariantCount) => void
     setDraft?: (prompt: string) => void
+    draftHasContent?: boolean
   },
 ): void {
   write.setTemplateId(template.id)
@@ -222,5 +232,7 @@ export function applyImage2Template(
   // applies — a template naming a tier-taking model never opens without a tier.
   if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(image2SelectionForNewRun(template.model)))
   if (template.variants !== undefined) write.setVariants?.(template.variants)
-  write.setDraft?.(template.prompt)
+  if (template.id !== IMAGE2_TRANSPARENT_TEMPLATE_ID || !write.draftHasContent) {
+    write.setDraft?.(template.prompt)
+  }
 }

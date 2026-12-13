@@ -1,0 +1,76 @@
+{
+  "provider": "黄友鹏",
+  "file": "副本-平面AI模版提示词库",
+  "sheet": "11.28同步模板",
+  "recordId": "rZnN8l",
+  "brandProject": "名创-二合一帽",
+  "selection": "该品牌-项目中尚未入库的另一条记录",
+  "pages": [
+    {
+      "slot": "01",
+      "detail": 1,
+      "imageField": "详情1",
+      "promptField": "详情1（提示词）",
+      "retainedImage": "source-image1.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "一张甜美可爱风格的半身人像摄影。画面中是一位年轻亚洲女孩，冬季穿搭，戴着围巾一体帽，妆容清透自然，带一点网红感，背景简约，8k超高分辨率，细节极其丰富，",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "02",
+      "detail": 2,
+      "imageField": "详情2",
+      "promptField": "详情2（提示词）",
+      "retainedImage": "source-image2.jpg",
+      "width": 1086,
+      "height": 1448,
+      "originalPrompt": "一张甜妹 萌妹子风格的的半身人像摄影。画面中是一位年轻亚洲女模特，冬季穿搭，戴着围巾一体帽，妆容清透自然，带一点网红感，背景简约是一片雪景+蓝天，画面明亮，8k超高分辨率。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "03",
+      "detail": 3,
+      "imageField": "详情3",
+      "promptField": "详情3（提示词）",
+      "retainedImage": "source-image3.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张甜美可爱风格的半身人像摄影。画面中是一位年轻亚洲女模特，冬季穿搭，戴着围巾一体帽，妆容清透自然，带一点网红感，背景简约，8k超高分辨率，细节极其丰富，",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "04",
+      "detail": 4,
+      "imageField": "详情4",
+      "promptField": "详情4（提示词）",
+      "retainedImage": "source-image4.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张甜妹 萌妹子风格的的半身人像摄影。画面中是一位年轻亚洲女模特，冬季穿搭，戴着围巾一体帽，背景简约是一片雪景+蓝天，画面明亮，8k超高分辨率,模特正面轻轻捏住帽子上的耳朵，表情俏皮可爱。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "05",
+      "detail": 5,
+      "imageField": "详情5",
+      "promptField": "详情5（提示词）",
+      "retainedImage": "source-image5.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "一张甜妹 萌妹子风格的的半身人像摄影。画面中是一位年轻亚洲女模特，冬季穿搭，戴着围巾一体帽，妆容清透自然，带一点网红感，背景简约是一片雪景+蓝天，画面明亮，顶部留白，8k超高分辨率。",
+      "sourceFile": "image.png"
+    },
+    {
+      "slot": "06",
+      "detail": 6,
+      "imageField": "详情6",
+      "promptField": "详情6（提示词）",
+      "retainedImage": "source-image6.jpg",
+      "width": 1769,
+      "height": 2369,
+      "originalPrompt": "写实人像摄影，冬日唯美治愈氛围。画面主体是一位年轻的亚洲女性，面带甜美的微笑，皮肤白皙透亮，妆容清透自然，深色长发微微散落。她头戴一顶毛绒连帽围巾一体帽，身穿深色冬季防寒外套，双手戴着深棕色手套，一只手正轻轻捏着围巾帽上的耳朵，另一只手轻轻放在围巾末端，背景是静谧的冬季雪原，远处可见一座复古的覆雪原木小屋、干枯的灌木丛以及连绵起伏的雪山。光影为柔和的自然光，带有清晨的微暖阳光，白雪的清冷色调与人物面庞的暖色调形成舒适的对比。半身构图，浅景深效果，背景呈现柔美的散景虚化。8k分辨率，极高画质，焦点精准锁定在人物面部，细腻刻画出帽子柔软蓬松的毛绒材质与真实纹理。围巾帽必须与图片1的颜色完全一致，不要自行加深、减淡或改变色调。",
+      "sourceFile": "image.png"
+    }
+  ]
+}

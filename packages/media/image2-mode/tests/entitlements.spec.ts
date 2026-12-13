@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 /**
  * Tests for Image2's entitlement enforcement: admission in `generate`, the two
  * bypass routes through `retrySlot`, the narrowed default an omitted selection
@@ -12,6 +13,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -24,6 +26,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import Image2ModeService from '../src/index.ts'
+import { IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID } from '../src/types.ts'
 import type { Image2ModelSelection } from '../src/types.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_IMAGE2_ENTITLEMENT_TEST_KEY'
@@ -93,6 +96,7 @@ async function mount(entitlements?: Partial<EntitlementConfig>, sharedRoot?: str
     baseUrl: BASE_URL,
     apiKeyEnv: API_KEY_ENV,
     pollIntervalMs: 1,
+    nanoAlphaProvider: 'grsai',
   })
   if (entitlements !== undefined) {
     await ctx.plugin(EntitlementPolicyService, { resetTimezone: 'Asia/Shanghai', ...entitlements })
@@ -111,31 +115,167 @@ afterEach(async () => {
 })
 
 describe('generate admission', () => {
+  it('recovers an accepted task after restart without a session or a second charge', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-image2-recover-meter-'))
+    roots.push(root)
+    const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/generate')) return jsonResponse({ id: 'recover-once' })
+      return await new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { reject(new Error('stopped')) }, { once: true })
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const limits = { dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } } }
+    const first = await mount(limits, root)
+    const session = first.sessions.create(SessionId('recover-without-session'))
+    const started = await first.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1, returnOnStart: true })
+    if (!started.ok) throw new Error('job was not started')
+    await vi.waitFor(async () => {
+      const history = await first.image2.list({})
+      expect(history.ok && history.value.items[0]?.snapshot.slots[0]?.taskId).toBe('recover-once')
+    })
+    await first.parallel('app-boot/before-shutdown')
+    await first.fiber.dispose()
+    contexts.splice(contexts.indexOf(first), 1)
+
+    const recoveredFetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/result')) return jsonResponse({ status: 'succeeded', results: [{ url: 'https://cdn.example/recovered.png' }] })
+      return pngResponse()
+    })
+    vi.stubGlobal('fetch', recoveredFetch)
+    const second = await mount(limits, root)
+    await vi.waitFor(async () => {
+      const history = await second.image2.list({})
+      expect(history.ok && history.value.items[0]?.snapshot.slots[0]?.status).toBe('succeeded')
+      expect(second.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
+    })
+    expect(recoveredFetch.mock.calls.some(([url]) => String(url).includes('/generate'))).toBe(false)
+    await second.fiber.dispose()
+    contexts.splice(contexts.indexOf(second), 1)
+
+    const third = await mount(limits, root)
+    third.on('session/flush', async () => {}, { global: true })
+    third.sessions.create(SessionId('recover-without-session'))
+    await vi.waitFor(async () => {
+      const history = await third.image2.list({})
+      expect(history.ok && history.value.items[0]?.needsSessionSync).toBeUndefined()
+      expect(third.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
+    })
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/generate'))).toHaveLength(1)
+  })
+
+  it('does not charge an output twice when a metering acknowledgement is lost', async () => {
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } } })
+    const commit = ctx.entitlementPolicy.consumeOnce.bind(ctx.entitlementPolicy)
+    let first = true
+    const consumeOnce = vi.spyOn(ctx.entitlementPolicy, 'consumeOnce').mockImplementation(async (...args) => {
+      const applied = await commit(...args)
+      if (first) { first = false; throw new Error('acknowledgement lost') }
+      return applied
+    })
+    const session = ctx.sessions.create(SessionId('meter-ack-lost'))
+    const generated = await ctx.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1 })
+    expect(generated.ok && generated.value.snapshot.succeeded).toBe(1)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
+    expect(consumeOnce).toHaveBeenCalledTimes(2)
+  })
+
+  it('scopes the default 4K transparent route to its built-in template and meters committed outputs', async () => {
+    const ctx = await mount({
+      allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': [] },
+      dailyLimits: { 'image2.model': { 'nano-banana-3': 1, 'gpt-image-2.5': 5 }, 'image2.hdSize': { '4K': 1 } },
+    })
+    const session = ctx.sessions.create(SessionId('e-transparent-template'))
+    const png = await sharp(Buffer.from([180, 0, 0, 255, 0, 0, 0, 0]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => jsonResponse({
+      candidates: [{ finishReason: 'STOP', content: {
+        parts: [{ inlineData: { mimeType: 'image/png', data: png.toString('base64') } }],
+      } }],
+    }))
+    vi.stubGlobal('fetch', fetch)
+
+    const request = {
+      sessionId: session.id, prompt: '一顶红帽', aspectRatio: '1:1' as const, variants: 1 as const,
+    }
+    const inspiration = { id: IMAGE2_TRANSPARENT_TEMPLATE_ID, origin: 'builtin' as const }
+    await expect(ctx.image2.generate({ ...request, model: IMAGE2_TRANSPARENT_MODEL })).rejects.toThrow(/image2\.model/)
+    await expect(ctx.image2.generate({
+      ...request, model: IMAGE2_TRANSPARENT_MODEL, inspiration: { ...inspiration, origin: 'saved' },
+    })).rejects.toThrow(/image2\.model/)
+    expect(fetch).not.toHaveBeenCalled()
+
+    const result = await ctx.image2.generate({
+      ...request,
+      inspiration,
+      model: { model: 'nano-banana-3', quality: 'hd', size: '2K' },
+      includeReferenceModels: true,
+      referenceModels: ['gpt-image-2.5'],
+    })
+    expect(result.ok && result.value.snapshot).toMatchObject({
+      model: 'nano-banana-3', imageSize: '4K', succeeded: 1,
+      slots: [{ status: 'succeeded', image: { mediaType: 'image/png' } }],
+    })
+    expect(result.ok && result.value.snapshot.referenceModels).toBeUndefined()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url.pathname).toMatch(/:generateContent$/)
+    const body = init?.body
+    if (typeof body !== 'string') throw new Error('expected a JSON request body')
+    expect(JSON.parse(body)).toMatchObject({
+      generationConfig: {
+        imageConfig: { imageSize: '4K', background: 'TRANSPARENT', imageOutputOptions: { mimeType: 'image/png' } },
+      },
+    })
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'nano-banana-3' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(5)
+    const exhausted = await ctx.image2.generate({ ...request, inspiration })
+    expect(exhausted.ok && exhausted.value.snapshot).toMatchObject({ failed: 1, succeeded: 0 })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies ordinary 4K permissions to the template when another model is selected', async () => {
+    const ctx = await mount({
+      allow: { 'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['2K'] },
+    })
+    const session = ctx.sessions.create(SessionId('e-transparent-alternate'))
+    await expect(ctx.image2.generate({
+      sessionId: session.id, prompt: '一顶红帽', aspectRatio: '1:1', variants: 1,
+      inspiration: { id: IMAGE2_TRANSPARENT_TEMPLATE_ID, origin: 'builtin' },
+      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '2K' },
+    })).rejects.toThrow(/image2\.hdSize/)
+  })
+
   it('omits disallowed references before opening results while retaining allowed references', async () => {
     const ctx = await mount({ allow: {
-      'image2.referenceModel': ['gpt-image-2', 'nano-banana-2.1'],
-      'image2.hdSize': ['4K'],
+      'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2.1', 'nano-banana-3'],
+      'image2.hdSize': ['1K', '4K'],
     } })
     const session = ctx.sessions.create(SessionId('e-reference-subset'))
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
       includeReferenceModels: true,
-      referenceModels: ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2.1'],
+      referenceModels: ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-fast', 'nano-banana-2.1', 'nano-banana-3'],
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual(['gpt-image-2'])
+    expect(result.value.snapshot.referenceModels?.map(item => item.model)).toEqual(['gpt-image-2.5'])
   })
 
   it('refuses a model this account may not run', async () => {
-    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } })
     const session = ctx.sessions.create(SessionId('e-model'))
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
-      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' },
     })).rejects.toThrow(/image2\.model/)
   })
 
@@ -166,7 +306,7 @@ describe('generate admission', () => {
     expect(result.value.snapshot).toMatchObject({ model: 'gpt-image-2.6', imageSize: '1K' })
   })
 
-  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+  it.each(['gpt-image-2.5-sunburst', 'gpt-image-2.6-sunburst'] as const)(
     'refuses 1K for %s even when that size is entitled, and admits 2K only with the model',
     async (model) => {
       const oneK = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] } })
@@ -187,7 +327,7 @@ describe('generate admission', () => {
         variants: 1,
         model: { model, quality: 'hd', size: '2K' },
       })).rejects.toThrow(/image2\.hdSize/)
-      const noModel = await mount({ allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': ['2K'] } })
+      const noModel = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['2K'] } })
       const noModelSession = noModel.sessions.create(SessionId(`e-${model}-model`))
       await expect(noModel.image2.generate({
         sessionId: noModelSession.id,
@@ -211,7 +351,7 @@ describe('generate admission', () => {
     },
   )
 
-  it.each(['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst'] as const)(
+  it.each(['gpt-image-2.5-sunburst', 'gpt-image-2.6-sunburst'] as const)(
     'defaults an omitted selection to %s at 2K when that is the only runnable model',
     async (model) => {
       const ctx = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] } })
@@ -236,7 +376,7 @@ describe('generate admission', () => {
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
-      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
+      model: { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K', effort: 'high' },
     })).rejects.toThrow(/image2\.hdSize/)
   })
 
@@ -259,7 +399,7 @@ describe('generate admission', () => {
         succeeded: 3,
         failed: 0,
         stopped: false,
-        model: 'gpt-image-2.5',
+        model: 'gpt-image-2.6',
       }),
       cancel() {},
     })
@@ -283,14 +423,14 @@ describe('generate admission', () => {
   })
 
   it('admits a permitted selection', async () => {
-    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } })
     const session = ctx.sessions.create(SessionId('e-ok'))
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
-      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
     })
     expect(result.ok).toBe(true)
   })
@@ -298,10 +438,8 @@ describe('generate admission', () => {
 
 describe('narrowed default', () => {
   it('resolves an omitted selection to one this account may actually run', async () => {
-    // The shipped default is gpt-image-2.5/standard; forbidding it must not make
-    // an omitted selection resolve to a value the very next check refuses.
     const ctx = await mount({
-      allow: { 'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['4K'] },
+      allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['1K'] },
     })
     const session = ctx.sessions.create(SessionId('e-default'))
     const result = await ctx.image2.generate({
@@ -315,17 +453,12 @@ describe('narrowed default', () => {
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
-    expect(listed.value.items[0]?.model).toEqual({
-      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high',
-    })
+    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
   })
 
   it('resolves an omitted selection to an HD route when the permitted model has no standard tier', async () => {
-    // gpt-image-2.5-sunburst cannot run standard quality at all (supportsStandard:
-    // false), so a narrowed default for it must walk the model's own hdSizes
-    // rather than returning early on the supportsStandard branch.
     const ctx = await mount({
-      allow: { 'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['4K'] },
+      allow: { 'image2.model': ['gpt-image-2.6-sunburst'], 'image2.hdSize': ['4K'] },
     })
     const session = ctx.sessions.create(SessionId('e-default-hd'))
     const result = await ctx.image2.generate({
@@ -339,15 +472,12 @@ describe('narrowed default', () => {
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
-    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' })
+    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' })
   })
 
-  it('skips a permitted HD-only model with no permitted size and keeps walking the list', async () => {
-    // gpt-image-2.5-sunburst is permitted but its only routes are HD sizes this
-    // composition also forbids, so resolution must continue past it instead
-    // of returning early, and land on the next permitted model.
+  it('uses a permitted 4K model when the other permitted model needs 1K', async () => {
     const ctx = await mount({
-      allow: { 'image2.model': ['gpt-image-2.5-sunburst', 'gpt-image-2.5'], 'image2.hdSize': [] },
+      allow: { 'image2.model': ['gpt-image-2.6', 'gpt-image-2.6-sunburst'], 'image2.hdSize': ['4K'] },
     })
     const session = ctx.sessions.create(SessionId('e-default-skip'))
     const result = await ctx.image2.generate({
@@ -361,7 +491,7 @@ describe('narrowed default', () => {
     const listed = await ctx.image2.list({})
     expect(listed.ok).toBe(true)
     if (!listed.ok) return
-    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.5', quality: 'standard' })
+    expect(listed.value.items[0]?.model).toEqual({ model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' })
   })
 
   it('fails loudly when no model is permitted at all', async () => {
@@ -379,7 +509,7 @@ describe('narrowed default', () => {
 describe('retrySlot is not a bypass', () => {
   /** Run one job that succeeds, then widen nothing and retry its slot. */
   async function jobOn(ctx: Context, sessionName: string, model: Image2ModelSelection = {
-    model: 'gpt-image-2.5', quality: 'standard',
+    model: 'gpt-image-2.6', quality: 'hd', size: '1K',
   }) {
     const session = ctx.sessions.create(SessionId(sessionName))
     const result = await ctx.image2.generate({
@@ -394,13 +524,13 @@ describe('retrySlot is not a bypass', () => {
   }
 
   it('refuses an override naming a model this account may not run', async () => {
-    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } })
+    const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } })
     const { session, jobId } = await jobOn(ctx, 'e-retry-override')
     await expect(ctx.image2.retrySlot({
       sessionId: session.id,
       jobId,
       index: 0,
-      model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K' },
+      model: { model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K' },
     })).rejects.toThrow(/image2\.model/)
   })
 
@@ -412,15 +542,15 @@ describe('retrySlot is not a bypass', () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-image2-entitlement-'))
     roots.push(root)
     const permitted = await mount({
-      allow: { 'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['4K'] },
+      allow: { 'image2.model': ['gpt-image-2.6-sunburst'], 'image2.hdSize': ['4K'] },
     }, root)
     const { jobId } = await jobOn(permitted, 'e-retry-replay', {
-      model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high',
+      model: 'gpt-image-2.6-sunburst', quality: 'hd', size: '4K', effort: 'high',
     })
     await permitted.fiber.dispose()
     contexts.splice(contexts.indexOf(permitted), 1)
 
-    const downgraded = await mount({ allow: { 'image2.model': ['gpt-image-2.5'] } }, root)
+    const downgraded = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } }, root)
     const session = downgraded.sessions.create(SessionId('e-retry-downgraded'))
     // No override: the retry inherits the row's own sunburst/4K, which
     // this composition no longer permits.
@@ -435,7 +565,7 @@ describe('reference-model entitlement and usage', () => {
     const session = ctx.sessions.create(SessionId('e-reference-all-denied'))
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '普通生图', aspectRatio: '1:1', variants: 1,
-      model: { model: 'gpt-image-2.5', quality: 'standard' }, includeReferenceModels: true,
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, includeReferenceModels: true,
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -444,7 +574,7 @@ describe('reference-model entitlement and usage', () => {
     const vendorRequests = vi.mocked(fetch).mock.calls
       .filter(([url]) => typeof url === 'string' && url.endsWith('/generate'))
     expect(vendorRequests).toHaveLength(1)
-    expect(vendorRequests[0]?.[1]?.body).toEqual(expect.stringContaining('"model":"gpt-image-2.5"'))
+    expect(vendorRequests[0]?.[1]?.body).toEqual(expect.stringContaining('"model":"gpt-image-2.6"'))
   })
 
   it('omits unauthorized swapped references without substituting the primary model', async () => {
@@ -457,7 +587,7 @@ describe('reference-model entitlement and usage', () => {
       prompt: '桌上的蓝色花瓶',
       aspectRatio: '4:3',
       variants: 1,
-      model: { model: 'gpt-image-2', quality: 'standard' },
+      model: { model: 'gpt-image-2.5', quality: 'standard' },
       includeReferenceModels: true,
     })
     expect(result.ok).toBe(true)
@@ -469,7 +599,7 @@ describe('reference-model entitlement and usage', () => {
     ])
   })
 
-  it.each(['gpt-image-2', 'gpt-image-2.5'] as const)('charges the opposite GPT reference once when the primary is %s', async (primary) => {
+  it.each(['gpt-image-2.5', 'gpt-image-2.6'] as const)('charges the opposite GPT reference once when the primary is %s', async (primary) => {
     const ctx = await mount({
       dailyLimits: {
         'image2.referenceModel': {
@@ -480,8 +610,9 @@ describe('reference-model entitlement and usage', () => {
           'nano-banana-2-lite': 1,
           'nano-banana-2': 1,
           'nano-banana-2.1': 1,
+          'nano-banana-3': 1,
         },
-        'image2.hdSize': { '1K': 1, '2K': 1, '4K': 1 },
+        'image2.hdSize': { '1K': 2, '2K': 2, '4K': 1 },
       },
     })
     const session = ctx.sessions.create(SessionId('e-reference-metered'))
@@ -490,29 +621,32 @@ describe('reference-model entitlement and usage', () => {
       prompt: '桌上的蓝色花瓶',
       aspectRatio: '4:3',
       variants: 2,
-      model: { model: primary, quality: 'standard' },
+      model: primary === 'gpt-image-2.5'
+        ? { model: primary, quality: 'standard' }
+        : { model: primary, quality: 'hd', size: '1K' },
       includeReferenceModels: true,
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.succeeded).toBe(2)
     expect(result.value.snapshot.referenceModels?.map(item => item.status)).toEqual(Array(5).fill('succeeded'))
-    const reference = primary === 'gpt-image-2' ? 'gpt-image-2.5' : 'gpt-image-2'
+    const reference = primary === 'gpt-image-2.5' ? 'gpt-image-2.6' : 'gpt-image-2.5'
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: primary })).toBe(1)
-    for (const model of [reference, 'gpt-image-2.6', 'nano-banana-fast', 'nano-banana-2-lite'] as const) {
+    for (const model of [reference, 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-3'] as const) {
       expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: model })).toBe(0)
     }
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'gpt-image-2' })).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2' })).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.referenceModel', value: 'nano-banana-2.1' })).toBe(0)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '4K' })).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
-    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '1K' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '1K' })).toBe(primary === 'gpt-image-2.5' ? 1 : 0)
   })
 
   it('omits unauthorized references and fails authorized references with exhausted 2K quota', async () => {
     const ctx = await mount({
       allow: {
-        'image2.referenceModel': ['gpt-image-2', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1'],
+        'image2.referenceModel': ['gpt-image-2.5', 'nano-banana-2-lite', 'nano-banana-2', 'nano-banana-2.1', 'nano-banana-3'],
       },
       dailyLimits: { 'image2.hdSize': { '2K': 0, '4K': 0 } },
     })
@@ -528,18 +662,20 @@ describe('reference-model entitlement and usage', () => {
       prompt: '林间小屋',
       aspectRatio: '1:1',
       variants: 1,
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
       includeReferenceModels: true,
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value.snapshot.slots[0]?.status).toBe('succeeded')
     expect(result.value.snapshot.referenceModels?.map(item => [item.model, item.status])).toEqual([
-      ['gpt-image-2', 'succeeded'],
+      ['gpt-image-2.5', 'succeeded'],
       ['nano-banana-2-lite', 'succeeded'],
       ['nano-banana-2.1', 'failed'],
+      ['nano-banana-3', 'failed'],
     ])
     expect(bodies.map(body => body.model).sort()).toEqual([
-      'gpt-image-2', 'gpt-image-2.5', 'nano-banana-2-lite',
+      'gpt-image-2.5', 'gpt-image-2.6', 'nano-banana-2-lite',
     ].sort())
     expect(result.value.snapshot.referenceModels?.[2]).toMatchObject({
       model: 'nano-banana-2.1', status: 'failed', errorSource: 'quota',
@@ -549,13 +685,39 @@ describe('reference-model entitlement and usage', () => {
     expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('limit')
     expect(result.value.snapshot.referenceModels?.[2]).not.toHaveProperty('remaining')
     const end = session.snapshotEvents().findLast(event => event.type === 'image2/job-end')
-    const eventReferences = end?.type === 'image2/job-end'
-      ? end.data.snapshot.referenceModelsV4
-        ?? end.data.snapshot.referenceModelsV3
-        ?? end.data.snapshot.referenceModelsV2
-        ?? end.data.snapshot.referenceModels
-      : undefined
-    expect(eventReferences?.find(item => item.model === 'nano-banana-2.1')).not.toHaveProperty('errorSource')
+    expect(result.value.snapshot.referenceModels?.[3]).toMatchObject({
+      model: 'nano-banana-3', status: 'failed', errorSource: 'quota',
+    })
+    const eventReferences = end?.type === 'image2/job-end' ? end.data.snapshot.referenceModelsV5 : undefined
+    expect(eventReferences?.find(item => item.model === 'nano-banana-3')).toMatchObject({ status: 'failed' })
+    expect(eventReferences?.find(item => item.model === 'nano-banana-3')).not.toHaveProperty('errorSource')
+  })
+
+  it('assigns the remaining 2K quota to one reference when two need it', async () => {
+    const ctx = await mount({
+      allow: { 'image2.referenceModel': ['nano-banana-2.1', 'nano-banana-3'] },
+      dailyLimits: { 'image2.hdSize': { '2K': 1 } },
+    })
+    const session = ctx.sessions.create(SessionId('e-reference-shared-2k-quota'))
+    const result = await ctx.image2.generate({
+      sessionId: session.id, prompt: '林间小屋', aspectRatio: '1:1', variants: 1, includeReferenceModels: true,
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.snapshot.succeeded).toBe(1)
+    expect(result.value.snapshot.referenceModels).toMatchObject([
+      { model: 'nano-banana-2.1', status: 'succeeded' },
+      { model: 'nano-banana-3', status: 'failed', errorSource: 'quota' },
+    ])
+    const requests = vi.mocked(fetch).mock.calls
+      .filter(([url]) => typeof url === 'string' && url.endsWith('/generate'))
+      .map(([, init]) => {
+        const body = init?.body
+        if (typeof body !== 'string') throw new TypeError('generate request body is not a string')
+        return JSON.parse(body) as { model: string }
+      })
+    expect(requests.map(body => body.model).sort()).toEqual(['gpt-image-2.5', 'nano-banana-2.1'])
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.hdSize', value: '2K' })).toBe(0)
   })
 
   it('charges a legacy Nano Banana 2.1 standard request as HD 2K', async () => {
@@ -602,27 +764,27 @@ describe('reference-model entitlement and usage', () => {
 
 describe('daily quota', () => {
   it('bills committed images, not requested ones', async () => {
-    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 10 } } })
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 10 } } })
     const session = ctx.sessions.create(SessionId('e-quota-commit'))
     await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 1,
-      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
     })
-    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(9)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.6' })).toBe(9)
   })
 
   it('does not count an inspiration template when quota refuses the generate', async () => {
-    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 1 } } })
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
     const session = ctx.sessions.create(SessionId('e-quota-inspiration'))
     const request = {
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1' as const,
       variants: 1 as const,
-      model: { model: 'gpt-image-2.5' as const, quality: 'standard' as const },
+      model: { model: 'gpt-image-2.6' as const, quality: 'hd' as const, size: '1K' as const },
       inspiration: { id: 'tpl-ecommerce', origin: 'builtin' as const, name: '电商详情页' },
     }
     const first = await ctx.image2.generate(request)
@@ -643,14 +805,14 @@ describe('daily quota', () => {
   })
 
   it('renders a spent limit as failed slots rather than throwing', async () => {
-    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 1 } } })
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
     const session = ctx.sessions.create(SessionId('e-quota-spent'))
     const request = {
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1' as const,
       variants: 1 as const,
-      model: { model: 'gpt-image-2.5' as const, quality: 'standard' as const },
+      model: { model: 'gpt-image-2.6' as const, quality: 'hd' as const, size: '1K' as const },
     }
     const first = await ctx.image2.generate(request)
     expect(first.ok).toBe(true)
@@ -686,14 +848,14 @@ describe('daily quota', () => {
   })
 
   it('refuses the whole run when the balance cannot cover every slot', async () => {
-    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 1 } } })
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
     const session = ctx.sessions.create(SessionId('e-quota-partial'))
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1',
       variants: 2,
-      model: { model: 'gpt-image-2.5', quality: 'standard' },
+      model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -703,7 +865,7 @@ describe('daily quota', () => {
     expect(result.value.snapshot.slots[0]?.error).not.toContain('额度')
     expect(result.value.snapshot.slots[0]?.errorSource).toBe('quota')
     expect(result.value.snapshot.slots[1]?.errorSource).toBe('quota')
-    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(1)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.6' })).toBe(1)
   })
 
   it('renders a spent HD-size limit as a failed slot carrying the resolved size', async () => {
@@ -714,7 +876,7 @@ describe('daily quota', () => {
       prompt: '一只猫',
       aspectRatio: '1:1' as const,
       variants: 1 as const,
-      model: { model: 'gpt-image-2.5-sunburst' as const, quality: 'hd' as const, size: '4K' as const, effort: 'high' as const },
+      model: { model: 'gpt-image-2.6-sunburst' as const, quality: 'hd' as const, size: '4K' as const, effort: 'high' as const },
     }
     const first = await ctx.image2.generate(request)
     expect(first.ok).toBe(true)
@@ -729,19 +891,19 @@ describe('daily quota', () => {
   })
 
   it('refuses a retrySlot once the balance the original run spent is gone', async () => {
-    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.5': 1 } } })
+    const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
     const session = ctx.sessions.create(SessionId('e-quota-retry'))
     const request = {
       sessionId: session.id,
       prompt: '一只猫',
       aspectRatio: '1:1' as const,
       variants: 1 as const,
-      model: { model: 'gpt-image-2.5' as const, quality: 'standard' as const },
+      model: { model: 'gpt-image-2.6' as const, quality: 'hd' as const, size: '1K' as const },
     }
     const generated = await ctx.image2.generate(request)
     expect(generated.ok).toBe(true)
     if (!generated.ok) return
-    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(0)
+    expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.6' })).toBe(0)
 
     // No override: the retry re-judges the row's own model against the
     // balance the first run already spent, which is now exhausted.

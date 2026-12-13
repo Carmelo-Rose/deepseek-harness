@@ -1035,6 +1035,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns parallel variant generation over the MONO_IMAGE vendor: admission, polling, retries, soft cancel, and attachment persistence; consumers share the one kernel-configured endpoint.',
   },
   {
+    key: 'imageLogoRemoval',
+    pkg: 'image-generation',
+    title: 'Optional batch logo-removal processor',
+    mode: 'seam',
+    implementations: ['product-pipeline'],
+    consumers: ['image2-mode'],
+    note: 'The image-generation declaration names the optional processor for the fixed corner logo; product-pipeline mounts the implementation when its logo storage is configured, and Image2 admits logo templates only when the capability is present.',
+  },
+  {
     key: 'image2',
     pkg: 'image2-mode',
     title: 'Image2 composer-mode Host Remote',

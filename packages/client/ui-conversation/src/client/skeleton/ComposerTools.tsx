@@ -53,16 +53,17 @@ export function ComposerTools({ renderSlot, pickAttachments, useTools, usePrefer
   const activations = useRef<Activations>(new Map())
   const [visible, setVisible] = useState<readonly string[]>([])
   const [open, setOpen] = useState(false)
+  const presence = tools.filter(tool => tool.focusedOnly !== true || tool.id === focusedId)
   useLayoutEffect(() => {
     if (row.current === null) return
     return observeToolShortcuts(row.current, (ids) => {
-      if (ids.length === tools.length) setOpen(false)
+      if (ids.length === presence.length) setOpen(false)
       setVisible(previous => previous.length === ids.length && previous.every((id, index) => id === ids[index]) ? previous : ids)
     })
-  }, [tools, preference.ids, focusedId])
-  const remaining = tools.filter(tool => !visible.includes(tool.id))
+  }, [tools, preference.ids, focusedId, presence.length])
+  const remaining = tools.filter(tool => tool.focusedOnly !== true && !visible.includes(tool.id))
   return <div ref={row} className={css.row} data-composer-shortcuts data-focused={focusedId !== null}>
-    {tools.map(tool => <ToolEntry key={tool.id} id={tool.id} renderSlot={renderSlot}
+    {presence.map(tool => <ToolEntry key={tool.id} id={tool.id} renderSlot={renderSlot}
       pickAttachments={pickAttachments} activations={activations.current}
       pinned={preference.ids.includes(tool.id)} focused={focusedId === tool.id} />)}
     <span className={css.more} data-tools-more>

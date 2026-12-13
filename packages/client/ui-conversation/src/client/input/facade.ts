@@ -241,8 +241,9 @@ export class SessionInputShell implements SessionInput {
     }
     const caret = this.projection.caret
     if (caret !== null) {
+      const tier = this.literalToolInput() ? 'frozen' : guardOf(this.core.state.phase)
       this.deps.inputTriggers?.()?.track(
-        this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
+        this.projection.detectText, caret, { tier }, this.rev,
       )
     }
   }
@@ -457,7 +458,7 @@ export class SessionInputShell implements SessionInput {
     // Enter-time adjudication applies the same policy for unclaimed lines
     // inside the command source itself.
     const before = this.snapshot
-    if (before.phase === 'claimed' && this.attachmentIds.length > 0 && before.claim?.attachments !== true) {
+    if (composerFocus?.literal !== true && before.phase === 'claimed' && this.attachmentIds.length > 0 && before.claim?.attachments !== true) {
       this.notify('error', this.deps.commandAttachments.unsupportedNotice(before.claim?.token ?? before.draft))
       return
     }
@@ -486,6 +487,7 @@ export class SessionInputShell implements SessionInput {
    * @returns the menu's verdict; 'pass' when no pipeline is mounted.
    */
   arbitrate(key: ArbitrateKey, composing: boolean): ArbitrateOutcome {
+    if (this.literalToolInput()) return 'pass'
     return this.deps.inputTriggers?.()?.arbitrate(key, composing) ?? 'pass'
   }
 
@@ -504,6 +506,7 @@ export class SessionInputShell implements SessionInput {
    * @returns true = a claim/insert was applied — the caller preventDefaults.
    */
   space(): boolean {
+    if (this.literalToolInput()) return false
     const inputTriggers = this.deps.inputTriggers?.()
     if (inputTriggers === undefined) return false
     return inputTriggers.onSpace()
@@ -514,6 +517,12 @@ export class SessionInputShell implements SessionInput {
   /** Dismiss the popupSelect shell (any interaction outside the box). */
   dismissPopup(): void {
     this.deps.popup?.()?.dismiss()
+  }
+
+  /** Close text trigger menus when a composer tool takes literal input. */
+  dismissTriggerMenus(): void {
+    this.dismissPopup()
+    this.deps.inputTriggers?.()?.track('', 0, { tier: 'frozen' }, this.rev)
   }
 
   /**
@@ -557,6 +566,7 @@ export class SessionInputShell implements SessionInput {
    * @returns whether the edit applied.
    */
   private applyClaim(claim: CommandClaim, span: TokenSpan, mergeHistory: boolean): boolean {
+    if (this.literalToolInput()) return false
     const phase = this.core.state.phase
     if (phase !== 'plain' && phase !== 'claimed') return false
     if (span.draftRev !== this.rev) return false
@@ -579,6 +589,7 @@ export class SessionInputShell implements SessionInput {
    * @returns whether the edit applied.
    */
   insertReference(ref: ReferenceInsert, span: TokenSpan): boolean {
+    if (this.literalToolInput()) return false
     const phase = this.core.state.phase
     if (phase !== 'plain' && phase !== 'claimed') return false
     if (span.draftRev !== this.rev) return false
@@ -709,6 +720,11 @@ export class SessionInputShell implements SessionInput {
   }
 
   // ---- effect executor ----
+
+  /** Check whether the focused tool interprets trigger text literally. */
+  private literalToolInput(): boolean {
+    return this.deps.composerFocus?.().literal === true
+  }
 
   /** Dispatch one machine event and execute its effects. */
   private dispatchRun(ev: Parameters<SubmitMachine['dispatch']>[0]): void {

@@ -1,0 +1,57 @@
+{
+  "version": "miniso-warm-mask-v1",
+  "files": {
+    "preview.jpg": {
+      "sha256": "916f1d8a305c763162204d35447d3f10736e219b0a0084422a5c160b0d33cd4c",
+      "kind": "asset"
+    },
+    "source-image1.jpg": {
+      "sha256": "916f1d8a305c763162204d35447d3f10736e219b0a0084422a5c160b0d33cd4c",
+      "kind": "asset"
+    },
+    "source-image10.jpg": {
+      "sha256": "af3d9c69b33a9fc16e806128e193143adaccf8e23e6603d567e354a904f7333c",
+      "kind": "asset"
+    },
+    "source-image2.jpg": {
+      "sha256": "de4a5d44f5e9f833c2189913cefd542921b2b593a2dd67dd3520e57a91073d64",
+      "kind": "asset"
+    },
+    "source-image3.jpg": {
+      "sha256": "da7dd497bddf427740a438d1526dc2d4ce57fb1c0628a9b7bc45e88b32880ea0",
+      "kind": "asset"
+    },
+    "source-image4.jpg": {
+      "sha256": "dfc900464ea142e20aa36058035b4210564c27dbfabfc9f9876475006f64ea1c",
+      "kind": "asset"
+    },
+    "source-image5.jpg": {
+      "sha256": "1fd6547472dac99de7d3e191d0ba457ba313c2330941212403651939f969414e",
+      "kind": "asset"
+    },
+    "source-image6.jpg": {
+      "sha256": "32cce4a577411289447b4349dc27481559547e2831836d415b58eadd41496897",
+      "kind": "asset"
+    },
+    "source-image7.jpg": {
+      "sha256": "07631af5eb21c8276f13852417abca4b5c94777d600d21074b42dbc8100be91c",
+      "kind": "asset"
+    },
+    "source-image8.jpg": {
+      "sha256": "fd9a0e3623dbaa4dc92a8a17f7a39bd1301b941cd7daa36192c17f0c3600424e",
+      "kind": "asset"
+    },
+    "source-image9.jpg": {
+      "sha256": "6829f36fee1df487681ec1150fc413c049a2300eaca05f29615e71e982c82775",
+      "kind": "asset"
+    },
+    "source-map.json": {
+      "sha256": "5d21882bc34bd03f9dc13deb6d9d8599c184402e0e359367cd291a62a9d7d100",
+      "kind": "asset"
+    },
+    "template.json": {
+      "sha256": "6b61ab1e94585c18df2c15c736647422bd6b7329faee0bb99592ded6823a3c67",
+      "kind": "template"
+    }
+  }
+}

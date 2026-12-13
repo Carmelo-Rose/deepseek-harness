@@ -302,3 +302,9 @@
   .card { transition: none; }
   .flash { animation: none; }
 }
+
+img.logoThumb {
+  box-sizing: border-box;
+  padding: 3px;
+  object-fit: contain;
+}

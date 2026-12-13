@@ -10,6 +10,7 @@ import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
+import { isImage2LogoOperation } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   filterImage2History, groupImage2History, IMAGE2_HISTORY_PAGE, image2HistoryImages,
 } from './history-view.ts'
@@ -134,31 +135,33 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState(false)
   const images = image2HistoryImages(item)
-  // `split` always yields a first element, so the fallback is unreachable; it
-  // exists because the index read is typed as possibly absent.
-  /* v8 ignore next */
-  const title = item.prompt.split('\n')[0] ?? item.prompt
+  const logoOperation = isImage2LogoOperation(item.snapshot.model) ? item.snapshot.model : undefined
+  const displayPrompt = logoOperation === undefined ? item.prompt : t(`logoTemplate.operation.${logoOperation}`)
+  const lineEnd = displayPrompt.indexOf('\n')
+  const title = lineEnd < 0 ? displayPrompt : displayPrompt.slice(0, lineEnd)
 
   const copyPrompt = useCallback(() => {
-    void writeClipboard(item.prompt).then((ok) => {
+    void writeClipboard(displayPrompt).then((ok) => {
       if (ok) {
         setCopied(true)
         setTimeout(() => { setCopied(false) }, 2000)
       }
     })
-  }, [item.prompt])
+  }, [displayPrompt])
 
   return (
     <li className={css.row} data-image2-history-row={item.jobId}>
       <div className={css.rowHeader}>
         <div className={css.metaPill}>
           <p className={css.meta}>
-            {t('history.meta', {
-              time: clockTime(item.createdAt),
-              model: image2ModelLabel(item.model, t),
-              ratio: item.aspectRatio,
-              count: images.length,
-            })}
+            {logoOperation !== undefined
+              ? t('logoTemplate.history', { time: clockTime(item.createdAt), operation: displayPrompt, count: images.length })
+              : t('history.meta', {
+                time: clockTime(item.createdAt),
+                model: image2ModelLabel(item.model, t),
+                ratio: item.aspectRatio,
+                count: images.length,
+              })}
           </p>
         </div>
         <div className={css.quickActions}>
@@ -222,9 +225,14 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
           t={t}
         />
       )}
+      {logoOperation !== undefined && item.snapshot.slots.filter(slot => slot.status === 'failed').map(slot => (
+        <p key={slot.index} className={css.error}>
+          {t('failure.slot', { index: slot.index + 1 })} {slot.error ?? t('row.failed')}
+        </p>
+      ))}
 
       <div className={css.promptContainer}>
-        <p className={css.prompt} title={item.prompt}>{item.prompt}</p>
+        <p className={css.prompt} title={displayPrompt}>{displayPrompt}</p>
         <button
           type="button"
           className={css.copyPrompt}
@@ -247,7 +255,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
         >
           {t('history.reuse')}
         </Button>
-        {images.length > 0 && (
+        {images.length > 0 && logoOperation === undefined && (
           <Button size="sm" variant="ghost" onClick={() => { onSaveTemplate(item) }}>
             {t('template.save.action')}
           </Button>

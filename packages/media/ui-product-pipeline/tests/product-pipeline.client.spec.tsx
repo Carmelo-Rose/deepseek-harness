@@ -8,8 +8,8 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
-  ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice, ProductParameters,
-  ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
+  ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice,
+  ProductParameters, ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -58,11 +58,11 @@ const SCARF = { id: 'scarf', zh: '围巾', en: 'Scarf', order: 1 }
 const EVERY_RANGE = ['main-sku', 'images', 'all'] as const
 
 const TEMPLATES: readonly ProductTemplateChoice[] = [
-  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
-  { workflowId: 'hat-rainbow-v1', name: { zh: '彩虹型麦', en: 'Rainbow' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qc=='], paidCount: 7, informationCount: 3 },
-  { workflowId: 'scarf-original-v1', name: { zh: '围巾·原模特', en: 'Scarf · Original model' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
-  { workflowId: 'scarf-new-model-v1', name: { zh: '围巾·新模特', en: 'Scarf · New model' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
-  { workflowId: 'scarf-sweet-model-v1', name: { zh: '围巾·甜美同模特（实验）', en: 'Scarf · Sweet consistent model (experimental)' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'hat-closeup-ulzzang-v1', name: { zh: '年轻人群25-40', en: 'Young Adults 25–40' }, description: { zh: '白色影棚', en: 'White studio' }, provider: '周强', release: 'stable', brand: BRAND, category: { id: 'it-cap', zh: 'IT棒球帽', en: 'IT baseball cap', order: 0 }, supportedRanges: ['images', 'all'], preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 4, informationCount: 3 },
+  { workflowId: 'hat-it-street-style-v1', name: { zh: '男女街头穿搭', en: 'Street Style · Women & Men' }, description: { zh: '白色棚景', en: 'White studio' }, release: 'beta', brand: BRAND, category: CAP, supportedRanges: EVERY_RANGE, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,QQ==', 'data:image/jpeg;base64,Qg==', 'data:image/jpeg;base64,Qc=='], paidCount: 7, informationCount: 3 },
+  { workflowId: 'scarf-universal-v1', name: { zh: '围巾·通用', en: 'Scarf · Universal' }, description: { zh: '保留参考模特', en: 'Preserve the reference model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-pierre-cardin-v1', name: { zh: '皮卡·围巾', en: 'Pierre Cardin · Scarf' }, description: { zh: '生成新模特', en: 'Generate a new model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
+  { workflowId: 'scarf-fairwhale-v2', name: { zh: '马克华菲·围巾', en: 'Mark Fairwhale · Scarf' }, description: { zh: '首张定人，后续沿用人物', en: 'Reuse the cover model' }, brand: BRAND, category: SCARF, supportedRanges: ['images'] as const, preview: 'data:image/jpeg;base64,AA==', previews: ['data:image/jpeg;base64,AA=='], paidCount: 12, informationCount: 1 },
 ]
 
 /** Framework seats this chip never reads; a surface that starts reading one fails loudly. */
@@ -121,9 +121,11 @@ interface ChipOverrides {
   /** Confirmed selection to start from, as a previous session would have left it. */
   seed?: { relativePath?: string; range?: ProductPipelineRange; workflowId?: string | null; mainBackend?: ProductMainBackend | null }
   listCandidates?: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  listBrowseRoot?: (label: string, relativePath: string, force?: boolean) => Promise<readonly ProductPipelineBrowseEntry[]>
   parameterHistory?: ProductPipelineChipProps['parameterHistory']
   saveParameters?: ProductPipelineChipProps['saveParameters']
   listTemplates?: () => Promise<readonly ProductTemplateChoice[]>
+  listTemplateUsage?: ProductPipelineChipProps['listTemplateUsage']
   /** Dictionary the bench resolves strings against; defaults to zh. */
   dictionary?: Readonly<Record<string, string>>
   getCachedCandidates?: (browseFolder?: string) => ProductPipelineListCandidatesValue | null
@@ -147,7 +149,9 @@ function renderChip(over: ChipOverrides = {}) {
     draft: initialDraft = '',
     seed,
     listCandidates = vi.fn(async () => CATALOG),
+    listBrowseRoot = vi.fn(async () => []),
     listTemplates = vi.fn(async () => TEMPLATES),
+    listTemplateUsage = vi.fn(async () => ({ counts: new Map<string, number>(), aggregated: false })),
     dictionary,
     getCachedCandidates = () => CATALOG,
     parameterHistory = vi.fn(async () => []),
@@ -187,7 +191,9 @@ function renderChip(over: ChipOverrides = {}) {
       useToolFocus: <S,>(select: (id: string | null) => S): S => select(focusedId),
       useToolRoster: <S,>(select: (tools: readonly ComposerTool[]) => S): S => select(roster),
       listCandidates,
+      listBrowseRoot,
       listTemplates,
+      listTemplateUsage,
       getCachedCandidates,
       parameterHistory,
       saveParameters,
@@ -326,6 +332,175 @@ describe('ProductPipelineChip', () => {
       '请制作商品套图：IT-GZO-品牌/【IT-帽子】/N4K0019\n生成范围：主图＋SKU（range=main-sku）',
     )
     expect(store.getSnapshot().selectedPath).toBe('IT-GZO-品牌/【IT-帽子】/N4K0019')
+  })
+
+  it('selects an operations product code without opening that folder', async () => {
+    const browseFolders = [
+      'IT-GZO-品牌/【IT-挂件】',
+      '马克华菲-品牌/【原片-待制作】',
+      '名创优品-待审/【原图】',
+      '皮尔卡丹-品牌/【原片-待制作】',
+      '型麦-得物-品牌/【详情页】-待审',
+    ]
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders,
+      browseRootLabels: ['【商品套图-原图-运营】'],
+      candidates: [],
+    }
+    const listBrowseRoot = vi.fn(async (_label: string, relativePath: string): Promise<readonly ProductPipelineBrowseEntry[]> => {
+      if (relativePath === '') return [
+        { name: 'PD62610294', kind: 'directory' },
+        { name: 'readme.txt', kind: 'file' },
+      ]
+      return [{ name: 'front.jpg', kind: 'file' }]
+    })
+    const listCandidates = vi.fn(async () => catalog)
+    const { setDraft, store } = renderChip({ getCachedCandidates: () => catalog, listCandidates, listBrowseRoot })
+    openPanel()
+
+    const nav = screen.getByRole('navigation', { name: '选择目录' })
+    const rows = [...nav.querySelectorAll('button')].map(row => row.textContent?.replaceAll(/\s+/g, ''))
+    expect(rows).toEqual([
+      'IT-GZO-品牌',
+      '马克华菲-品牌',
+      '名创优品-待审',
+      '皮尔卡丹-品牌',
+      '型麦-得物-品牌',
+      '商品套图-原图-运营',
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    expect(screen.getByRole('button', { name: '【IT-挂件】' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
+    expect(await screen.findByRole('radio', { name: 'PD62610294' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'PD62610294' })).toBeNull()
+    expect(screen.getByText('readme.txt')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'readme.txt' })).toBeNull()
+    expect(listBrowseRoot).toHaveBeenCalledWith('【商品套图-原图-运营】', '', false)
+    expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
+    fireEvent.click(radio('PD62610294'))
+    expect(listBrowseRoot).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('front.jpg')).toBeNull()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：【商品套图-原图-运营】/PD62610294\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('【商品套图-原图-运营】/PD62610294')
+  })
+
+  it('shows an operations product code with the same row as a brand product code', async () => {
+    const originalPreviewRoute = 'api/product-pipeline/original-preview'
+    const browseFolders = [
+      'IT-GZO-品牌/【IT-帽子】',
+      '马克华菲-品牌/【原片-待制作】',
+      '名创优品-待审/【原图】',
+      '皮尔卡丹-品牌/【原片-待制作】',
+      '型麦-得物-品牌/【详情页】-待审',
+    ]
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders,
+      browseRootLabels: ['【商品套图-原图-运营】', '其他目录'],
+      candidates: [{ relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false }],
+    }
+    const listBrowseRoot = vi.fn(async (label: string, relativePath: string): Promise<readonly ProductPipelineBrowseEntry[]> => {
+      if (label === '其他目录') return [{ name: '子目录', kind: 'directory' }]
+      if (relativePath !== '') return [{ name: 'front.jpg', kind: 'file' }]
+      return [
+        { name: 'PD62610294', kind: 'directory', hasPublishedOutput: true },
+        { name: 'EMPTY1', kind: 'directory', hasPublishedOutput: false },
+        { name: 'readme.txt', kind: 'file' },
+      ]
+    })
+    const files: Readonly<Record<string, readonly string[]>> = {
+      '【商品套图-原图-运营】/PD62610294': ['front.jpg', 'side.png'],
+      '【商品套图-原图-运营】/EMPTY1': [],
+      'IT-GZO-品牌/【IT-帽子】/N4K0019': [],
+    }
+    const requested: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), document.baseURI)
+      const relativePath = url.searchParams.get('relativePath') ?? ''
+      if (url.pathname !== `/${originalPreviewRoute}` || url.searchParams.has('file')) {
+        return new Response(null, { status: 404 })
+      }
+      requested.push(relativePath)
+      return Response.json({ files: files[relativePath] ?? [] })
+    })
+    const { setDraft, store } = renderChip({
+      getCachedCandidates: () => catalog,
+      listCandidates: vi.fn(async () => catalog),
+      listBrowseRoot,
+      capabilities: async () => ({
+        mainBackend: 'cloud',
+        cloudMainModel: 'gpt-image-2.5',
+        upload: null,
+        downloadRoute: 'api/product-pipeline/download',
+        originalPreviewRoute,
+      }),
+    })
+    openPanel()
+    const nav = screen.getByRole('navigation', { name: '选择目录' })
+    expect([...nav.querySelectorAll('button')].map(row => row.textContent?.replaceAll(/\s+/g, ''))).toEqual([
+      'IT-GZO-品牌', '马克华菲-品牌', '名创优品-待审', '皮尔卡丹-品牌', '型麦-得物-品牌', '商品套图-原图-运营', '其他目录',
+    ])
+    expect(screen.getByRole('searchbox', { name: '筛选文件夹或货号' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【IT-帽子】' }))
+    expect(await screen.findByText('无原图')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'N4K0019', description: '待生成' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '下载 N4K0019 的成品压缩包' })).toBeNull()
+    expect(requested).toEqual(['IT-GZO-品牌/【IT-帽子】/N4K0019'])
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '其他目录' }))
+    expect(await screen.findByRole('button', { name: '子目录' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^子目录/ })).toBeNull()
+    expect(requested).toEqual(['IT-GZO-品牌/【IT-帽子】/N4K0019'])
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
+    const published = await screen.findByRole('radio', { name: 'PD62610294', description: '已有输出' })
+    expect(document.activeElement).toBe(published)
+    const loading = screen.getByRole('button', { name: '正在加载原图：PD62610294' })
+    const thumbnail = await within(loading).findByRole('presentation')
+    const thumbUrl = new URL(thumbnail.getAttribute('src') ?? '', 'http://localhost')
+    expect(thumbUrl.searchParams.get('relativePath')).toBe('【商品套图-原图-运营】/PD62610294')
+    expect(thumbUrl.searchParams.get('file')).toBe('front.jpg')
+    expect(thumbUrl.searchParams.get('thumb')).toBe('1')
+    fireEvent.load(thumbnail)
+    const opener = screen.getByRole('button', { name: '查看原图：PD62610294' })
+    expect(opener.getAttribute('aria-description')).toBe('共 2 张原图')
+    expect(within(opener).getByText('2')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'EMPTY1', description: '待生成' })).toBeTruthy()
+    expect(screen.getByText('无原图')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '下载 EMPTY1 的成品压缩包' })).toBeNull()
+    const link = screen.getByRole('link', { name: '下载 PD62610294 的成品压缩包' })
+    const downloadPath = '【商品套图-原图-运营】/PD62610294'
+    expect(link.getAttribute('href')).toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: downloadPath }).toString()}`)
+    expect(within(link).getByText('下载成品')).toBeTruthy()
+    expect(screen.getByText('readme.txt')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^readme/ })).toBeNull()
+    expect(requested).toEqual([
+      'IT-GZO-品牌/【IT-帽子】/N4K0019',
+      '【商品套图-原图-运营】/PD62610294',
+      '【商品套图-原图-运营】/EMPTY1',
+    ])
+    fireEvent.click(opener)
+    expect(published).toHaveProperty('checked', false)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(panel()).toBeTruthy()
+    const callsBeforeSelect = listBrowseRoot.mock.calls.length
+    fireEvent.click(published)
+    expect(listBrowseRoot).toHaveBeenCalledTimes(callsBeforeSelect)
+    expect(listBrowseRoot.mock.calls.some(call => call[1] === 'PD62610294')).toBe(false)
+    expect(screen.queryByText('front.jpg')).toBeNull()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：【商品套图-原图-运营】/PD62610294\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('【商品套图-原图-运营】/PD62610294')
   })
 
   it('reopens inside the confirmed product\'s business folder so it can be confirmed again', () => {
@@ -566,35 +741,62 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^男女街头穿搭/ }))
     fireEvent.click(fill())
 
     expect(setDraft).toHaveBeenCalledWith(
-      '请制作商品套图：123\n生成范围：详情图（range=images）\n详情模板：彩虹型麦（workflowId=hat-rainbow-v1）',
+      '请制作商品套图：123\n生成范围：详情图（range=images）\n详情模板：男女街头穿搭（workflowId=hat-it-street-style-v1）',
     )
     expect(submit).not.toHaveBeenCalled()
     expect(store.getSnapshot()).toMatchObject({
-      selectedPath: '123', range: 'images', workflowId: 'hat-rainbow-v1',
+      selectedPath: '123', range: 'images', workflowId: 'hat-it-street-style-v1',
     })
     // The panel is done; the chip now carries the confirmed summary.
     expect(screen.queryByRole('dialog', { name: '商品套图设置' })).toBeNull()
     expect(screen.getByRole('button', { name: '当前选择：123 · 详情图' })).toBeTruthy()
   })
 
+  it('labels a cross-login total when the count is the console sum', async () => {
+    renderChip({ listTemplateUsage: async () => ({ counts: new Map([['hat-closeup-ulzzang-v1', 12]]), aggregated: true }) })
+    openPanel()
+    fireEvent.click(radio('详情图'))
+    expect(await screen.findByTitle('各登录名合计 12 次')).toHaveProperty('textContent', '12')
+  })
+
   it('shows the stable template and folds beta choices until opened', async () => {
-    renderChip()
+    renderChip({ listTemplateUsage: async () => ({ counts: new Map([['hat-closeup-ulzzang-v1', 12]]), aggregated: false }) })
     openPanel()
     fireEvent.click(radio('详情图'))
 
     expect(await screen.findByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    expect(screen.getByText('提供者：周强')).toBeTruthy()
+    expect(screen.getByTitle('已用 12 次').textContent).toBe('12')
     expect(screen.getByText('型麦-IT棒球帽')).toBeTruthy()
     const beta = screen.getByText('Beta 实验模板（4）').closest('details')
     expect(beta).toHaveProperty('open', false)
     fireEvent.click(screen.getByText('Beta 实验模板（4）'))
     expect(beta).toHaveProperty('open', true)
-    expect(screen.getByRole('radio', { name: /^彩虹型麦/ })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /^男女街头穿搭/ })).toBeTruthy()
     fireEvent.click(radio('整套'))
     expect(radio('年轻人群25-40')).toHaveProperty('disabled', false)
+  })
+
+  it('shows each shelf count and folds that shelf when the heading is clicked', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('详情图'))
+
+    const shelf = await screen.findByRole('button', { name: '型麦-IT棒球帽，1 个模板' })
+    expect(shelf.textContent).toContain('（1）')
+    expect(shelf.getAttribute('aria-expanded')).toBe('true')
+    expect(shelf.querySelector('[data-folded="false"] svg[data-icon*="chevron-down"]')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
+    fireEvent.click(shelf)
+    expect(shelf.getAttribute('aria-expanded')).toBe('false')
+    expect(shelf.querySelector('[data-folded="true"] svg[data-icon*="chevron-down"]')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^年轻人群25-40/ })).toBeNull()
+    fireEvent.click(shelf)
+    expect(screen.getByRole('radio', { name: /^年轻人群25-40/ })).toBeTruthy()
   })
 
   it('headlines a renamed shelf in Chinese only and leaves the other shelves composed', async () => {
@@ -607,6 +809,8 @@ describe('ProductPipelineChip', () => {
     expect(await screen.findByText('型麦-IT街头帽')).toBeTruthy()
     // The original composed heading is replaced, not shown beside the override.
     expect(screen.queryByText('型麦-IT棒球帽')).toBeNull()
+    // Scarf shelves live under Beta until expanded; composed brand-category heading still applies.
+    fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
     expect(screen.getByText('型麦-围巾')).toBeTruthy()
     chinese.view.unmount()
 
@@ -615,6 +819,8 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio(en['range.images']))
 
     expect(await screen.findByText('SHOMARNE IT baseball cap')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'SHOMARNE IT baseball cap, 1 templates' }).textContent).toContain('(1)')
+    expect(screen.getByText('Provider: 周强')).toBeTruthy()
     expect(screen.queryByText('型麦-IT街头帽')).toBeNull()
   })
 
@@ -623,7 +829,7 @@ describe('ProductPipelineChip', () => {
     openPanel()
 
     fireEvent.click(radio('123'))
-    expect(screen.queryByRole('radio', { name: /^彩虹型麦/ })).toBeNull()
+    expect(screen.queryByRole('radio', { name: /^男女街头穿搭/ })).toBeNull()
     // The section holds its place with a guide rather than unmounting.
     expect(screen.getByText('无需选择模板')).toBeTruthy()
     fireEvent.click(fill())
@@ -639,12 +845,12 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^男女街头穿搭/ }))
 
     expect(radio('整套')).toHaveProperty('checked', true)
     fireEvent.click(fill())
     expect(setDraft).toHaveBeenLastCalledWith(
-      '请制作商品套图：123\n生成范围：整套（range=all）\n详情模板：彩虹型麦（workflowId=hat-rainbow-v1）',
+      '请制作商品套图：123\n生成范围：整套（range=all）\n详情模板：男女街头穿搭（workflowId=hat-it-street-style-v1）',
     )
   })
 
@@ -655,18 +861,18 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    await waitFor(() => { expect(radio('围巾·原模特')).toHaveProperty('disabled', true) })
-    expect(radio('围巾·新模特')).toHaveProperty('disabled', true)
-    expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('disabled', true)
+    await waitFor(() => { expect(radio('围巾·通用')).toHaveProperty('disabled', true) })
+    expect(radio('皮卡·围巾')).toHaveProperty('disabled', true)
+    expect(radio('马克华菲·围巾')).toHaveProperty('disabled', true)
     expect(screen.getAllByText('不适用于「整套」')).toHaveLength(3)
-    expect(radio('彩虹型麦')).toHaveProperty('disabled', false)
+    expect(radio('男女街头穿搭')).toHaveProperty('disabled', false)
 
     fireEvent.click(radio('详情图'))
 
-    expect(radio('围巾·原模特')).toHaveProperty('disabled', false)
-    expect(radio('围巾·新模特')).toHaveProperty('disabled', false)
-    fireEvent.click(radio('围巾·甜美同模特（实验）'))
-    expect(radio('围巾·甜美同模特（实验）')).toHaveProperty('checked', true)
+    expect(radio('围巾·通用')).toHaveProperty('disabled', false)
+    expect(radio('皮卡·围巾')).toHaveProperty('disabled', false)
+    fireEvent.click(radio('马克华菲·围巾'))
+    expect(radio('马克华菲·围巾')).toHaveProperty('checked', true)
   })
 
   it('clears a template the new range cannot use and asks for another', async () => {
@@ -676,11 +882,11 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^围巾·通用/ }))
     fireEvent.click(radio('整套'))
 
     expect(screen.getByText('模板已清空，请为「整套」重新选择。')).toBeTruthy()
-    expect(radio('围巾·原模特')).toHaveProperty('checked', false)
+    expect(radio('围巾·通用')).toHaveProperty('checked', false)
     expect(screen.getByText('请选择详情模板')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)
   })
@@ -711,10 +917,10 @@ describe('ProductPipelineChip', () => {
     expect(fill()).toHaveProperty('disabled', true)
 
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^男女街头穿搭/ }))
     expect(screen.queryByText('请选择详情模板')).toBeNull()
     // With nothing missing, the footer reads the pending selection back.
-    expect(screen.getByText('123 · 整套 · 彩虹型麦')).toBeTruthy()
+    expect(screen.getByText('123 · 整套 · 男女街头穿搭')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', false)
   })
 
@@ -749,7 +955,7 @@ describe('ProductPipelineChip', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '重试' }))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^彩虹型麦/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^男女街头穿搭/ }))
 
     expect(fill()).toHaveProperty('disabled', false)
   })
@@ -761,7 +967,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('123'))
     fireEvent.click(radio('整套'))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('button', { name: '放大预览：彩虹型麦' }))
+    fireEvent.click(await screen.findByRole('button', { name: '放大预览：男女街头穿搭' }))
 
     expect(screen.getByRole('dialog', { name: '模板预览' })).toBeTruthy()
     expect(panel()).toBeTruthy()
@@ -788,11 +994,11 @@ describe('ProductPipelineChip', () => {
     expect(panel()).toBeTruthy()
 
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    const card = screen.getByRole('button', { name: '放大预览：彩虹型麦' })
+    const card = screen.getByRole('button', { name: '放大预览：男女街头穿搭' })
     expect(within(card).getByRole('img')).toHaveProperty('src', 'data:image/jpeg;base64,AA==')
     fireEvent.click(card)
     const dialog = screen.getByRole('dialog', { name: '模板预览' })
-    const shown = (): HTMLElement => within(dialog).getByRole('img', { name: '彩虹型麦' })
+    const shown = (): HTMLElement => within(dialog).getByRole('img', { name: '男女街头穿搭' })
     expect(shown()).toHaveProperty('src', 'data:image/jpeg;base64,QQ==')
     expect(within(dialog).getByText('第 1 / 共 3 张')).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: '下一张' }))
@@ -813,6 +1019,56 @@ describe('ProductPipelineChip', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
     expect(panel()).toBeTruthy()
+  })
+
+  it('loads template gallery thumbnails separately from the selected full image', async () => {
+    const sample = 'api/product-pipeline/template-preview?workflow=hat&file=one.jpg&version=abc'
+    const template = TEMPLATES.find(item => item.workflowId === 'hat-it-street-style-v1')!
+    renderChip({ listTemplates: async () => [{ ...template, previews: [sample, sample.replace('one.jpg', 'two.jpg')] }] })
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
+    fireEvent.click(screen.getByRole('button', { name: '放大预览：男女街头穿搭' }))
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    // Full lightbox preview asks for w=1600; gallery thumbs keep &thumb=1 on the original query.
+    expect(within(dialog).getByRole('img', { name: '男女街头穿搭' }).getAttribute('src')).toBe(`${sample}&w=1600`)
+    expect(within(within(dialog).getByRole('button', { name: '第 1 张' })).getByRole('presentation').getAttribute('src')).toBe(`${sample}&thumb=1`)
+  })
+
+  it('offers a catalog refresh when a template preview fails and removes unavailable templates', async () => {
+    const template = TEMPLATES.find(item => item.workflowId === 'hat-it-street-style-v1')!
+    const listTemplates = vi.fn().mockResolvedValueOnce([template]).mockResolvedValueOnce([])
+    renderChip({ listTemplates })
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
+    fireEvent.click(screen.getByRole('button', { name: '放大预览：男女街头穿搭' }))
+    const dialog = screen.getByRole('dialog', { name: '模板预览' })
+    fireEvent.error(within(dialog).getByRole('img', { name: '男女街头穿搭' }))
+    expect(screen.queryByRole('dialog', { name: '模板预览' })).toBeNull()
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('模板图片加载失败')
+    fireEvent.click(within(alert).getByRole('button', { name: '刷新模板' }))
+    await screen.findByText('暂无可用模板')
+    expect(screen.queryByText('模板图片加载失败，请刷新模板后重试')).toBeNull()
+    expect(screen.queryByRole('button', { name: '放大预览：男女街头穿搭' })).toBeNull()
+    expect(listTemplates).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads a failed card even when its refreshed image URL is unchanged', async () => {
+    renderChip()
+    openPanel()
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    const card = await screen.findByRole('button', { name: '放大预览：年轻人群25-40' })
+    const image = within(card).getByRole('img')
+    fireEvent.error(image)
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '刷新模板' }))
+    const refreshed = await screen.findByRole('button', { name: '放大预览：年轻人群25-40' })
+    expect(within(refreshed).getByRole('img')).not.toBe(image)
+    expect(screen.queryByText('模板图片加载失败，请刷新模板后重试')).toBeNull()
   })
 
   it('enlarges the card image when a template has no sample list', async () => {
@@ -879,14 +1135,14 @@ describe('ProductPipelineChip', () => {
     expect(setDraft).not.toHaveBeenCalled()
 
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^围巾·通用/ }))
     fireEvent.click(fill())
     act(() => { composer.type('更新后的要求') })
     expect(screen.queryByRole('button', { name: '替换草稿' })).toBeNull()
     fireEvent.click(fill())
     fireEvent.click(screen.getByRole('button', { name: '替换草稿' }))
     expect(setDraft).toHaveBeenCalledTimes(1)
-    expect(setDraft).toHaveBeenCalledWith(expect.stringContaining('workflowId=scarf-original-v1'))
+    expect(setDraft).toHaveBeenCalledWith(expect.stringContaining('workflowId=scarf-universal-v1'))
   })
 
   it('blocks confirmation while refreshing a selected template catalog', async () => {
@@ -898,7 +1154,7 @@ describe('ProductPipelineChip', () => {
     fireEvent.click(radio('123'))
     fireEvent.click(radio('详情图'))
     fireEvent.click(await screen.findByText('Beta 实验模板（4）'))
-    fireEvent.click(await screen.findByRole('radio', { name: /^围巾·原模特/ }))
+    fireEvent.click(await screen.findByRole('radio', { name: /^围巾·通用/ }))
     fireEvent.click(fill())
     fireEvent.click(screen.getByRole('button', { name: '刷新模板' }))
     expect(screen.queryByRole('button', { name: '替换草稿' })).toBeNull()
@@ -1338,6 +1594,8 @@ it('keeps an optional page disabled when switching through a required template',
   expect(setDraft.mock.calls[0]?.[0]).not.toContain('产品参数（parameters）')
 
   fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
+  // Required scarf template has no stable release tag, so it sits under Beta until expanded.
+  fireEvent.click(await screen.findByText('Beta 实验模板（1）'))
   fireEvent.click(radio('围巾通用模板'))
   fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
   const requiredToggle = screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' })
@@ -1354,6 +1612,7 @@ it('keeps an optional page disabled when switching through a required template',
   expect(screen.queryByRole('textbox', { name: '商品材质' })).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: '返回生成设置' }))
+  // Beta stays open from the earlier expand; do not toggle it closed.
   fireEvent.click(radio('围巾通用模板'))
   fireEvent.click(await screen.findByRole('button', { name: '编辑参数' }))
   fireEvent.click(fill())
@@ -1555,6 +1814,229 @@ describe('product-pipeline upload Hosts', () => {
   })
 })
 
+describe('product-pipeline original images', () => {
+  const originalPreviewRoute = 'api/product-pipeline/original-preview'
+  const legacyHost = {
+    mainBackend: 'cloud' as const,
+    cloudMainModel: 'gpt-image-2.5',
+    upload: null,
+    downloadRoute: 'api/product-pipeline/download',
+  }
+  const originalHost = { ...legacyHost, originalPreviewRoute }
+  const singleCodeCatalog: ProductPipelineListCandidatesValue = {
+    browseFolders: [], candidates: [{ relativePath: '123', hasPublishedOutput: false }],
+  }
+
+  function interceptManifest(readManifest: (signal: AbortSignal) => Response | Promise<Response>): void {
+    const realFetch = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, document.baseURI)
+      if (url.pathname !== `/${originalPreviewRoute}` || url.searchParams.get('relativePath') !== '123'
+        || url.searchParams.has('file')) return realFetch(input, init)
+      if (init?.signal == null) throw new Error('expected an abortable original preview request')
+      return readManifest(init.signal)
+    })
+  }
+
+  it('leaves the text picker and downloads available when the Host has no original-preview route', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    const { setDraft } = renderChip({ capabilities: async () => legacyHost })
+    openPanel()
+    await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })
+    expect(screen.queryByRole('button', { name: /查看原图/ })).toBeNull()
+    expect(screen.queryByText('无原图')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+    const pending = screen.getByRole('radio', { name: '123', description: '待生成' })
+    const published = screen.getByRole('radio', { name: 'brand/456', description: '已有输出' })
+    fireEvent.click(screen.getByText('待生成'))
+    fireEvent.click(screen.getByText('已有输出'))
+    expect(pending).toHaveProperty('checked', false)
+    expect(published).toHaveProperty('checked', false)
+    fireEvent.click(screen.getByText('123'))
+    expect(pending).toHaveProperty('checked', true)
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
+  })
+
+  it('labels an empty original folder and keeps the product selectable', async () => {
+    interceptManifest(() => Response.json({ files: [] }))
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    expect(await screen.findByText('无原图')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /查看原图|重试加载原图/ })).toBeNull()
+    fireEvent.click(radio('123'))
+    expect(radio('123')).toHaveProperty('checked', true)
+  })
+
+  it('retries a failed original list and thumbnail without showing an empty folder', async () => {
+    const readManifest = vi.fn(() => Response.json({ files: ['front.jpg'] }))
+      .mockReturnValueOnce(new Response(null, { status: 503 }))
+      .mockReturnValueOnce(Response.json({ files: [''] }))
+    interceptManifest(readManifest)
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const retry = await screen.findByRole('button', { name: '重试加载原图：123' })
+    expect(screen.queryByText('无原图')).toBeNull()
+    fireEvent.click(retry)
+    fireEvent.click(await screen.findByRole('button', { name: '重试加载原图：123' }))
+    const loading = (): HTMLElement => screen.getByRole('button', { name: '正在加载原图：123' })
+    const thumbnail = await within(loading()).findByRole('presentation')
+    expect(thumbnail.getAttribute('src')).toContain('thumb=1')
+    expect(readManifest).toHaveBeenCalledTimes(3)
+
+    fireEvent.error(thumbnail)
+    expect(screen.queryByText('无原图')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重试加载原图：123' }))
+    const reloaded = await within(loading()).findByRole('presentation')
+    expect(reloaded).not.toBe(thumbnail)
+    fireEvent.load(reloaded)
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：123' }))
+    const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
+    fireEvent.error(preview.getByRole('img'))
+    expect(preview.getByRole('alert').textContent).toBe('原图加载失败')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: '查看原图：123' }))
+    expect(within(screen.getByRole('dialog', { name: '商品原图：123' })).getByRole('img')).toBeTruthy()
+    expect(readManifest).toHaveBeenCalledTimes(4)
+    expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('browses all originals of an unselected product without selecting it', async () => {
+    interceptManifest(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+    fireEvent.load(await within(loading).findByRole('presentation'))
+    const opener = screen.getByRole('button', { name: '查看原图：123' })
+    fireEvent.click(opener)
+    const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
+    const frame = (): string | null => preview.getByRole('img').getAttribute('src')
+    expect(preview.getByText('原图 · 123')).toBeTruthy()
+    expect(frame()).toContain('file=front.jpg')
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(frame()).toContain('file=back.jpg')
+    fireEvent.click(preview.getByRole('button', { name: '下一张' }))
+    expect(frame()).toContain('file=front.jpg')
+    fireEvent.click(preview.getByRole('button', { name: '第 2 张' }))
+    expect(frame()).toContain('file=side.png')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(panel()).toBeTruthy()
+    expect(document.activeElement).toBe(opener)
+    expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('uses the next source image for the thumbnail when the first image fails', async () => {
+    const readManifest = vi.fn(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    interceptManifest(readManifest)
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+    const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+    const first = await within(loading).findByRole('presentation')
+    expect(first.getAttribute('src')).toContain('file=front.jpg')
+    fireEvent.error(first)
+    const next = within(loading).getByRole('presentation')
+    expect(next.getAttribute('src')).toContain('file=side.png')
+    expect(readManifest).toHaveBeenCalledOnce()
+    fireEvent.load(next)
+
+    const opener = screen.getByRole('button', { name: '查看原图：123' })
+    expect(opener.getAttribute('aria-description')).toBe('共 3 张原图')
+    fireEvent.click(opener)
+    const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
+    expect(preview.getByText('第 2 / 共 3 张')).toBeTruthy()
+    expect(preview.getByRole('img').getAttribute('src')).toContain('file=side.png')
+    fireEvent.click(preview.getByRole('button', { name: '上一张' }))
+    expect(preview.getByRole('img').getAttribute('src')).toContain('file=front.jpg')
+    expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('loads originals near the list viewport and ignores a request aborted on exit', async () => {
+    const observed = new Map<Element, (near: boolean) => void>()
+    type Observe = (entries: Pick<IntersectionObserverEntry, 'target' | 'isIntersecting'>[]) => void
+    const controller: { deliver?: Observe } = {}
+    class ControlledObserver {
+      constructor(private readonly notify: Observe) { controller.deliver = notify }
+      observe(target: Element): void {
+        observed.set(target, (near) => { this.notify([{ target, isIntersecting: near }]) })
+      }
+      unobserve(target: Element): void { observed.delete(target) }
+      disconnect(): void { observed.clear() }
+    }
+    const stale = Promise.withResolvers<Response>()
+    const abandoned = Promise.withResolvers<Response>()
+    const emptyResponse = new Response()
+    vi.spyOn(emptyResponse, 'json').mockResolvedValue({ files: [] })
+    const readManifest = vi.fn<(signal: AbortSignal) => Promise<Response>>()
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(abandoned.promise)
+      .mockImplementation(async () => Response.json({ files: ['visible.jpg'] }))
+    interceptManifest(readManifest)
+    vi.stubGlobal('IntersectionObserver', ControlledObserver)
+    try {
+      const { view } = renderChip({
+        capabilities: async () => originalHost,
+        listCandidates: async () => singleCodeCatalog,
+        getCachedCandidates: () => singleCodeCatalog,
+      })
+      openPanel()
+      const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+      const observation = [...observed].find(([element]) => element.contains(loading))
+      const { deliver } = controller
+      if (observation === undefined || deliver === undefined) throw new Error('expected the original thumbnail to be observed')
+      const [target, notify] = observation
+      expect(readManifest).not.toHaveBeenCalled()
+      fireEvent.click(loading)
+      expect(screen.queryByRole('dialog', { name: '商品原图：123' })).toBeNull()
+
+      act(() => { notify(true) })
+      expect(readManifest).toHaveBeenCalledOnce()
+      act(() => { notify(false) })
+      expect(readManifest.mock.calls[0]?.[0].aborted).toBe(true)
+      await act(async () => { stale.resolve(emptyResponse) })
+      expect(screen.queryByText('无原图')).toBeNull()
+
+      act(() => { notify(true) })
+      expect(readManifest).toHaveBeenCalledTimes(2)
+      act(() => { notify(false) })
+      expect(readManifest.mock.calls[1]?.[0].aborted).toBe(true)
+      await act(async () => { abandoned.reject(new Error('late request rejection')) })
+      expect(screen.queryByRole('button', { name: '重试加载原图：123' })).toBeNull()
+
+      act(() => { notify(true) })
+      const image = await within(loading).findByRole('presentation')
+      expect(image.getAttribute('src')).toContain('file=visible.jpg')
+      fireEvent.load(image)
+      act(() => { notify(false) })
+      act(() => { notify(true) })
+      expect(screen.getByRole('button', { name: '查看原图：123' })).toBeTruthy()
+      expect(readManifest).toHaveBeenCalledTimes(3)
+      view.unmount()
+      expect(observed.size).toBe(0)
+      deliver([{ target, isIntersecting: true }])
+      expect(readManifest).toHaveBeenCalledTimes(3)
+    } finally {
+      cleanup()
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe('product-set generation settings', () => {
   const cloudCapabilities = {
     mainBackend: 'cloud' as const,
@@ -1579,7 +2061,7 @@ describe('product-set generation settings', () => {
 
   it.each(['main', 'sku'] as const)('restores a saved %s range to Main + SKU and clears the hidden renderer on confirmation', (range) => {
     const { store, setDraft, listTemplates } = renderChip({
-      seed: { relativePath: '123', range, mainBackend: 'comfyui', workflowId: 'hat-rainbow-v1' },
+      seed: { relativePath: '123', range, mainBackend: 'comfyui', workflowId: 'hat-it-street-style-v1' },
     })
     openPanel()
     expect(radio('主图＋SKU')).toHaveProperty('checked', true)
@@ -1589,7 +2071,7 @@ describe('product-set generation settings', () => {
     fireEvent.click(screen.getByRole('button', { name: '编辑商品套图设置' }))
     fireEvent.click(fill())
     expect(setDraft).toHaveBeenCalledWith('请制作商品套图：123\n生成范围：主图＋SKU（range=main-sku）')
-    expect(store.getSnapshot()).toMatchObject({ range: 'main-sku', mainBackend: null, workflowId: 'hat-rainbow-v1' })
+    expect(store.getSnapshot()).toMatchObject({ range: 'main-sku', mainBackend: null, workflowId: 'hat-it-street-style-v1' })
     expect(listTemplates).not.toHaveBeenCalled()
   })
 

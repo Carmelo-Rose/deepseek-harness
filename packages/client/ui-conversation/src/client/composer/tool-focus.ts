@@ -28,6 +28,8 @@ export interface ComposerToolFocusOptions {
   readonly hidesModelSeat?: boolean
   /** Require the focused entry to claim Send even when it uses the model seat. */
   readonly requiresSubmitInterceptor?: boolean
+  /** Give slash-prefixed draft text to the focused tool as ordinary content. */
+  readonly literalInput?: true
   /** Registered tool feature the composer attaches to prompts sent while this entry holds focus. */
   readonly promptToolFeature?: string
 }
@@ -65,6 +67,12 @@ export interface ComposerToolFocus {
    */
   submitInterceptorRequiredFor(sessionId: SessionId): SnapshotStore<boolean>
   /**
+   * Read whether the focused entry interprets all input as ordinary text.
+   * @param sessionId - The session submitting its draft.
+   * @returns Whether to skip command adjudication for this send.
+   */
+  literalInputFor(sessionId: SessionId): boolean
+  /**
    * Read the focused entry's prompt-local tool selection for a Send attempt.
    * @param sessionId - the session submitting its prompt.
    * @returns the feature to capture, or undefined for ordinary tools.
@@ -82,14 +90,17 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   private readonly stores = new Map<SessionId, SnapshotStore<string | null>>()
   private readonly modelSeatHidden = new Map<SessionId, SnapshotStore<boolean>>()
   private readonly submitInterceptorRequired = new Map<SessionId, SnapshotStore<boolean>>()
+  private readonly literalInputs = new Set<SessionId>()
   private readonly promptToolFeatures = new Map<SessionId, string>()
 
   /** @inheritdoc */
   set(sessionId: SessionId, id: string | null, options?: ComposerToolFocusOptions): void {
     if (id === null || options?.promptToolFeature === undefined) this.promptToolFeatures.delete(sessionId)
     else this.promptToolFeatures.set(sessionId, options.promptToolFeature)
+    if (id !== null && options?.literalInput === true) this.literalInputs.add(sessionId)
+    else this.literalInputs.delete(sessionId)
     const hidden = id !== null && options?.hidesModelSeat === true
-    const required = id !== null && (hidden || options?.requiresSubmitInterceptor === true)
+    const required = id !== null && (hidden || options?.requiresSubmitInterceptor === true || options?.literalInput === true)
     const requiredStore = this.submitInterceptorRequiredFor(sessionId)
     if (requiredStore.getSnapshot() !== required) requiredStore.set(required)
     const seatStore = this.modelSeatHiddenFor(sessionId)
@@ -122,6 +133,11 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
   }
 
   /** @inheritdoc */
+  literalInputFor(sessionId: SessionId): boolean {
+    return this.literalInputs.has(sessionId)
+  }
+
+  /** @inheritdoc */
   promptToolFeatureFor(sessionId: SessionId): string | undefined {
     return this.promptToolFeatures.get(sessionId)
   }
@@ -131,6 +147,7 @@ export class ComposerToolFocusRegistry implements ComposerToolFocus {
     this.stores.delete(sessionId)
     this.modelSeatHidden.delete(sessionId)
     this.submitInterceptorRequired.delete(sessionId)
+    this.literalInputs.delete(sessionId)
     this.promptToolFeatures.delete(sessionId)
   }
 }

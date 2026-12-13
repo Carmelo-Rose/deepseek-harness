@@ -26,11 +26,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InputTriggerServiceContract } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
-import { image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
-  Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
+  Image2LogoOperation, Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
@@ -41,6 +41,8 @@ import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
 import { image2SplitDefinition } from './image2-split-definition.ts'
+import { Image2LayerNode, image2LayersDefinition } from './Image2LayerNode.tsx'
+import type { SplitImage2Layers } from './Image2Layers.tsx'
 import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
@@ -88,6 +90,7 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   ctx.uiConversation.events.register(image2JobDefinition)
   ctx.uiConversation.events.register(image2SplitDefinition)
+  ctx.uiConversation.events.register(image2LayersDefinition)
 
   // Subject ids must be unique across every live Session: the reference codec
   // is session-less, so a per-Session counter would let two Sessions mint the
@@ -347,6 +350,7 @@ export function apply(ctx: Context): void {
     savedTemplates.actions.load({
       items: result.value.value.items,
       order: result.value.value.order.ids,
+      logoRemovalAvailable: result.value.value.logoRemovalAvailable === true,
     })
   }
 
@@ -425,10 +429,18 @@ export function apply(ctx: Context): void {
         masters: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
       }
       inspiration?: Image2InspirationUse
+      logoOperation?: Image2LogoOperation
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
-    const plan = planImage2Submission({
+    const logoTemplate = request.inspiration?.origin === 'builtin'
+      && request.inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID
+    const plan = logoTemplate ? {
+      ok: true as const,
+      generationPrompt: request.prompt,
+      slots: request.imageIds.map(draftId => ({ kind: 'draft' as const, draftId })),
+      subjectSlots: 0,
+    } : planImage2Submission({
       draftText: request.draftText,
       references: request.references,
       imageIds: request.imageIds,
@@ -492,6 +504,7 @@ export function apply(ctx: Context): void {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       ...request.inspiration === undefined ? {} : { inspiration: request.inspiration },
+      ...request.logoOperation === undefined ? {} : { logoOperation: request.logoOperation },
       returnOnStart: true,
       ...images.length === 0 ? {} : { images },
       ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},
@@ -651,6 +664,16 @@ export function apply(ctx: Context): void {
     },
   })
 
+  const layerSplit = (sessionId: SessionId): SplitImage2Layers => async (image) => {
+    const result = await ctx.remote.image2.splitLayers({ sessionId, image })
+    if (!result.ok) throw new Error(transportFailureText(result.error))
+    if (!result.value.ok) {
+      const error = result.value.error
+      throw new Error(error.code === 'layer-split-failed' ? error.message : jobFailureText(error.code))
+    }
+    return result.value.value
+  }
+
   const toolRoster = ctx.conversation.composerToolRoster()
   // One Host-cached vendor observation, shared by every chip seat: the first
   // mounted seat reads it, a catalog notification republishes it, and a failed
@@ -696,6 +719,7 @@ export function apply(ctx: Context): void {
           savedTemplates,
           modelStatus,
         },
+        splitLayers: layerSplit(sessionId),
         loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
           ctx.conversation.resolveImage(sessionId, ref, variant),
         recordUiAction,
@@ -792,11 +816,6 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId) => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
-      regenerate: (jobId: Parameters<typeof ctx.remote.image2.regenerate>[0]['jobId']) =>
-        ctx.remote.image2.regenerate({ sessionId, jobId }).then((result) => {
-          if (!result.ok) throw new Error(transportFailureText(result.error))
-          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
-        }),
       saveTemplate,
       retrySlot: (
         jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'],
@@ -810,6 +829,7 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
+      splitLayers: layerSplit(sessionId),
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
       recordUiAction,
     }),
@@ -828,6 +848,16 @@ export function apply(ctx: Context): void {
       recordUiAction,
     }),
   }, Image2SplitNode))
+
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'image2-layers',
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, attachment, variant),
+    }),
+  }, Image2LayerNode))
 
   ctx.slots.inject('tool.call.imagePrompt.actions', () => ctx.slots.register({
     name: 'tool.call.imagePrompt.actions',

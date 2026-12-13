@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 Mount this plugin when a composition routes model requests through pi-ai's provider catalogs or through gateways that pi-ai's installed catalog does not describe. The `providers` dictionary is the whole configuration surface: each key is the provider route name a request selects with `GenerateOptions.provider`.
 
-A second instance mounted under the entry id `llm-pi-ai-qianwen` is a managed entry: it serves only its declared routes, skipping settings configuration, sign-in flows, model discovery, and the settings-driven directory. For provider `baoluo-qianwen` it resolves `apiKeyEnv: DSH_QIANWEN_MANAGED_KEY` from the gateway-owned key file named by `DSH_QIANWEN_KEY_FILE` at request time, so the deployment key never enters settings or the credential store.
+The `llm-pi-ai-qianwen` entry serves its declared managed routes. Conversation requests use the gateway credential captured for the turn. Other calls to a managed provider resolve the appropriate gateway key file named by `DSH_QIANWEN_KEY_FILE` or `DSH_QIANWEN_PLAN_KEY_FILE`. The managed entry remains separate from the settings-backed provider directory.
 
 The adapter accepts the LLM service's [request-only user inputs](../llm/README.md#use-this-package) alongside durable history. User identity and attribution do not enter pi-ai content; assistant replay metadata and tool-call correlation remain attached to durable messages.
 

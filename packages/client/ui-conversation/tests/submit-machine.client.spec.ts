@@ -119,6 +119,18 @@ describe('submit-machine: plain × enter', () => {
     expect(m.state.phase).toBe('adjudicating')
   })
 
+  it.each([false, true])('sends literal tool notes with material ids when command claim state is %s', (claimed) => {
+    const m = new SubmitMachine()
+    const claim = claimOf('goal')
+    if (claimed) m.dispatch({ type: 'claim', claim })
+    const draft = `${claim.token}editor note`
+    const attachmentIds = [attachmentId('mode-owned-material')]
+    const composerFocus = { id: 'literal-tool', direct: true, literal: true } as const
+    const fx = m.dispatch({ type: 'enter', mode: 'queue', draft, occurrences: [], quotes: [], attachmentIds, composerFocus })
+    expect(effectAt(fx, 0, 'default-sink').attempt).toMatchObject({ draftSnapshot: draft, attachmentIds, composerFocus })
+    expect(m.state).toEqual({ phase: 'sending' })
+  })
+
   it('leading is judged after trim including newlines', () => {
     const m = new SubmitMachine()
     const fx = m.dispatch({ type: 'enter', mode: 'queue', draft: ' \n /goal x', occurrences: [], quotes: [], attachmentIds: [] })

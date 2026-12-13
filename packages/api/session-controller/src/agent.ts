@@ -12,8 +12,11 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import { readManagedModelRoute } from '@deepseek-ai/dsh-util-values/managed-model-routing'
+import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import {
+  allowedConversationRoute, bindManagedConversationRequest, conversationSelection,
+  readConversationChoices, readManagedConversation, type ManagedConversationBinding,
+} from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import { isSessionListActivity } from './activity.ts'
 import { isSharedFreePoolModel } from './model-choice.ts'
@@ -35,11 +38,64 @@ function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
 }
 
 /** Apply a deployment selection once, before each ordinary conversation turn. */
-function installManagedModelSelection(ctx: Context): void {
-  ctx.on('agent/turn-starting', ({ agent }) => {
-    const route = readManagedModelRoute('conversation')
-    if (route !== undefined) agent.model.select({ provider: route.provider === 'qianwen-plan' ? 'baoluo-qianwen-plan' : 'baoluo-qianwen', model: route.model })
-    else if (agent.model.current()?.provider === 'baoluo-qianwen' || agent.model.current()?.provider === 'baoluo-qianwen-plan') agent.model.select(ctx.agentDefaultModel.currentSelection())
+function installManagedModelSelection(ctx: Context, defaultSelection: () => AgentModelSelection): void {
+  let active: { turn: number; binding: ManagedConversationBinding; provider: string } | { turn: number; error: LlmError } | undefined
+  ctx.on('agent/turn-starting', ({ agent, turn }) => {
+    active = undefined
+    try {
+      const access = readConversationChoices()
+      const choices = access === 'disabled' ? undefined : access
+      const previous = agent.model.current()
+      const retained = choices && allowedConversationRoute(choices, previous)
+      const binding = readManagedConversation(retained ?? choices?.defaultModel)
+      const wasManaged = previous?.provider === 'baoluo-qianwen' || previous?.provider === 'baoluo-qianwen-plan'
+      let replacement: AgentModelSelection | undefined
+      if (binding !== undefined) {
+        const selected = conversationSelection(binding.route)
+        if (retained && previous) agent.model.select(previous)
+        else replacement = selected
+        active = { turn, binding, provider: selected.provider }
+      } else if (wasManaged) {
+        replacement = defaultSelection()
+      }
+      if (replacement) {
+        agent.model.select(replacement)
+        if (access && previous && wasManaged && !sameRoute(previous, replacement)) {
+          ctx.emit('api-session/model-selection-revoked', agent.id, previous, replacement)
+        }
+      }
+    } catch (cause: unknown) {
+      const error = new LlmError('Cannot use the published conversation model. Check the model configuration in BC.', 'INVALID_CONFIG', { cause })
+      active = { turn, error }
+    }
+  })
+  ctx.on('agent/pre-step', ({ turn }, next) => {
+    if (active?.turn === turn && 'error' in active) throw active.error
+    return next()
+  })
+  ctx.on('agent/request', async ({ turn, signal }, next) => {
+    const config = await next()
+    let binding: ManagedConversationBinding | undefined
+    if (active?.turn === turn && 'binding' in active) {
+      if (active.provider === config.provider && active.binding.route.model === config.model) {
+        binding = active.binding
+      } else {
+        // A user can select a different model while a tool step is running.
+        // Bind its published credential before the next request in this turn.
+        const access = readConversationChoices()
+        if (access) {
+          const route = access === 'disabled' ? undefined : allowedConversationRoute(access, config)
+          if (!route) throw new LlmError('The selected conversation model is no longer authorized.', 'INVALID_CONFIG')
+          binding = readManagedConversation(route)
+        }
+      }
+    }
+    bindManagedConversationRequest(signal, binding)
+    return config
+  })
+  ctx.on('agent/turn-stopping', ({ signal }) => {
+    active = undefined
+    bindManagedConversationRequest(signal, undefined)
   })
 }
 
@@ -337,15 +393,18 @@ export class ApiSessionAgentController {
    */
   async composeAgent(presetId: string | undefined): Promise<ApiSessionComposition> {
     const presets = this.ctx.get('agentPresets')
+    const prepare = (agentCtx: Context): void => {
+      installModelSelection(agentCtx)
+      installManagedModelSelection(agentCtx, () => this.ctx.agentDefaultModel.currentSelection())
+    }
     if (presets === undefined) {
-      return { setup: (agentCtx) => { installModelSelection(agentCtx); installManagedModelSelection(agentCtx) } }
+      return { setup: prepare }
     }
     const resolvedId = (await presets.resolve(presetId)).id
     return {
       agentPreset: resolvedId,
       setup: async (agentCtx) => {
-        installModelSelection(agentCtx)
-        installManagedModelSelection(agentCtx)
+        prepare(agentCtx)
         await presets.mount(agentCtx, resolvedId)
       },
     }
@@ -501,7 +560,8 @@ export class ApiSessionAgentController {
    * @returns the same Agent after any selection write.
    */
   private alignReusedBlank(agent: Agent): Agent {
-    const preferred = this.catalogDefault
+    const access = readConversationChoices()
+    const preferred = access === 'disabled' ? undefined : access ? conversationSelection(access.defaultModel) : this.catalogDefault
     if (preferred === undefined || !this.isBlank(agent.session)) return agent
     const current = agent.model.current()
     if (current !== undefined && sameRoute(current, preferred)) return agent
@@ -553,7 +613,7 @@ export class ApiSessionAgentController {
     const configured = this.ctx.agentDefaultModel.currentSelection()
     const preferred = catalog.default
     this.catalogDefault = agentSelection(preferred)
-    this.stableDefault = sameRoute(preferred, configured) ? undefined : this.catalogDefault
+    this.stableDefault = catalog.tenantSelection !== undefined || sameRoute(preferred, configured) ? undefined : this.catalogDefault
     this.catalogHasNonFree = catalog.groups.some(group =>
       group.models.some(model => !isSharedFreePoolModel(model.id)))
   }
@@ -573,6 +633,8 @@ export class ApiSessionAgentController {
    * @returns the stable catalog default, or the configured selection when that default is already stable.
    */
   effectiveSelection(): AgentModelSelection {
+    const access = readConversationChoices()
+    if (access && access !== 'disabled') return conversationSelection(access.defaultModel)
     return this.stableDefault ?? this.ctx.agentDefaultModel.currentSelection()
   }
 

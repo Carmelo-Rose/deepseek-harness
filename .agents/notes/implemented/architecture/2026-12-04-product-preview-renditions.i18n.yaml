@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-04-product-preview-renditions.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-04-product-preview-renditions.md
+/agent-note-product-preview-renditions-stay-on-the-host:
+  en: db7d1c55f393c5b5
+  zh: dcc49425101e23fc
+/agent-note-product-preview-renditions-stay-on-the-host/problem:
+  en: 15f60f6aa959f458
+  zh: aa7602e48f130464
+/agent-note-product-preview-renditions-stay-on-the-host/decision:
+  en: 9f1e50ee24d691ab
+  zh: 42dbbe4008a1efd3
+/agent-note-product-preview-renditions-stay-on-the-host/alternatives-considered:
+  en: 8826e188f316ce22
+  zh: 006dafd9125c2bb1
+/agent-note-product-preview-renditions-stay-on-the-host/consequences:
+  en: 32694021679567a5
+  zh: 684de378ba78a1f8

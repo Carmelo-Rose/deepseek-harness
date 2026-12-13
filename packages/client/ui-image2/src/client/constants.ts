@@ -4,7 +4,7 @@ import {
   IMAGE2_EFFORT_MODELS as MODE_IMAGE2_EFFORT_MODELS,
   IMAGE2_HD_SIZES as MODE_IMAGE2_HD_SIZES,
   IMAGE2_MODEL_CAPABILITIES as MODE_IMAGE2_MODEL_CAPABILITIES,
-  IMAGE2_MODEL_CHOICES as MODE_IMAGE2_MODEL_CHOICES,
+  IMAGE2_ACTIVE_MODEL_CHOICES as MODE_IMAGE2_MODEL_CHOICES,
   IMAGE2_MODEL_DEFAULT_EFFORT as MODE_IMAGE2_MODEL_DEFAULT_EFFORT,
   IMAGE2_MODEL_EFFORT_TIERS as MODE_IMAGE2_MODEL_EFFORT_TIERS,
   IMAGE2_TEMPLATE_TITLE_MAX as MODE_IMAGE2_TEMPLATE_TITLE_MAX,
@@ -69,10 +69,7 @@ export const IMAGE2_MODEL_CHOICES = MODE_IMAGE2_MODEL_CHOICES
 /** The high-definition sizes offered beside the standard option, in menu order. */
 export const IMAGE2_HD_SIZES = MODE_IMAGE2_HD_SIZES
 
-/**
- * Models whose vendor route takes a user-chosen effort tier. Plain
- * `gpt-image-2.5` takes no effort menu.
- */
+/** Models whose vendor route takes a user-chosen effort tier. */
 export const IMAGE2_EFFORT_MODELS = MODE_IMAGE2_EFFORT_MODELS
 
 /**
@@ -109,7 +106,7 @@ export const IMAGE2_MODEL_CAPABILITIES = MODE_IMAGE2_MODEL_CAPABILITIES
 /** The Image2 `conversation.input.left` entry id, and its composer focus token. */
 export const IMAGE2_TOOL_ID = 'image2'
 
-/** The Image2 default: GPT Image 2.5 at standard quality. */
+/** The Image2 default: GPT Image 2.6 at standard (1K) quality. */
 export const IMAGE2_DEFAULT_MODEL = MODE_IMAGE2_DEFAULT_MODEL
 
 /** Trigger-source name owning `@subject` candidates and chips. */

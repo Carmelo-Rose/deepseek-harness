@@ -31,6 +31,15 @@ function file(path: string, source: string): void {
   writeFileSync(path, source)
 }
 
+/** Compare manifest paths when Node omits the `\\?\` prefix `toNamespacedPath` adds.
+ * @param path - a package manifest path from Node or from `toNamespacedPath`.
+ * @returns the path without a Windows namespace prefix.
+ */
+function manifestPath(path: string): string {
+  const prefix = '\\\\?\\'
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path
+}
+
 function fixture() {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-hmr-manifest-')))
   cleanup.push(() => { rmSync(root, { recursive: true, force: true }) })
@@ -377,13 +386,14 @@ describe('package manifest reader parity', { concurrent: false }, () => {
     expect(reader.getPackageScopeConfig(pathToFileURL(source).href).type).toBe('module')
     rmSync(f.manifest)
     f.manifests.invalidate(f.manifest)
-    expect(reader.getPackageScopeConfig(pathToFileURL(source).href)).toMatchObject({
-      exists: true, type: 'commonjs', pjsonPath: toNamespacedPath(enclosing),
-    })
+    const scope = reader.getPackageScopeConfig(pathToFileURL(source).href)
+    expect(scope).toMatchObject({ exists: true, type: 'commonjs' })
+    expect(manifestPath(scope.pjsonPath)).toBe(manifestPath(toNamespacedPath(enclosing)))
     expect(formats.defaultGetFormatWithoutErrors(pathToFileURL(join(f.dir, 'bin', 'tool')))).toBe(
       formats.defaultGetFormatWithoutErrors(pathToFileURL(join(f.root, 'packages', 'tool'))),
     )
-    expect(reader.getNearestParentPackageJSON(source)?.path).toBe(toNamespacedPath(enclosing))
+    const nearest = reader.getNearestParentPackageJSON(source)
+    expect(manifestPath(nearest?.path ?? '')).toBe(manifestPath(toNamespacedPath(enclosing)))
   })
 
   it('stops a scope lookup at a node_modules boundary like Node', () => {
