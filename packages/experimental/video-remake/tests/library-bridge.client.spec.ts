@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import type { DraftAttachmentId, DraftMaterial } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createLatestVideoPicker, roleForLibraryAsset, tagLibraryFile, type RemakeLibraryAsset } from '../src/client/library-bridge.ts'
+import type { DraftMaterial } from '../src/client/draft.ts'
 
 function asset(id: string): RemakeLibraryAsset {
   return {
