@@ -73,6 +73,9 @@
       "path": "../../llm/llm"
     },
     {
+      "path": "../../media/media-library"
+    },
+    {
       "path": "../../preset/agent-preset-registry"
     },
     {

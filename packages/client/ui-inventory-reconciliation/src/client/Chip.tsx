@@ -30,7 +30,8 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
   registerSubmitInterceptor, submit, clear, t, stage }:
   PropsRuntime<'conversation.input.left'> & Copy & InjectFace<InventoryChipInjected>) {
   const input = useRef<HTMLInputElement>(null)
-  const focused = useToolFocus(value => value === INVENTORY_TOOL_ID)
+  const focusedId = useToolFocus(value => value)
+  const focused = focusedId === INVENTORY_TOOL_ID
   const references = useInput(value => value.occurrences)
   const sending = useInput(value => value.phase === 'sending')
   const activate = useCallback(() => { input.current?.click() }, [])
@@ -40,6 +41,8 @@ export function InventoryChip({ registerActivation, inputActions, useInput, useT
     const hasWorkbook = references.some(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
     if (focused !== hasWorkbook) clear()
   }, [clear, focused, references, sending])
+
+  if (focusedId !== null && !focused) return null
 
   return <>
     <ModeChip focused={focused}>

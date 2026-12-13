@@ -640,6 +640,7 @@
     { "path": "./packages/team/tool-agent-team" },
     { "path": "./packages/experimental/liveshare/tsconfig.host.json" },
     { "path": "./packages/media/tool-product-pipeline" },
+    { "path": "./packages/media/media-library" },
     { "path": "./packages/experimental/tool-dewu-bridge" },
     { "path": "./packages/experimental/tool-dewu-sourcing" },
     { "path": "./packages/experimental/tool-luopan" },

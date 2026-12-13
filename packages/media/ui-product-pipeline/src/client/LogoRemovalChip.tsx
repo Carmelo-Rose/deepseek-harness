@@ -148,7 +148,7 @@ export function LogoRemovalChip({
   if (focusedId !== null && !active) return null
   return <>
     <ModeChip focused={active}>
-      <ModeChip.Segment kind="identity" label={t('logo.chip')} icon={<IconFolderOpenOutlineRegular size={16} />}
+      <ModeChip.Segment kind="identity" label={t('logo.chip')} icon={<IconFolderOpenOutlineRegular size={14} />}
         {...active ? {} : { onClick: activate }}>{t('logo.chip')}</ModeChip.Segment>
       {active && <>
         <ModeChip.Segment kind="param" label={t('logo.folder')} icon={<IconFolderOpenOutlineRegular size={14} />}

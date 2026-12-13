@@ -124,8 +124,8 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
       }, { fallback: <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>
         <span className={css.compactLabel}>{t('chip.label')}</span>
       </ModeChip.Segment> })}
-      <Menu open={open === 'model'} portal side="top" listClassName={css.modelMenu} onClose={() => { setOpen(null) }}
-        anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} icon={<IconSparkleRegular className={css.compactGlyph} />}
+      <Menu open={open === 'model'} portal side="top" compact listClassName={css.modelMenu} onClose={() => { setOpen(null) }}
+        anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} icon={<IconSparkleRegular size={14} />}
           onClick={() => { setOpen(open === 'model' ? null : 'model') }}>
           <span className={css.modelLabel}>{settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}</span>
         </ModeChip.Segment>}
@@ -138,7 +138,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
           setOpen(null)
         }} />
       <Menu open={open === 'parameters'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
-        anchor={<ModeChip.Segment kind="param" label={t('composer.settings')} expanded={open === 'parameters'} icon={<IconSlidersTwoOutlineRegular className={css.compactGlyph} />}
+        anchor={<ModeChip.Segment kind="param" label={t('composer.settings')} expanded={open === 'parameters'} icon={<IconSlidersTwoOutlineRegular size={14} />}
           onClick={() => { setOpen(open === 'parameters' ? null : 'parameters') }}>
           <span className={css.summaryLabel}>
             {ratio ?? '—'}<span className={css.summaryResolution}> · {resolution ?? '—'}</span> · {t('composer.seconds', { n: settings.duration })}

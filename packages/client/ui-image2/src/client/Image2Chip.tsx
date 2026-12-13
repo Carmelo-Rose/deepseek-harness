@@ -549,14 +549,14 @@ export function Image2Chip({
             ) : null}
           </span>
           {transparentTemplate ? (
-            <ModeChip.Segment kind="param" label={t('control.quality')} icon={<IconFullscreenOutlineRegular />}>
+            <ModeChip.Segment kind="param" label={t('control.quality')} icon={<IconFullscreenOutlineRegular size={14} />}>
               {t('quality.hd', { size: '4K' })}
             </ModeChip.Segment>
           ) : <QuickMenu
             open={open === 'quality'}
             label={t('control.quality')}
             value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
-            icon={<IconFullscreenOutlineRegular />}
+            icon={<IconFullscreenOutlineRegular size={14} />}
             selectedId={model.quality === 'standard' ? 'standard' : model.size}
             items={[
               ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
@@ -590,7 +590,7 @@ export function Image2Chip({
               open={open === 'edge'}
               label={t('control.edge')}
               value={t(`edge.${edgeMode}`)}
-              icon={<IconSlidersTwoOutlineRegular />}
+              icon={<IconSlidersTwoOutlineRegular size={14} />}
               selectedId={edgeMode}
               items={IMAGE2_EDGE_MODES.map(mode => ({ id: mode, label: t(`edge.${mode}`) }))}
               onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
@@ -660,7 +660,7 @@ export function Image2Chip({
             open={open === 'variants'}
             label={t('control.variants')}
             value={t('control.variants.value', { count: variants })}
-            icon={<IconCopyOutlineRegular />}
+            icon={<IconCopyOutlineRegular size={14} />}
             selectedId={String(variants)}
             items={entitlements.variants.map(count => ({
               id: String(count),
@@ -676,7 +676,7 @@ export function Image2Chip({
           <ModeChip.Segment
             kind="param"
             label={t('control.variants')}
-            icon={<IconCopyOutlineRegular />}
+            icon={<IconCopyOutlineRegular size={14} />}
           >
             {t('control.variants.value', { count: lockedVariants })}
           </ModeChip.Segment>

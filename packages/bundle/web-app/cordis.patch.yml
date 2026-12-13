@@ -81,6 +81,14 @@
     - id: ui-release-notes
       name: '@deepseek-ai/dsh-client-ui-release-notes'
 
+    - id: media-library
+      name: '@deepseek-ai/dsh-media-library'
+      config:
+        sharedRoots: []
+
+    - id: ui-media-library
+      name: '@deepseek-ai/dsh-client-ui-media-library'
+
     - id: message-feedback
       name: '@deepseek-ai/dsh-message-feedback'
       config:

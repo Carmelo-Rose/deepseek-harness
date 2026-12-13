@@ -1155,6 +1155,30 @@ export class Image2ModeService extends TypertRemoteService {
     return removal
   }
 
+  /** Forward admitted reference images to the optional media-library Host service for auto-indexing. */
+  private indexReferenceImages(sessionId: SessionId, references: readonly ImageAttachmentRef[]): void {
+    const mediaLibrary = this.ctx.get('mediaLibrary') as {
+      autoIndexAttachment?: (req: {
+        readonly storage: { readonly kind: 'image-attachment'; readonly ref: ImageAttachmentRef }
+        readonly role?: 'reference'
+        readonly origin?: 'chat-upload'
+        readonly originMeta?: { readonly sessionId?: SessionId }
+      }) => Promise<void>
+    } | undefined
+    if (mediaLibrary?.autoIndexAttachment === undefined) return
+    for (const ref of references) {
+      void mediaLibrary.autoIndexAttachment({
+        storage: { kind: 'image-attachment', ref },
+        role: 'reference',
+        origin: 'chat-upload',
+        originMeta: { sessionId },
+      }).catch((error: unknown) => {
+        // Auto-indexing is best-effort and never blocks image generation.
+        void error
+      })
+    }
+  }
+
   /** Admit and process the source images for the batch logo template. */
   private async generateLogoJobs(
     request: Image2GenerateRequest,
@@ -1174,6 +1198,7 @@ export class Image2ModeService extends TypertRemoteService {
       if (part.type !== 'image') throw new Error('image2: expected an image attachment')
       return part.attachment
     })
+    this.indexReferenceImages(request.sessionId, references)
     await this.recordInspiration(inspiration)
     // Each stored Image2 job has at most eight slots. Several jobs still come
     // from one submit, and the shared gallery can select across their cards.
@@ -1290,6 +1315,7 @@ export class Image2ModeService extends TypertRemoteService {
       : resolveSelection(request.model, this.entitlements)
     const references = await this.admitImages(request.images, request.slotMasterCount)
     signal?.throwIfAborted()
+    this.indexReferenceImages(request.sessionId, references)
     return this.startJob({
       session,
       sessionId: request.sessionId,
