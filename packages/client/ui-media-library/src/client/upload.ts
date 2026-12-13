@@ -31,14 +31,15 @@ export async function uploadMediaFiles(
   } = {},
 ): Promise<readonly UploadFileOutcome[]> {
   const base = options.baseUrl ?? ''
-  const results: UploadFileOutcome[] = new Array(files.length)
+  const results = new Array<UploadFileOutcome>(files.length)
   let nextIndex = 0
 
   async function worker(): Promise<void> {
     while (true) {
       const idx = nextIndex++
       if (idx >= files.length) return
-      const file = files[idx]!
+      const file = files[idx]
+      if (file === undefined) continue
       try {
         const params = new URLSearchParams({
           name: file.name || 'upload',

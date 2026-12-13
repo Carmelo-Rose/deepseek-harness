@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import type {} from '@deepseek-ai/dsh-client-ui-generate-video/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { ILayout, MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -150,7 +150,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
   }
 
   let unsubLayout: (() => void) | undefined
-  let boundLayout: ReturnType<Context['get']> | undefined
+  let boundLayout: ILayout | undefined
   const syncLayoutWatch = (): void => {
     const layout = ctx.get('layout')
     if (layout === boundLayout) return

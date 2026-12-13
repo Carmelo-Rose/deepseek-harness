@@ -275,7 +275,7 @@ export function apply(ctx: Context): void {
       }
       await handler(payloads)
     },
-    readDragAsset: (transfer) => readDraggedMediaAsset(transfer),
+    readDragAsset: transfer => readDraggedMediaAsset(transfer),
     setSessionSlotMode: (sessionId, mode) => {
       remakeModes.set(sessionId, mode)
       return () => {
@@ -285,8 +285,8 @@ export function apply(ctx: Context): void {
   }
 
   const panel: MediaLibraryPanelFace = {
-    list: (query) => readRemote<MediaListResult>(ctx.remote.mediaLibrary.list(query)),
-    browse: (request) => readRemote(ctx.remote.mediaLibrary.browse(request)),
+    list: query => readRemote<MediaListResult>(ctx.remote.mediaLibrary.list(query)),
+    browse: request => readRemote(ctx.remote.mediaLibrary.browse(request)),
     sources: async () => await readRemote(ctx.remote.mediaLibrary.sources()) ?? [],
     collections: async () => await readRemote(ctx.remote.mediaLibrary.listCollections()) ?? [],
     update: async (req) => {
@@ -347,7 +347,7 @@ export function apply(ctx: Context): void {
       anchor.download = 'media-library.zip'
       anchor.click()
     },
-    subscribe: (listener) => ctx.remote.$on('media-library/changed', () => { listener() }),
+    subscribe: listener => ctx.remote.$on('media-library/changed', () => { listener() }),
   }
 
   ctx.provide('mediaLibrary', service)
@@ -383,7 +383,7 @@ export function apply(ctx: Context): void {
     id: 'media-library.picker',
     locale: 'media-library',
     inject: () => ({
-      toggleFavorite: panel.toggleFavorite,
+      toggleFavorite: (asset: MediaAssetRecord) => panel.toggleFavorite(asset),
       uploadFiles: async (files: readonly File[]) => { await panel.upload(files) },
       openFullPage: () => { service.openPanel() },
       hooks: {
@@ -435,7 +435,7 @@ export function apply(ctx: Context): void {
 
   ctx.effect(() => ctx.on('sidebar/panel-activate', (id) => {
     if (id !== MEDIA_LIBRARY_PANEL_ID) return undefined
-    const activePanelId = ctx.layout.panelInfo?.getSnapshot().activePanelId ?? null
+    const activePanelId = ctx.layout.panelInfo.getSnapshot().activePanelId ?? null
     if (activePanelId !== null) {
       const handler = panelPickerHandlers.get(activePanelId)
       if (handler === undefined) return undefined

@@ -479,7 +479,7 @@ export function RemakeStudioPanel({
   const sessionFace = activeSessionId === null ? undefined : resolveSession(activeSessionId)
 
   const draft = useSyncExternalStore(
-    useCallback((listener) => sessionFace?.state.subscribe(listener) ?? NOOP_UNSUBSCRIBE, [sessionFace]),
+    useCallback(listener => sessionFace?.state.subscribe(listener) ?? NOOP_UNSUBSCRIBE, [sessionFace]),
     () => sessionFace?.state.getSnapshot() ?? EMPTY_DRAFT,
     () => EMPTY_DRAFT,
   )

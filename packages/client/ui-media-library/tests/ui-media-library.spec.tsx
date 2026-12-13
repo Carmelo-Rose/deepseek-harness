@@ -63,21 +63,31 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
   it('renders AssetCard in remake mode with favorite toggle and slot buttons', () => {
     const onUse = vi.fn()
     const onFav = vi.fn()
-    render(
+    let asset: MediaAssetRecord = { ...sampleImage, favorite: false, pinnedSubject: false }
+    const renderCard = (): React.ReactElement => (
       <AssetCard
-        asset={sampleImage}
+        asset={asset}
         fit="contain"
         remakeMode="both"
         t={t}
         onUse={onUse}
         onToggleFavorite={onFav}
-      />,
+      />
     )
+    const view = render(renderCard())
     expect(screen.getByText('autumn-hat.png')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '设为常用' }))
-    expect(onFav).toHaveBeenCalledWith(sampleImage)
+    expect(onFav).toHaveBeenCalledWith(asset)
+    asset = { ...asset, favorite: true }
+    view.rerender(renderCard())
+    expect(screen.getByRole('button', { name: '取消常用' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '取消常用' }))
+    expect(onFav).toHaveBeenNthCalledWith(2, asset)
+    asset = { ...asset, favorite: false }
+    view.rerender(renderCard())
+    expect(screen.getByRole('button', { name: '设为常用' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '人像' }))
-    expect(onUse).toHaveBeenCalledWith(sampleImage, 'person')
+    expect(onUse).toHaveBeenCalledWith(asset, 'person')
   })
 
   it('renders minimalist MediaLibraryPage with tabs, time groups, filter menu, batch pill, and preview modal', () => {

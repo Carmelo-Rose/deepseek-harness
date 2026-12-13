@@ -117,7 +117,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   ) {}
 
   /** Load all persisted records from the storage domain into memory indices. */
-  async load(): Promise<void> {
+  load(): Promise<void> {
     this.assets.clear()
     this.byContentKey.clear()
     this.collections.clear()
@@ -133,6 +133,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     for (const [, entry] of this.domain.table('dismissed').entries()) {
       this.dismissed.add(entry.contentKey)
     }
+    return Promise.resolve()
   }
 
   /** @inheritdoc */
@@ -155,8 +156,8 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   }
 
   /** @inheritdoc */
-  async get(id: MediaAssetId): Promise<MediaAssetRecord | undefined> {
-    return this.assets.get(id)
+  get(id: MediaAssetId): Promise<MediaAssetRecord | undefined> {
+    return Promise.resolve(this.assets.get(id))
   }
 
   /** Look up one indexed asset by its deduplication content key. */
@@ -249,7 +250,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   }
 
   /** @inheritdoc */
-  async list(query: MediaListQuery = {}): Promise<MediaListResult> {
+  list(query: MediaListQuery = {}): Promise<MediaListResult> {
     const allItems = [...this.assets.values()]
     const counts = this.computeCounts(allItems)
     const search = query.query?.trim().toLowerCase() ?? ''
@@ -299,12 +300,12 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     const page = filtered.slice(offset, offset + limit)
     const nextCursor = offset + page.length < filtered.length ? String(offset + page.length) : undefined
 
-    return {
+    return Promise.resolve({
       items: page,
       ...nextCursor === undefined ? {} : { nextCursor },
       total: filtered.length,
       counts,
-    }
+    })
   }
 
   /** Update mutable fields of one personal asset. */

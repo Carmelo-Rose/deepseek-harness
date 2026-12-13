@@ -117,7 +117,7 @@ export class MediaLibraryService extends TypertRemoteService {
         personal: this.personal,
         thumbCache: this.thumbCache,
         getSource: (id: MediaSourceId) => this.sourcesMap.get(id),
-        notifyChanged: (reason: MediaLibraryChangedEvent['reason']) => this.emitChanged(reason),
+        notifyChanged: (reason: MediaLibraryChangedEvent['reason']) => { this.emitChanged(reason) },
       }
       scope.effect(() => connection.fetch.register({
         path: '/api/media-library/content',
@@ -167,7 +167,7 @@ export class MediaLibraryService extends TypertRemoteService {
     }
 
     if (this.resolvedConfig.backfillOnStart) {
-      const globalState = await this.domain.global.get()
+      const globalState = this.domain.global.get()
       if (globalState.backfillVersion < CURRENT_BACKFILL_VERSION) {
         void this.runBackfill().catch(() => undefined)
       }
@@ -300,7 +300,7 @@ export class MediaLibraryService extends TypertRemoteService {
         kind: kindFromMediaType(storage.mediaType),
         role: req.role ?? 'general',
         origin: req.origin ?? 'chat-upload',
-        name: req.name ?? storage.ref.name ?? `file-${storage.ref.attachmentId.slice(0, 8)}`,
+        name: req.name ?? storage.ref.name,
         mediaType: storage.mediaType,
         bytes: storage.ref.bytes,
         contentKey: `file:${storage.ref.attachmentId}`,
@@ -346,7 +346,7 @@ export class MediaLibraryService extends TypertRemoteService {
         kind: kindFromMediaType(storage.mediaType),
         role: req.role ?? 'general',
         origin: req.origin ?? 'manual-upload',
-        name: req.name ?? storage.ref.name ?? `file-${storage.ref.attachmentId.slice(0, 8)}`,
+        name: req.name ?? storage.ref.name,
         mediaType: storage.mediaType,
         bytes: storage.ref.bytes,
         contentKey: `file:${storage.ref.attachmentId}`,
@@ -500,13 +500,14 @@ export class MediaLibraryService extends TypertRemoteService {
     if (persistence?.list !== undefined && persistence.open !== undefined) {
       const sessions = await persistence.list().catch(() => [])
       const slice = sessions.slice(0, this.resolvedConfig.backfillMaxSessions)
+      const isAborted = (): boolean => this.lifecycle.signal.aborted
       for (const entry of slice) {
-        if (this.lifecycle.signal.aborted) break
+        if (isAborted()) break
         scannedSessions++
         const loaded = await persistence.open(entry.id).catch(() => undefined)
         const events = loaded?.events ?? []
         for (const event of events) {
-          if (this.lifecycle.signal.aborted) break
+          if (isAborted()) break
           const candidates = extractMediaFromSessionEvent(
             entry.id as NonNullable<MediaAssetRecord['originMeta']>['sessionId'] & string,
             event,

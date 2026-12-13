@@ -358,7 +358,7 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
         '10px',
         css.morphGhost,
       )
-      if (ghost !== null && destRect !== undefined) {
+      if (ghost !== null) {
         const seq = ++morphSeqRef.current
         hiddenStageElRef.current = fromEl
         hiddenCardElRef.current = destCard
@@ -480,7 +480,7 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
   const handleCopyPrompt = (): void => {
     const prompt = asset.originMeta?.prompt
     if (!prompt) return
-    if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined) {
+    if (typeof navigator !== 'undefined' && 'clipboard' in navigator) {
       void navigator.clipboard.writeText(prompt).catch(() => {})
     }
     setCopiedPrompt(true)

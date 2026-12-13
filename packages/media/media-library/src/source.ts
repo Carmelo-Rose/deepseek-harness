@@ -68,9 +68,12 @@ const AUDIO_EXTENSIONS: Readonly<Record<string, string>> = {
  */
 export function mediaTypeFromFilename(filename: string): { readonly mediaType: string; readonly kind: MediaAssetKind } | undefined {
   const ext = path.extname(filename).toLowerCase()
-  if (ext in IMAGE_EXTENSIONS) return { mediaType: IMAGE_EXTENSIONS[ext]!, kind: 'image' }
-  if (ext in VIDEO_EXTENSIONS) return { mediaType: VIDEO_EXTENSIONS[ext]!, kind: 'video' }
-  if (ext in AUDIO_EXTENSIONS) return { mediaType: AUDIO_EXTENSIONS[ext]!, kind: 'audio' }
+  const imageMediaType = IMAGE_EXTENSIONS[ext]
+  if (imageMediaType !== undefined) return { mediaType: imageMediaType, kind: 'image' }
+  const videoMediaType = VIDEO_EXTENSIONS[ext]
+  if (videoMediaType !== undefined) return { mediaType: videoMediaType, kind: 'video' }
+  const audioMediaType = AUDIO_EXTENSIONS[ext]
+  if (audioMediaType !== undefined) return { mediaType: audioMediaType, kind: 'audio' }
   return undefined
 }
 

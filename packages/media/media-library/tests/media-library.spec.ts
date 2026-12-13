@@ -5,7 +5,14 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import type { AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import AttachmentStore, {
+  type AttachmentId,
+  type FileAttachmentRef,
+  type ImageAttachmentLimits,
+  type ImageAttachmentRef,
+  type SaveImageAttachment,
+  type StoredImageAttachment,
+} from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import StorageHub from '@deepseek-ai/dsh-storage'
 import * as storageDomain from '@deepseek-ai/dsh-storage-domain'
@@ -18,10 +25,49 @@ import {
   extractMediaFromSessionEvent,
   mediaLibraryDomainSpec,
   resolveMediaLibraryConfig,
-  type MediaAssetId,
   type MediaSourceId,
 } from '../src/index.ts'
 import { handleContentRequest, handleUploadRequest, handleZipRequest } from '../src/http-routes.ts'
+
+/** Typed route-test attachment backend; image operations are outside these file-route cases. */
+class TestAttachmentStore extends AttachmentStore {
+  readonly imageLimits: ImageAttachmentLimits = {
+    maxImageBytes: 1_048_576,
+    maxImagesPerMessage: 20,
+    maxMessageImageBytes: 20_971_520,
+    maxImagePixels: 40_000_000,
+    maxImageDimension: 16_000,
+    mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+  }
+
+  constructor(
+    ctx: Context,
+    private readonly fileRef: FileAttachmentRef,
+    private readonly filePath: string,
+  ) {
+    super(ctx)
+  }
+
+  override fileHostPath(ref: FileAttachmentRef): string | undefined {
+    return ref.attachmentId === this.fileRef.attachmentId ? this.filePath : undefined
+  }
+
+  override async saveFile(): Promise<FileAttachmentRef> {
+    return this.fileRef
+  }
+
+  async validateImage(_input: SaveImageAttachment): Promise<void> {
+    throw new Error('Image operations are not used by file-route tests')
+  }
+
+  async saveImage(_input: SaveImageAttachment): Promise<ImageAttachmentRef> {
+    throw new Error('Image operations are not used by file-route tests')
+  }
+
+  async readImage(_ref: ImageAttachmentRef): Promise<StoredImageAttachment> {
+    throw new Error('Image operations are not used by file-route tests')
+  }
+}
 
 async function createTestPng(width = 8, height = 8): Promise<Buffer> {
   return sharp({
@@ -314,11 +360,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
         storage: { kind: 'file-attachment', ref: fileRef, mediaType: 'video/mp4' },
       }, 'explicit')
 
-      const fakeAttachments = {
-        fileHostPath: () => filePath,
-        imageHostPath: () => undefined,
-        saveFile: async () => fileRef,
-      } as Parameters<typeof handleContentRequest>[1]['attachments']
+      const fakeAttachments = new TestAttachmentStore(ctx, fileRef, filePath)
 
       const deps = {
         config,
@@ -357,7 +399,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       expect(uploadJson.deduplicated).toBe(true)
 
       // ZIP
-      const zipReq = new Request(`http://localhost/api/media-library/zip?ids=${saved!.item.id as MediaAssetId}`)
+      const zipReq = new Request(`http://localhost/api/media-library/zip?ids=${saved!.item.id}`)
       const zipRes = await handleZipRequest(zipReq, deps)
       expect(zipRes.status).toBe(200)
       expect(zipRes.headers.get('content-type')).toBe('application/zip')

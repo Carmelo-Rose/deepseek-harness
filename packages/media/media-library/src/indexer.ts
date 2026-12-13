@@ -114,7 +114,7 @@ function fileUpsert(
     kind: kindFromMediaType(mediaType),
     role,
     origin,
-    name: options.name ?? ref.name ?? `file-${ref.attachmentId.slice(0, 8)}`,
+    name: options.name ?? ref.name,
     mediaType,
     bytes: ref.bytes,
     ...options.durationSeconds === undefined ? {} : { durationSeconds: options.durationSeconds },
@@ -165,7 +165,7 @@ export function extractMediaFromSessionEvent(
       } else if (part.type === 'file') {
         const ref = asFileRef(part.attachment)
         if (ref === undefined) continue
-        const inferred = ref.name !== undefined ? mediaTypeFromFilename(ref.name) : undefined
+        const inferred = mediaTypeFromFilename(ref.name)
         const mediaType = inferred?.mediaType ?? 'application/octet-stream'
         const kind = inferred?.kind ?? 'file'
         if (kind === 'image' || kind === 'video' || kind === 'audio' || config.autoIndexChatDocuments) {
@@ -246,7 +246,8 @@ export function extractMediaFromSessionEvent(
       ? data.durationSeconds
       : (typeof data.duration === 'number' ? data.duration : undefined)
 
-    const contentParts = Array.isArray(data.content) ? data.content : []
+    const rawContent: unknown = data.content
+    const contentParts: readonly unknown[] = Array.isArray(rawContent) ? rawContent : []
     const explicitOutputRef = data.status === 'succeeded' ? asFileRef(data.video ?? data.output) : undefined
     let fallbackOutputRef: FileAttachmentRef | undefined
     if (event.type === 'video/generation' && data.status === 'succeeded' && explicitOutputRef === undefined) {
@@ -254,7 +255,7 @@ export function extractMediaFromSessionEvent(
         const part = contentParts[i]
         if (!isRecord(part) || part.type !== 'file') continue
         const ref = asFileRef(part.attachment)
-        if (ref !== undefined && !(ref.name ?? '').endsWith('native.mp4')) {
+        if (ref !== undefined && !ref.name.endsWith('native.mp4')) {
           fallbackOutputRef = ref
           break
         }
@@ -265,7 +266,7 @@ export function extractMediaFromSessionEvent(
 
     // Only index the final delivered video attachment; never intermediate unmixed native.mp4.
     if (data.status === 'succeeded' && finalVideoRef !== undefined) {
-      const name = finalVideoRef.name ?? `video-${(jobId ?? finalVideoRef.attachmentId).slice(0, 8)}.mp4`
+      const name = finalVideoRef.name
       if (!name.endsWith('native.mp4')) {
         out.push(fileUpsert(finalVideoRef, 'video/mp4', 'video-output', 'output', {
           name,
@@ -299,9 +300,9 @@ export function extractMediaFromSessionEvent(
       } else if (part.type === 'file') {
         const ref = asFileRef(part.attachment)
         if (ref === undefined || ref.attachmentId === outputAttachmentId) continue
-        const rawName = ref.name ?? ''
+        const rawName = ref.name
         if (rawName.endsWith('native.mp4')) continue
-        const inferred = ref.name !== undefined ? mediaTypeFromFilename(ref.name) : undefined
+        const inferred = mediaTypeFromFilename(ref.name)
         const mediaType = inferred?.mediaType ?? 'video/mp4'
         out.push(fileUpsert(ref, mediaType, 'video-input', 'footage', { sessionId, jobId, createdAt }))
       }

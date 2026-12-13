@@ -43,23 +43,23 @@ export interface MediaLibraryPanelFace {
    * @param query - view, filters, and page cursor.
    * @returns the page, or undefined when the Host call fails.
    */
-  list(query: MediaListQuery): Promise<MediaListResult | undefined>
+  list: (query: MediaListQuery) => Promise<MediaListResult | undefined>
   /**
    * Browse one readonly shared directory.
    * @param request - source, relative path, and page cursor.
    * @returns the directory page, or undefined when the Host call fails.
    */
-  browse(request: MediaBrowseRequest): Promise<MediaBrowseResult | undefined>
+  browse: (request: MediaBrowseRequest) => Promise<MediaBrowseResult | undefined>
   /**
    * List registered sources, including shared directories.
    * @returns sources, or an empty list when the Host call fails.
    */
-  sources(): Promise<readonly MediaSourceInfo[]>
+  sources: () => Promise<readonly MediaSourceInfo[]>
   /**
    * List personal collections.
    * @returns collections, or an empty list when the Host call fails.
    */
-  collections(): Promise<readonly MediaCollectionRecord[]>
+  collections: () => Promise<readonly MediaCollectionRecord[]>
   /**
    * Apply a metadata patch to one personal asset.
    * @param req - asset id and fields to replace.
@@ -90,7 +90,14 @@ export interface MediaLibraryPanelFace {
    * @param files - files chosen or dropped on the page.
    * @param options - optional collection or subject-pinning target.
    */
-  upload(files: readonly File[], options?: { readonly collectionId?: MediaCollectionId; readonly favorite?: boolean; readonly pinnedSubject?: boolean }): Promise<void>
+  upload(
+    files: readonly File[],
+    options?: {
+      readonly collectionId?: MediaCollectionId
+      readonly favorite?: boolean
+      readonly pinnedSubject?: boolean
+    },
+  ): Promise<void>
   /**
    * Download the selected personal assets as one ZIP.
    * @param ids - asset ids to pack.
@@ -101,7 +108,7 @@ export interface MediaLibraryPanelFace {
    * @param listener - called after a library change event.
    * @returns disposer for the subscription.
    */
-  subscribe(listener: () => void): () => void
+  subscribe: (listener: () => void) => () => void
 }
 
 /** Props composed by the main-panel registration. */
@@ -206,7 +213,20 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
     setCursor(undefined)
     setSelectedIds(new Set())
     void reloadRef.current(false)
-  }, [view, collectionId, sharedSourceId, sharedPath, debouncedSearch, kind, role, sort, props.list, props.browse, props.sources, props.collections])
+  }, [
+    view,
+    collectionId,
+    sharedSourceId,
+    sharedPath,
+    debouncedSearch,
+    kind,
+    role,
+    sort,
+    props.list,
+    props.browse,
+    props.sources,
+    props.collections,
+  ])
 
   useEffect(() => props.subscribe(() => { void reloadRef.current(false) }), [props.subscribe])
 

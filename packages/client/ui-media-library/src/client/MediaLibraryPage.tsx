@@ -92,7 +92,15 @@ export interface MediaLibraryPageProps {
   readonly onToggleFavorite: (asset: MediaAssetRecord) => void
   readonly onUseAsset?: (asset: MediaAssetRecord) => void
   readonly onImportAsset: (asset: MediaAssetRecord) => void
-  readonly onUpdateAsset: (id: MediaAssetId, patch: { readonly name?: string; readonly role?: MediaAssetRole; readonly pinnedSubject?: boolean; readonly note?: string }) => void
+  readonly onUpdateAsset: (
+    id: MediaAssetId,
+    patch: {
+      readonly name?: string
+      readonly role?: MediaAssetRole
+      readonly pinnedSubject?: boolean
+      readonly note?: string
+    },
+  ) => void
   readonly onRemoveAssets: (ids: readonly MediaAssetId[]) => void
   readonly onDownloadZip: (ids: readonly MediaAssetId[]) => void
 }
@@ -181,10 +189,11 @@ function distributeMasonryColumns(
 
   for (const asset of groupItems) {
     const aspect = resolveAssetAspect(asset, measured)
-    let shortest = cols[0]!
-    for (let idx = 1; idx < cols.length; idx++) {
-      if (cols[idx]!.height < shortest.height) shortest = cols[idx]!
+    let shortest: typeof cols[number] | undefined
+    for (const column of cols) {
+      if (shortest === undefined || column.height < shortest.height) shortest = column
     }
+    if (shortest === undefined) continue
     shortest.items.push({ asset, aspect })
     shortest.height += 1 / aspect
   }
@@ -228,7 +237,8 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
     () => sources.filter(s => s.scope === 'shared-readonly'),
     [sources],
   )
-  const isSharedMode = props.activeSharedSourceId !== undefined
+  const activeSharedSourceId = props.activeSharedSourceId
+  const isSharedMode = activeSharedSourceId !== undefined
   const activeSharedSource = useMemo(
     () => sharedSources.find(s => s.id === props.activeSharedSourceId),
     [props.activeSharedSourceId, sharedSources],
@@ -300,10 +310,20 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [detailAsset, filterOpen, pendingRemoveIds, selectionActive, props.multiSelect, props.onClearSelection, props.onToggleMultiSelect, props.onToggleSelectId, props.selectedIds])
+  }, [
+    detailAsset,
+    filterOpen,
+    pendingRemoveIds,
+    selectionActive,
+    props.multiSelect,
+    props.onClearSelection,
+    props.onToggleMultiSelect,
+    props.onToggleSelectId,
+    props.selectedIds,
+  ])
 
   const handleMeasureAspect = useCallback((assetId: MediaAssetId, ratio: number) => {
-    setMeasuredRatios((current) => (current[assetId] === ratio ? current : { ...current, [assetId]: ratio }))
+    setMeasuredRatios(current => current[assetId] === ratio ? current : { ...current, [assetId]: ratio })
   }, [])
 
   const getCardElement = useCallback(
@@ -564,7 +584,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
 
   const parentSharedPath = sharedSegments.length <= 1
     ? ''
-    : sharedSegments[sharedSegments.length - 2]!.path
+    : sharedSegments.at(-2)?.path ?? ''
 
   const pendingSingleName = pendingRemoveIds?.length === 1
     ? items.find(item => item.id === pendingRemoveIds[0])?.name
@@ -718,7 +738,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
                   }}
                 />
               )}
-              {PRIMARY_VIEW_KEYS.map(v => {
+              {PRIMARY_VIEW_KEYS.map((v) => {
                 const active = !isSharedMode && props.activeCollectionId === undefined && props.view === v
                 const count = viewCount(props.counts, v)
                 return (
@@ -737,7 +757,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
                   </button>
                 )
               })}
-              {sharedSources.map(src => {
+              {sharedSources.map((src) => {
                 const active = props.activeSharedSourceId === src.id
                 const tabKey = `shared:${src.id}`
                 return (
@@ -799,12 +819,12 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
           )}
         </div>
 
-        {isSharedMode && sharedSegments.length > 0 && props.activeSharedSourceId !== undefined && (
+        {activeSharedSourceId !== undefined && sharedSegments.length > 0 && (
           <div className={css.breadcrumbRow}>
             <button
               type="button"
               className={css.breadcrumbBack}
-              onClick={() => { props.onSelectSharedSource(props.activeSharedSourceId!, parentSharedPath) }}
+              onClick={() => { props.onSelectSharedSource(activeSharedSourceId, parentSharedPath) }}
             >
               <IconChevronLeftOutlineRegular size={13} />
               <span>{t('mediaLibrary.shared.back')}</span>
@@ -812,7 +832,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
             <button
               type="button"
               className={css.breadcrumbLink}
-              onClick={() => { props.onSelectSharedSource(props.activeSharedSourceId!, '') }}
+              onClick={() => { props.onSelectSharedSource(activeSharedSourceId, '') }}
             >
               {activeSharedSource?.label ?? t('mediaLibrary.nav.shared')}
             </button>
@@ -825,7 +845,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
                   <button
                     type="button"
                     className={css.breadcrumbLink}
-                    onClick={() => { props.onSelectSharedSource(props.activeSharedSourceId!, seg.path) }}
+                    onClick={() => { props.onSelectSharedSource(activeSharedSourceId, seg.path) }}
                   >
                     {seg.label}
                   </button>
