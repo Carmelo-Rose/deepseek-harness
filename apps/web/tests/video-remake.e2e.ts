@@ -59,6 +59,7 @@ it('updates a submitted remake in its original conversation until the operator s
         let unread: { jobId: string; sessionId: SessionId; seq: number } | undefined
         let previewAvailable = true
         let classificationFails = false
+        let classificationRole: 'person' | 'product' = 'person'
         let holdClassification = false
         let classificationHeld = false
         let releaseClassification = (): void => {}
@@ -71,7 +72,7 @@ it('updates a submitted remake in its original conversation until the operator s
         await page.route('**/api/remake-image-classification', async (route) => {
           if (holdClassification) await new Promise<void>((resolve) => { classificationHeld = true; releaseClassification = resolve })
           if (classificationFails) await route.fulfill({ status: 503, json: { error: 'unavailable' } })
-          else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
+          else await route.fulfill({ json: { role: classificationRole } }).catch(() => { /* The user may cancel the request. */ })
         })
         const notify = (
           stage: 'submitted' | 'updated' | 'started' | 'delivered' | 'rejected' | 'cancelled' | 'reply',
@@ -305,7 +306,6 @@ it('updates a submitted remake in its original conversation until the operator s
         const product = await studio.getByRole('tab', { name: 'Replace product', exact: true }).boundingBox()
         const both = await studio.getByRole('tab', { name: 'Replace person and product', exact: true }).boundingBox()
         expect(product?.height).toBe(both?.height)
-        const materials = page.locator('[data-composer-card]').getByRole('group', { name: 'Remake materials' })
         await studioSlot('person').getByRole('button', { name: 'Person photos', exact: true }).waitFor()
         await uploadStudioSlot('source', 'picked-video.mp4', 'video/mp4', Buffer.from('video'))
         await uploadStudioSlot('person', 'picked-person.png', 'image/png', pixel)
@@ -313,20 +313,6 @@ it('updates a submitted remake in its original conversation until the operator s
         await expect.poll(() => studioSlot('person').getByRole('button').getAttribute('title')).toContain('picked-person.png')
         expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
         await studioSlot('person').getByRole('button', { name: 'Remove Person photos', exact: true }).click()
-        await writeFile(join(scaffold.workspaceCwd, 'internal.png'), pixel)
-        await page.locator('[data-sidebar-right-expand]').click()
-        const column = page.locator('[data-rightbar-col]')
-        await column.locator('[data-sidebar-right-guide-entry="files"]').click()
-        await column.locator('[data-files-state="tree"]').waitFor({ state: 'visible' })
-        await column.locator('[data-files-reload]').click()
-        await column.locator('[data-files-entry="file"]').getByRole('button', { name: 'internal.png', exact: true }).click()
-        const internalImage = column.getByRole('img', { name: 'Image preview: internal.png', exact: true })
-        await internalImage.waitFor({ state: 'visible' })
-        await internalImage.dragTo(studioSlot('product'))
-        await expect.poll(() => studioSlot('product').getByRole('button').getAttribute('title')).toContain('internal.png')
-        expect(await page.getByRole('group', { name: 'Pending attachments' }).count()).toBe(0)
-        await studioSlot('product').getByRole('button', { name: 'Remove Product images', exact: true }).click()
-        await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
         const dropFile = async (target: ReturnType<Page['locator']>, name: string, type: string): Promise<void> => {
           await target.evaluate((element, file) => {
             const transfer = new DataTransfer()
@@ -346,12 +332,28 @@ it('updates a submitted remake in its original conversation until the operator s
         classificationFails = false
         await studio.getByRole('button', { name: 'Retry identification' }).click()
         await expect.poll(() => studioSlot('person').getByRole('button').getAttribute('title')).toContain('drop-person.png')
-        await compareOrRefreshGolden(fileURLToPath(new URL('./expected/video-remake-drop.expected.md', import.meta.url)),
-          await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd), mode)
-        await materials.getByRole('button', { name: 'Move to product images' }).click()
+        await studio.getByRole('button', { name: 'Swap product and person images', exact: true }).click()
         expect(await studioSlot('product').getByRole('button').getAttribute('title')).toContain('drop-person.png')
-        await materials.getByRole('button', { name: 'Move to person photos' }).click()
+        expect(await studioSlot('person').getByRole('button').getAttribute('title')).toContain('drop-product.png')
+        await studio.getByRole('button', { name: 'Swap product and person images', exact: true }).click()
+        expect(await studioSlot('product').getByRole('button').getAttribute('title')).toContain('drop-product.png')
         expect(await studioSlot('person').getByRole('button').getAttribute('title')).toContain('drop-person.png')
+
+        await studio.getByRole('button', { name: 'Browse Library', exact: true }).click()
+        const libraryPicker = page.getByRole('dialog', { name: 'Library', exact: true })
+        await libraryPicker.waitFor({ state: 'visible' })
+        const uploadChooser = page.waitForEvent('filechooser')
+        await libraryPicker.getByRole('button', { name: 'Upload files', exact: true }).click()
+        await (await uploadChooser).setFiles({ name: 'library-product.png', mimeType: 'image/png', buffer: pixel })
+        const libraryAsset = libraryPicker.getByRole('button', { name: 'library-product.png', exact: true })
+        await libraryAsset.waitFor({ state: 'visible' })
+        classificationRole = 'product'
+        await libraryAsset.click()
+        await libraryPicker.getByRole('button', { name: 'Add to remake', exact: true }).click()
+        await expect.poll(() => studioSlot('product').getByRole('button').getAttribute('title')).toContain('library-product.png')
+        expect(await studioSlot('source').getByRole('button').getAttribute('title')).toContain('drop-video.mp4')
+        expect(await studioSlot('person').getByRole('button').getAttribute('title')).toContain('drop-person.png')
+        classificationRole = 'person'
         holdClassification = true
         await dropFile(studio, 'cancelled.png', 'image/png')
         await studio.locator('[data-status="classifying"] [title="cancelled.png"]').waitFor()
@@ -649,6 +651,56 @@ it('updates a submitted remake in its original conversation until the operator s
     await rm(root, { force: true, recursive: true })
   }
 }, 120_000)
+
+it('keeps the legacy composer snapshot stable while preparing files in Studio', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-web-video-remake-snapshot-'))
+  const overlay = join(root, 'video-remake.overlay.yml')
+  try {
+    await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
+    const videoModels = fileURLToPath(new URL('./video-models.overlay.yml', import.meta.url))
+    const scaffold = await launchWebScaffold({ extraOverlayPath: [overlay, videoModels], extraInstallAnchors: [workspacePackage] })
+    try {
+      const browser = await chromium.launch()
+      try {
+        const page = await newEnglishPage(browser)
+        await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video workspace')
+        await page.goto(scaffold.authenticatedUrl)
+        const enableVideo = page.getByRole('button', { name: 'Open video generation', exact: true })
+        if (await enableVideo.isVisible()) await enableVideo.click()
+        else {
+          await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
+          await page.getByRole('menuitem', { name: 'Generate video', exact: true }).click()
+        }
+        await page.getByRole('button', { name: 'Generate video', exact: true }).click()
+        await page.getByRole('menuitem', { name: 'Video remake', exact: true }).click()
+        const studio = page.locator('[data-remake-studio]')
+        await studio.waitFor({ state: 'visible' })
+        await studio.getByRole('tab', { name: 'Replace person and product', exact: true }).click()
+        const slot = (role: 'source' | 'product' | 'person') => studio.locator(`[data-remake-role="${role}"]`)
+        await slot('source').locator('input[type="file"]').setInputFiles({
+          name: 'drop-video.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video'),
+        })
+        await slot('product').locator('input[type="file"]').setInputFiles({
+          name: 'drop-product.png', mimeType: 'image/png', buffer: await readFile(imageFixture),
+        })
+        await slot('person').locator('input[type="file"]').setInputFiles({
+          name: 'drop-person.png', mimeType: 'image/png', buffer: await readFile(imageFixture),
+        })
+        await expect.poll(() => slot('source').getByRole('button').getAttribute('title')).toContain('drop-video.mp4')
+        await expect.poll(() => slot('product').getByRole('button').getAttribute('title')).toContain('drop-product.png')
+        await expect.poll(() => slot('person').getByRole('button').getAttribute('title')).toContain('drop-person.png')
+        const actual = await captureStableAria(page, '[data-composer-card]', scaffold.workspaceCwd)
+        await compareOrRefreshGolden(fileURLToPath(new URL('./expected/video-remake-drop.expected.md', import.meta.url)), actual, 'replay')
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      await scaffold.close()
+    }
+  } finally {
+    await rm(root, { force: true, recursive: true })
+  }
+})
 
 it('submits a person-only remake from the browser', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-web-person-remake-'))
