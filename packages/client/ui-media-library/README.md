@@ -17,6 +17,10 @@ Web UI and optional Client Cordis service (`ctx.mediaLibrary`) for the unified m
 
 This client package adds no model-facing tools or implicit prompt content.
 
+## Video previews
+
+On supported hover pointers, video cards pause and reset playback when the pointer leaves. Unmounting an idle card does not seek its video.
+
 ## Known Limitations and Deferred Work
 
 - Dragging workspace files from `ui-sidebar-files` is deferred to Phase 2.

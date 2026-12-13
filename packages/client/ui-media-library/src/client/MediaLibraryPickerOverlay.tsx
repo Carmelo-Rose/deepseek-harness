@@ -5,7 +5,7 @@
  * @module @deepseek-ai/dsh-client-ui-media-library/src/client/MediaLibraryPickerOverlay
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
@@ -161,9 +161,7 @@ export function MediaLibraryPickerOverlay({
     [assets, selectedIds],
   )
 
-  if (request === null) return null
-
-  const handleToggleSelect = (asset: MediaAssetRecord): void => {
+  const handleToggleSelect = useCallback((asset: MediaAssetRecord): void => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (next.has(asset.id)) {
@@ -181,7 +179,13 @@ export function MediaLibraryPickerOverlay({
       next.add(asset.id)
       return next
     })
-  }
+  }, [maxSelect, multiple])
+
+  const handleToggleFavorite = useCallback((asset: MediaAssetRecord): void => {
+    void toggleFavorite(asset)
+  }, [toggleFavorite])
+
+  if (request === null) return null
 
   const handleConfirm = (): void => {
     request.settle(selectedAssets)
@@ -219,7 +223,7 @@ export function MediaLibraryPickerOverlay({
       onViewChange={setView}
       onKindFilterChange={setKindFilter}
       onToggleSelect={handleToggleSelect}
-      onToggleFavorite={(asset) => { void toggleFavorite(asset) }}
+      onToggleFavorite={handleToggleFavorite}
       onUploadFiles={(files) => {
         setUploading(true)
         void uploadFiles(files).finally(() => {

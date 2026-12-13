@@ -25,6 +25,7 @@ import css from './MediaLibrary.module.css'
 import { mediaAssetContentUrl } from './upload.ts'
 
 const PICKER_VIEWS: readonly MediaLibraryView[] = ['all', 'favorites', 'uploads', 'outputs']
+const MemoizedPickerAssetCard = React.memo(AssetCard)
 
 /** Pure props for `MediaPickerModal`. */
 export interface MediaPickerModalProps {
@@ -135,6 +136,7 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
     <Modal
       headless
       open={props.open}
+      backdropBlur={false}
       onClose={props.onCancel}
       title={heading}
       className={clsx(css.pickerModal, expanded && css.pickerModalExpanded)}
@@ -305,7 +307,7 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
         ) : (
           <div className={css.pickerGrid}>
             {items.map(asset => (
-              <AssetCard
+              <MemoizedPickerAssetCard
                 key={`${asset.sourceId}:${asset.id}`}
                 asset={asset}
                 fit="cover"
@@ -332,7 +334,7 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
                   {selectedThumbs.map((asset) => {
                     const thumbUrl = mediaAssetContentUrl(asset, asset.kind === 'image' ? 'thumb' : 'original')
                     return asset.kind === 'video' ? (
-                      <video key={asset.id} src={thumbUrl} muted playsInline preload="metadata" />
+                      <video key={asset.id} src={thumbUrl} muted playsInline preload="none" />
                     ) : (
                       <img key={asset.id} src={thumbUrl} alt="" draggable={false} />
                     )

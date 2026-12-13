@@ -84,7 +84,7 @@ function formatElapsedDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`
 }
 
-/** Single media card with minimalist thumbnail presentation and lazy-drag support. */
+/** Single media card whose cleanup stops only video previews that actually started. */
 export function AssetCard(props: AssetCardProps): React.ReactElement {
   const {
     asset,
@@ -129,14 +129,13 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
   }, [thumbUrl, asset.kind])
 
   const stopHoverPreview = useCallback((): void => {
+    if (!previewingRef.current) return
     if (previewRafRef.current !== undefined) {
       cancelAnimationFrame(previewRafRef.current)
       previewRafRef.current = undefined
     }
-    if (previewingRef.current) {
-      previewingRef.current = false
-      setPreviewing(false)
-    }
+    previewingRef.current = false
+    setPreviewing(false)
     if (videoProgressFillRef.current !== null) {
       videoProgressFillRef.current.style.width = '0%'
     }
