@@ -484,7 +484,7 @@
     {"digest":"6cda0d6d3b4336d83998fe580628426df81c2afbab5d768b8813b56d569120e8","names":[],"sources":[]},
     {"digest":"6cf082d0fb6034dea61636787ff0ddf43b6e59aad71e644435a479bc9b83ad65","names":[],"sources":[]},
     {"digest":"6cffd54f8e3094ec2d5906b600c128d6e2b97332b4425fc2407954a5441ca930","names":["packages/media/image2-mode/src/types.ts#Image2ReferenceModelChoice"],"sources":["packages/media/image2-mode/src/types.ts:91"]},
-    {"digest":"6d18b4aee85d58eeb654c20ab181c809422b5d7cdfbbb21b289d0ca91a1b64b0","names":["packages/media/image2-mode/src/types.ts#Image2LayerTask"],"sources":["packages/media/image2-mode/src/types.ts:954"]},
+    {"digest":"6d18b4aee85d58eeb654c20ab181c809422b5d7cdfbbb21b289d0ca91a1b64b0","names":["packages/media/image2-mode/src/types.ts#Image2LayerTask"],"sources":["packages/media/image2-mode/src/types.ts:956"]},
     {"digest":"6d1deb4c0f399e7308d7d942a223c4587dea22730f086f8902e76d3823e968d9","names":[],"sources":[]},
     {"digest":"6e52dd55a1d48954ed5464ec46fe34d9eb65f709baabc9561e7a279910b0c406","names":[],"sources":["packages/preset/agent-preset-registry/src/session.ts:30"]},
     {"digest":"6ea608bdc8a7a63d3d23b84c49721325094db88d136482e43a820945295eee3e","names":[],"sources":[]},
@@ -1015,7 +1015,7 @@
     {"digest":"fe4e58d2f22ab1ba046d0e55ee166bb8817199237492f2d25ab70a632d5c05ca","names":[],"sources":["packages/core/agent/src/types.ts:110"]},
     {"digest":"fe792a6cd430494503837e21e79f91677704ccdd9e870c679aabd7d43ed47ddd","names":[],"sources":[]},
     {"digest":"fec5442b9ee4122e10514d81d5a43648003fe8bfb7ee2ba50c0cdbdd383ed394","names":["packages/llm/llm/src/types.ts#TokenUsage"],"sources":["packages/llm/llm/src/types.ts:182"]},
-    {"digest":"fed38a55367e9f93809c04b86100cbb94698fd85fd6efe5cf9c0f5b55031ae00","names":["packages/media/image2-mode/src/types.ts#Image2LayerSplit"],"sources":["packages/media/image2-mode/src/types.ts:963"]},
+    {"digest":"fed38a55367e9f93809c04b86100cbb94698fd85fd6efe5cf9c0f5b55031ae00","names":["packages/media/image2-mode/src/types.ts#Image2LayerSplit"],"sources":["packages/media/image2-mode/src/types.ts:965"]},
     {"digest":"fee1caf8ab6a65c1bc981f5a1730164490f22a2a89ffa3d0b76f1f432c44c8b5","names":[],"sources":[]}
   ],
   "nodes": {

@@ -5519,7 +5519,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:558`](../packages/media/image
 
 SHA-256: `fed38a55367e9f93809c04b86100cbb94698fd85fd6efe5cf9c0f5b55031ae00`
 
-Sources: [`packages/media/image2-mode/src/types.ts:963`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:965`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5539,7 +5539,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:963`](../packages/media/image
 
 SHA-256: `6d18b4aee85d58eeb654c20ab181c809422b5d7cdfbbb21b289d0ca91a1b64b0`
 
-Sources: [`packages/media/image2-mode/src/types.ts:954`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:956`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
