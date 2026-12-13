@@ -15,7 +15,11 @@ type Load = (signal: AbortSignal) => Promise<PicksItemsReply>
  * @param review - shared invalidation signal for library writes and new publications.
  * @returns current card data, failure state and a retry callback.
  */
-export function usePickData(load: Load, review: PickReviewStore): { reply: PicksItemsReply | undefined; failed: boolean; retry: () => void } {
+export function usePickData(load: Load, review: PickReviewStore): {
+  reply: PicksItemsReply | undefined
+  failed: boolean
+  retry: () => void
+} {
   const revision = review.useRevision()
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<{ load: Load; reply?: PicksItemsReply; failed?: boolean }>()

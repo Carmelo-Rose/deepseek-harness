@@ -215,7 +215,9 @@ function PickRow({ row, active, status, action, t, onOpen }: {
       {item.reason && <span className={css.pickReason}>{item.reason}</span>}
       <div className={css.pickMeta}>{price && <span className={css.pickPrice}>{price}</span>}
         {item.shop && <span>{item.shop}</span>}
-        {product && recommendingOrigins(product).map(origin => <span key={origin} className={css.pickOrigin}>{t(ORIGIN_KEY[origin])}</span>)}
+        {product && recommendingOrigins(product).map(origin => (
+          <span key={origin} className={css.pickOrigin}>{t(ORIGIN_KEY[origin])}</span>
+        ))}
         {status && <span>{status}</span>}</div>
     </div>
     {action}
