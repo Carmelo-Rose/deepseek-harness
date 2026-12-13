@@ -37,7 +37,7 @@ import type { RemakeMode } from '../record.ts'
 import { remakeRoles, type DraftMaterial, type RemakeDraft, type RemakeRole } from './draft.ts'
 import {
   formatTrayDuration,
-  readLibraryFileId,
+  roleForLibraryAsset,
   remakeAssetThumbUrl,
   selectStudioDualTracks,
   type RemakeLibraryAsset,
@@ -515,20 +515,6 @@ export function RemakeStudioPanel({
     && missingRoles.length === 0
     && draft.pendingImages.length === 0
 
-  const { roleByAssetId, roleByUntaggedName } = useMemo(() => {
-    const byId = new Map<string, RemakeRole>()
-    const byName = new Map<string, RemakeRole>()
-    for (const item of draft.materials) {
-      const taggedId = readLibraryFileId(item.file)
-      if (taggedId !== undefined) {
-        if (!byId.has(taggedId)) byId.set(taggedId, item.role)
-      } else if (!byName.has(item.file.name)) {
-        byName.set(item.file.name, item.role)
-      }
-    }
-    return { roleByAssetId: byId, roleByUntaggedName: byName }
-  }, [draft.materials])
-
   const submodeOptions = useMemo((): readonly SegmentOption<RemakeMode>[] => [
     { value: 'product', label: t('product') },
     { value: 'person', label: t('person') },
@@ -796,7 +782,7 @@ export function RemakeStudioPanel({
                 ) : (
                   <div className={css.trackVideoStrip}>
                     {dualTracks.videos.map((asset) => {
-                      const assignedRole = roleByAssetId.get(asset.id) ?? roleByUntaggedName.get(asset.name)
+                      const assignedRole = roleForLibraryAsset(draft.materials, asset.id)
                       return (
                         <StudioWallCard
                           key={asset.id}
@@ -854,7 +840,7 @@ export function RemakeStudioPanel({
                 ) : (
                   <div className={css.trackImageGrid}>
                     {dualTracks.images.map((asset) => {
-                      const assignedRole = roleByAssetId.get(asset.id) ?? roleByUntaggedName.get(asset.name)
+                      const assignedRole = roleForLibraryAsset(draft.materials, asset.id)
                       return (
                         <StudioWallCard
                           key={asset.id}

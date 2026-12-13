@@ -97,6 +97,32 @@ export function readLibraryFileId(file: File): string | undefined {
   return assetIdByFile.get(file)
 }
 
+/** Create a picker that only applies the most recently requested video. */
+export function createLatestVideoPicker(
+  fetchFile: (asset: RemakeLibraryAsset) => Promise<File>,
+  replace: (file: File) => void,
+): (asset: RemakeLibraryAsset) => Promise<void> {
+  let request = 0
+  return async (asset) => {
+    const currentRequest = ++request
+    try {
+      const file = await fetchFile(asset)
+      if (currentRequest === request) replace(file)
+    } catch (error: unknown) {
+      // Keep the draft unchanged when a library fetch fails.
+      void error
+    }
+  }
+}
+
+/** Match a library asset to its assigned slot by the originating asset ID only. */
+export function roleForLibraryAsset(materials: readonly DraftMaterial[], assetId: string): RemakeRole | undefined {
+  for (const material of materials) {
+    if (readLibraryFileId(material.file) === assetId) return material.role
+  }
+  return undefined
+}
+
 /** Empty fallback observable used when no library bridge is injected (e.g. unit tests). */
 export const EMPTY_LIBRARY_ASSETS: ObservableSnapshot<readonly RemakeLibraryAsset[]> = {
   getSnapshot: () => [],

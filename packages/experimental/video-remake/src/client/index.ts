@@ -28,7 +28,7 @@ import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { RemakeStudioPanel, type RemakeStudioSessionFace } from './RemakeStudioPanel.tsx'
 import { createRemakeDraft, remakeTool, type RemakeRole } from './draft.ts'
-import { createRemakeLibraryBridge, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
+import { createLatestVideoPicker, createRemakeLibraryBridge, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
 
 /** Global main-panel identifier for the full-viewport Video Remake Studio. */
 export const REMAKE_STUDIO_PANEL_ID = 'video-remake-studio' as MainPanelId
@@ -134,7 +134,11 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
   const locale = 'videoRemake'
   const libraryBridge = createRemakeLibraryBridge(ctx)
   const studioSession = createSnapshotStore<SessionId | null>(null)
-  const drafts = new Map<SessionId, { draft: ReturnType<typeof createRemakeDraft>; dispose: () => Promise<void> }>()
+  const drafts = new Map<SessionId, {
+    draft: ReturnType<typeof createRemakeDraft>
+    dispose: () => Promise<void>
+    pickVideo: (asset: RemakeLibraryAsset) => Promise<void>
+  }>()
   let returningToGeneration = false
   let wasInStudio = false
 
@@ -203,21 +207,15 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         closeStudio()
       }
     }, 'video-remake: draft')
-    drafts.set(sessionId, { draft, dispose })
+    const pickVideo = createLatestVideoPicker(libraryBridge.fetchFile, (file) => { draft.replace('source', [file]) })
+    drafts.set(sessionId, { draft, dispose, pickVideo })
     return draft
   }
   const sessionFaceFor = (sessionId: SessionId): RemakeStudioSessionFace | undefined => {
     if (ctx.sessions.binding(sessionId) === undefined) return undefined
     const controller = draftFor(sessionId)
-    const pickVideo = async (asset: RemakeLibraryAsset): Promise<void> => {
-      try {
-        const file = await libraryBridge.fetchFile(asset)
-        controller.replace('source', [file])
-      } catch (error: unknown) {
-        // Leave draft untouched if fetching the library video fails.
-        void error
-      }
-    }
+    const pickVideo = drafts.get(sessionId)?.pickVideo
+    if (pickVideo === undefined) return undefined
     const pickImage = async (asset: RemakeLibraryAsset): Promise<void> => {
       try {
         const file = await libraryBridge.fetchFile(asset)
