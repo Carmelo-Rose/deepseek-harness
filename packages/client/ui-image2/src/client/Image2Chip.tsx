@@ -311,10 +311,14 @@ export function Image2Chip({
           if (requestImageIds.length !== 1) {
             return { kind: 'error', text: t('submit.error.layerImageCount') }
           }
-          const outcome = await splitLayerDraft(requestImageIds[0]!)
+          const layerImageId = requestImageIds[0]
+          if (layerImageId === undefined) {
+            return { kind: 'error', text: t('submit.error.layerImageCount') }
+          }
+          const outcome = await splitLayerDraft(layerImageId)
           if (!outcome.ok) return { kind: 'error', text: outcome.message }
           actions.markGenerated()
-          releaseDraftAttachment(requestImageIds[0]!)
+          releaseDraftAttachment(layerImageId)
           committed = true
           return { kind: 'success' }
         }

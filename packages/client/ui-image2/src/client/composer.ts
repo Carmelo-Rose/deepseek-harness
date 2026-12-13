@@ -30,7 +30,8 @@ import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deeps
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
-  Image2LayerTask, Image2LogoOperation, Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
+  Image2LayerTask, Image2LogoOperation, Image2ModelSelection, Image2PanelBox,
+  Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
@@ -104,7 +105,7 @@ export function apply(ctx: Context): void {
   const templateSaveNotice = createImage2TemplateSaveNotice()
   const t = ctx.locale.bind(NS)
   const emptyConnectionState = createSnapshotStore<string | undefined>(undefined)
-  const connectionState = (ctx.get?.('connection') as {
+  const connectionState = (ctx.get('connection') as {
     readonly state: ObservableSnapshot<string | undefined>
   } | undefined)?.state ?? emptyConnectionState
   ctx.uiConversation.events.register(image2JobDefinition)

@@ -102,7 +102,7 @@ function Attempt({ task, loadImage, retryLayerSplit, useConnectionState, t }: La
     if (!offline) {
       setPreviewFailed(false)
       void loadImage(task.source, 'display').then(
-        value => { if (live) setUrl(value) },
+        (value) => { if (live) setUrl(value) },
         () => { if (live) setPreviewFailed(true) },
       )
     }
@@ -132,7 +132,7 @@ function Attempt({ task, loadImage, retryLayerSplit, useConnectionState, t }: La
           <div className={css.preview}>
             {url && !previewFailed && (
               <div className={css.artwork} style={{ width: `${Math.min(1, ratio) * 100}%`, aspectRatio: String(ratio) }}>
-                <img src={url} alt={t('layers.original')} onError={() => setPreviewFailed(true)} />
+                <img src={url} alt={t('layers.original')} onError={() => { setPreviewFailed(true) }} />
                 {processing && <span className={css.scan} aria-hidden="true" />}
               </div>
             )}
@@ -175,7 +175,7 @@ export function Image2LayerNode(props: LayerNodeProps) {
         target.current.scrollIntoView({ block: 'center', behavior: 'instant' })
       }
     })
-    return () => cancelAnimationFrame(frame)
+    return () => { cancelAnimationFrame(frame) }
   }, [reveal, data.splitId, consumeLayerReveal])
   return (
     <div className={css.task} ref={target}>

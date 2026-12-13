@@ -5,9 +5,9 @@ import {
 import { createPortal } from 'react-dom'
 import { zipSync } from 'fflate/browser'
 import {
-  Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
-  IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
-  Modal,
+  Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular,
+  IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular, IconRefreshOutlineRegular, Menu,
+  useNearViewport, type MenuEntry, Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
