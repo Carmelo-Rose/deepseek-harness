@@ -1,6 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { createLatestVideoPicker, roleForLibraryAsset, tagLibraryFile, type RemakeLibraryAsset } from '../src/client/library-bridge.ts'
+import {
+  createLatestVideoPicker,
+  roleForLibraryAsset,
+  selectStudioDualTracks,
+  selectStudioWallAssets,
+  tagLibraryFile,
+  type RemakeLibraryAsset,
+} from '../src/client/library-bridge.ts'
 import type { DraftMaterial } from '../src/client/draft.ts'
 
 function asset(id: string): RemakeLibraryAsset {
@@ -40,4 +47,40 @@ it('matches a selected library asset by identity, never by a manual file name', 
   ]
   expect(roleForLibraryAsset(materials, 'asset-b')).toBeUndefined()
   expect(roleForLibraryAsset(materials, 'asset-a')).toBe('source')
+})
+
+it('shows only frequently used assets on the default Studio shelves', () => {
+  const assets: RemakeLibraryAsset[] = [
+    { ...asset('video-frequent'), favorite: true, createdAt: 1 },
+    { ...asset('video-recent'), favorite: false, createdAt: 3 },
+    { ...asset('image-frequent'), kind: 'image', favorite: false, pinnedSubject: true, createdAt: 2 },
+    { ...asset('image-recent'), kind: 'image', favorite: false, pinnedSubject: false, createdAt: 4 },
+  ]
+
+  const tracks = selectStudioDualTracks(assets)
+
+  expect(tracks.videos.map(item => item.id)).toEqual(['video-frequent'])
+  expect(tracks.images.map(item => item.id)).toEqual(['image-frequent'])
+  expect(selectStudioWallAssets(assets, 'all').items.map(item => item.id)).toEqual(['image-frequent', 'video-frequent'])
+})
+
+it('leaves empty default shelves empty when no assets are marked frequently used', () => {
+  const assets = [
+    { ...asset('video-recent'), favorite: false },
+    { ...asset('image-recent'), kind: 'image', favorite: false, pinnedSubject: false },
+  ]
+
+  expect(selectStudioDualTracks(assets)).toEqual({ videos: [], images: [] })
+  expect(selectStudioWallAssets(assets, 'all').items).toEqual([])
+})
+
+it('searches the full library when a Studio query is entered', () => {
+  const assets = [
+    { ...asset('video-frequent'), favorite: true, name: 'Featured.mp4' },
+    { ...asset('video-library'), favorite: false, name: 'Library.mp4' },
+  ]
+
+  const tracks = selectStudioDualTracks(assets, 'library')
+
+  expect(tracks.videos.map(item => item.id)).toEqual(['video-library'])
 })

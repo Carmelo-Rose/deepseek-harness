@@ -65,6 +65,7 @@ it('updates a submitted remake in its original conversation until the operator s
         let releaseClassification = (): void => {}
         let watched = 0
         const clip = await readFile(videoFixture)
+        const pixel = await readFile(imageFixture)
         const attempts: string[] = []
         const errors: string[] = []
         page.on('pageerror', (error) => { errors.push(error.message) })
@@ -100,6 +101,18 @@ it('updates a submitted remake in its original conversation until the operator s
             editable: viewJobId === primaryJob && jobStage === 'pending',
             notes: viewJobId === primaryJob ? jobNotes : jobRepair?.feedback ?? '', files: jobFiles,
           })
+          if (method === 'GET' && path.startsWith(`/api/video-remake/jobs/${primaryJob}/files/`)) {
+            const index = Number(path.split('/').at(-1))
+            const params = new URL(route.request().url()).searchParams
+            const material = jobFiles[index]
+            if (material === undefined || params.get('revision') !== String(jobRevision) || params.get('inline') !== '1') {
+              await route.fulfill({ status: 404 })
+              return
+            }
+            const video = material.role === 'source'
+            await route.fulfill({ contentType: video ? 'video/mp4' : 'image/png', body: video ? clip : pixel })
+            return
+          }
           attempts.push(path)
           if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: unread === undefined ? [] : [unread] } }); return }
           if (path.endsWith('/seen')) {
@@ -253,7 +266,6 @@ it('updates a submitted remake in its original conversation until the operator s
         const model = page.getByRole('button', { name: 'Video model', exact: true })
         const editor = page.locator('[data-composer-input][contenteditable="true"]').last()
         await editor.fill(generationPrompt)
-        const pixel = await readFile(imageFixture)
         const menu = page.getByRole('menu')
         await expect.poll(() => output.innerText()).toContain('9:16')
         await output.click()
@@ -413,10 +425,16 @@ it('updates a submitted remake in its original conversation until the operator s
         await expect.poll(() => editor.innerText()).toBe(generationPrompt)
         await generationImage.waitFor()
         expect(attempts.filter(path => path.includes('/files/'))).toHaveLength(2)
+        const sourceGroup = statusCard.getByRole('group', { name: 'Original video', exact: true })
+        await sourceGroup.locator('video[controls]').waitFor()
+        expect(await sourceGroup.locator('video').getAttribute('src')).toContain('/files/0?revision=1&inline=1')
+        const productPreview = statusCard.getByRole('img', { name: 'product.png' })
+        await productPreview.waitFor()
+        expect(await productPreview.getAttribute('src')).toContain('/files/1?revision=1&inline=1')
         await expectListed()
         await statusCard.getByRole('button', { name: 'Edit order' }).click()
         let orderEditor = statusCard.getByRole('form', { name: 'Edit order' })
-        await orderEditor.getByRole('combobox', { name: 'Remake type' }).selectOption('both')
+        await orderEditor.getByRole('radio', { name: 'Replace person and product', exact: true }).check()
         await orderEditor.getByRole('textbox', { name: 'Additional instructions (optional)' }).fill(revisedNotes)
         await orderEditor.getByRole('group', { name: 'Original video', exact: true }).locator('input[type="file"]')
           .setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: Buffer.from('replacement video') })
@@ -428,6 +446,8 @@ it('updates a submitted remake in its original conversation until the operator s
         await openOriginal(remakeTitle)
         await statusCard.getByText('Replace person and product', { exact: true }).waitFor()
         await statusCard.getByText('person.png', { exact: true }).waitFor()
+        expect(await statusCard.getByRole('img', { name: 'person.png' }).getAttribute('src'))
+          .toContain('/files/2?revision=2&inline=1')
         expect(await statusCard.count()).toBe(1)
         await statusCard.getByRole('button', { name: 'Edit order' }).click()
         orderEditor = statusCard.getByRole('form', { name: 'Edit order' })
@@ -438,6 +458,7 @@ it('updates a submitted remake in its original conversation until the operator s
         await orderEditor.getByRole('alert').getByText('This order is locked. Your unsaved changes are still here.').waitFor()
         expect(await unsaved.inputValue()).toBe('Keep the pose.')
         expect(await orderEditor.getByRole('button', { name: 'Save changes' }).isDisabled()).toBe(true)
+        expect(await orderEditor.getByRole('radio', { name: 'Replace product', exact: true }).isDisabled()).toBe(true)
         await orderEditor.getByRole('button', { name: 'Close editor' }).click()
         expect(await statusCard.getByRole('button', { name: 'Edit order' }).count()).toBe(0)
         await page.setViewportSize({ width: 1100, height: 720 })

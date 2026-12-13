@@ -14,7 +14,7 @@ import { previewUrl } from './delivery-notices.ts'
 import { appendRemakeFeedback, cancelRemake, loadRemakeEdit, RemakeActionError, requestRemakeRepair } from './submit.ts'
 import type { RemakeEditView } from './submit.ts'
 import type { RemakeDeliveryRecord, RemakeStatusRecord } from '../record.ts'
-import { RemakeEditor } from './RemakeEditor.tsx'
+import { OrderMaterials, RemakeEditor } from './RemakeEditor.tsx'
 import { VideoPreview } from './VideoPreview.tsx'
 import css from './remake.module.css'
 
@@ -157,7 +157,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     : rejected ? 'rejected' : delivered ? 'processed'
       : awaiting ? (record.repair === undefined ? 'stepAwaiting' : 'awaitingRepair')
         : started ? (record.repair === undefined ? 'stepProcessing' : 'repairing') : 'processing'
-  const mode = record.mode
+  const mode = current?.mode ?? record.mode
   const jobRecordView = current?.revision != null && current.revision >= (revision ?? 0) ? current : undefined
   const showViewError = viewError && stage !== 'cancelled'
   const visibleReplies = node.data.replies
@@ -274,7 +274,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     data-root-job-id={rootJobId} data-current-job-id={jobId}>
     <header>
       <div className={css.statusTitle}>
-        <strong>{t(mode)}</strong>
+        <strong>{t('title')} · <span>{t(mode)}</span></strong>
         {(root.revision !== undefined || deliveryVersion !== undefined) && <span title={rootJobId}>{t('orderNumber', { number: rootJobId.slice(0, 8) })}</span>}
       </div>
       <Tag tone={rejected || cancelled ? 'neutral' : delivered ? 'success' : started ? 'info' : 'warning'}>{t(progress)}</Tag>
@@ -285,14 +285,14 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
         <StateDot state="done" appearance="step" size={14} />
         <span>{t('stepSubmitted')}</span>
       </div>
-      <span className={css.stepLine} aria-hidden />
+      <span className={css.stepLine} data-complete={started || delivered || undefined} aria-hidden />
       <div className={css.step} role="listitem" data-done={delivered || undefined}
         aria-current={!awaiting && !delivered ? 'step' : undefined}>
         <StateDot state={delivered ? 'done' : awaiting ? 'idle' : 'ongoing'}
           appearance={delivered || awaiting ? 'step' : 'dot'} size={14} />
         <span>{t(record.repair === undefined ? 'stepProcessing' : 'repairing')}</span>
       </div>
-      <span className={css.stepLine} aria-hidden />
+      <span className={css.stepLine} data-complete={delivered || undefined} aria-hidden />
       <div className={css.step} role="listitem" data-done={delivered || undefined} aria-current={delivered ? 'step' : undefined}>
         <StateDot state={delivered ? 'done' : 'idle'} appearance="step" size={14} />
         <span>{t('stepDelivered')}</span>
@@ -300,6 +300,9 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     </div>}
     {!editing && (jobRecordView !== undefined || record.repair !== undefined) && <div className={css.statusDetails}>
       <div className={css.statusContent}>
+        {!delivered && !cancelled && !rejected && record.repair === undefined && jobRecordView !== undefined
+          && jobRecordView.stage !== 'staging' && jobRecordView.stage !== 'submitting' && jobRecordView.files.length > 0
+          && <OrderMaterials view={jobRecordView} t={t} />}
         {record.repair !== undefined ? <div className={css.statusNotes}>
           <span>{t('feedbackLabel')}</span>
           <p>{record.repair.feedback}</p>
@@ -307,9 +310,6 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
           <span>{t('submittedNotes')}</span>
           <p>{jobRecordView.notes}</p>
         </div>}
-        {!delivered && !cancelled && !rejected && record.repair === undefined && jobRecordView !== undefined && jobRecordView.files.length > 0 && <ul className={css.statusFiles} aria-label={t('materials')}>
-          {jobRecordView.files.map((file, index) => <li key={`${file.role}/${index}`}>{file.name}</li>)}
-        </ul>}
       </div>
     </div>}
     {showViewError && <div className={css.statusNotice}>
@@ -317,15 +317,16 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
       <Button size="sm" variant="outline" onClick={() => { setViewRetry(value => value + 1) }}>{t('editTryAgain')}</Button>
     </div>}
     {!editing && form === null && (canCancel || canRepair || canChangeFeedback) && <div className={css.statusActions}>
-      {canEdit && <Button ref={editButton} variant="primary" size="sm" disabled={busy} onClick={() => {
-        setSaved(false)
-        setEditing(true)
-      }}>{t('editOrder')}</Button>}
+      {canEdit && <span className={css.editHint}>{t('beforeStart')}</span>}
       {canRepair && <Button variant="primary" size="sm" onClick={() => { startAction('repair') }}>{t('repairAction')}</Button>}
       {canChangeFeedback && <Button variant="outline" size="sm" onClick={() => { startAction('feedback') }}>{t('editFeedback')}</Button>}
       {canCancel && <Button variant="outline" size="sm" disabled={busy} onClick={() => { void withdraw() }}>
         {record.repair === undefined ? t('cancelJob') : t('withdrawRepair')}
       </Button>}
+      {canEdit && <Button ref={editButton} variant="primary" size="sm" disabled={busy} onClick={() => {
+        setSaved(false)
+        setEditing(true)
+      }}>{t('editOrder')}</Button>}
     </div>}
     {editing && task !== undefined ? <RemakeEditor view={task} recordRevision={revision ?? 0}
       started={started || delivered || rejected || cancelled} {...{ readOnly, t }} onView={rememberView} onCancel={closeEditor}
