@@ -934,6 +934,8 @@ declare module '@deepseek-ai/dsh-session/types' {
      * @param data - source and committed layers in back-to-front order.
      */
     'image2/layers': Image2LayerSplit
+    /** A layer attempt started or ended without a committed stack. */
+    'image2/layer-task': Image2LayerTask
   }
 }
 
@@ -942,12 +944,27 @@ export type Image2GenerateImage = EncodedImageAttachment | ImageAttachmentRef
 
 /** One image to decompose in the current Session. */
 export interface Image2LayerSplitRequest {
+  /** Resolve after the start is recorded. Later results arrive through the Session. */
+  readonly returnOnStart?: boolean
+  /** Compare with the last failed attempt before retrying in place. */
+  readonly retry?: { readonly splitId: Image2SplitId; readonly attempt: number }
   readonly sessionId: SessionId
   readonly image: Image2GenerateImage
 }
 
+/** Current non-success state of a split. The first attempt anchors its conversation card. */
+export interface Image2LayerTask {
+  readonly splitId: Image2SplitId
+  readonly source: ImageAttachmentRef
+  readonly attempt: number
+  readonly status: 'running' | 'failed' | 'interrupted'
+  readonly message?: string
+}
+
 /** A durable stack of aligned image attachments. Index zero is the background. */
 export interface Image2LayerSplit {
+  /** Absent on historical standalone results. */
+  readonly attempt?: number
   readonly splitId: Image2SplitId
   readonly source: ImageAttachmentRef
   readonly layers: readonly ImageAttachmentRef[]
@@ -955,12 +972,14 @@ export interface Image2LayerSplit {
 }
 
 interface Image2LayerSplitFailure {
+  /** The conversation already owns this failure and its retry action. */
+  readonly recorded?: boolean
   readonly code: 'layer-split-failed'
   readonly message: string
 }
 
-/** The split result or a failure before the stack was committed. */
-export type Image2LayerSplitResult = Image2Success<Image2LayerSplit> | Image2Rejected<
+/** A start receipt when requested, a completed stack, or a rejected operation. */
+export type Image2LayerSplitResult = Image2Success<Image2LayerSplit | Image2LayerTask> | Image2Rejected<
   Image2SessionNotFound | Image2LayerSplitFailure
 >
 

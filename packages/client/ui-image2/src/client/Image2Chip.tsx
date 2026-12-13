@@ -42,18 +42,17 @@ import { image2TemplateCard, image2TemplateCards, type Image2TemplateCard } from
 import {
   applyImage2Template, IMAGE2_EDGE_MODES, image2Template, type Image2Template,
 } from './templates.ts'
-import { encodeLayerImage, useImage2Layers, type SplitImage2Layers } from './Image2Layers.tsx'
 import css from './Image2Chip.module.css'
 
 /** Injected face of the Image2 composer chip. */
 export interface Image2ChipInjected {
-  /** Decompose a selected upload in this Session. */
-  splitLayers?: SplitImage2Layers | undefined
   setPresentation: (presentation: ComposerAttachmentPresentation) => void
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
   releaseDraftAttachment: (id: DraftAttachmentId) => void
   /** Keep only image-kind ids from the current generic attachment draft. */
   imageAttachmentIds: (ids: readonly DraftAttachmentId[]) => readonly DraftAttachmentId[]
+  /** Serialize one composer image and submit it as a persisted layer split. */
+  splitLayerDraft: (id: DraftAttachmentId) => Promise<{ ok: true } | { ok: false; message: string }>
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
   /**
@@ -149,8 +148,8 @@ const REFERENCE_MODEL_PREFIX = 'reference-model:'
 export function Image2Chip({
   useStore, actions, inputActions: baseInputActions, useInput, useToolFocus, useProjection,
   setPresentation, registerSubmitInterceptor, releaseDraftAttachment, imageAttachmentIds, setFocus,
-  setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
-  loadImage, useModelStatus, splitLayers, recordUiAction = () => undefined, t,
+  splitLayerDraft, setPlaceholder, setSubjectBlock, dropSubjectsOfImage, submit, endSubjectSend, useSavedTemplates, registerActivation,
+  loadImage, useModelStatus, recordUiAction = () => undefined, t,
 }: Image2ChipProps) {
   // inputActions may be absent until the session input kit attaches.
   const inputActions = baseInputActions as (typeof baseInputActions) | undefined
@@ -179,10 +178,6 @@ export function Image2Chip({
       ? image2SelectTransparentModel(migratedModel, migratedModel.model)
       : IMAGE2_TRANSPARENT_MODEL
     : migratedModel
-  const canSplitLayers = splitLayers !== undefined
-    && isImage2SelectionPermitted({ model: 'nano-banana-3', quality: 'hd', size: '2K' }, entitlements)
-  const layerFileInput = useRef<HTMLInputElement>(null)
-  const layerFlow = useImage2Layers(loadImage, t)
   const availableReferences = transparentTemplate ? [] : image2PermittedReferenceChoices(model.model, entitlements)
   const selectedReferences = availableReferences.filter(choice => storedReferenceModels === null || storedReferenceModels.includes(choice))
   const referenceCount = selectedReferences.length
@@ -246,6 +241,7 @@ export function Image2Chip({
   const stateRef = useRef(sendState)
   stateRef.current = sendState
   const structured = template?.structuredMode !== undefined
+  const layerSplitTemplate = template?.operation === 'split-layers'
   const logoTemplate = templateId === IMAGE2_MINISO_LOGO_TEMPLATE_ID
   const baseSlots = (image2Template(templateId)?.baseImages?.length ?? 0) === 0 ? 0 : 1
   const lockedVariants = image2Template(templateId)?.variants
@@ -256,17 +252,17 @@ export function Image2Chip({
   useEffect(() => registerActivation(activate), [activate, registerActivation])
 
   useEffect(() => {
-    setPlaceholder(active ? t('placeholder.generate') : null)
+    setPlaceholder(active ? layerSplitTemplate ? t('layers.placeholder') : t('placeholder.generate') : null)
     return () => { setPlaceholder(null) }
-  }, [active, setPlaceholder, t])
+  }, [active, layerSplitTemplate, setPlaceholder, t])
 
   // Subjects are live only while this chip owns a free-form composer: a
   // structured template has two named slots and no third implicit reference,
   // and outside Image2 a subject chip has nobody to compile it.
   useEffect(() => {
-    setSubjectBlock(!active ? 'inactive' : structured || logoTemplate ? 'structured' : undefined)
+    setSubjectBlock(!active ? 'inactive' : structured || logoTemplate || layerSplitTemplate ? 'structured' : undefined)
     return () => { setSubjectBlock('inactive') }
-  }, [active, structured, logoTemplate, setSubjectBlock])
+  }, [active, structured, logoTemplate, layerSplitTemplate, setSubjectBlock])
 
   // A reference image leaving the rail takes its subjects — and their chips —
   // with it, so the draft never keeps a `@name` whose picture is gone. A
@@ -282,9 +278,10 @@ export function Image2Chip({
     if (!active) setPresentation({ kind: 'rail' })
     else if (structured) setPresentation({ kind: 'structured' })
     else if (logoTemplate) setPresentation({ kind: 'rail' })
+    else if (layerSplitTemplate) setPresentation({ kind: 'rail', maxImages: 1, requiresImage: true })
     else setPresentation({ kind: 'rail', maxImages: IMAGE2_MAX_IMAGES - baseSlots })
     return () => { setPresentation({ kind: 'rail' }) }
-  }, [active, setPresentation, structured, logoTemplate, baseSlots])
+  }, [active, setPresentation, structured, logoTemplate, layerSplitTemplate, baseSlots])
 
   useEffect(() => {
     return registerSubmitInterceptor(async (request) => {
@@ -310,6 +307,21 @@ export function Image2Chip({
           return { kind: 'error', text: t('submit.error.imagesOnly') }
         }
         const selected = state.template
+        if (selected?.operation === 'split-layers') {
+          if (requestImageIds.length !== 1) {
+            return { kind: 'error', text: t('submit.error.layerImageCount') }
+          }
+          const layerImageId = requestImageIds[0]
+          if (layerImageId === undefined) {
+            return { kind: 'error', text: t('submit.error.layerImageCount') }
+          }
+          const outcome = await splitLayerDraft(layerImageId)
+          if (!outcome.ok) return { kind: 'error', text: outcome.message }
+          actions.markGenerated()
+          releaseDraftAttachment(layerImageId)
+          committed = true
+          return { kind: 'success' }
+        }
         const builtin = image2Template(selected?.id)
         const operation = selected?.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? state.logoOperation : undefined
         const prompt = operation === IMAGE2_MINISO_LOGO_OPERATION ? (builtin?.prompt ?? '')
@@ -360,7 +372,7 @@ export function Image2Chip({
         endSubjectSend(subjectRefs, committed)
       }
     })
-  }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, submit, t])
+  }, [actions, endSubjectSend, imageAttachmentIds, registerSubmitInterceptor, releaseDraftAttachment, splitLayerDraft, submit, t])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.
@@ -393,316 +405,300 @@ export function Image2Chip({
   }))
 
   return (
-    <>
-      <ModeChip focused>
-        <Menu
-          open={open === 'template'}
-          portal
-          side="top"
-          listClassName={css.templateMenu}
-          selectedId={templateId ?? undefined}
-          items={templateItems}
-          footer={[
-            { id: 'manage', label: t('template.manage.open') },
-            { id: 'history', label: t('history.open') },
-            ...canSplitLayers ? [{ id: 'split-layers', label: t('layers.upload') }] : [],
-          ]}
-          onSelect={(id) => {
-            if (id === 'split-layers') {
-              setOpen(null)
-              layerFileInput.current?.click()
-              return
-            }
-            if (id === 'history' || id === 'manage') {
-              if (id === 'history') actions.setHistoryOpen(true)
-              else actions.setTemplatesOpen(true)
-              setOpen(null)
-              return
-            }
-            const next = image2TemplateCard(cards, id)
-            /* v8 ignore next -- menu ids are the track's cards plus the two footer entries */
-            if (next === undefined) return
-            applyImage2Template(next, {
-              setTemplateId: actions.setTemplateId,
-              setAspectRatio: actions.setAspectRatio,
-              setModel: actions.setModel,
-              setVariants: actions.setVariants,
-              setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
-              draftHasContent,
-            })
+    <ModeChip focused>
+      <Menu
+        open={open === 'template'}
+        portal
+        side="top"
+        listClassName={css.templateMenu}
+        selectedId={templateId ?? undefined}
+        items={templateItems}
+        footer={[
+          { id: 'manage', label: t('template.manage.open') },
+          { id: 'history', label: t('history.open') },
+        ]}
+        onSelect={(id) => {
+          if (id === 'history' || id === 'manage') {
+            if (id === 'history') actions.setHistoryOpen(true)
+            else actions.setTemplatesOpen(true)
             setOpen(null)
-          }}
-          onClose={() => { setOpen(null) }}
-          anchor={(
-            <ModeChip.Segment
-              kind="target"
-              label={t('control.template')}
-              icon={<IconSparkleRegular size={14} />}
-              expanded={open === 'template'}
-              onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
-            >
-              {transparentTemplate ? t('chip.label') : (template?.title ?? t('chip.label'))}
-            </ModeChip.Segment>
-          )}
-        />
-        {!logoTemplate && (<>
-          <span className={css.modelChipWrap}>
-            <Menu
-              open={open === 'model'}
-              portal
-              side="top"
-              compact
-              listClassName={css.modelMenu}
-              selectedIds={[
-                ...(() => {
-                  const effort = 'effort' in model ? model.effort : undefined
-                  return effort !== undefined
-                    ? [model.model, `${model.model}:${effort}`]
-                    // No stored effort is `auto` for a route whose flyout lists it.
-                    : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
-                      ? [model.model, `${model.model}:auto`]
-                      : [model.model]
-                })(),
-                ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
-                ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
-              ]}
-              items={modelChoices.map((choice) => {
-                const status = statusOf(previewModel(choice))
-                const tiers = IMAGE2_MODEL_EFFORT_TIERS[choice]
-                return {
-                  id: choice,
-                  label: (
-                    <span className={css.modelLabel}>
-                      {t(`model.${choice}`)}
-                      {status === 'maintenance' ? (
-                        <span className={css.maintenanceTag}>{t('status.maintenance')}</span>
-                      ) : status === 'unknown' ? (
-                        <span className={css.menuDesc}>{t('status.unknown')}</span>
-                      ) : null}
-                    </span>
-                  ),
-                  disabled: status === 'maintenance',
-                  ...status !== 'maintenance' && tiers.length > 0 ? {
-                    selectableWithSubmenu: true,
-                    submenu: tiers.map(tier => ({
-                      id: `${choice}:${tier}`,
-                      label: t(`effort.${tier}`),
-                    })),
-                  } : {},
-                }
-              })}
-              footer={availableReferences.length > 0 ? [
-                {
-                  id: INCLUDE_REFERENCE_MODELS_ID,
-                  label: t('control.referenceModels', { count: referenceCount }),
-                  submenu: availableReferences.map(choice => ({
-                    id: `${REFERENCE_MODEL_PREFIX}${choice}`,
-                    label: t(`referenceModels.model.${choice}`),
-                  })),
-                  selectableWithSubmenu: true,
-                },
-              ] : []}
-              onSelect={(id) => {
-                if (id === INCLUDE_REFERENCE_MODELS_ID) {
-                  actions.setIncludeReferenceModels(referenceCount > 0 && !includeReferenceModels)
-                  return
-                }
-                if (id.startsWith(REFERENCE_MODEL_PREFIX)) {
-                  const choice = id.slice(REFERENCE_MODEL_PREFIX.length) as Image2ReferenceModelChoice
-                  if (!availableReferences.includes(choice)) return
-                  // Null means the checks visible for this primary. Removing the last
-                  // of those keeps ids saved for other primaries. An empty list is
-                  // the explicit no-reference selection and turns the toggle off.
-                  const current = storedReferenceModels ?? availableReferences
-                  const next = current.includes(choice)
-                    ? current.filter(candidate => candidate !== choice)
-                    : [...current, choice]
-                  actions.setReferenceModels(next)
-                  if (next.length === 0) actions.setIncludeReferenceModels(false)
-                  return
-                }
-                const sep = id.indexOf(':')
-                const choice = (sep === -1 ? id : id.slice(0, sep)) as Image2ModelChoice
-                if (!modelChoices.includes(choice)) return
-                const next = transparentTemplate
-                  ? image2SelectTransparentModel(model, choice)
-                  : image2SelectPermittedModel(model, choice, entitlements)
-                actions.setModel(sep === -1 ? next : image2SelectEffort(next, id.slice(sep + 1) as Image2Effort))
-                setOpen(null)
-              }}
-              onClose={() => { setOpen(null) }}
-              anchor={(
-                <ModeChip.Segment
-                  kind="param"
-                  label={t('control.model')}
-                  icon={<IconSparkleRegular size={14} />}
-                  expanded={open === 'model'}
-                  onClick={() => { setOpen(current => current === 'model' ? null : 'model') }}
-                >
-                  {t(`model.${model.model}`)}
-                  {selectedStatus === 'maintenance' || selectedStatus === 'unknown' ? ` · ${t(`status.${selectedStatus}`)}` : ''}
-                </ModeChip.Segment>
-              )}
-            />
-            {includeReferenceModels ? (
-              <span className={css.referenceBadge} aria-hidden="true">+{referenceCount}</span>
-            ) : null}
-          </span>
-          {transparentTemplate ? (
-            <ModeChip.Segment kind="param" label={t('control.quality')} icon={<IconFullscreenOutlineRegular size={14} />}>
-              {t('quality.hd', { size: '4K' })}
-            </ModeChip.Segment>
-          ) : <QuickMenu
-            open={open === 'quality'}
-            label={t('control.quality')}
-            value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
-            icon={<IconFullscreenOutlineRegular size={14} />}
-            selectedId={model.quality === 'standard' ? 'standard' : model.size}
-            items={[
-              ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
-                ? [{ id: 'standard' as const, label: t('quality.standard') }]
-                : []),
-              ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
-                .filter(size => entitlements.hdSizes.includes(size))
-                .map(size => ({ id: size, label: image2QualityTierLabel(size, t, model.model) })),
+            return
+          }
+          const next = image2TemplateCard(cards, id)
+          /* v8 ignore next -- menu ids are the track's cards plus the two footer entries */
+          if (next === undefined) return
+          applyImage2Template(next, {
+            setTemplateId: actions.setTemplateId,
+            setAspectRatio: actions.setAspectRatio,
+            setModel: actions.setModel,
+            setVariants: actions.setVariants,
+            setDraft: (prompt: string) => { inputActions?.setDraft(prompt) },
+            draftHasContent,
+          })
+          setOpen(null)
+        }}
+        onClose={() => { setOpen(null) }}
+        anchor={(
+          <ModeChip.Segment
+            kind="target"
+            label={t('control.template')}
+            icon={<IconSparkleRegular size={14} />}
+            expanded={open === 'template'}
+            onClick={() => { setOpen(current => current === 'template' ? null : 'template') }}
+          >
+            {transparentTemplate ? t('chip.label') : (template?.title ?? t('chip.label'))}
+          </ModeChip.Segment>
+        )}
+      />
+      {!logoTemplate && !layerSplitTemplate && (<>
+        <span className={css.modelChipWrap}>
+          <Menu
+            open={open === 'model'}
+            portal
+            side="top"
+            compact
+            listClassName={css.modelMenu}
+            selectedIds={[
+              ...(() => {
+                const effort = 'effort' in model ? model.effort : undefined
+                return effort !== undefined
+                  ? [model.model, `${model.model}:${effort}`]
+                  // No stored effort is `auto` for a route whose flyout lists it.
+                  : IMAGE2_MODEL_EFFORT_TIERS[model.model].includes('auto')
+                    ? [model.model, `${model.model}:auto`]
+                    : [model.model]
+              })(),
+              ...(includeReferenceModels ? [INCLUDE_REFERENCE_MODELS_ID] : []),
+              ...selectedReferences.map(choice => `${REFERENCE_MODEL_PREFIX}${choice}`),
             ]}
-            onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
+            items={modelChoices.map((choice) => {
+              const status = statusOf(previewModel(choice))
+              const tiers = IMAGE2_MODEL_EFFORT_TIERS[choice]
+              return {
+                id: choice,
+                label: (
+                  <span className={css.modelLabel}>
+                    {t(`model.${choice}`)}
+                    {status === 'maintenance' ? (
+                      <span className={css.maintenanceTag}>{t('status.maintenance')}</span>
+                    ) : status === 'unknown' ? (
+                      <span className={css.menuDesc}>{t('status.unknown')}</span>
+                    ) : null}
+                  </span>
+                ),
+                disabled: status === 'maintenance',
+                ...status !== 'maintenance' && tiers.length > 0 ? {
+                  selectableWithSubmenu: true,
+                  submenu: tiers.map(tier => ({
+                    id: `${choice}:${tier}`,
+                    label: t(`effort.${tier}`),
+                  })),
+                } : {},
+              }
+            })}
+            footer={availableReferences.length > 0 ? [
+              {
+                id: INCLUDE_REFERENCE_MODELS_ID,
+                label: t('control.referenceModels', { count: referenceCount }),
+                submenu: availableReferences.map(choice => ({
+                  id: `${REFERENCE_MODEL_PREFIX}${choice}`,
+                  label: t(`referenceModels.model.${choice}`),
+                })),
+                selectableWithSubmenu: true,
+              },
+            ] : []}
             onSelect={(id) => {
-              actions.setModel(image2SelectQuality(model, id as 'standard' | Image2HdSize))
+              if (id === INCLUDE_REFERENCE_MODELS_ID) {
+                actions.setIncludeReferenceModels(referenceCount > 0 && !includeReferenceModels)
+                return
+              }
+              if (id.startsWith(REFERENCE_MODEL_PREFIX)) {
+                const choice = id.slice(REFERENCE_MODEL_PREFIX.length) as Image2ReferenceModelChoice
+                if (!availableReferences.includes(choice)) return
+                // Null means the checks visible for this primary. Removing the last
+                // of those keeps ids saved for other primaries. An empty list is
+                // the explicit no-reference selection and turns the toggle off.
+                const current = storedReferenceModels ?? availableReferences
+                const next = current.includes(choice)
+                  ? current.filter(candidate => candidate !== choice)
+                  : [...current, choice]
+                actions.setReferenceModels(next)
+                if (next.length === 0) actions.setIncludeReferenceModels(false)
+                return
+              }
+              const sep = id.indexOf(':')
+              const choice = (sep === -1 ? id : id.slice(0, sep)) as Image2ModelChoice
+              if (!modelChoices.includes(choice)) return
+              const next = transparentTemplate
+                ? image2SelectTransparentModel(model, choice)
+                : image2SelectPermittedModel(model, choice, entitlements)
+              actions.setModel(sep === -1 ? next : image2SelectEffort(next, id.slice(sep + 1) as Image2Effort))
               setOpen(null)
             }}
-          />}
-          {model.background === 'transparent' && (
-            <ModeChip.Segment
-              kind="param"
-              label={t('background.clear')}
-              icon={<IconCloseOutlineRegular size={14} />}
-              onClick={() => {
-                actions.clearTransparency()
-                setOpen(null)
-              }}
-            >
-              {t('background.transparent')}
-            </ModeChip.Segment>
-          )}
-          {hasEdgeChoice ? (
-            <QuickMenu
-              open={open === 'edge'}
-              label={t('control.edge')}
-              value={t(`edge.${edgeMode}`)}
-              icon={<IconSlidersTwoOutlineRegular size={14} />}
-              selectedId={edgeMode}
-              items={IMAGE2_EDGE_MODES.map(mode => ({ id: mode, label: t(`edge.${mode}`) }))}
-              onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
-              onSelect={(id) => {
-                actions.setEdgeMode(id as Image2ModeState['edgeMode'])
-                setOpen(null)
-              }}
-            />
+            onClose={() => { setOpen(null) }}
+            anchor={(
+              <ModeChip.Segment
+                kind="param"
+                label={t('control.model')}
+                icon={<IconSparkleRegular size={14} />}
+                expanded={open === 'model'}
+                onClick={() => { setOpen(current => current === 'model' ? null : 'model') }}
+              >
+                {t(`model.${model.model}`)}
+                {selectedStatus === 'maintenance' || selectedStatus === 'unknown' ? ` · ${t(`status.${selectedStatus}`)}` : ''}
+              </ModeChip.Segment>
+            )}
+          />
+          {includeReferenceModels ? (
+            <span className={css.referenceBadge} aria-hidden="true">+{referenceCount}</span>
           ) : null}
-          {lockedAspect === undefined ? (
-            <QuickMenu
-              open={open === 'ratio'}
-              label={t('control.ratio')}
-              value={aspectRatio}
-              icon={<RatioGlyph ratio={aspectRatio} />}
-              selectedId={aspectRatio}
-              items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
-                id: ratio,
-                label: ratio,
-                icon: <RatioGlyph ratio={ratio} />,
-              }))}
-              onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
-              onSelect={(id) => {
-                recordUiAction('image2', 'aspect-ratio', id)
-                actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
-                setOpen(null)
-              }}
-            />
-          ) : (
-            <ModeChip.Segment
-              kind="param"
-              label={t('control.ratio')}
-              icon={<RatioGlyph ratio={lockedAspect} />}
-            >
-              {lockedAspect}
-            </ModeChip.Segment>
-          )}
-        </>)}
-        {logoTemplate && (
-          <>
-            <QuickMenu
-              open={open === 'logo'}
-              label={t('logoTemplate.operation.label')}
-              value={t(image2LogoOperationTranslationKey(logoOperation))}
-              selectedId={logoOperation}
-              items={IMAGE2_LOGO_OPERATIONS.map(id => ({
-                id,
-                label: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true
-                  ? t('logoTemplate.operation.unavailable') : t(image2LogoOperationTranslationKey(id)),
-                disabled: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true,
-              }))}
-              onOpenChange={(next) => { setOpen(next ? 'logo' : null) }}
-              onSelect={(id) => {
-                if (!isImage2LogoOperation(id)) return
-                actions.setLogoOperation(id)
-                inputActions?.setDraft(t(image2LogoOperationTranslationKey(id)))
-                setOpen(null)
-              }}
-            />
-            <span className={css.logoCount} aria-live="polite">
-              {t('logoTemplate.count', { count: imageIds.length })}
-            </span>
-          </>
+        </span>
+        {transparentTemplate ? (
+          <ModeChip.Segment kind="param" label={t('control.quality')} icon={<IconFullscreenOutlineRegular size={14} />}>
+            {t('quality.hd', { size: '4K' })}
+          </ModeChip.Segment>
+        ) : <QuickMenu
+          open={open === 'quality'}
+          label={t('control.quality')}
+          value={image2QualityTierLabel(model.quality === 'standard' ? 'standard' : model.size, t, model.model)}
+          icon={<IconFullscreenOutlineRegular size={14} />}
+          selectedId={model.quality === 'standard' ? 'standard' : model.size}
+          items={[
+            ...(IMAGE2_MODEL_CAPABILITIES[model.model].supportsStandard
+              ? [{ id: 'standard' as const, label: t('quality.standard') }]
+              : []),
+            ...IMAGE2_MODEL_CAPABILITIES[model.model].hdSizes
+              .filter(size => entitlements.hdSizes.includes(size))
+              .map(size => ({ id: size, label: image2QualityTierLabel(size, t, model.model) })),
+          ]}
+          onOpenChange={(next) => { setOpen(next ? 'quality' : null) }}
+          onSelect={(id) => {
+            actions.setModel(image2SelectQuality(model, id as 'standard' | Image2HdSize))
+            setOpen(null)
+          }}
+        />}
+        {model.background === 'transparent' && (
+          <ModeChip.Segment
+            kind="param"
+            label={t('background.clear')}
+            icon={<IconCloseOutlineRegular size={14} />}
+            onClick={() => {
+              actions.clearTransparency()
+              setOpen(null)
+            }}
+          >
+            {t('background.transparent')}
+          </ModeChip.Segment>
         )}
-        {!logoTemplate && (lockedVariants === undefined ? (
+        {hasEdgeChoice ? (
           <QuickMenu
-            open={open === 'variants'}
-            label={t('control.variants')}
-            value={t('control.variants.value', { count: variants })}
-            icon={<IconCopyOutlineRegular size={14} />}
-            selectedId={String(variants)}
-            items={entitlements.variants.map(count => ({
-              id: String(count),
-              label: t('control.variants.value', { count }),
-            }))}
-            onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
+            open={open === 'edge'}
+            label={t('control.edge')}
+            value={t(`edge.${edgeMode}`)}
+            icon={<IconSlidersTwoOutlineRegular size={14} />}
+            selectedId={edgeMode}
+            items={IMAGE2_EDGE_MODES.map(mode => ({ id: mode, label: t(`edge.${mode}`) }))}
+            onOpenChange={(next) => { setOpen(next ? 'edge' : null) }}
             onSelect={(id) => {
-              actions.setVariants(Number(id) as Image2ModeState['variants'])
+              actions.setEdgeMode(id as Image2ModeState['edgeMode'])
+              setOpen(null)
+            }}
+          />
+        ) : null}
+        {lockedAspect === undefined ? (
+          <QuickMenu
+            open={open === 'ratio'}
+            label={t('control.ratio')}
+            value={aspectRatio}
+            icon={<RatioGlyph ratio={aspectRatio} />}
+            selectedId={aspectRatio}
+            items={IMAGE2_ASPECT_RATIOS.map(ratio => ({
+              id: ratio,
+              label: ratio,
+              icon: <RatioGlyph ratio={ratio} />,
+            }))}
+            onOpenChange={(next) => { setOpen(next ? 'ratio' : null) }}
+            onSelect={(id) => {
+              recordUiAction('image2', 'aspect-ratio', id)
+              actions.setAspectRatio(id as Image2ModeState['aspectRatio'])
               setOpen(null)
             }}
           />
         ) : (
           <ModeChip.Segment
             kind="param"
-            label={t('control.variants')}
-            icon={<IconCopyOutlineRegular size={14} />}
+            label={t('control.ratio')}
+            icon={<RatioGlyph ratio={lockedAspect} />}
           >
-            {t('control.variants.value', { count: lockedVariants })}
+            {lockedAspect}
           </ModeChip.Segment>
-        ))}
-        <ModeChip.Exit
-          label={t('chip.on.aria')}
-          onClick={() => {
+        )}
+      </>)}
+      {logoTemplate && (
+        <>
+          <QuickMenu
+            open={open === 'logo'}
+            label={t('logoTemplate.operation.label')}
+            value={t(image2LogoOperationTranslationKey(logoOperation))}
+            selectedId={logoOperation}
+            items={IMAGE2_LOGO_OPERATIONS.map(id => ({
+              id,
+              label: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true
+                ? t('logoTemplate.operation.unavailable') : t(image2LogoOperationTranslationKey(id)),
+              disabled: id === IMAGE2_REMOVE_LOGO_OPERATION && saved.logoRemovalAvailable !== true,
+            }))}
+            onOpenChange={(next) => { setOpen(next ? 'logo' : null) }}
+            onSelect={(id) => {
+              if (!isImage2LogoOperation(id)) return
+              actions.setLogoOperation(id)
+              inputActions?.setDraft(t(image2LogoOperationTranslationKey(id)))
+              setOpen(null)
+            }}
+          />
+          <span className={css.logoCount} aria-live="polite">
+            {t('logoTemplate.count', { count: imageIds.length })}
+          </span>
+        </>
+      )}
+      {!logoTemplate && !layerSplitTemplate && (lockedVariants === undefined ? (
+        <QuickMenu
+          open={open === 'variants'}
+          label={t('control.variants')}
+          value={t('control.variants.value', { count: variants })}
+          icon={<IconCopyOutlineRegular size={14} />}
+          selectedId={String(variants)}
+          items={entitlements.variants.map(count => ({
+            id: String(count),
+            label: t('control.variants.value', { count }),
+          }))}
+          onOpenChange={(next) => { setOpen(next ? 'variants' : null) }}
+          onSelect={(id) => {
+            actions.setVariants(Number(id) as Image2ModeState['variants'])
             setOpen(null)
-            if (transparentTemplate) actions.clearTransparency()
-            setFocus(null)
           }}
         />
-      </ModeChip>
-      {canSplitLayers && (
-        <input type="file" hidden ref={layerFileInput} accept="image/png,image/jpeg,image/webp" onChange={(event) => {
-          const file = event.currentTarget.files?.[0]
-          event.currentTarget.value = ''
-          if (file === undefined) return
-          layerFlow.start(async () => {
-            const upload = await encodeLayerImage(file).catch(() => { throw new Error(t('layers.invalidUpload')) })
-            return await splitLayers(upload)
-          })
-        }} />
-      )}
-      {layerFlow.dialog}
-    </>
+      ) : (
+        <ModeChip.Segment
+          kind="param"
+          label={t('control.variants')}
+          icon={<IconCopyOutlineRegular size={14} />}
+        >
+          {t('control.variants.value', { count: lockedVariants })}
+        </ModeChip.Segment>
+      ))}
+      <ModeChip.Exit
+        label={t('chip.on.aria')}
+        onClick={() => {
+          setOpen(null)
+          if (transparentTemplate) actions.clearTransparency()
+          if (layerSplitTemplate) {
+            actions.setTemplateId(null)
+            inputActions?.setDraft('')
+          }
+          setFocus(null)
+        }}
+      />
+    </ModeChip>
   )
 }
 

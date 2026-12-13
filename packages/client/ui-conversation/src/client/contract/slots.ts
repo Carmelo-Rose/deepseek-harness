@@ -18,6 +18,7 @@ import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-sessi
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { ComposerAttachmentPresentation } from './attachment-presentation.ts'
 import type { ComposerBlock } from './composer-blocks.ts'
 import type { DraftAttachmentId, InputActions, InputNotice, InputState } from './input.ts'
 import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-editor.ts'
@@ -714,6 +715,8 @@ export interface ComposerBarInjected {
      * the hint (ordinary chat / task copy applies).
      */
     toolPlaceholder: ObservableSnapshot<string | null>
+    /** Attachment requirements supplied by the active composer tool. */
+    attachmentPresentation: ObservableSnapshot<ComposerAttachmentPresentation>
   }
 }
 

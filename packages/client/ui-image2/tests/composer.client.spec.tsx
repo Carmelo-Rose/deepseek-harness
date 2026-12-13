@@ -358,7 +358,7 @@ describe('composer nested plugin', () => {
   it('injects remote.image2 and registers chip, dock, attachments, node, handoff', () => {
     expect(composerInject).toEqual([
       'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
-      'inputTriggers',
+      'inputTriggers', 'connection',
     ])
     const register = vi.fn((_options: Registered, _component: unknown) => () => undefined)
     const slots = { inject: vi.fn((_name: string, callback: () => unknown) => callback()), register }
@@ -923,6 +923,21 @@ describe('Image2Dock template track lifecycle', () => {
 })
 
 describe('Image2Dock template management', () => {
+  it('collapses the template track for layer splitting and restores it on exit', () => {
+    const store = makeStore('dock-layer-template')
+    render(<Image2Dock {...dockProps(store)} />)
+    const dock = document.querySelector('[data-session="s1"]') as HTMLElement
+    expect(dock.getAttribute('data-collapsed')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '拆分图层' }))
+    expect(store.getState().templateId).toBe('tpl-split-layers')
+    expect(dock.getAttribute('data-collapsed')).toBe('true')
+    expect(screen.queryByRole('group', { name: '生成模板' })).toBeNull()
+
+    act(() => { store.actions.setTemplateId(null) })
+    expect(dock.getAttribute('data-collapsed')).toBeNull()
+    expect(screen.getByRole('group', { name: '生成模板' })).toBeTruthy()
+  })
+
   it('reads the Host templates when the composer takes focus, and shows the saved ones in the track', async () => {
     const store = makeStore('dock-templates')
     const refreshTemplates = vi.fn(async () => undefined)
@@ -1149,6 +1164,7 @@ function chipProps(over: ChipProps): Image2ChipProps {
     dropSubjectsOfImage: () => undefined,
     endSubjectSend: () => undefined,
     imageAttachmentIds: ids => ids,
+    splitLayerDraft: async () => ({ ok: true }),
     useSavedTemplates: makeSavedTemplates(),
     useModelStatus: bindSnapshotSelector(createSnapshotStore<GrsaiModelStatusSnapshot | null>(null)),
     loadImage: async () => 'blob:card',
@@ -1157,6 +1173,72 @@ function chipProps(over: ChipProps): Image2ChipProps {
 }
 
 describe('Image2Chip intercept branches', () => {
+  it('clears the current prompt when the layer inspiration template is applied', () => {
+    const store = makeStore('layer-template-clears-prompt')
+    const setDraft = vi.fn()
+    render(<Image2Chip {...chipProps({
+      ...store,
+      inputActions: { ...inputActions, setDraft },
+      setPresentation: vi.fn(),
+      registerSubmitInterceptor: () => () => undefined,
+      releaseDraftAttachment: vi.fn(),
+      submit: vi.fn(),
+      t,
+    })} />)
+    fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /拆分图层/ }))
+    expect(store.getState().templateId).toBe('tpl-split-layers')
+    expect(setDraft).toHaveBeenCalledExactlyOnceWith('')
+  })
+
+  it('submits the layer template without a prompt and hides generation parameters', async () => {
+    const store = makeStore('layer-template-send')
+    store.actions.setTemplateId('tpl-split-layers')
+    const draftId = 'layer-source' as DraftAttachmentId
+    const setDraft = vi.fn()
+    const releaseDraftAttachment = vi.fn()
+    const splitLayerDraft = vi.fn(async () => ({ ok: true as const }))
+    const submit = vi.fn(async () => ({ ok: true as const }))
+    const input = createSnapshotStore<InputState>({ ...INPUT_STATE, attachmentIds: [draftId] })
+    let interceptor: ComposerSubmitInterceptor | undefined
+    const setPlaceholder = vi.fn()
+    const setPresentation = vi.fn()
+    render(<Image2Chip {...chipProps({
+      ...store,
+      useInput: bindSnapshotSelector(input),
+      inputActions: { ...inputActions, setDraft },
+      setPresentation,
+      setPlaceholder,
+      releaseDraftAttachment,
+      splitLayerDraft,
+      submit,
+      t,
+      registerSubmitInterceptor: (fn) => { interceptor = fn; return () => undefined },
+    })} />)
+
+    expect(screen.getByRole('button', { name: '生成模板' }).textContent).toContain('拆分图层')
+    expect(screen.queryByRole('button', { name: '模型' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '清晰度' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '画面比例' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '生成张数' })).toBeNull()
+    expect(setPlaceholder).toHaveBeenCalledWith('上传一张图片，然后发送')
+    expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 1, requiresImage: true })
+    await expect(interceptor?.(send({ text: '', draftText: '', attachmentIds: [] }))).resolves.toEqual({
+      kind: 'error', text: 'Image2：拆分图层需要且只接受一张图片',
+    })
+    expect(splitLayerDraft).not.toHaveBeenCalled()
+
+    await expect(interceptor?.(send({ text: '', draftText: '', attachmentIds: [draftId] })))
+      .resolves.toEqual({ kind: 'success' })
+    expect(splitLayerDraft).toHaveBeenCalledExactlyOnceWith(draftId)
+    expect(submit).not.toHaveBeenCalled()
+    expect(releaseDraftAttachment).toHaveBeenCalledExactlyOnceWith(draftId)
+    expect(store.getState().generated).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
+    expect(store.getState().templateId).toBeNull()
+    expect(setDraft).toHaveBeenCalledWith('')
+  })
+
   it('releases the sent draft when the image job is accepted and lets the next draft be edited', async () => {
     const store = makeStore('accepted-image2-send')
     const receipt = Promise.withResolvers<{ ok: true } | { ok: false; message: string }>()

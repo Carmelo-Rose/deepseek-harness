@@ -28,7 +28,7 @@ const imageMediaTypeSchema = z.union([
   z.literal('image/gif'),
 ]) satisfies z.ZodType<ImageMediaType>
 
-const imageRefSchema = z.object({
+export const imageRefSchema = z.object({
   attachmentId: z.string().min(1).transform(value => value as AttachmentId),
   mediaType: imageMediaTypeSchema,
   bytes: nonNegativeSafeInteger,
@@ -219,9 +219,10 @@ export const image2HistoryDomainSpec = defineDomain({
   // of 3, 5, or 7 on that row. Older rows stay legal and are shared-reference jobs.
   // Optional task outcomes, metering identities and recovery flags leave prior v3 rows readable.
   // Nano Banana 3 is an additional model selection at 1K, 2K, and 4K.
-  // Pre-release stance: no
-  // compatibleVersions — delete the older medium rather than migrate.
+  // Accept v2 containers so valid records remain readable. Retired selections
+  // that no longer satisfy the current row schema are backed up and skipped.
   version: 3,
+  compatibleVersions: [2],
   // Retired selections from a local Seedream trial (or any other dropped UI
   // model) are disposable history: move them aside and open the rest.
   invalidRecords: 'backup-and-skip',

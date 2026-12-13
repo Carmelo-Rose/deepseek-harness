@@ -330,6 +330,7 @@ function mount(
           registerFileIntake={createComposerFileIntake()}
           removeAttachment={() => {}}
           resolveDraftAttachments={() => []}
+          useAttachmentPresentation={bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const, requiresImage: false }))}
           toggleCommandMenu={vi.fn()}
           useBusyEnter={bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue'))}
           retry={undefined}

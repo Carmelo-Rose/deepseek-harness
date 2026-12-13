@@ -19,6 +19,7 @@ import { BusinessDeveloperAccess } from './business-access.ts'
 import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
 import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespace-rules.ts'
+import { DEFAULT_ATTACHMENT_PRESENTATION } from './contract/attachment-presentation.ts'
 import type { ViewTab } from './contract/views.ts'
 import type {
   ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected,
@@ -111,6 +112,10 @@ const ABSENT_LEXICON = {
 }
 const ABSENT_MENU_LAUNCHER = {
   getSnapshot: (): string | null => null,
+  subscribe: () => () => {},
+}
+const ABSENT_ATTACHMENT_PRESENTATION = {
+  getSnapshot: () => DEFAULT_ATTACHMENT_PRESENTATION,
   subscribe: () => () => {},
 }
 const ABSENT_TOOL_PLACEHOLDER = {
@@ -562,6 +567,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
             menuLauncher: ABSENT_MENU_LAUNCHER,
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
+            attachmentPresentation: ABSENT_ATTACHMENT_PRESENTATION,
           },
         }
       }
@@ -646,6 +652,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           menuLauncher: inputTriggers?.launcher ?? ABSENT_MENU_LAUNCHER,
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
+          attachmentPresentation: conversation.attachmentPresentation.storeFor(sessionId),
         },
       }
     },

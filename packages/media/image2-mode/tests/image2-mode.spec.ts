@@ -20,7 +20,7 @@ import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
-import type { Image2HistoryItem, Image2JobId } from '../src/types.ts'
+import type { Image2HistoryItem, Image2JobId, Image2SplitId } from '../src/types.ts'
 import {
   IMAGE2_EFFORT_MODELS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
   image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices, isImage2StoredModelSelection,
@@ -2526,6 +2526,77 @@ describe('Image2 restart recovery', () => {
 
   beforeEach(async () => {
     await ctx.plugin(SessionProjectionRegistry)
+  })
+
+  const layerSource: ImageAttachmentRef = {
+    attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`), mediaType: 'image/png',
+    bytes: 3, width: 64, height: 64,
+  }
+
+  it('releases the composer on acceptance and publishes one stack for the shared operation', async () => {
+    const session = ctx.sessions.create(SessionId('layer-accept'))
+    const pending = Promise.withResolvers<Awaited<ReturnType<typeof ctx.imageGeneration.splitNanoLayers>>>()
+    const release = (): void => { pending.resolve({ layers: [layerSource], provider: 'grsai' }) }
+    const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers').mockImplementation((_source, signal) => {
+      signal?.addEventListener('abort', release, { once: true })
+      return pending.promise.finally(() => { signal?.removeEventListener('abort', release) })
+    })
+    const request = { sessionId: session.id, image: layerSource }
+    try {
+      const receipt = await ctx.image2.splitLayers({ ...request, returnOnStart: true })
+      if (!receipt.ok) throw new Error('split was rejected')
+      expect(receipt.value).toMatchObject({ status: 'running', attempt: 1 })
+      const result = ctx.image2.splitLayers(request)
+      release()
+      await expect(result).resolves.toMatchObject({ ok: true, value: { splitId: receipt.value.splitId, layers: [layerSource] } })
+    } finally {
+      release()
+    }
+    expect(split).toHaveBeenCalledTimes(1)
+    expect(session.snapshotEvents().filter(event => event.type === 'image2/layers')).toHaveLength(1)
+  })
+
+  it('shares concurrent splits and retries only the recorded failure in place', async () => {
+    const session = ctx.sessions.create(SessionId('layer-retry'))
+    const request = { sessionId: session.id, image: layerSource }
+    const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers')
+      .mockRejectedValueOnce(new Error('provider unavailable'))
+      .mockResolvedValueOnce({ layers: [layerSource], provider: 'google' })
+    const failed = await Promise.all([ctx.image2.splitLayers(request), ctx.image2.splitLayers(request)])
+    expect(split).toHaveBeenCalledTimes(1)
+    expect(failed[0]).toMatchObject({ ok: false, error: { recorded: true } })
+    const start = session.snapshotEvents().find(event => event.type === 'image2/layer-task')
+    if (start?.type !== 'image2/layer-task') throw new Error('missing split start')
+    const { splitId, attempt } = start.data
+    const retry = { ...request, retry: { splitId, attempt } }
+    await expect(ctx.image2.splitLayers(retry)).resolves.toMatchObject({ ok: true, value: { splitId, attempt: 2 } })
+    await expect(ctx.image2.splitLayers(retry)).resolves.toMatchObject({ ok: false })
+    expect(split).toHaveBeenCalledTimes(2)
+    expect(session.snapshotEvents().filter(event => event.type.startsWith('image2/'))).toMatchObject([
+      { type: 'image2/layer-task', data: { splitId, attempt: 1, status: 'running' } },
+      { type: 'image2/layer-task', data: { splitId, attempt: 1, status: 'failed', message: 'provider unavailable' } },
+      { type: 'image2/layer-task', data: { splitId, attempt: 2, status: 'running' } },
+      { type: 'image2/layers', data: { splitId, attempt: 2, provider: 'google' } },
+    ])
+  })
+
+  it('marks an orphaned split interrupted without resubmitting it or touching finished stacks', async () => {
+    const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers')
+    const task = { splitId: 'lost' as Image2SplitId, source: layerSource, status: 'running' as const, attempt: 1 }
+    const session = ctx.sessions.create(SessionId('layer-reopen'), {
+      meta: header('layer-reopen'),
+      seed: [
+        { type: 'image2/layer-task', seq: SessionSeq(0), time: 1, ignorable: true, data: task },
+        { type: 'image2/layers', seq: SessionSeq(1), time: 2, ignorable: true,
+          data: { splitId: 'legacy' as Image2SplitId, source: layerSource, layers: [layerSource], provider: 'google' } },
+      ],
+    })
+    await vi.waitFor(() => {
+      expect(session.snapshotEvents().at(-1)).toMatchObject({
+        type: 'image2/layer-task', data: { ...task, status: 'interrupted' },
+      })
+    })
+    expect(split).not.toHaveBeenCalled()
   })
 
   it('stops a recovery poll without closing its unconfirmed task during profile shutdown', async () => {

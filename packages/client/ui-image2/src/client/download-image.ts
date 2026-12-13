@@ -85,9 +85,21 @@ export async function downloadPng(src: string, filename: string, mediaType: stri
     saveUrl(src, name)
     return
   }
-  const url = URL.createObjectURL(await convertToPng(src))
-  saveUrl(url, name)
-  setTimeout(() => { URL.revokeObjectURL(url) }, OBJECT_URL_RELEASE_MS)
+  savePngBlob(await convertToPng(src), name)
+}
+
+/**
+ * Download a locally encoded PNG and release its temporary URL after the browser starts saving.
+ * @param png - encoded image bytes.
+ * @param filename - file name including its PNG extension.
+ */
+export function savePngBlob(png: Blob, filename: string): void {
+  const url = URL.createObjectURL(png)
+  try {
+    saveUrl(url, filename)
+  } finally {
+    setTimeout(() => { URL.revokeObjectURL(url) }, OBJECT_URL_RELEASE_MS)
+  }
 }
 
 /**
@@ -112,7 +124,5 @@ export async function downloadImage(src: string, filename: string, mediaType: st
     saveUrl(src, filename)
     return
   }
-  const url = URL.createObjectURL(png)
-  saveUrl(url, pngFilenameOf(filename))
-  setTimeout(() => { URL.revokeObjectURL(url) }, OBJECT_URL_RELEASE_MS)
+  savePngBlob(png, pngFilenameOf(filename))
 }

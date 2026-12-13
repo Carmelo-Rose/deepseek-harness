@@ -2063,7 +2063,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'splitLayers\') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>',
         description: 'Decompose an existing or uploaded image and commit one layer stack to the Session.',
         parameters: [{ name: 'request', description: 'owning Session and the image to split.' }],
-        returns: 'the stack in back-to-front order or a failure before it was committed.',
+        returns: 'a start receipt when requested, the stack in back-to-front order, or a failure.',
       },
     ],
   },
@@ -8355,15 +8355,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2LayerSplit',
-    declaration: 'export interface Image2LayerSplit {\n    readonly splitId: Image2SplitId;\n    readonly source: ImageAttachmentRef;\n    readonly layers: readonly ImageAttachmentRef[];\n    readonly provider: \'grsai\' | \'google\';\n}',
+    declaration: 'export interface Image2LayerSplit {\n    readonly attempt?: number;\n    readonly splitId: Image2SplitId;\n    readonly source: ImageAttachmentRef;\n    readonly layers: readonly ImageAttachmentRef[];\n    readonly provider: \'grsai\' | \'google\';\n}',
   },
   {
     name: 'Image2LayerSplitRequest',
-    declaration: 'export interface Image2LayerSplitRequest {\n    readonly sessionId: SessionId;\n    readonly image: Image2GenerateImage;\n}',
+    declaration: 'export interface Image2LayerSplitRequest {\n    readonly returnOnStart?: boolean;\n    readonly retry?: {\n        readonly splitId: Image2SplitId;\n        readonly attempt: number;\n    };\n    readonly sessionId: SessionId;\n    readonly image: Image2GenerateImage;\n}',
   },
   {
     name: 'Image2LayerSplitResult',
-    declaration: 'export type Image2LayerSplitResult = Image2Success<Image2LayerSplit> | Image2Rejected<Image2SessionNotFound | Image2LayerSplitFailure>;',
+    declaration: 'export type Image2LayerSplitResult = Image2Success<Image2LayerSplit | Image2LayerTask> | Image2Rejected<Image2SessionNotFound | Image2LayerSplitFailure>;',
+  },
+  {
+    name: 'Image2LayerTask',
+    declaration: 'export interface Image2LayerTask {\n    readonly splitId: Image2SplitId;\n    readonly source: ImageAttachmentRef;\n    readonly attempt: number;\n    readonly status: \'running\' | \'failed\' | \'interrupted\';\n    readonly message?: string;\n}',
   },
   {
     name: 'Image2ListRequest',

@@ -18,6 +18,8 @@ export interface ComposerAttachmentPresentation {
    * presenters ignore this and use two slots.
    */
   readonly maxImages?: number
+  /** A text-only draft cannot start this operation. */
+  readonly requiresImage?: boolean
 }
 
 /** Default rail using the host image-limit projection. */
@@ -53,7 +55,8 @@ export class ComposerAttachmentPresentationRegistry implements AttachmentPresent
   set(sessionId: SessionId, presentation: ComposerAttachmentPresentation): void {
     const store = this.storeFor(sessionId)
     const current = store.getSnapshot()
-    if (current.kind === presentation.kind && current.maxImages === presentation.maxImages) return
+    if (current.kind === presentation.kind && current.maxImages === presentation.maxImages
+      && current.requiresImage === presentation.requiresImage) return
     store.set(presentation)
   }
 

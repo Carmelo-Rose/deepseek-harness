@@ -17,7 +17,7 @@ import {
 import { SubjectPanel, type Image2HistoryPick, type Image2SubjectPick } from './SubjectPanel.tsx'
 import type { createImage2Store } from './stores.ts'
 import { image2TemplateCards, type Image2TemplateCard } from './template-cards.ts'
-import { applyImage2Template } from './templates.ts'
+import { applyImage2Template, image2Template } from './templates.ts'
 import css from './Image2Dock.module.css'
 
 /** Injected Host/conversation verbs for the Image2 dock, template track, and history. */
@@ -103,7 +103,7 @@ export function Image2Dock({
   const [confirmJob, setConfirmJob] = useState<Image2JobId | null>(null)
   // View scrolls the track when it is showing, and opens Manage templates when
   // the track is folded. Folding after the first generation is unchanged.
-  const trackVisible = session.blank && !generated
+  const trackVisible = session.blank && !generated && image2Template(templateId)?.operation !== 'split-layers'
   // A save raised from the history dialog leaves that Modal open, and its mask
   // covers both the track and Manage templates: View closes it so the located
   // card is actually on screen. The dialog is closed unconditionally rather

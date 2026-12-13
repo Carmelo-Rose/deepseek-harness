@@ -30,19 +30,19 @@ import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deeps
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
-  Image2LogoOperation, Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
+  Image2LayerTask, Image2LogoOperation, Image2ModelSelection, Image2PanelBox,
+  Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
-import { Image2JobNode } from './Image2JobNode.tsx'
+import { Image2JobNode, type Image2JobInjected } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
 import { image2SplitDefinition } from './image2-split-definition.ts'
 import { Image2LayerNode, image2LayersDefinition } from './Image2LayerNode.tsx'
-import type { SplitImage2Layers } from './Image2Layers.tsx'
 import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
@@ -88,7 +88,7 @@ function isImageDraft(attachment: ComposerAttachment): attachment is ComposerIma
 /** Services required by the composer-mode nested plugin. */
 export const inject = [
   'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
-  'inputTriggers',
+  'inputTriggers', 'connection',
 ]
 
 /**
@@ -104,6 +104,10 @@ export function apply(ctx: Context): void {
   const savedTemplates = createImage2SavedTemplatesStore().create()
   const templateSaveNotice = createImage2TemplateSaveNotice()
   const t = ctx.locale.bind(NS)
+  const emptyConnectionState = createSnapshotStore<string | undefined>(undefined)
+  const connectionState = (ctx.get('connection') as {
+    readonly state: ObservableSnapshot<string | undefined>
+  } | undefined)?.state ?? emptyConnectionState
   ctx.uiConversation.events.register(image2JobDefinition)
   ctx.uiConversation.events.register(image2SplitDefinition)
   ctx.uiConversation.events.register(image2LayersDefinition)
@@ -708,14 +712,53 @@ export function apply(ctx: Context): void {
     },
   })
 
-  const layerSplit = (sessionId: SessionId): SplitImage2Layers => async (image) => {
-    const result = await ctx.remote.image2.splitLayers({ sessionId, image })
+  // A receipt may arrive before or after the session event mounts the card.
+  const layerReveal = createSnapshotStore<Image2LayerTask['splitId'] | null>(null)
+  let revealDeadline = 0
+  const consumeLayerReveal = (id: Image2LayerTask['splitId']): boolean => {
+    if (layerReveal.getSnapshot() !== id) return false
+    layerReveal.set(null)
+    return Date.now() < revealDeadline
+  }
+  const commitLayers = async (
+    sessionId: SessionId,
+    image: Image2GenerateImage,
+    retry?: { readonly splitId: Image2LayerTask['splitId']; readonly attempt: number },
+  ): Promise<void> => {
+    const result = await ctx.remote.image2.splitLayers({
+      sessionId,
+      image,
+      returnOnStart: true,
+      ...retry === undefined ? {} : { retry },
+    })
     if (!result.ok) throw new Error(transportFailureText(result.error))
     if (!result.value.ok) {
       const error = result.value.error
+      if (error.code === 'layer-split-failed' && error.recorded === true) return
       throw new Error(error.code === 'layer-split-failed' ? error.message : jobFailureText(error.code))
     }
-    return result.value.value
+    if (!retry) {
+      revealDeadline = Date.now() + 10_000
+      layerReveal.set(result.value.value.splitId)
+    }
+  }
+  const splitLayerDraft = (sessionId: SessionId) => async (
+    id: DraftAttachmentId,
+  ): Promise<{ ok: true } | { ok: false; message: string }> => {
+    try {
+      const serialized = await ctx.conversation.serializeDraftAttachments([id])
+      const attachment = serialized.attachments[0]
+      if (attachment?.type !== 'image') return { ok: false, message: t('submit.error.imagesOnly') }
+      const { type: _type, ...image } = attachment
+      await commitLayers(sessionId, image)
+      return { ok: true }
+    } catch (error: unknown) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  }
+  const reportLayerSplitFailure = (sessionId: SessionId, error: unknown): void => {
+    const message = error instanceof Error ? error.message : String(error)
+    report(sessionId, message)
   }
 
   const toolRoster = ctx.conversation.composerToolRoster()
@@ -763,7 +806,6 @@ export function apply(ctx: Context): void {
           savedTemplates,
           modelStatus,
         },
-        splitLayers: layerSplit(sessionId),
         loadImage: (ref: ImageAttachmentRef, variant: ImageDisplayVariant) =>
           ctx.conversation.resolveImage(sessionId, ref, variant),
         recordUiAction,
@@ -790,6 +832,7 @@ export function apply(ctx: Context): void {
         setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
         dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
         submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
+        splitLayerDraft: splitLayerDraft(sessionId),
         endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
       }),
     }, Image2Chip)
@@ -857,7 +900,7 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.node',
     key: 'image2-job',
     locale: NS,
-    inject: (sessionId: SessionId) => ({
+    inject: (sessionId: SessionId): Image2JobInjected => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
       saveTemplate,
@@ -873,7 +916,9 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
-      splitLayers: layerSplit(sessionId),
+      splitLayers: (image: Image2GenerateImage) => {
+        void commitLayers(sessionId, image).catch((error: unknown) => { reportLayerSplitFailure(sessionId, error) })
+      },
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
       recordUiAction,
     }),
@@ -900,6 +945,12 @@ export function apply(ctx: Context): void {
     inject: (sessionId: SessionId) => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
+      retryLayerSplit: (task: Image2LayerTask) => commitLayers(sessionId, task.source, {
+        splitId: task.splitId,
+        attempt: task.attempt,
+      }),
+      consumeLayerReveal,
+      hooks: { connectionState, layerReveal },
     }),
   }, Image2LayerNode))
 
@@ -923,4 +974,5 @@ export function apply(ctx: Context): void {
       requestReveal: templateSaveNotice.requestReveal,
     }),
   }, Image2TemplateSaveToast))
+
 }

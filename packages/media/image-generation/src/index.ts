@@ -1331,7 +1331,7 @@ export class ImageGenerationService extends Service {
           + 'in back-to-front order. Keep related small elements together. Preserve text, position and scale. '
           + 'Return each layer as its own PNG. Do not return a collage or composite preview.',
         images: [`data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`],
-        imageSize: '2K',
+        imageSize: '4K',
       }, deadline, budget.signal, signal)
       budget.signal.throwIfAborted()
       const layers = await this.ctx.attachments.saveImages(result.images.map((data, index) => ({
