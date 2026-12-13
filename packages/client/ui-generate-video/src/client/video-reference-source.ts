@@ -1,5 +1,5 @@
 /**
- * The `@` source for an MP4 already attached to the video composer.
+ * The `@` source for an image or MP4 already attached to the video composer.
  * It stays empty unless video generation is the focused tool, so ordinary
  * chat and Image2 mentions are unchanged.
  */
@@ -30,40 +30,46 @@ export interface VideoReferenceSourceDeps {
   group(): string
   /** Row explanation under each file name. */
   hint(): string
-  /** Refusal when the cited file is gone or is not an MP4. */
+  /** Refusal when the cited file is gone or has the wrong media type. */
   missing(): string
 }
 
 /**
- * Lists attached MP4 files in the `@` menu while video generation is focused.
+ * Lists attached media in the `@` menu while video generation is focused.
  * @param deps - focus, draft attachments, and copy.
+ * @param kind - media category.
  * @returns the input-trigger source.
  */
-export function createVideoReferenceSource(deps: VideoReferenceSourceDeps): InputTriggerSource {
+export function createVideoReferenceSource(deps: VideoReferenceSourceDeps, kind: 'video' | 'image' = 'video'): InputTriggerSource {
+  const name = kind === 'image' ? 'generate-video-image' : GENERATE_VIDEO_REFERENCE_SOURCE
+  function matches(item: ComposerAttachment | undefined): item is ComposerAttachment {
+    return kind === 'image' ? item?.kind === 'image' : item?.kind === 'file' && isMp4(item.file.name)
+  }
   return {
     trigger: '@',
-    name: deps.group(),
+    name,
     order: -5,
     candidates(session, request) {
       if (!deps.focused(session.sessionId)) return Promise.resolve([])
       const query = request.query.trim().toLowerCase()
-      const videos = mp4Files(deps.attachments(session.sessionId))
-      const rows = videos.filter(file => query === '' || file.file.name.toLowerCase().includes(query))
+      const media = deps.attachments(session.sessionId).filter(matches)
+      const rows = media.filter(file => query === '' || file.file.name.toLowerCase().includes(query))
       return Promise.resolve(rows.map(file => ({
         name: file.file.name,
         description: deps.hint(),
-        icon: 'file' as const,
+        section: deps.group(),
+        ...(file.kind === 'image' ? { thumbnailUrl: file.previewUrl } : { icon: 'file' as const }),
         value: String(file.id),
       })))
     },
     onPick({ candidate, session }): PickOutcome {
       if (!deps.focused(session.sessionId) || candidate.value === undefined) return undefined
-      const file = mp4Files(deps.attachments(session.sessionId))
+      const file = deps.attachments(session.sessionId).filter(matches)
         .find(item => String(item.id) === candidate.value)
       if (file === undefined) return undefined
       return {
         insert: {
-          source: GENERATE_VIDEO_REFERENCE_SOURCE,
+          source: name,
           ref: String(file.id),
           label: file.file.name,
           appearance: 'file',
@@ -73,12 +79,12 @@ export function createVideoReferenceSource(deps: VideoReferenceSourceDeps): Inpu
     },
     codec: {
       clipboardText: (ref) => {
-        const file = mp4Of(deps.attachment(ref))
-        return file === undefined ? '@' : `@${file.file.name}`
+        const file = deps.attachment(ref)
+        return !matches(file) ? '@' : `@${file.file.name}`
       },
       serialize: (ref) => {
-        const file = mp4Of(deps.attachment(ref))
-        if (file === undefined) return Promise.reject(new Error(deps.missing()))
+        const file = deps.attachment(ref)
+        if (!matches(file)) return Promise.reject(new Error(deps.missing()))
         return Promise.resolve(`@${file.file.name}`)
       },
     },
@@ -113,11 +119,6 @@ export function citedReferenceVideo(
 function mp4Files(attachments: readonly ComposerAttachment[]): readonly Extract<ComposerAttachment, { kind: 'file' }>[] {
   return attachments.filter((item): item is Extract<ComposerAttachment, { kind: 'file' }> =>
     item.kind === 'file' && isMp4(item.file.name))
-}
-
-/** The attachment when it is still an MP4 file. */
-function mp4Of(attachment: ComposerAttachment | undefined): Extract<ComposerAttachment, { kind: 'file' }> | undefined {
-  return attachment?.kind === 'file' && isMp4(attachment.file.name) ? attachment : undefined
 }
 
 /** Whether a draft name is the MP4 extension video generation accepts. */

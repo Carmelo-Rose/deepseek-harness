@@ -27,7 +27,7 @@ Load the package in the Baoluo tenant Web composition with video remake enabled.
 
 Files can be added through the Add menu or dropped on their material slot, into the composer, or on the surrounding page. Videos fill the original-video slot. In person-and-product mode, image recognition places images containing a person in person photos and other images in product images. Single-role modes assign images directly to the corresponding slot. A slot drop uses that slot directly. Images can be moved between image slots; failed recognition retains the image for retry or manual assignment.
 
-For a revision-enabled order awaiting production, choose **Edit order** in the original conversation. You can change the mode and notes, replace the original video and reference images, or reuse materials already submitted. Saving keeps the same order number. When the operator starts production, the order becomes read-only. Earlier orders continue through their original delivery flow.
+Before production starts, you can cancel an order in the original conversation. If the operator starts production at the same time, the Gateway accepts the first action and both cards show that result. For orders that support editing, choose **Edit order** to change the mode, notes or materials while keeping the same order number.
 
 Requests reach the assigned operator's workspace in a `YYYY-MM-DD` conversation. The task card puts material previews beside the production controls. Choose a machine for subtitle inpainting, then choose **Start production**. The Gateway locks the displayed revision. The browser then copies its task prompt. If copying fails, use **Retry copying task prompt** on the started order.
 
@@ -37,6 +37,10 @@ When the Gateway finds the approved video and matching delivery record, the open
 
 The original conversation shows progress and operator replies. After delivery, click the video preview to play it in place. If playback fails, retry or copy the path to the delivered file. A short notice links to the receipt while the page is open. The conversation row keeps a **Delivered** tag until the receipt comes into view.
 
+For videos delivered after repair support went live, request changes from the latest delivery. Describe specific adjustments such as subtitle timing or volume. Open a separate order to change the product, person or reference video. You can add details or withdraw the request until the original operator starts the repair.
+
+The operator receives the request in the original workspace with the source materials and the previous video. Starting work locks the instructions. The last successful delivery stays available throughout the repair. After withdrawal or rejection you can request another repair on the same video. A successful delivery replaces the preview and becomes the starting point for the next request.
+
 <a id="dev-note"></a>
 ## Dev Note
 
@@ -45,6 +49,8 @@ The Gateway calls `POST /api/internal/video-remake/events` on the originating Ho
 The originating Host returns the delivered record’s sequence after flushing the log. The Gateway stores unread receipts only after this acknowledgement. The Web client uses the sequence to load and locate the receipt, and acknowledges viewing through the Gateway under the submitter’s login.
 
 For revision-enabled orders, the Gateway sends versioned submission, update, and start records. Retrying a callback or publishing a newer revision updates the original card and preserves prior replies. Delivery acknowledgement identifies the original conversation and the sequence of the delivered event.
+
+Each repair has a distinct job ID. Its `repair` fields identify the original order, the target delivery and its version, and the instructions for this revision. The Gateway increments `deliveryVersion` only on delivery. Older receipts without this field remain viewable. A `cancelled` record closes an order or withdraws a repair and removes it from the operator’s pending count.
 
 Image classification uses the owner-authenticated Host route `/api/remake-image-classification`. The Host stores the original image as an attachment and flushes a Session record with the reconstructable model input before sending the image to the vision provider. It uses product-pipeline's `PRODUCT_ANGLE_VISION_BASE_URL`, `PRODUCT_ANGLE_VISION_MODEL`, and `DEEPSEEK_API_KEY`, with `https://api.deepseek.com` and `deepseek-flash` as endpoint and model defaults. A gateway `productAngle` model assignment overrides these settings and supplies its own credential. `visionBaseUrl`, `visionModel`, `visionApiKeyEnv`, `visionTimeoutMs`, and `visionMaxImageBytes` configure the endpoint, model, environment credential reference, deadline, and image limit; the deadline and size limit default to 30 seconds and 10 MiB. The provider receives the image before Send; credentials are excluded from the Session record. Missing credentials or provider failures retain the image for retry or manual assignment.
 

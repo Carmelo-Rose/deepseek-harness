@@ -4,6 +4,7 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { continuationProjectionDefinition, type ContinuationState } from './continuation.ts'
 
 import { modelAvailable } from './catalog.ts'
+import { allowedConversationRoute, conversationSelection, readConversationChoices } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -179,7 +180,7 @@ export class SessionCommandController {
   }
 
   /**
-   * Validate and record one Session model selection; save the default in the background.
+   * Record one validated selection. Only deployments without tenant choices save a profile default.
    * @param request - Session identity and requested model selection.
    * @returns the normalized selection recorded for the Session, without waiting for default persistence.
    */
@@ -196,8 +197,14 @@ export class SessionCommandController {
             : { reasoningEffort: ReasoningEffortId(request.reasoningEffort) }),
         }
         await this.ctx.llm.resolveCallConfig(selected)
+        // The policy may change while the adapter resolves the requested model.
+        const access = readConversationChoices()
+        if (access === 'disabled' || (access && !allowedConversationRoute(access, selected))) {
+          throw new RemoteError('session/model-unavailable', 'This model is no longer available for this account.',
+            { provider: selected.provider, model: selected.model })
+        }
         agent.model.select(selected)
-        if (this.agents.shouldPersistDefault(selected.model)) {
+        if (!access && this.agents.shouldPersistDefault(selected.model)) {
           void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
             this.ctx.logger.warn(
               `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,
@@ -378,7 +385,11 @@ export class SessionCommandController {
       try {
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
         if (hasImage) {
-          const current = agent.model.current()
+          const access = readConversationChoices()
+          const prior = agent.model.current()
+          const current = access && access !== 'disabled'
+            ? conversationSelection(allowedConversationRoute(access, prior) ?? access.defaultModel)
+            : prior
           if (current !== undefined) {
             const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
             if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {

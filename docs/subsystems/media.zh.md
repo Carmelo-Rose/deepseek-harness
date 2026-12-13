@@ -205,8 +205,9 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
  * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
  * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
- *   An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says:
+ *   An ordinary edit of several images opens one slot per source image when `variants` is 1 or already equals the source count:
  *   slot `i` sends only image `i`, and the job records `eachImage`.
+ *   Any other `variants` is that many joint outputs of the same images.
  *   A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE}
  *   before any job or charge.
  */

@@ -13,6 +13,7 @@ const deliveryEnvelope = z.object({
   date: z.iso.date(),
   record: operatorRecordSchema,
 })
+const workspaceProbe = deliveryEnvelope.pick({ workspaceId: true }).extend({ checkWorkspace: z.literal(true) }).strict()
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
@@ -33,7 +34,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
  */
 export async function registerOperatorCallback(ctx: Context, expected: Buffer): Promise<void> {
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeOperatorJobs', stateVersion: 3, stateSchema: z.array(operatorRecordSchema).readonly(),
+    key: 'videoRemakeOperatorJobs', stateVersion: 4, stateSchema: z.array(operatorRecordSchema).readonly(),
     init: (): readonly OperatorRecord[] => [],
     apply(records, event) {
       const entry = pluginRecordOf(event)
@@ -52,7 +53,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
     const unregister = ctx.webServer.register({
       kind: 'exact', path: '/api/internal/video-remake/operator-events',
       handler: async (req, res) => {
-        const reply = (status: number, body: { error: string } | { ok: true; sessionId: SessionId }): void => {
+        const reply = (status: number, body: { error: string } | { ok: true; sessionId?: SessionId }): void => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           res.end(JSON.stringify(body))
         }
@@ -65,7 +66,14 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
           reply(401, { error: 'unauthorized' }); return
         }
         try {
-          const input = deliveryEnvelope.safeParse(await readBody(req))
+          const body = await readBody(req)
+          const probe = workspaceProbe.safeParse(body)
+          if (probe.success) {
+            if (ctx.workspaceRegistry.list().some(item => item.id === probe.data.workspaceId)) reply(200, { ok: true })
+            else reply(404, { error: 'operator workspace unavailable' })
+            return
+          }
+          const input = deliveryEnvelope.safeParse(body)
           if (!input.success) { reply(400, { error: 'invalid video remake operator record' }); return }
           const { workspaceId, date, record } = input.data
           const startsTask = record.stage === 'waiting' || record.stage === 'ready'

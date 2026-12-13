@@ -39,10 +39,11 @@ export function isOperatorSessionId(sessionId: SessionId | undefined): sessionId
  * @param filter - active operator filter pill.
  * @param delivered - whether the card has a settled delivery record.
  * @param rejected - whether the operator declined the task.
+ * @param cancelled - whether the submitter cancelled the task.
  * @returns true when the card should stay visible.
  */
-export function matchesOperatorFilter(filter: OperatorFilter, delivered: boolean, rejected = false): boolean {
-  if (filter === 'ready') return !delivered && !rejected
+export function matchesOperatorFilter(filter: OperatorFilter, delivered: boolean, rejected = false, cancelled = false): boolean {
+  if (filter === 'ready') return !delivered && !rejected && !cancelled
   if (filter === 'delivered') return delivered
   return true
 }
@@ -62,7 +63,7 @@ export function countOperatorCards(snapshot: ChatSnapshot | undefined): Operator
     const data = node.data
     if (typeof data !== 'object' || data === null) continue
     if ('delivery' in data && data.delivery !== undefined) delivered += 1
-    else if (!('rejected' in data && data.rejected === true)) pending += 1
+    else if (!('rejected' in data && data.rejected === true) && !('cancelled' in data && data.cancelled === true)) pending += 1
   }
   return total === 0 ? EMPTY_COUNTS : { total, pending, delivered }
 }

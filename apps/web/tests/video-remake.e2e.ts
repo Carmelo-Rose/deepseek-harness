@@ -21,6 +21,7 @@ const title = 'Remake request test'
 const filename = '07-换产品-15秒.mp4'
 const directory = 'P:\\团队空间\\包罗\\【Agent生成导出-待审】\\视频复刻'
 const primaryJob = 'f0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+const revisedFilename = '08-返修完成.mp4'
 const remakeTitle = /^视频复刻 - \d{4}$/u
 const generationPrompt = 'Keep this prompt for video generation.'
 const notes = '/help with making the new product match the reference'
@@ -46,7 +47,9 @@ it('updates a submitted remake in its original conversation until the operator s
         let sessionId = fixtureSession
         let jobRevision = 1
         let jobMode: 'product' | 'both' = 'product'
-        let jobStage: 'pending' | 'claimed' | 'delivered' = 'pending'
+        let jobStage: 'pending' | 'claimed' | 'delivered' | 'rejected' | 'cancelled' = 'pending'
+        let jobRepair: { rootJobId: string; baseJobId: string; baseVersion: number; feedback: string } | undefined
+        const repairJobIds: string[] = []
         let sendingFirstOwnerView = true
         let jobNotes = notes
         let jobFiles: Array<{ role: 'source' | 'product' | 'person'; name: string; size: number; mediaType: string }> = []
@@ -71,15 +74,19 @@ it('updates a submitted remake in its original conversation until the operator s
           else await route.fulfill({ json: { role: 'person' } }).catch(() => { /* The user may cancel the request. */ })
         })
         const notify = (
-          stage: 'submitted' | 'updated' | 'started' | 'delivered' | 'rejected' | 'reply',
+          stage: 'submitted' | 'updated' | 'started' | 'delivered' | 'rejected' | 'cancelled' | 'reply',
           authorization = bearer,
           extra: Record<string, string> = {},
         ) => scaffold.hostFetch('/api/internal/video-remake/events', {
           method: 'POST', headers: { 'content-type': 'application/json', authorization },
           body: JSON.stringify({
-            jobId, sessionId, mode: jobId === primaryJob ? jobMode : 'product', stage,
-            ...(jobId === primaryJob ? { revision: jobRevision } : {}),
-            ...(stage === 'delivered' ? { filename, directory } : {}),
+            jobId, sessionId, mode: jobId === primaryJob || jobRepair !== undefined ? jobMode : 'product', stage,
+            revision: jobRevision,
+            ...(jobRepair === undefined ? {} : { repair: jobRepair }),
+            ...(stage === 'delivered' ? {
+              filename: jobRepair === undefined ? filename : revisedFilename,
+              directory, deliveryVersion: jobRepair === undefined ? 1 : jobRepair.baseVersion + 1,
+            } : {}),
             ...extra,
           }),
         })
@@ -87,9 +94,10 @@ it('updates a submitted remake in its original conversation until the operator s
           const path = new URL(route.request().url()).pathname
           const method = route.request().method()
           const editBase = `/api/video-remake/jobs/${primaryJob}/edit`
-          const editView = () => ({
-            jobId: primaryJob, revision: jobRevision, stage: jobStage, mode: jobMode,
-            editable: jobStage === 'pending', notes: jobNotes, files: jobFiles,
+          const editView = (viewJobId: string) => ({
+            jobId: viewJobId, revision: jobRevision, stage: jobStage, mode: jobMode,
+            editable: viewJobId === primaryJob && jobStage === 'pending',
+            notes: viewJobId === primaryJob ? jobNotes : jobRepair?.feedback ?? '', files: jobFiles,
           })
           attempts.push(path)
           if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: unread === undefined ? [] : [unread] } }); return }
@@ -114,12 +122,50 @@ it('updates a submitted remake in its original conversation until the operator s
             return
           }
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
-          if (path === editBase && method === 'GET') {
-            const view = editView()
-            if (sendingFirstOwnerView) {
+          if (path.endsWith('/edit') && method === 'GET') {
+            const viewJobId = path.split('/').at(-2) ?? ''
+            const view = editView(viewJobId)
+            if (viewJobId === primaryJob && sendingFirstOwnerView) {
               sendingFirstOwnerView = false
               await route.fulfill({ json: { ...view, stage: 'submitting', editable: false } })
             } else await route.fulfill({ json: view })
+            return
+          }
+          if (path.endsWith('/repair') && method === 'POST') {
+            const body = route.request().postDataJSON() as { jobId: string; deliveryVersion: number; feedback: string }
+            const baseJobId = repairJobIds[2] ?? primaryJob
+            expect(path).toBe(`/api/video-remake/jobs/${baseJobId}/repair`)
+            expect(body).toMatchObject({ deliveryVersion: baseJobId === primaryJob ? 1 : 2 })
+            expect(body.jobId).not.toBe(primaryJob)
+            expect(body.jobId).toMatch(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/iu)
+            expect(repairJobIds).not.toContain(body.jobId)
+            repairJobIds.push(body.jobId)
+            jobId = body.jobId
+            jobRevision = 1
+            jobStage = 'pending'
+            jobRepair = { rootJobId: primaryJob, baseJobId, baseVersion: body.deliveryVersion, feedback: body.feedback }
+            const callback = await notify('submitted')
+            expect(callback.status, await callback.text()).toBe(200)
+            await route.fulfill({ json: { id: jobId, stage: 'pending' } })
+            return
+          }
+          if (path.endsWith('/feedback') && method === 'POST') {
+            const body = route.request().postDataJSON() as { revision: number; feedback: string }
+            expect(body.revision).toBe(jobRevision)
+            jobRevision++
+            if (jobRepair !== undefined) jobRepair = { ...jobRepair, feedback: body.feedback }
+            const callback = await notify('updated')
+            expect(callback.status, await callback.text()).toBe(200)
+            await route.fulfill({ json: { id: jobId, stage: 'pending', revision: jobRevision } })
+            return
+          }
+          if (path.endsWith('/cancel') && method === 'POST') {
+            const body = route.request().postDataJSON() as { revision?: number }
+            if (body.revision !== undefined) expect(body.revision).toBe(jobRevision)
+            jobStage = 'cancelled'
+            const callback = await notify('cancelled')
+            expect(callback.status, await callback.text()).toBe(200)
+            await route.fulfill({ json: { id: jobId, stage: 'cancelled' } })
             return
           }
           if (path === editBase && method === 'POST') {
@@ -149,7 +195,7 @@ it('updates a submitted remake in its original conversation until the operator s
             jobFiles = editedFiles
             const callback = await notify('updated')
             expect(callback.status, await callback.text()).toBe(200)
-            await route.fulfill({ json: editView() })
+            await route.fulfill({ json: editView(primaryJob) })
             return
           }
           if (path.endsWith('/jobs')) {
@@ -422,6 +468,13 @@ it('updates a submitted remake in its original conversation until the operator s
         await expect.poll(() => page.title()).not.toMatch(/^\(\d+\) /u)
         if (mode === 'replay') {
           sessionId = fixtureSession
+          jobRevision = 1
+          jobMode = 'product'
+          jobStage = 'delivered'
+          jobRepair = undefined
+          jobNotes = ''
+          jobFiles = []
+          unread = undefined
           await seedSession(scaffold, await readFile(fixture, 'utf8'), sessionId)
           const restored = await scaffold.ctx.sessionController.resolveAgent(sessionId)
           if ('error' in restored) throw restored.error
@@ -446,6 +499,7 @@ it('updates a submitted remake in its original conversation until the operator s
           await captureStableAria(page, '[data-video-remake-delivery]', scaffold.workspaceCwd), mode)
 
         const original = sessionId
+        const deliveredMode = jobMode
         const fixtureText = await readFile(fixture, 'utf8')
         const other = await seedSession(scaffold, fixtureText, 'baoluo-video-remake-other')
         await workspace.attachSession(other)
@@ -453,6 +507,10 @@ it('updates a submitted remake in its original conversation until the operator s
         await openOriginal('Other conversation')
         sessionId = original
         jobId = 'a0ba0101-2ac4-4c5d-81a2-893f53cf3047'
+        jobRevision = 1
+        jobMode = 'product'
+        jobStage = 'pending'
+        jobRepair = undefined
         previewAvailable = false
         expect((await notify('submitted')).status).toBe(200)
         const second = await notify('delivered')
@@ -496,7 +554,85 @@ it('updates a submitted remake in its original conversation until the operator s
         await page.locator('[data-video-remake-delivery]').last().waitFor()
         expect(await marker.count()).toBe(0)
         expect(await toast.count()).toBe(0)
+        jobMode = deliveredMode
+        const rootStatus = page.locator(`[data-video-remake-status][data-root-job-id="${primaryJob}"]`)
+        await rootStatus.getByRole('button', { name: 'Request a revision', exact: true }).click()
+        let repairForm = rootStatus.getByRole('form', { name: 'Request a revision' })
+        await repairForm.getByRole('textbox', { name: 'Specific corrections' }).fill('Reduce the product shadow.')
+        await repairForm.getByText('To change the product, person, or source video, submit a new video remake request.', { exact: false }).waitFor()
+        await repairForm.getByRole('button', { name: 'Submit revision', exact: true }).click()
+        await expect.poll(() => repairJobIds.length).toBe(1)
+        const firstRepairJob = repairJobIds[0]
+        if (firstRepairJob === undefined) throw new Error('the first repair request did not create a job')
+        await expect.poll(() => rootStatus.getAttribute('data-current-job-id')).toBe(firstRepairJob)
+        const firstRepairReply = {
+          replyId: 'repair-reply-1', message: 'We will soften the product shadow.',
+          repliedAt: '2026-12-08T12:06:00.000Z', sender: 'jalen',
+        }
+        expect((await notify('reply', bearer, firstRepairReply)).status).toBe(200)
+        await rootStatus.getByText(firstRepairReply.message, { exact: true }).waitFor()
+        await rootStatus.getByRole('button', { name: 'Add correction details', exact: true }).click()
+        repairForm = rootStatus.getByRole('form', { name: 'Add correction details' })
+        await repairForm.getByRole('textbox', { name: 'Specific corrections' }).fill('Reduce the shadow and keep the product label sharp.')
+        await repairForm.getByRole('button', { name: 'Save corrections', exact: true }).click()
+        await rootStatus.getByText('Reduce the shadow and keep the product label sharp.', { exact: true }).waitFor()
+        await rootStatus.getByRole('button', { name: 'Withdraw revision', exact: true }).click()
+        await rootStatus.getByText('Withdrawn', { exact: true }).waitFor()
+        expect(await rootStatus.getByRole('button', { name: 'Request a revision', exact: true }).count()).toBe(1)
+
+        await rootStatus.getByRole('button', { name: 'Request a revision', exact: true }).click()
+        repairForm = rootStatus.getByRole('form', { name: 'Request a revision' })
+        await repairForm.getByRole('textbox', { name: 'Specific corrections' }).fill('Keep the item centered.')
+        await repairForm.getByRole('button', { name: 'Submit revision', exact: true }).click()
+        await expect.poll(() => repairJobIds.length).toBe(2)
+        const secondRepairJob = repairJobIds[1]
+        if (secondRepairJob === undefined) throw new Error('the second repair request did not create a job')
+        await expect.poll(() => rootStatus.getAttribute('data-current-job-id')).toBe(secondRepairJob)
+        jobStage = 'rejected'
+        expect((await notify('rejected')).status).toBe(200)
+        await rootStatus.getByText('Declined', { exact: true }).waitFor()
+        expect(await rootStatus.getByRole('button', { name: 'Request a revision', exact: true }).count()).toBe(1)
+
+        await rootStatus.getByRole('button', { name: 'Request a revision', exact: true }).click()
+        repairForm = rootStatus.getByRole('form', { name: 'Request a revision' })
+        await repairForm.getByRole('textbox', { name: 'Specific corrections' }).fill('Keep the item centered and brighten the label.')
+        await repairForm.getByRole('button', { name: 'Submit revision', exact: true }).click()
+        await expect.poll(() => repairJobIds.length).toBe(3)
+        const thirdRepairJob = repairJobIds[2]
+        if (thirdRepairJob === undefined) throw new Error('the third repair request did not create a job')
+        await expect.poll(() => rootStatus.getAttribute('data-current-job-id')).toBe(thirdRepairJob)
+        jobStage = 'claimed'
+        expect((await notify('started')).status).toBe(200)
+        await rootStatus.locator('header').getByText('Revision in progress', { exact: true }).waitFor()
+        expect(await rootStatus.getByRole('button', { name: 'Add correction details', exact: true }).count()).toBe(0)
+        expect(await rootStatus.getByRole('button', { name: 'Withdraw revision', exact: true }).count()).toBe(0)
+        jobStage = 'delivered'
+        const v2 = await notify('delivered')
+        expect(v2.status).toBe(200)
+        const v2Receipt = await v2.json() as { seq: number }
+        unread = { jobId: thirdRepairJob, sessionId, seq: v2Receipt.seq }
+        await rootStatus.getByText('Latest video · V2', { exact: true }).waitFor()
+        await rootStatus.getByText('Matching lighting now', { exact: true }).waitFor()
+        await rootStatus.getByText(firstRepairReply.message, { exact: true }).waitFor()
+        const latestDelivery = page.locator(`[data-video-remake-delivery="${thirdRepairJob}"]`)
+        await latestDelivery.getByText(revisedFilename, { exact: true }).waitFor()
+        expect(await latestDelivery.getByText(filename, { exact: true }).count()).toBe(0)
+        expect(await page.locator(`[data-video-remake-delivery="${primaryJob}"]`).count()).toBe(0)
+        await latestDelivery.scrollIntoViewIfNeeded()
+        expect(await latestDelivery.locator('video').getAttribute('src')).toContain(`/jobs/${thirdRepairJob}/preview`)
+        await expect.poll(() => watched, { timeout: 10_000 }).toBe(3)
+        await rootStatus.getByRole('button', { name: 'Request a revision', exact: true }).click()
+        const nextForm = rootStatus.getByRole('form', { name: 'Request a revision' })
+        await nextForm.getByRole('textbox', { name: 'Specific corrections' }).fill('Lower the volume at the end.')
+        await nextForm.getByRole('button', { name: 'Submit revision', exact: true }).click()
+        await rootStatus.locator('header').getByText('Revision pending', { exact: true }).waitFor()
+        await latestDelivery.getByText(revisedFilename, { exact: true }).waitFor()
+
         jobId = 'a0ba0101-2ac4-4c5d-81a2-893f53cf3048'
+        jobRepair = undefined
+        jobRevision = 1
+        jobMode = 'product'
+        jobStage = 'pending'
         expect((await notify('rejected')).status).toBe(409)
         expect((await notify('submitted')).status).toBe(200)
         expect((await notify('rejected')).status).toBe(200)
@@ -519,6 +655,7 @@ it('updates a submitted remake in its original conversation until the operator s
 it('submits a person-only remake from the browser', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-web-person-remake-'))
   const overlay = join(root, 'video-remake.overlay.yml')
+  vi.stubEnv('DSH_GATEWAY_SHARE_TOKEN', probeToken)
   try {
     await writeFile(overlay, '- insert:\n    - id: video-remake\n      name: "@deepseek-ai/dsh-video-remake"\n')
     const videoModels = fileURLToPath(new URL('./video-models.overlay.yml', import.meta.url))
@@ -528,11 +665,48 @@ it('submits a person-only remake from the browser', async () => {
       try {
         const page = await newEnglishPage(browser)
         const requests: Array<{ path: string; body: unknown }> = []
+        let tenantJobId = ''
+        let tenantSessionId = ''
+        let tenantFiles: Array<{ role: 'source' | 'product' | 'person'; name: string; size: number; mediaType: string }> = []
         await page.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
+          const method = route.request().method()
           if (path.endsWith('/access')) { await route.fulfill({ json: { submit: true } }); return }
           if (path.endsWith('/deliveries')) { await route.fulfill({ json: { jobs: [] } }); return }
-          requests.push({ path, body: path.endsWith('/jobs') ? route.request().postDataJSON() : undefined })
+          const body = method === 'POST' ? route.request().postDataJSON() as Record<string, unknown> : undefined
+          requests.push({ path, body })
+          if (path.endsWith('/jobs')) {
+            tenantJobId = String(body?.jobId)
+            tenantSessionId = String(body?.sessionId)
+            tenantFiles = body?.files as typeof tenantFiles
+            await route.fulfill({ json: { stage: 'staging' } })
+            return
+          }
+          if (path.endsWith('/edit') && method === 'GET') {
+            await route.fulfill({ json: {
+              jobId: tenantJobId, revision: 1, stage: 'pending', editable: false, mode: 'person', notes: '', files: tenantFiles,
+            } })
+            return
+          }
+          if (path.endsWith('/submit')) {
+            const callback = await scaffold.hostFetch('/api/internal/video-remake/events', {
+              method: 'POST', headers: { 'content-type': 'application/json', authorization: bearer },
+              body: JSON.stringify({ jobId: tenantJobId, sessionId: tenantSessionId, mode: 'person', stage: 'submitted', revision: 1 }),
+            })
+            expect(callback.status, await callback.text()).toBe(200)
+            await route.fulfill({ json: { stage: 'pending' } })
+            return
+          }
+          if (path.endsWith('/cancel')) {
+            expect(body).toEqual({ revision: 1 })
+            const callback = await scaffold.hostFetch('/api/internal/video-remake/events', {
+              method: 'POST', headers: { 'content-type': 'application/json', authorization: bearer },
+              body: JSON.stringify({ jobId: tenantJobId, sessionId: tenantSessionId, mode: 'person', stage: 'cancelled', revision: 1 }),
+            })
+            expect(callback.status, await callback.text()).toBe(200)
+            await route.fulfill({ json: { id: tenantJobId, stage: 'cancelled' } })
+            return
+          }
           await route.fulfill({ json: { stage: path.endsWith('/submit') ? 'pending' : 'staging' } })
         })
         await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd, 'Video workspace')
@@ -558,6 +732,11 @@ it('submits a person-only remake from the browser', async () => {
           { role: 'source', name: 'source.mp4' }, { role: 'person', name: 'person.png' },
         ] })
         expect(requests.filter(request => /\/files\/\d+$/u.test(request.path))).toHaveLength(2)
+        const statusCard = page.locator('[data-video-remake-status]')
+        await statusCard.getByText('Awaiting start', { exact: true }).waitFor()
+        await statusCard.getByRole('button', { name: 'Cancel order', exact: true }).click()
+        await statusCard.getByText('Cancelled', { exact: true }).waitFor()
+        expect(requests.some(request => request.path.endsWith('/cancel'))).toBe(true)
       } finally {
         await browser.close()
       }
@@ -565,6 +744,7 @@ it('submits a person-only remake from the browser', async () => {
       await scaffold.close()
     }
   } finally {
+    vi.unstubAllEnvs()
     await rm(root, { force: true, recursive: true })
   }
 }, 120_000)

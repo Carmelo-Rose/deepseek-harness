@@ -17,6 +17,8 @@ import type { ModelCatalogDirectory } from './catalog.ts'
 
 /** Directory snapshot both entries render from. */
 export interface ModelDirectoryState {
+  /** Whether the Host allows model selection; null until the first catalog response. */
+  selectionEnabled: boolean | null
   /** Saved selection, retained even when its provider or model leaves the catalog. */
   current: ModelSelection | null
   /** Saved effort caption retained when the selected model is unavailable. */
@@ -39,7 +41,7 @@ export interface ModelDirectoryState {
 export class ModelDirectory {
   /** The shared snapshot both entries render from (uSES-safe store). */
   readonly store: SnapshotStore<ModelDirectoryState> = createSnapshotStore<ModelDirectoryState>({
-    current: null, routable: null, groups: [], failures: [], status: 'idle', pending: null, error: null,
+    selectionEnabled: null, current: null, routable: null, groups: [], failures: [], status: 'idle', pending: null, error: null,
   })
 
   /** Latest selection operation wins; an older response never overwrites a newer one. */
@@ -83,6 +85,17 @@ export class ModelDirectory {
   }
 
   /**
+   * Fetch the Host's latest directory before a selection surface opens.
+   * @returns the current Session directory after the shared catalog settles.
+   */
+  async refresh(): Promise<ModelDirectoryState> {
+    this.assertAvailable()
+    await this.catalog.reload()
+    this.syncInputs()
+    return this.store.getSnapshot()
+  }
+
+  /**
    * Select the complete provider/model/reasoning selection. The durable
    * projection frame updates the shared current; failures surface on the store
    * and return with the operation so each entry can present its own failure.
@@ -91,6 +104,9 @@ export class ModelDirectory {
    */
   async select(selection: ModelSelection): Promise<RemoteResult<void>> {
     this.assertAvailable()
+    if (this.store.getSnapshot().selectionEnabled !== true) {
+      throw new Error('model selection is disabled for this tenant')
+    }
     const previous = this.store.getSnapshot().current
     const previousEffort = previous?.reasoningEffort ?? (previous === null ? undefined : this.catalog.reasoningFor(previous)?.defaultEffort)
     const nextEffort = selection.reasoningEffort ?? this.catalog.reasoningFor(selection)?.defaultEffort
@@ -158,6 +174,7 @@ export class ModelDirectory {
   private syncInputs(): void {
     if (this.disposed) return
     const catalog = this.catalog.store.getSnapshot()
+    const selectionEnabled = catalog.value === null ? null : catalog.value.tenantSelection !== 'disabled'
     const projected = modelSelectionProjection(this.projected.getSnapshot())
     const intended = projected?.next ?? catalog.value?.default
     const reasoning = intended === undefined ? undefined : this.catalog.reasoningFor(intended)
@@ -166,6 +183,7 @@ export class ModelDirectory {
       : reasoning?.efforts.find(level => level.id === effort)?.name ?? effort
     if (catalog.status !== 'ready' || catalog.value === null || projected === undefined) {
       this.store.set({
+        selectionEnabled,
         current: catalog.value === null ? null : this.store.getSnapshot().current,
         ...retainedEffort === undefined ? {} : { retainedEffort },
         routable: null,
@@ -181,6 +199,7 @@ export class ModelDirectory {
     const routable = catalog.value.groups.some(group => group.id === selection.provider
       && group.models.some(model => model.id === selection.model))
     this.store.set({
+      selectionEnabled,
       current: selection,
       ...retainedEffort === undefined ? {} : { retainedEffort },
       routable,

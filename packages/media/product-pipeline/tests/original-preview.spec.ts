@@ -197,7 +197,8 @@ it('closes the handle without serving bytes when an opened source mismatches its
   vi.spyOn(fs, 'open').mockImplementationOnce(async (...args) => {
     const handle = await openFile(...args)
     const opened = await handle.stat()
-    vi.spyOn(handle, 'stat').mockResolvedValueOnce(Object.assign(opened, { ino: opened.ino + 1 }))
+    // Windows reports the NTFS file index above double precision, where a unit increment rounds back to the original.
+    vi.spyOn(handle, 'stat').mockResolvedValueOnce(Object.assign(opened, { ino: opened.ino + 2 ** 20 }))
     const close = handle.close.bind(handle)
     vi.spyOn(handle, 'close').mockImplementation(async () => { await close(); closed++ })
     return handle

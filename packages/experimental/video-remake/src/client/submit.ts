@@ -13,7 +13,7 @@ const materialSchema = z.object({
 const editViewSchema = z.object({
   jobId: z.string(),
   revision: z.number().int().positive().nullish(),
-  stage: z.enum(['staging', 'submitting', 'pending', 'claimed', 'delivering', 'delivered', 'rejected']),
+  stage: z.enum(['staging', 'submitting', 'pending', 'claimed', 'delivering', 'delivered', 'rejected', 'cancelled']),
   editable: z.boolean(),
   mode: z.enum(['product', 'person', 'both']),
   notes: z.string(),
@@ -23,6 +23,97 @@ const stagedEditSchema = z.discriminatedUnion('committed', [
   z.object({ editId: z.string(), committed: z.literal(false) }),
   z.object({ editId: z.string(), committed: z.literal(true), view: editViewSchema }),
 ])
+const jobActionSchema = z.object({ id: z.string(), stage: z.enum(['pending', 'claimed', 'delivering', 'delivered', 'rejected', 'cancelled']) })
+const feedbackActionSchema = jobActionSchema.extend({ revision: z.number().int().positive() })
+
+/** A tenant action rejected by the current task state. */
+export class RemakeActionError extends Error {
+  constructor(readonly kind: 'conflict' | 'unavailable' | 'failed', readonly detail?: string) {
+    super(detail ?? (kind === 'conflict' ? 'video remake task state changed'
+      : kind === 'unavailable' ? 'video remake task is unavailable' : 'video remake action failed'))
+  }
+}
+
+async function actionFailure(response: Response): Promise<RemakeActionError> {
+  let detail: string | undefined
+  try {
+    const body: unknown = await response.json()
+    if (typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string') {
+      const value = body.error.trim()
+      if (value !== '') detail = value.slice(0, 240)
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  const kind = response.status === 409 ? 'conflict'
+    : response.status === 401 || response.status === 403 || response.status === 404 ? 'unavailable' : 'failed'
+  return new RemakeActionError(kind, detail)
+}
+
+/** A newly staged follow-up request based on a delivered remake. */
+export interface RemakeRepairRequest {
+  readonly baseJobId: string
+  readonly jobId: string
+  readonly deliveryVersion: number
+  readonly feedback: string
+}
+
+/** Save the full set of changes on a pending repair.
+ * @param jobId - current repair job.
+ * @param revision - revision the submitter edited.
+ * @param feedback - full instructions, including any additions.
+ * @param signal - cancels the browser request.
+ * @returns confirmed job state and revision.
+ */
+export async function appendRemakeFeedback(
+  jobId: string,
+  revision: number,
+  feedback: string,
+  signal: AbortSignal,
+): Promise<{ readonly id: string; readonly stage: string; readonly revision: number }> {
+  const response = await fetch(`${jobs}/${encodeURIComponent(jobId)}/feedback`, {
+    method: 'POST', signal, headers: json, body: JSON.stringify({ revision, feedback }),
+  })
+  if (!response.ok) throw await actionFailure(response)
+  const result = feedbackActionSchema.parse(await response.json())
+  if (result.id !== jobId) throw new Error('video remake response has a different job ID')
+  return result
+}
+
+/** Create a distinct repair round linked to one delivered version.
+ * @param request - selected delivery and instructions with a stable ID for retries.
+ * @param signal - cancels the browser request.
+ * @returns the Gateway's current state for this round.
+ */
+export async function requestRemakeRepair(
+  request: RemakeRepairRequest,
+  signal: AbortSignal,
+): Promise<{ readonly id: string; readonly stage: string }> {
+  const { baseJobId, jobId, deliveryVersion, feedback } = request
+  const response = await fetch(`${jobs}/${encodeURIComponent(baseJobId)}/repair`, {
+    method: 'POST', signal, headers: json, body: JSON.stringify({ jobId, deliveryVersion, feedback }),
+  })
+  if (!response.ok) throw await actionFailure(response)
+  const result = jobActionSchema.parse(await response.json())
+  if (result.id !== jobId) throw new Error('video remake response has a different job ID')
+  return result
+}
+
+/** Cancel an order or withdraw a repair before the operator starts.
+ * @param jobId - current order or repair ID.
+ * @param revision - displayed revision, absent for legacy orders.
+ * @param signal - cancels the browser request.
+ * @returns the confirmed cancellation.
+ */
+export async function cancelRemake(jobId: string, revision: number | undefined, signal: AbortSignal): Promise<{ readonly id: string; readonly stage: 'cancelled' }> {
+  const response = await fetch(`${jobs}/${encodeURIComponent(jobId)}/cancel`, {
+    method: 'POST', signal, headers: json, body: JSON.stringify(revision === undefined ? {} : { revision }),
+  })
+  if (!response.ok) throw await actionFailure(response)
+  const result = z.object({ id: z.string(), stage: z.literal('cancelled') }).parse(await response.json())
+  if (result.id !== jobId) throw new Error('video remake response has a different job ID')
+  return result
+}
 
 /** Original material metadata or a replacement selected for the current revision. */
 export type EditableMaterial = (z.infer<typeof materialSchema> & { readonly previousIndex: number; readonly file?: never })
@@ -70,6 +161,7 @@ export async function submitRemake(sessionId: string, submission: RemakeSubmissi
   if (typeof staged !== 'object' || staged === null || !('stage' in staged)) throw new Error('invalid video remake staging result')
   switch (staged.stage) {
     case 'pending': case 'claimed': case 'delivering': case 'delivered': case 'rejected': return
+    case 'cancelled': throw new RemakeActionError('conflict')
     case 'submitting': break
     case 'staging': {
       for (const [index, { file }] of files.entries()) {
