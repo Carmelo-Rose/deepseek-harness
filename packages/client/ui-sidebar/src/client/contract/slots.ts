@@ -17,6 +17,19 @@ import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/cli
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ProductEventMap } from '@deepseek-ai/dsh-client-product-analytics/client'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Intercept a sidebar panel row activation before switching the central main panel.
+     * Return `true` to handle the activation (for example, opening a contextual modal)
+     * and suppress the default `ctx.layout.selectPanel(id)` navigation.
+     * @mode bail
+     * @param id - Activated sidebar panel identifier.
+     */
+    'sidebar/panel-activate'(id: MainPanelId): boolean | void
+  }
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     /** Reuse a registered panel icon in navigation rows and menus. */

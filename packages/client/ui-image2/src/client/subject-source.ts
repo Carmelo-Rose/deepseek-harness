@@ -10,6 +10,7 @@
  * `@name`. The codec rejects instead, which fails the attempt and restores
  * the draft with the chip intact.
  */
+import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComposerImageAttachment } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
@@ -17,12 +18,22 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import { IMAGE2_SUBJECT_SOURCE } from './constants.ts'
 import type { Image2Key } from './locales.ts'
-import { image2DraftOrigin } from './subjects.ts'
+import { image2AttachmentOrigin, image2DraftOrigin } from './subjects.ts'
 import type { Image2Subject, Image2SubjectRegistry } from './subjects.ts'
+
+/** Cross-session subject supplied by an optional external media library. */
+export interface Image2LibrarySubject {
+  readonly id: string
+  readonly name: string
+  readonly thumbnailUrl: string
+  readonly ref: ImageAttachmentRef
+  readonly frequent?: boolean
+}
 
 /** Opaque pick payload of one subject candidate. */
 type SubjectCandidateValue =
   | { readonly kind: 'subject'; readonly id: string }
+  | { readonly kind: 'library-subject'; readonly id: string }
   | { readonly kind: 'attachment'; readonly draftId: string }
   | { readonly kind: 'create' }
 
@@ -32,6 +43,8 @@ export interface Image2SubjectSourceDeps {
   registryOf: (sessionId: SessionId) => Image2SubjectRegistry | undefined
   /** The Session composer's draft images in rail order. */
   attachmentsOf: (sessionId: SessionId) => readonly ComposerImageAttachment[]
+  /** Optional cross-session subjects from the unified media library. */
+  librarySubjects?: () => readonly Image2LibrarySubject[]
   /** Find one subject by reference id across every live Session registry. */
   resolve: (ref: string) => Image2Subject | undefined
   /** Why a subject-carrying submit must be refused right now, if it must. */
@@ -93,6 +106,31 @@ export function createImage2SubjectSource(deps: Image2SubjectSourceDeps): InputT
           value: value({ kind: 'subject', id: subject.id }),
         })
       }
+      const frequentRows: InputTriggerCandidate[] = []
+      const recentRows: InputTriggerCandidate[] = []
+      const hasQuery = query.trim().length > 0
+      for (const item of deps.librarySubjects?.() ?? []) {
+        const origin = image2AttachmentOrigin(item.ref)
+        if (claimed.has(origin)) continue
+        claimed.add(origin)
+        if (!matches(item.name, query)) continue
+        if (item.frequent === true) {
+          frequentRows.push({
+            name: item.name,
+            thumbnailUrl: item.thumbnailUrl,
+            section: deps.t('subject.section.frequent'),
+            value: value({ kind: 'library-subject', id: item.id }),
+          })
+        } else if (hasQuery || recentRows.length < 6) {
+          recentRows.push({
+            name: item.name,
+            thumbnailUrl: item.thumbnailUrl,
+            section: deps.t('subject.section.recent'),
+            value: value({ kind: 'library-subject', id: item.id }),
+          })
+        }
+      }
+      rows.push(...frequentRows, ...recentRows)
       for (const attachment of deps.attachmentsOf(session.sessionId)) {
         if (claimed.has(image2DraftOrigin(attachment.id))) continue
         if (!matches(attachment.file.name, query)) continue
@@ -122,6 +160,18 @@ export function createImage2SubjectSource(deps: Image2SubjectSourceDeps): InputT
       if (payload.kind === 'subject') {
         const subject = registry.get(payload.id)
         return subject === undefined ? undefined : insertOf(subject)
+      }
+      if (payload.kind === 'library-subject') {
+        const item = (deps.librarySubjects?.() ?? []).find(entry => entry.id === payload.id)
+        if (item === undefined) return undefined
+        return insertOf(registry.create({
+          name: item.name,
+          fallbackName: item.name,
+          thumbnailUrl: item.thumbnailUrl,
+          image: { kind: 'attachment', ref: item.ref },
+          originKey: image2AttachmentOrigin(item.ref),
+          owned: false,
+        }))
       }
       const attachment = deps.attachmentsOf(session.sessionId)
         .find(item => String(item.id) === payload.draftId)

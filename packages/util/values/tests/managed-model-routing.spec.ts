@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   isManagedQianwenBaseUrl, managedBaseUrl, QIANWEN_BASE_URL, QIANWEN_PLAN_BASE_URL, readManagedKey, readManagedModelRoute,
-  readManagedQianwenKey, readManagedQianwenPlanKey,
+  readConversationChoices, readManagedConversation, readManagedQianwenKey, readManagedQianwenPlanKey,
 } from '../src/managed-model-routing.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'managed-model-routing-'))
@@ -16,6 +17,40 @@ afterEach(() => {
 
 it('leaves independent DSH unchanged without a gateway policy', () => {
   expect(readManagedModelRoute('conversation')).toBeUndefined()
+})
+
+it('inherits the published global default but binds the assigned tenant credential', () => {
+  const a = { provider: 'qianwen-plan', model: 'a' }
+  const b = { provider: 'qianwen-plan', model: 'b' }
+  const registry = join(root, 'registry.json')
+  const choices = join(root, 'selection.json')
+  function snapshot(name: string, conversation: typeof a) {
+    const file = join(root, name + '.json')
+    const content = JSON.stringify({ version: 1, routes: { conversation } })
+    writeFileSync(file, content)
+    const planKeyFile = file + '.plan'
+    writeFileSync(planKeyFile, name)
+    return { file, keyFile: file + '.key', planKeyFile, sha256: createHash('sha256').update(content).digest('hex') }
+  }
+  writeFileSync(registry, JSON.stringify({
+    version: 1, tenantRoot: root, assignments: { alice: { policyRevision: 'tenant' } },
+    defaults: { newTenants: { policyRevision: 'global' } },
+    policies: { tenant: snapshot('tenant', a), global: snapshot('global', b) },
+  }))
+  writeFileSync(choices, JSON.stringify({ version: 1, global: [a, b], tenants: { alice: { models: null, defaultModel: null } } }))
+  vi.stubEnv('DSH_HOME', join(root, 'alice'))
+  vi.stubEnv('DSH_GATEWAY_USER', 'alice')
+  vi.stubEnv('DSH_CONVERSATION_SELECTION_FILE', choices)
+  vi.stubEnv('DSH_CONVERSATION_DEPLOYMENTS_FILE', registry)
+  try {
+    const access = readConversationChoices()
+    if (!access || access === 'disabled') throw new Error('expected tenant permission')
+    expect(access.defaultModel).toEqual(b)
+    expect(readManagedConversation(access.defaultModel)).toEqual({ route: b, apiKey: 'tenant' })
+    expect(readManagedConversation()).toEqual({ route: a, apiKey: 'tenant' })
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 it('reads the selected slot and fails rather than falling back after policy loss', () => {

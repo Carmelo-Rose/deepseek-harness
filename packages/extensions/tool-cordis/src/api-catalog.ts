@@ -1979,7 +1979,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation and publish its progress and terminal snapshot.',
         parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
-        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says: slot `i` sends only image `i`, and the job records `eachImage`. A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job or charge.',
+        returns: 'the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected. An ordinary edit of several images opens one slot per source image when `variants` is 1 or already equals the source count: slot `i` sends only image `i`, and the job records `eachImage`. Any other `variants` is that many joint outputs of the same images. A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE} before any job or charge.',
       },
       {
         signature: '@Remote(\'regenerate\') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>',
@@ -5914,6 +5914,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'sessionId', description: 'Agent and Session identity.' }, { name: 'message', description: 'user-safe failure chain.' }],
   },
   {
+    name: 'api-session/model-selection-revoked',
+    mode: 'emit',
+    signature: '\'api-session/model-selection-revoked\'(sessionId: SessionId, previous: ModelSelection, selected: ModelSelection): void',
+    summary: 'A revoked conversation choice was replaced before the next turn.',
+    description: 'A revoked conversation choice was replaced before the next turn.',
+    parameters: [{ name: 'sessionId', description: 'affected Session identity.' }, { name: 'previous', description: 'revoked selection.' }, { name: 'selected', description: 'replacement selected for this turn.' }],
+  },
+  {
     name: 'api-session/removed',
     mode: 'emit',
     signature: '\'api-session/removed\'(sessionId: SessionId): void',
@@ -9251,7 +9259,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly tenantSelection?: \'enabled\' | \'disabled\';\n    readonly default: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',

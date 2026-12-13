@@ -1230,7 +1230,7 @@ describe('Image2ModeService', () => {
     expect(reroll.slotReferenceImages).toEqual(first.slotReferenceImages)
   })
 
-  it('edits each source image in its own slot of one job whatever variants says', async () => {
+  it('edits each source image in its own slot when variants is 1', async () => {
     const settled = (count: number): ImageGenerationSnapshot => ({
       slots: Array.from({ length: count }, (_, index) => ({ index, status: 'succeeded' as const, attempt: 1 })),
       succeeded: count,
@@ -1282,6 +1282,61 @@ describe('Image2ModeService', () => {
     await ctx.image2.regenerate({ sessionId: session.id, jobId: generated.value.jobId })
     const reroll = spy.mock.calls[2]?.[0] as { slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[] }
     expect(reroll.slotReferenceImages).toEqual(first.slotReferenceImages)
+  })
+
+  it('keeps a chosen image count when an ordinary edit would otherwise replace it with the source count', async () => {
+    const spy = vi.spyOn(ctx.imageGeneration, 'generate')
+    spy.mockImplementation(request => ({
+      result: Promise.resolve({
+        slots: Array.from({ length: request.variants }, (_, index) => ({ index, status: 'succeeded' as const, attempt: 1 })),
+        succeeded: request.variants,
+        failed: 0,
+        stopped: false,
+        model: 'gpt-image-2.6',
+      }),
+      cancel() {},
+    }))
+    const session = ctx.sessions.create(SessionId('image2-honor-variants'))
+    const sources = Array.from({ length: 2 }, (_, index) => ({
+      attachmentId: AttachmentId(`sha256:${'ef'.repeat(31)}${String(index)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 64,
+      height: 64,
+    }))
+    const chosen = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '换不同的背景',
+      aspectRatio: '3:4',
+      variants: 4,
+      images: sources,
+    })
+    expect(chosen.ok).toBe(true)
+    const joint = spy.mock.calls[0]?.[0] as {
+      variants: number
+      referenceImages?: readonly ImageAttachmentRef[]
+      slotReferenceImages?: unknown
+    }
+    expect(joint.variants).toBe(4)
+    expect(joint.referenceImages).toEqual(sources)
+    expect(joint.slotReferenceImages).toBeUndefined()
+    const start = session.snapshotEvents().find(event => event.type === 'image2/job-start')
+    expect(start?.type === 'image2/job-start' ? [start.data.variants, start.data.eachImage] : undefined).toEqual([4, undefined])
+    spy.mockClear()
+    const matched = await ctx.image2.generate({
+      sessionId: session.id,
+      prompt: '换不同的背景',
+      aspectRatio: '3:4',
+      variants: 2,
+      images: sources,
+    })
+    expect(matched.ok).toBe(true)
+    const each = spy.mock.calls[0]?.[0] as {
+      variants: number
+      slotReferenceImages?: readonly (readonly ImageAttachmentRef[])[]
+    }
+    expect(each.variants).toBe(2)
+    expect(each.slotReferenceImages).toEqual(sources.map(source => [source]))
   })
 
   it('keeps an explicit poster of several images as one shared reference', async () => {

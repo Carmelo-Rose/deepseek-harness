@@ -11,7 +11,7 @@ export interface ModelCatalogState {
   error: string | null
 }
 
-/** Loads at most one model catalog for the current Host generation. */
+/** Loads one model catalog for the current Host generation. */
 export class ModelCatalogDirectory {
   /** Current shared catalog value and load lifecycle. */
   readonly store: SnapshotStore<ModelCatalogState> = createSnapshotStore({
@@ -33,6 +33,7 @@ export class ModelCatalogDirectory {
 
   private generation = 0
   private inflight: Promise<ModelCatalog> | undefined
+  private reloadInflight: Promise<ModelCatalog> | undefined
 
   /**
    * @param ctx - the providing plugin's context, whose `remote.session`
@@ -82,12 +83,29 @@ export class ModelCatalogDirectory {
   }
 
   /**
+   * Refresh the catalog before a selection surface opens, sharing an active read.
+   * @returns the latest catalog returned by the Host.
+   */
+  reload(): Promise<ModelCatalog> {
+    if (this.reloadInflight !== undefined) return this.reloadInflight
+    this.invalidate()
+    const operation = this.load()
+    this.reloadInflight = operation
+    const clear = (): void => {
+      if (this.reloadInflight === operation) this.reloadInflight = undefined
+    }
+    void operation.then(clear, clear)
+    return operation
+  }
+
+  /**
    * Invalidate the loaded catalog; the next explicit menu read reloads it.
    * @param clear - whether values from the previous Host generation must be hidden.
    */
   private invalidate(clear = false): void {
     this.generation += 1
     this.inflight = undefined
+    this.reloadInflight = undefined
     const value = clear ? null : this.store.getSnapshot().value
     this.store.set({ value, status: 'idle', error: null })
   }

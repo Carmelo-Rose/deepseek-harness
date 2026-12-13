@@ -211,7 +211,7 @@ export function ComplianceChip({
       onStart={organizer.start} onCancel={organizer.cancel} t={t} />}
     <ModeChip focused={active}>
       <ModeChip.Segment kind="identity" label={active ? t('title') : t('composer.open')}
-        icon={<IconWarningOutlineRegular size={16} />}
+        icon={<IconWarningOutlineRegular size={14} />}
         {...active ? {} : { tag: t('chip.beta'), onClick: activate }}>{t('title')}</ModeChip.Segment>
       {active && <>
         <ModeChip.Segment kind="param" label={t('selectFiles')} icon={<IconPaperclipOutlineRegular size={14} />}

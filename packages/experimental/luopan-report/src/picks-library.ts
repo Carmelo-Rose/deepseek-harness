@@ -1,89 +1,91 @@
-/** Tenant storage and access for the active and removed products of one recommendation card. */
+/** Saves picks in the authenticated tenant's storage domain, across dates and sources. */
 import type { Context } from '@deepseek-ai/cordis'
 import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 import { DeliveryError } from './http-util.ts'
-import { applyPicksLibraryChange } from './picks-library-state.ts'
-import { serve } from './report-data.ts'
-import { PICKS_LIBRARY_PATH, type PicksLibraryReply } from './report-api.ts'
-import type { LuopanPicksPublished } from './types.ts'
+import { PICK_ORIGINS, PICK_CLIMB_SIGNALS, PICK_RESULTS, type PickItemView, type PickProductView } from './report-api.ts'
 
-const productKey = z.string().min(1).max(4096)
-const addedOn = { month: z.number().int().min(1).max(12), day: z.number().int().min(1).max(31) }
-const result = z.enum(['orders', 'clicks', 'none']).nullable()
-const actionSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('read') }),
-  z.object({ kind: z.literal('add'), productKey, ...addedOn }),
-  z.object({ kind: z.literal('remove'), productKey }),
-  z.object({ kind: z.literal('result'), productKey, result }),
-])
-const entrySchema = z.object({ productKey, ...addedOn, active: z.boolean(), result })
-const MAX_CARD_ENTRIES = 1000
-const libraryDomainSpec = defineDomain({
-  name: 'luopan_picks_library',
+const text = z.string()
+/** Validate the tenant-owned saved copy when opening the watchlist. */
+const pickItemSchema = z.object({
+  seq: z.number().int(), verdict: text, title: text, productId: text, compassUrl: text, image: text,
+  productUrl: text, shop: text, priceText: text, payBand: text, ordersBand: text, rankChange: text,
+  filmable: text, sourceGrade: text, sourcePrice: text, sourceText: text,
+  sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().exactOptional() })),
+  multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,
+  origin: z.enum(PICK_ORIGINS).exactOptional(),
+  climb: z.object({ signal: z.enum(PICK_CLIMB_SIGNALS), rounds: z.number(), ranks: z.array(z.number()) }).exactOptional(),
+}) satisfies z.ZodType<PickItemView>
+
+/** Product evidence as it appeared when a tenant added the product. */
+const pickProductSchema = z.object({
+  key: text, firstPublishedAt: text, item: pickItemSchema, addedAt: text.exactOptional(), result: z.enum(PICK_RESULTS).exactOptional(),
+  sources: z.array(z.object({ sessionId: text, pickId: text, category: text, origin: z.enum(PICK_ORIGINS), item: pickItemSchema })),
+}) satisfies z.ZodType<PickProductView>
+
+const librarySpec = defineDomain({
+  name: 'luopan_pick_library',
   version: 1,
-  tables: { cards: domainTable<string, PicksLibraryReply>(z.object({ entries: z.array(entrySchema).max(MAX_CARD_ENTRIES) })) },
+  tables: { products: domainTable<string, PickProductView>(pickProductSchema) },
 })
 
-/**
- * Register the test-library route for a composition that provides tenant storage.
- * @param ctx - context carrying the web server, connection, and storage domain.
- * @param authorize - resolves the card from the tenant's Session before any state is read or written.
- * @param requireGrant - optional role check before using the tenant's library.
+interface PickLibrary {
+  list(): Promise<PickProductView[]>
+  put(product: PickProductView): Promise<PickProductView>
+  remove(key: string): Promise<boolean>
+  result(key: string, value: PickProductView['result']): Promise<PickProductView>
+}
+
+/** Open on demand, and serialize first-writer selections with later removals and results.
+ * @param ctx - tenant storage scope; closed on plugin disposal.
+ * @returns operations on the tenant's saved product snapshots.
  */
-export function registerPicksLibrary(
-  ctx: Context,
-  authorize: (body: Record<string, unknown>) => Promise<{ sessionId: string; card: LuopanPicksPublished }>,
-  requireGrant?: () => void,
-): void {
-  let opened: Promise<Domain<typeof libraryDomainSpec>> | undefined
-  let writes = Promise.resolve()
-  const state: { live: boolean } = { live: true }
-  const isLive = (): boolean => state.live
-  const domain = () => (opened ??= ctx.storageDomain.open(libraryDomainSpec).catch((error: unknown) => {
+export function pickLibrary(ctx: Context): PickLibrary {
+  let opened: Promise<Domain<typeof librarySpec>> | undefined
+  const open = () => (opened ??= ctx.storageDomain.open(librarySpec).catch((error: unknown) => {
     opened = undefined
     throw error
   }))
+  let writes: Promise<void> = Promise.resolve()
+  function write<T>(action: () => Promise<T>): Promise<T> {
+    const next = writes.then(action)
+    writes = next.then(() => undefined, () => undefined)
+    return next
+  }
   ctx.effect(() => async () => {
-    state.live = false
     await writes
-    const handle = await opened?.catch(() => undefined)
-    await handle?.close()
-  }, 'luopan-report: test library domain')
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: PICKS_LIBRARY_PATH,
-    handler: (req, res) => serve(ctx, req, res, async (body) => {
-      const { sessionId, card } = await authorize(body)
-      if (!isLive()) throw new DeliveryError(503, 'test library is closing')
-      const parsed = actionSchema.safeParse(body.action)
-      if (!parsed.success) throw new DeliveryError(400, 'invalid test library action')
-      const key = `${sessionId}/${card.pickId}`
-      const action = parsed.data
-      if (action.kind === 'read') {
-        requireGrant?.()
-        const table = (await domain()).table('cards')
-        if (!isLive()) throw new DeliveryError(503, 'test library is closing')
-        requireGrant?.()
-        return table.get(key) ?? { entries: [] }
-      }
-      // A new card and its later edits use the same write queue so concurrent
-      // adds and result changes always begin with the latest saved state.
-      const write = writes.then(async () => {
-        requireGrant?.()
-        const table = (await domain()).table('cards')
-        requireGrant?.()
-        const current = table.get(key)?.entries ?? []
-        if (action.kind === 'result' && !current.some(entry => entry.active && entry.productKey === action.productKey)) {
-          throw new DeliveryError(409, 'product is not active in the test library')
-        }
-        const entries = applyPicksLibraryChange(current, action)
-        if (entries.length > MAX_CARD_ENTRIES) throw new DeliveryError(409, 'test library limit reached')
-        if (entries !== current) await table.put(key, { entries })
-        return { entries }
+    await opened?.then(handle => handle.close(), () => undefined)
+  }, 'luopan-report: picks library')
+  return {
+    async list(): Promise<PickProductView[]> {
+      await writes
+      return [...(await open()).table('products').entries()].map(([, product]) => product)
+        .sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''))
+    },
+    put(product: PickProductView): Promise<PickProductView> {
+      return write(async () => {
+        const table = (await open()).table('products')
+        const existing = table.get(product.key)
+        if (existing) return existing
+        const selected = { ...product, addedAt: new Date().toISOString() }
+        await table.put(product.key, selected)
+        return selected
       })
-      writes = write.then(() => undefined, () => undefined)
-      return write
-    }),
-  }), `luopan-report: POST ${PICKS_LIBRARY_PATH}`)
+    },
+    remove(key: string): Promise<boolean> {
+      return write(async () => (await open()).table('products').delete(key))
+    },
+    result(key: string, value: PickProductView['result']): Promise<PickProductView> {
+      return write(async () => {
+        const table = (await open()).table('products')
+        const stored = table.get(key)
+        if (!stored) throw new DeliveryError(404, 'product is not in this watchlist')
+        const updated = { ...stored }
+        if (value === undefined) delete updated.result
+        else updated.result = value
+        await table.put(key, updated)
+        return updated
+      })
+    },
+  }
 }

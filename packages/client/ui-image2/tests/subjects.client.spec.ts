@@ -585,6 +585,48 @@ describe('the @subject trigger source', () => {
     expect(beginSend).toHaveBeenCalledWith(subject.id)
   })
 
+  it('surfaces cross-session library subjects, adopts on pick, and deduplicates by attachment ref', async () => {
+    const libraryItems = [
+      { id: 'lib-fav', name: '常用墨镜', thumbnailUrl: '/api/media-library/content?id=lib-fav', ref: REF, frequent: true },
+      { id: 'lib-1', name: '黑墨镜', thumbnailUrl: '/api/media-library/content?id=lib-1', ref: { ...REF, attachmentId: 'sha256:b' as ImageAttachmentRef['attachmentId'] } },
+      { id: 'lib-dup', name: '重复墨镜', thumbnailUrl: '/api/media-library/content?id=lib-dup', ref: REF },
+    ]
+    const { registry, source } = makeSource({ librarySubjects: () => libraryItems })
+    registry.setBlock(undefined)
+    const rows = await source.candidates(SESSION, request('墨镜'))
+    expect(rows.map(row => [row.section, row.name])).toEqual([
+      ['库 · 常用', '常用墨镜'],
+      ['库 · 最近', '黑墨镜'],
+      ['会话主体', '创建主体'],
+    ])
+    const pick = {
+      session: SESSION,
+      position: 'inline' as const,
+      via: 'menu' as const,
+      action: 'pick' as const,
+      span: { start: 0, end: 3, draftRev: 1 },
+    }
+    const outcome = source.onPick({ ...pick, candidate: rows[0]! })
+    expect(outcome).toEqual({
+      insert: {
+        source: IMAGE2_SUBJECT_SOURCE,
+        ref: registry.getSnapshot()[0]?.id,
+        label: '常用墨镜',
+        thumbnailUrl: '/api/media-library/content?id=lib-fav',
+        clipboardText: '@常用墨镜',
+      },
+    })
+    expect(registry.getSnapshot()[0]?.image).toEqual({ kind: 'attachment', ref: REF })
+    // Once adopted into the Session registry, the external library copy is deduplicated.
+    const again = await source.candidates(SESSION, request('墨镜'))
+    expect(again.map(row => row.name)).toEqual(['常用墨镜', '黑墨镜', '创建主体'])
+    // Missing external library id returns undefined cleanly.
+    expect(source.onPick({
+      ...pick,
+      candidate: { name: 'gone', value: JSON.stringify({ kind: 'library-subject', id: 'absent' }) },
+    })).toBeUndefined()
+  })
+
   it('registers the source without a group title so its own sections label the rows', () => {
     const { source } = makeSource()
     expect(source.trigger).toBe('@')

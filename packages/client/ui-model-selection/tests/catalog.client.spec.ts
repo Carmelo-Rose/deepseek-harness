@@ -32,6 +32,39 @@ describe('ModelCatalogDirectory', () => {
     expect(models).toHaveBeenCalledTimes(2)
   })
 
+  it('reloads on demand and shares overlapping picker refreshes', async () => {
+    const latest = Promise.withResolvers<unknown>()
+    const models = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: catalog('initial') })
+      .mockReturnValueOnce(latest.promise)
+    const subject = directory(models)
+    await subject.load()
+
+    const first = subject.reload()
+    expect(subject.reload()).toBe(first)
+    expect(models).toHaveBeenCalledTimes(2)
+    latest.resolve({ ok: true, value: catalog('latest') })
+    await expect(first).resolves.toEqual(catalog('latest'))
+    expect(subject.store.getSnapshot()).toMatchObject({ value: catalog('latest'), status: 'ready' })
+  })
+
+  it('lets a Host notification supersede an older catalog request', async () => {
+    const older = Promise.withResolvers<unknown>()
+    const update = Promise.withResolvers<unknown>()
+    const models = vi.fn().mockReturnValueOnce(older.promise).mockReturnValueOnce(update.promise)
+    const subject = directory(models)
+    const stale = subject.load()
+
+    subject.refresh()
+    older.resolve({ ok: true, value: catalog('stale') })
+    await expect(stale).resolves.toEqual(catalog('stale'))
+    expect(subject.store.getSnapshot()).toMatchObject({ value: null, status: 'loading' })
+    update.resolve({ ok: true, value: catalog('updated') })
+    await vi.waitFor(() => {
+      expect(subject.store.getSnapshot()).toMatchObject({ value: catalog('updated'), status: 'ready' })
+    })
+  })
+
   it('does not publish a successful result from an invalidated generation', async () => {
     const first = Promise.withResolvers<unknown>()
     const second = Promise.withResolvers<unknown>()

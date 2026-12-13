@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
 import { ModelCatalogDirectory } from './catalog.ts'
@@ -56,6 +57,25 @@ export class ModelDirectoryResolver extends Service {
     ctx.remote.$on('settings/document-updated', () => { this.catalog.refresh() })
     ctx.remote.$on('credentials/record-updated', () => { this.catalog.refresh() })
     ctx.remote.$on('credentials/reference-updated', () => { this.catalog.refresh() })
+    ctx.effect(() => ctx.remote.$on('api-session/model-selection-revoked', () => {
+      this.catalog.refresh()
+    }), 'ui-model-selection: revoked model refresh')
+    ctx.effect(() => {
+      if (typeof window === 'undefined' || typeof document === 'undefined') return () => { /* SSR */ }
+      const refreshManagedCatalog = (): void => {
+        if (document.visibilityState !== 'visible') return
+        const value = this.catalog.store.getSnapshot().value
+        if (value !== null && value.tenantSelection === undefined) return
+        this.catalog.refresh()
+      }
+      const onVisibilityChange = (): void => { refreshManagedCatalog() }
+      window.addEventListener('focus', refreshManagedCatalog)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      return () => {
+        window.removeEventListener('focus', refreshManagedCatalog)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    }, 'ui-model-selection: tenant authorization refresh')
   }
 
   /**
@@ -88,5 +108,17 @@ export class ModelDirectoryResolver extends Service {
       live.directories.delete(binding)
     }, 'ui-model-selection: session directory')
     return directory
+  }
+
+  /**
+   * Resolve a current catalog name for a Host-selected route.
+   * @param selection - provider and model selected by the Host.
+   * @returns the catalog name, or the stable model id when it is not listed.
+   */
+  modelNameFor(selection: ModelSelection): string {
+    const model = this.catalog.store.getSnapshot().value?.groups
+      .find(group => group.id === selection.provider)?.models
+      .find(candidate => candidate.id === selection.model)
+    return model?.name ?? selection.model
   }
 }

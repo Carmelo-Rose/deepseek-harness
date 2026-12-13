@@ -55,6 +55,10 @@ const snapshot = snapshotJsonValue(input) as JsonValue
 
 Use `assertNever(value, context?)` in the default branch of a closed discriminated union. A newly added variant then fails TypeScript compilation at every exhaustive switch, while a runtime value that escaped its declared type throws with the optional context label.
 
+### Read live conversation choices
+
+`DSH_CONVERSATION_SELECTION_FILE` points to the Gateway's live version 1 permission file. `readConversationChoices()` reads the entry for `DSH_GATEWAY_USER`. A null model list inherits the ordered global list and an explicit list replaces it. A missing file or tenant entry preserves the previous Gateway role policy. Invalid data for an enabled tenant fails closed. The selected route uses the corresponding provider credential from the published assignment.
+
 -----
 
 <a id="understand-the-implementation"></a>

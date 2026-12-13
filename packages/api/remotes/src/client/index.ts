@@ -16,6 +16,7 @@ import scheduleRemote from '@deepseek-ai/dsh-schedule/remote'
 import llmRemote from '@deepseek-ai/dsh-llm/remote'
 import dynamicRemote from '@deepseek-ai/dsh-cordis-host-runner/remote'
 import image2Remote from '@deepseek-ai/dsh-image2-mode/remote'
+import mediaLibraryRemote from '@deepseek-ai/dsh-media-library/remote'
 import videoGenerationRemote from '@deepseek-ai/dsh-tool-generate-video/remote'
 import pluginManagerRemote from '@deepseek-ai/dsh-plugin-manager/remote'
 import mcpManagerRemote from '@deepseek-ai/dsh-mcp-manager/remote'
@@ -71,6 +72,8 @@ export type {} from '@deepseek-ai/dsh-llm/remote'
 export type {} from '@deepseek-ai/dsh-host-plugin-inventory/remote'
 export type {} from '@deepseek-ai/dsh-image2-mode/remote'
 export type {} from '@deepseek-ai/dsh-image2-mode/types'
+export type {} from '@deepseek-ai/dsh-media-library/remote'
+export type {} from '@deepseek-ai/dsh-media-library/types'
 export type {} from '@deepseek-ai/dsh-tool-generate-video/remote'
 export type {} from '@deepseek-ai/dsh-tool-generate-video/types'
 export type {} from '@deepseek-ai/dsh-message-feedback/remote'
@@ -210,7 +213,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       pluginInventoryRemote, pluginManagerRemote, mcpManagerRemote, pluginMarketRemote, pluginRegistryProbeRemote,
       toolResultsRemote,
       messageFeedbackRemote, sessionFeedbackRemote, uiActionLogRemote,
-      image2Remote, videoGenerationRemote, fileUploadsRemote, sessionReferencesRemote,
+      image2Remote, mediaLibraryRemote, videoGenerationRemote, fileUploadsRemote, sessionReferencesRemote,
       permissionPresetsRemote, subagentsRemote, sessionRemote, jobRemote, workspaceRemote, workspaceFilesRemote, terminalRemote,
       officeKitRemote, userQuestionsRemote, webRemote,
     ]) {

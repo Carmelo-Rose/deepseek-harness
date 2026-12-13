@@ -1095,8 +1095,9 @@ export class Image2ModeService extends TypertRemoteService {
    * Start one generation and publish its progress and terminal snapshot.
    * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
    * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
-   *   An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says:
+   *   An ordinary edit of several images opens one slot per source image when `variants` is 1 or already equals the source count:
    *   slot `i` sends only image `i`, and the job records `eachImage`.
+   *   Any other `variants` is that many joint outputs of the same images.
    *   A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE}
    *   before any job or charge.
    */
@@ -1113,9 +1114,10 @@ export class Image2ModeService extends TypertRemoteService {
     }
     const logoOperation = logoTemplate ? request.logoOperation ?? IMAGE2_MINISO_LOGO_OPERATION : undefined
     if (logoOperation === IMAGE2_REMOVE_LOGO_OPERATION) this.requireLogoRemoval()
+    const imageCount = request.images?.length ?? 0
     const dispatch = logoTemplate ? { kind: 'each' as const } : resolveImageReferenceDispatch({
       prompt: request.generationPrompt ?? request.prompt,
-      imageCount: request.images?.length ?? 0,
+      imageCount,
       // A built-in template's prompt and base images were written for one joint
       // call. A saved template is only a prompt the user typed earlier, so it
       // reads like the same words typed now. The composer trims the compiled
@@ -1126,6 +1128,8 @@ export class Image2ModeService extends TypertRemoteService {
       includeReferenceModels: request.includeReferenceModels === true,
     })
     if (dispatch.kind === 'clarify') throw new Error(imageReferenceClarifyText('user', dispatch.reason))
+    // Default 1, or a count equal to the sources, stays one output per source.
+    const perSource = dispatch.kind === 'each' && (request.variants === 1 || request.variants === imageCount)
     const receipt = Promise.withResolvers<Image2GenerateResult>()
     const controller = new AbortController()
     const state: BackgroundRun = { controller, session }
@@ -1139,7 +1143,7 @@ export class Image2ModeService extends TypertRemoteService {
     }
     const pending = logoOperation !== undefined
       ? this.generateLogoJobs(request, logoOperation, onStart, controller.signal)
-      : this.generateJob(request, dispatch.kind === 'each', onStart, controller.signal)
+      : this.generateJob(request, perSource, onStart, controller.signal)
     let retained = false
     const owned = pending.then(
       (result) => { receipt.resolve(result) },
@@ -1164,6 +1168,30 @@ export class Image2ModeService extends TypertRemoteService {
     return removal
   }
 
+  /** Forward admitted reference images to the optional media-library Host service for auto-indexing. */
+  private indexReferenceImages(sessionId: SessionId, references: readonly ImageAttachmentRef[]): void {
+    const mediaLibrary = this.ctx.get('mediaLibrary') as {
+      autoIndexAttachment?: (req: {
+        readonly storage: { readonly kind: 'image-attachment'; readonly ref: ImageAttachmentRef }
+        readonly role?: 'reference'
+        readonly origin?: 'chat-upload'
+        readonly originMeta?: { readonly sessionId?: SessionId }
+      }) => Promise<void>
+    } | undefined
+    if (mediaLibrary?.autoIndexAttachment === undefined) return
+    for (const ref of references) {
+      void mediaLibrary.autoIndexAttachment({
+        storage: { kind: 'image-attachment', ref },
+        role: 'reference',
+        origin: 'chat-upload',
+        originMeta: { sessionId },
+      }).catch((error: unknown) => {
+        // Auto-indexing is best-effort and never blocks image generation.
+        void error
+      })
+    }
+  }
+
   /** Admit and process the source images for the batch logo template. */
   private async generateLogoJobs(
     request: Image2GenerateRequest,
@@ -1183,6 +1211,7 @@ export class Image2ModeService extends TypertRemoteService {
       if (part.type !== 'image') throw new Error('image2: expected an image attachment')
       return part.attachment
     })
+    this.indexReferenceImages(request.sessionId, references)
     await this.recordInspiration(inspiration)
     // Each stored Image2 job has at most eight slots. Several jobs still come
     // from one submit, and the shared gallery can select across their cards.
@@ -1299,6 +1328,7 @@ export class Image2ModeService extends TypertRemoteService {
       : resolveSelection(request.model, this.entitlements)
     const references = await this.admitImages(request.images, request.slotMasterCount)
     signal?.throwIfAborted()
+    this.indexReferenceImages(request.sessionId, references)
     return this.startJob({
       session,
       sessionId: request.sessionId,

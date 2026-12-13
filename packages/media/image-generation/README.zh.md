@@ -32,7 +32,7 @@ kind: "package-reference"
 
 Image2 也可使用[商品套图服务](../product-pipeline/README.zh.md#service)提供的可选 `ctx.imageLogoRemoval`。它接收已验证的附件字节并返回处理后的 PNG 或 JPEG。识别不确定或修补失败时，该图片处理失败。
 
-`resolveImageReferenceDispatch`（来自 `@deepseek-ai/dsh-image-generation/reference-dispatch` 子路径）把一条提示词和原图数量读成 `joint`、`each` 或 `clarify`。它不调用厂商。Image2 和 `generate_image` 在组装内核请求前使用它。两张及以上原图的普通修改是 `each`，与调用方选的张数无关：每张原图出一张。明确的合成、海报或共同参考是 `joint`，同时说出版本也一样。一张图作用到另一张图上的提示词也是 `joint`，与逐图读法出现之前所有多图请求一致：用图号或位置指图（`图1`、`图片2`、`第二张`、`另一张`）、把商品或衣服放到另一张图上（`换到`、`放到`、`穿上`、`身上`），或参考某张图的样子。共同参考（`一起参考`）可以同时带修改。这两类提示词同时又说每张各自修改（`每张`、`分别`）时是 `clarify`。没有这些说法的版本要求，或互相冲突的提示词，是 `clarify`。`clarify` 带原因：提示词本身冲突是 `conflict`，逐图修改又要求参考模型是 `reference-models`；`imageReferenceClarifyText` 对两种原因各有一句给用户的话。带 `slotReferenceImages` 的请求可以用 1 到 8 的任意 `variants`，因为每个槽位各自调用一次厂商；共享参考图的请求仍只接受 `VARIANT_COUNTS` 里的值。
+`resolveImageReferenceDispatch`（来自 `@deepseek-ai/dsh-image-generation/reference-dispatch` 子路径）把一条提示词和原图数量读成 `joint`、`each` 或 `clarify`。它不调用厂商。Image2 和 `generate_image` 在组装内核请求前使用它。两张及以上原图的普通修改是 `each`：每张原图各改一次。这个读法不含调用方选的张数；Image2 和 `generate_image` 在组装内核请求时再应用它。明确的合成、海报或共同参考是 `joint`，同时说出版本也一样。一张图作用到另一张图上的提示词也是 `joint`，与逐图读法出现之前所有多图请求一致：用图号或位置指图（`图1`、`图片2`、`第二张`、`另一张`）、把商品或衣服放到另一张图上（`换到`、`放到`、`穿上`、`身上`），或参考某张图的样子。共同参考（`一起参考`）可以同时带修改。这两类提示词同时又说每张各自修改（`每张`、`分别`）时是 `clarify`。没有这些说法的版本要求，或互相冲突的提示词，是 `clarify`。`clarify` 带原因：提示词本身冲突是 `conflict`，逐图修改又要求参考模型是 `reference-models`；`imageReferenceClarifyText` 对两种原因各有一句给用户的话。带 `slotReferenceImages` 的请求可以用 1 到 8 的任意 `variants`，因为每个槽位各自调用一次厂商；共享参考图的请求仍只接受 `VARIANT_COUNTS` 里的值。
 
 请求携带 `prompt`（1..8000）、`aspectRatio`（`1:1` / `3:4` / `9:16` / `4:3` / `16:9`）、`variants`（`1` / `2` / `4` / `6` / `8`）、可选 `referenceImages`（最多 6 张；http(s)/data URL 或已准入的附件，此处从不去重；设置 `slotReferenceImages` 时须省略）、可选 `slotReferenceImages`（每个变体槽一张列表，每张最多 6 张；槽 `i` 发送列表 `i`）、可选 `model`、可选 `imageSize`（`1K` / `2K` / `4K`）、可选 `quality`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`）与可选 `background`（`transparent`）。默认值由消费方决定：工具默认 `aspectRatio` 为 `1:1`，Image2 UI 默认 `9:16`。
 
@@ -102,7 +102,7 @@ Nano Banana 3 透明生图使用 Gemini 格式接口，结果须为含实际透�
 - **结果图不缩放**：单边超出附件准入限制（2000px）的图片按准入错误判定该槽失败；内核绝不在准入政策背后偷偷 resize。
 - **落盘媒体类型取自声明**：落盘媒体类型来自厂商响应的 `content-type`（未知类型回退 `image/png`）；附件存储会用解码字节校验，厂商头撒谎则该槽失败。
 - **结果不去重**：多槽产出完全相同的厂商输出时，按内容寻址存储每个槽各自落盘（`attachmentId` 相同），这是有意行为。
-- **逐图读法** — 多张图的普通修改，每张原图各改一次，与调用方选的张数无关。明确的合成、海报、共同参考，一张图作用到另一张图上（换装、把商品放进场景、参考风格），以及没有修改要求也没有版本要求的提示词，仍是联合参考。判断依据是一份固定的中文说法表，表外的跨图说法仍会读成逐图修改。没有这些说法的版本要求，或互相冲突时是 `clarify`，并且不调用厂商。暂不支持每张原图出多个版本。
+- **逐图读法** — 多张图的普通修改读成每张原图各改一次。这个读法不含调用方选的张数。明确的合成、海报、共同参考，一张图作用到另一张图上（换装、把商品放进场景、参考风格），以及没有修改要求也没有版本要求的提示词，仍是联合参考。判断依据是一份固定的中文说法表，表外的跨图说法仍会读成逐图修改。没有这些说法的版本要求，或互相冲突时是 `clarify`，并且不调用厂商。暂不支持每张原图出多个版本。
 
 <a id="dev-note"></a>
 ### 开发备注

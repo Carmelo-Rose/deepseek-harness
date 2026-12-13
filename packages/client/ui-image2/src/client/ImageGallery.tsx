@@ -294,7 +294,7 @@ function GalleryImage({
                   className={css.tileImage}
                   src={src}
                   alt={name}
-                  draggable={false}
+                  draggable
                   decoding="async"
                   onError={() => { setError(true) }}
                 />

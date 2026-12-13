@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-image2/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-browser-half-image2-surface-the-generate-image-toolview-the-composer-tool-chip-with-template-model-quality-aspect-count-segments-effort-nested-in-the-model-flyout-session-subject-references-structured-dual-slots-the-panel-split-confirmation-saved-inspiration-templates-and-the-generation-history-dialog-kind-package-reference:
-  en: 7d0270bcef827b80
-  zh: c407965eaeaf662a
+  en: 79e37b55a63e3671
+  zh: bf1ee890a78c2f2e
 /deepseek-ai-dsh-client-ui-image2:
   en: 155f8abfaea43dee
   zh: 421dadd2f735edae
@@ -15,8 +12,8 @@
   en: 009ff68ffd8733a9
   zh: a3e0c3185c99aa6a
 /deepseek-ai-dsh-client-ui-image2/table-of-contents:
-  en: eb6ed279e78f8b65
-  zh: ea278201828ef724
+  en: d152484eb41ac6b4
+  zh: 405b30feaf48c087
 /deepseek-ai-dsh-client-ui-image2/use-this-package:
   en: 056a1653ceacdc9a
   zh: 714142848b9e21b7
@@ -24,8 +21,8 @@
   en: 627d31026aa33dea
   zh: d7a58046a9721eb9
 /deepseek-ai-dsh-client-ui-image2/understand-the-implementation:
-  en: 2dec53db30bb1c80
-  zh: dc5466099ea45abb
+  en: 97d65987cc3f730a
+  zh: 7f9c87f3270be6f1
 /deepseek-ai-dsh-client-ui-image2/understand-the-implementation/splitting-a-collage-into-its-panels:
   en: f9a624cbe7f64be8
   zh: 9436279d4d7b4f50
@@ -45,8 +42,8 @@
   en: 6ff046f81ba41ff7
   zh: 7633b9577f5c8b97
 /deepseek-ai-dsh-client-ui-image2/further-exploration:
-  en: e3cf5288f7a2b025
-  zh: 03adbbde60b8deda
+  en: 4ad452e94ee039ad
+  zh: e980d3e1908a1c08
 /deepseek-ai-dsh-client-ui-image2/model-experience:
   en: 0cda114ee767b5a7
   zh: d8c2bdf1ec33d506
@@ -54,8 +51,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /deepseek-ai-dsh-client-ui-image2/known-limitations-and-deferred-work:
-  en: baffbf7248b02334
-  zh: 75e5848f2c00cf42
+  en: 76b45f20d4e88ecd
+  zh: c066e12099a99c65
 /deepseek-ai-dsh-client-ui-image2/known-limitations-and-deferred-work/dev-note:
-  en: 7f9a2b94bd6e6db6
-  zh: c857592d43b0a370
+  en: 2883128ed9a3e9f3
+  zh: 2145aaf9fbbaad30

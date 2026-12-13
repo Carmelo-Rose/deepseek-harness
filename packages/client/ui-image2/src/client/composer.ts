@@ -48,7 +48,7 @@ import {
 import { planImage2Submission } from './prompt.ts'
 import { attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences } from './reference-handoff.ts'
 import { refillImage2Composer, type Image2ReeditResult, type Image2RefillSettings } from './reedit.ts'
-import { createImage2SubjectSource } from './subject-source.ts'
+import { createImage2SubjectSource, type Image2LibrarySubject } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
 import { image2Template, type Image2EdgeMode } from './templates.ts'
 import { createImage2SavedTemplatesStore } from './saved-templates.ts'
@@ -62,6 +62,22 @@ import {
 } from './subjects.ts'
 
 const NS = 'image2'
+
+interface ExternalMediaLibraryAsset {
+  readonly id: string
+  readonly sourceId: string
+  readonly kind: string
+  readonly name: string
+  readonly version: string
+  readonly favorite?: boolean
+  readonly pinnedSubject?: boolean
+  readonly storage: { readonly kind: string; readonly ref?: ImageAttachmentRef }
+}
+
+interface ExternalMediaLibraryService {
+  readonly assets?: { readonly getSnapshot: () => readonly ExternalMediaLibraryAsset[] }
+  readonly subjects?: { readonly getSnapshot: () => readonly ExternalMediaLibraryAsset[] }
+}
 
 /** Narrow generic composer drafts to the images Image2 can submit. */
 function isImageDraft(attachment: ComposerAttachment): attachment is ComposerImageAttachment {
@@ -212,10 +228,38 @@ export function apply(ctx: Context): void {
     reconcileSkippedDrops(sessionId, committed)
   }
 
+  const librarySubjects = (): readonly Image2LibrarySubject[] => {
+    const library = ctx.get('mediaLibrary') as ExternalMediaLibraryService | undefined
+    const assets = library?.assets?.getSnapshot() ?? library?.subjects?.getSnapshot() ?? []
+    const frequentOut: Image2LibrarySubject[] = []
+    const recentOut: Image2LibrarySubject[] = []
+    for (const asset of assets) {
+      if (asset.kind !== 'image' || asset.storage.kind !== 'image-attachment' || asset.storage.ref === undefined) continue
+      const params = new URLSearchParams({
+        source: asset.sourceId,
+        id: asset.id,
+        variant: 'thumb',
+        v: asset.version,
+      })
+      const frequent = Boolean(asset.favorite || asset.pinnedSubject)
+      const entry: Image2LibrarySubject = {
+        id: asset.id,
+        name: asset.name,
+        thumbnailUrl: `/api/media-library/content?${params.toString()}`,
+        ref: asset.storage.ref,
+        frequent,
+      }
+      if (frequent) frequentOut.push(entry)
+      else recentOut.push(entry)
+    }
+    return [...frequentOut, ...recentOut]
+  }
+
   ctx.effect(() => (ctx.get('inputTriggers') as InputTriggerServiceContract).registerSource(
     createImage2SubjectSource({
       registryOf,
       attachmentsOf,
+      librarySubjects,
       resolve: ref => resolveSubject(ref)?.subject,
       blockOf: (ref) => {
         const found = resolveSubject(ref)
