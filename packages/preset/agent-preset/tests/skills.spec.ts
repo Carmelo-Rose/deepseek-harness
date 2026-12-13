@@ -6,7 +6,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { fileURLToPath } from 'node:url'
 import * as yaml from 'js-yaml'
@@ -61,15 +61,14 @@ describe('the shipped dsh-doc skill', () => {
     expect((await ctx.skills.get('dsh-doc'))?.content).toBe(body('dsh-doc').trim())
   })
 
-  it('leaves repository skills without a second dsh-doc and wraps the packaged tool-design reference', async (test) => {
+  it('keeps repository documentation standards and packages the tool-design reference', async (test) => {
     const ctx = await loadRoot(repositorySkills, test)
     const repository = (await ctx.skills.list()).map(entry => entry.name)
     expect(repository).not.toContain('dsh-doc')
-    expect(repository).toEqual(expect.arrayContaining(['dsh-doc-writing', 'agent-experience']))
-    const wrapper = join(repositorySkills, 'agent-experience', 'SKILL.md')
-    expect(lstatSync(wrapper).isFile()).toBe(true)
-    const link = /\]\(([^)]+tool-design\.md)\)/u.exec(readFileSync(wrapper, 'utf8'))?.[1]
-    expect(link && resolve(dirname(wrapper), link)).toBe(join(skill, 'references', 'tool-design.md'))
+    expect(repository).toContain('dsh-doc-writing')
+    const toolDesign = join(skill, 'references', 'tool-design.md')
+    expect(body('dsh-doc')).toContain('`references/tool-design.md`')
+    expect(lstatSync(toolDesign).isFile()).toBe(true)
   })
 
   it('renders below the pruner threshold and lists exactly the files it ships', () => {

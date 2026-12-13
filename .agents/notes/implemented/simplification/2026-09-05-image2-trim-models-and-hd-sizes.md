@@ -57,7 +57,6 @@ The `gpt-image-2-vip` HD route now sends a request the vendor accepts. The model
 
 `packages/media/image-generation/tests/image-generation.spec.ts` covers the `gpt-image-2-vip` pixel-dimension body (`9:16` + `4K` → `aspectRatio: '2160x3840'`, no `imageSize`), the snapshot still echoing `4K`, and the reject-before-fetch when `gpt-image-2-vip` carries no `imageSize`. `packages/media/image2-mode/tests/image2-mode.spec.ts` covers the four routes, the rejected pairs (Nano Banana Pro, a 1K HD size, a sized standard arm), and the history-row schema. `packages/client/ui-image2/tests/subjects.client.spec.ts` covers the two switch functions; `composer.client.spec.tsx` asserts the model menu shows two names and the quality menu shows exactly standard and HD 4K.
 
-A product-user-visible GUI change: the PR must carry a GIF recorded from its real server and model flow per [record-browser-gif](../../../skills/record-browser-gif/SKILL.md).
 
 ## Related
 

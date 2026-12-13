@@ -57,7 +57,6 @@ Image2 的模型面成了干净的二乘二：两个模型，标准或高清 4K�
 
 `packages/media/image-generation/tests/image-generation.spec.ts` 覆盖 `gpt-image-2-vip` 的像素尺寸请求体（`9:16` + `4K` → `aspectRatio: '2160x3840'`，无 `imageSize`）、快照仍回显 `4K`，以及 `gpt-image-2-vip` 不带 `imageSize` 时在 fetch 前被拒绝。`packages/media/image2-mode/tests/image2-mode.spec.ts` 覆盖四条路由、被拒的组合（Nano Banana Pro、1K 高清尺寸、带尺寸的标准分支）以及历史行 schema。`packages/client/ui-image2/tests/subjects.client.spec.ts` 覆盖两个 switch 函数；`composer.client.spec.tsx` 断言模型菜单显示两个名字、清晰度菜单恰好显示标准和高清 4K。
 
-一次产品用户可见的 GUI 改动：PR 必须按 [record-browser-gif](../../../skills/record-browser-gif/SKILL.md) 附一段从真实服务与模型流程录制的 GIF。
 
 ## Related
 
