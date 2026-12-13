@@ -212,14 +212,16 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
 export function OrderMaterials({ view, t }: PropsLocale<'videoRemake'> & { view: RemakeEditView }) {
   const materials = view.files.map((file, previousIndex) => ({ ...file, previousIndex, id: `stored-${previousIndex}` }))
   return <div className={css.orderGrid} role="group" aria-label={t('materials')}>
-    {remakeRoles(view.mode).map(role => {
+    {remakeRoles(view.mode).map((role) => {
       const items = materials.filter(item => item.role === role)
       return items.length > 0 && <EditMaterial key={role} {...{ role, t, view }} materials={items} disabled />
     })}
   </div>
 }
 
-function MaterialPreview({ item, url, label, fallback }: { item: SelectedMaterial; url: string | undefined; label: string; fallback: string }) {
+function MaterialPreview({
+  item, url, label, fallback,
+}: { item: SelectedMaterial; url: string | undefined; label: string; fallback: string }) {
   const [local, setLocal] = useState<string>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {

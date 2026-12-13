@@ -65,7 +65,7 @@ it('shows only frequently used assets on the default Studio shelves', () => {
 })
 
 it('leaves empty default shelves empty when no assets are marked frequently used', () => {
-  const assets = [
+  const assets: RemakeLibraryAsset[] = [
     { ...asset('video-recent'), favorite: false },
     { ...asset('image-recent'), kind: 'image', favorite: false, pinnedSubject: false },
   ]
