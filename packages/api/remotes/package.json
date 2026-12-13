@@ -78,6 +78,7 @@
     "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-file-reference": "workspace:*",
     "@deepseek-ai/dsh-goal": "workspace:*",
+    "@deepseek-ai/dsh-media-library": "workspace:*",
     "@deepseek-ai/dsh-host-plugin-inventory": "workspace:*",
     "@deepseek-ai/dsh-image2-mode": "workspace:*",
     "@deepseek-ai/dsh-tool-generate-video": "workspace:*",

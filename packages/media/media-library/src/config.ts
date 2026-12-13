@@ -1,0 +1,140 @@
+/**
+ * Configuration schema and explicit resolution for `@deepseek-ai/dsh-media-library`.
+ * @module @deepseek-ai/dsh-media-library/src/config
+ */
+
+import path from 'node:path'
+import Schema from '@deepseek-ai/schemastery'
+import type { MediaAssetRole, MediaSourceId } from './types.ts'
+
+/** One configured readonly shared directory root. */
+export interface SharedRootConfig {
+  readonly id: string
+  readonly label: string
+  readonly path: string
+  readonly defaultRole?: MediaAssetRole
+}
+
+/** Validated, deployment-configurable options for the media library Host service. */
+export interface MediaLibraryConfig {
+  readonly sharedRoots?: SharedRootConfig[] | undefined
+  readonly maxUploadBytes?: number | undefined
+  readonly thumbCacheMaxBytes?: number | undefined
+  readonly thumbMaxEdge?: number | undefined
+  readonly displayMaxEdge?: number | undefined
+  readonly defaultPageSize?: number | undefined
+  readonly maxPageSize?: number | undefined
+  readonly maxTagsPerAsset?: number | undefined
+  readonly maxTagLength?: number | undefined
+  readonly maxNoteLength?: number | undefined
+  readonly maxZipItems?: number | undefined
+  readonly maxZipBytes?: number | undefined
+  readonly backfillOnStart?: boolean | undefined
+  readonly backfillMaxSessions?: number | undefined
+  readonly autoIndexChatDocuments?: boolean | undefined
+}
+
+/** Resolved readonly shared directory root with validated branded ID and absolute path. */
+export interface ResolvedSharedRoot {
+  readonly id: MediaSourceId
+  readonly label: string
+  readonly path: string
+  readonly defaultRole: MediaAssetRole
+}
+
+/** Fully resolved runtime configuration with no implicit defaults downstream. */
+export interface ResolvedMediaLibraryConfig {
+  readonly sharedRoots: readonly ResolvedSharedRoot[]
+  readonly maxUploadBytes: number
+  readonly thumbCacheMaxBytes: number
+  readonly thumbMaxEdge: number
+  readonly displayMaxEdge: number
+  readonly defaultPageSize: number
+  readonly maxPageSize: number
+  readonly maxTagsPerAsset: number
+  readonly maxTagLength: number
+  readonly maxNoteLength: number
+  readonly maxZipItems: number
+  readonly maxZipBytes: number
+  readonly backfillOnStart: boolean
+  readonly backfillMaxSessions: number
+  readonly autoIndexChatDocuments: boolean
+}
+
+const VALID_ROLES: readonly MediaAssetRole[] = [
+  'general', 'product', 'model', 'logo', 'footage', 'reference', 'output',
+]
+
+const SOURCE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/u
+
+/** Schemastery declaration for Cordis loader configuration. */
+export const Config = Schema.object({
+  sharedRoots: Schema.array(Schema.object({
+    id: Schema.string().required(),
+    label: Schema.string().required(),
+    path: Schema.string().required(),
+    defaultRole: Schema.union(VALID_ROLES).default('general'),
+  })).default([]),
+  maxUploadBytes: Schema.natural().min(1024).default(512 * 1024 * 1024),
+  thumbCacheMaxBytes: Schema.natural().min(1024 * 1024).default(512 * 1024 * 1024),
+  thumbMaxEdge: Schema.natural().min(64).max(2048).default(360),
+  displayMaxEdge: Schema.natural().min(256).max(4096).default(1600),
+  defaultPageSize: Schema.natural().min(1).max(200).default(60),
+  maxPageSize: Schema.natural().min(1).max(500).default(200),
+  maxTagsPerAsset: Schema.natural().min(1).max(100).default(20),
+  maxTagLength: Schema.natural().min(1).max(120).default(40),
+  maxNoteLength: Schema.natural().min(1).max(10_000).default(1000),
+  maxZipItems: Schema.natural().min(1).max(500).default(100),
+  maxZipBytes: Schema.natural().min(1024).default(512 * 1024 * 1024),
+  backfillOnStart: Schema.boolean().default(true),
+  backfillMaxSessions: Schema.natural().min(0).max(5000).default(200),
+  autoIndexChatDocuments: Schema.boolean().default(false),
+})
+
+/**
+ * Resolve and validate deployment configuration at plugin load time.
+ * @param raw - raw config supplied by Cordis or tests.
+ * @returns fully resolved configuration.
+ * @throws Error when any shared root ID is invalid/duplicate or its path is not absolute.
+ */
+export function resolveMediaLibraryConfig(raw: MediaLibraryConfig = {}): ResolvedMediaLibraryConfig {
+  const seen = new Set<string>()
+  const sharedRoots: ResolvedSharedRoot[] = []
+  for (const entry of raw.sharedRoots ?? []) {
+    if (!SOURCE_ID_PATTERN.test(entry.id) || entry.id === 'personal') {
+      throw new Error(`media-library: invalid sharedRoots id "${entry.id}"`)
+    }
+    if (seen.has(entry.id)) {
+      throw new Error(`media-library: duplicate sharedRoots id "${entry.id}"`)
+    }
+    if (!path.isAbsolute(entry.path)) {
+      throw new Error(`media-library: sharedRoots[${entry.id}].path must be an absolute path`)
+    }
+    seen.add(entry.id)
+    sharedRoots.push({
+      id: entry.id as MediaSourceId,
+      label: entry.label.trim() || entry.id,
+      path: path.resolve(entry.path),
+      defaultRole: entry.defaultRole ?? 'general',
+    })
+  }
+  const maxPageSize = raw.maxPageSize ?? 200
+  const defaultPageSize = Math.min(raw.defaultPageSize ?? 60, maxPageSize)
+  return {
+    sharedRoots,
+    maxUploadBytes: raw.maxUploadBytes ?? 512 * 1024 * 1024,
+    thumbCacheMaxBytes: raw.thumbCacheMaxBytes ?? 512 * 1024 * 1024,
+    thumbMaxEdge: raw.thumbMaxEdge ?? 360,
+    displayMaxEdge: raw.displayMaxEdge ?? 1600,
+    defaultPageSize,
+    maxPageSize,
+    maxTagsPerAsset: raw.maxTagsPerAsset ?? 20,
+    maxTagLength: raw.maxTagLength ?? 40,
+    maxNoteLength: raw.maxNoteLength ?? 1000,
+    maxZipItems: raw.maxZipItems ?? 100,
+    maxZipBytes: raw.maxZipBytes ?? 512 * 1024 * 1024,
+    backfillOnStart: raw.backfillOnStart ?? true,
+    backfillMaxSessions: raw.backfillMaxSessions ?? 200,
+    autoIndexChatDocuments: raw.autoIndexChatDocuments ?? false,
+  }
+}

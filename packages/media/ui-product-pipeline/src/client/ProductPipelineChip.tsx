@@ -359,7 +359,7 @@ export function ProductPipelineChip({
           <ModeChip.Segment
             kind="identity"
             label={t('chip.edit.aria')}
-            icon={<IconFolderOpenOutlineRegular />}
+            icon={<IconFolderOpenOutlineRegular size={14} />}
             onClick={toggle}
           >
             {t('chip.label')}
@@ -385,7 +385,7 @@ export function ProductPipelineChip({
           <ModeChip.Segment
             kind="identity"
             label={t('chip.open.aria')}
-            icon={<IconFolderOpenOutlineRegular />}
+            icon={<IconFolderOpenOutlineRegular size={14} />}
             tag={t('chip.beta')}
             onClick={activate}
           >

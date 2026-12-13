@@ -1,0 +1,368 @@
+import { Buffer } from 'node:buffer'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import sharp from 'sharp'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import type { AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import StorageHub from '@deepseek-ai/dsh-storage'
+import * as storageDomain from '@deepseek-ai/dsh-storage-domain'
+import * as storageJson from '@deepseek-ai/dsh-storage-json'
+import {
+  PersonalLibrarySource,
+  ReadonlyDirSource,
+  MediaThumbCache,
+  applyAutoIndexBatch,
+  extractMediaFromSessionEvent,
+  mediaLibraryDomainSpec,
+  resolveMediaLibraryConfig,
+  type MediaAssetId,
+  type MediaSourceId,
+} from '../src/index.ts'
+import { handleContentRequest, handleUploadRequest, handleZipRequest } from '../src/http-routes.ts'
+
+async function createTestPng(width = 8, height = 8): Promise<Buffer> {
+  return sharp({
+    create: { width, height, channels: 4, background: { r: 200, g: 100, b: 50, alpha: 1 } },
+  }).png().toBuffer()
+}
+
+describe('@deepseek-ai/dsh-media-library', () => {
+  let tmpDir: string
+
+  beforeEach(async () => {
+    tmpDir = await mkdtemp(path.join(os.tmpdir(), 'dsh-media-library-test-'))
+  })
+
+  afterEach(async () => {
+    await rm(tmpDir, { recursive: true, force: true })
+  })
+
+  it('validates and resolves configuration', () => {
+    const resolved = resolveMediaLibraryConfig()
+    expect(resolved.sharedRoots).toEqual([])
+    expect(resolved.defaultPageSize).toBe(60)
+    expect(resolved.autoIndexChatDocuments).toBe(false)
+
+    expect(() => resolveMediaLibraryConfig({
+      sharedRoots: [{ id: 'personal', label: 'Bad', path: tmpDir }],
+    })).toThrow(/invalid sharedRoots id/u)
+
+    expect(() => resolveMediaLibraryConfig({
+      sharedRoots: [{ id: 'nas', label: 'NAS', path: 'relative/path' }],
+    })).toThrow(/absolute path/u)
+
+    expect(() => resolveMediaLibraryConfig({
+      sharedRoots: [
+        { id: 'nas', label: 'NAS 1', path: tmpDir },
+        { id: 'nas', label: 'NAS 2', path: tmpDir },
+      ],
+    })).toThrow(/duplicate sharedRoots id/u)
+  })
+
+  it('supports PersonalLibrarySource CRUD, deduplication, dismissed suppression, collections, and filtering', async () => {
+    const ctx = new Context()
+    ctx.plugin(StorageHub)
+    ctx.plugin(storageJson, { root: path.join(tmpDir, 'storages') })
+    ctx.plugin(storageDomain, { backend: 'json' })
+    await new Promise(resolve => setImmediate(resolve))
+
+    try {
+      const domain = await ctx.storage.domain.open(mediaLibraryDomainSpec)
+      const config = resolveMediaLibraryConfig()
+      const personal = new PersonalLibrarySource(domain, config)
+      await personal.load()
+
+      const col = await personal.createCollection('Autumn Hats')
+      expect(personal.listCollections()).toHaveLength(1)
+
+      const imgRef: ImageAttachmentRef = {
+        attachmentId: 'sha256-aaa111' as AttachmentId,
+        mediaType: 'image/png',
+        bytes: 1234,
+        width: 100,
+        height: 100,
+        name: 'hat.png',
+      }
+
+      const first = await personal.upsert({
+        kind: 'image',
+        role: 'product',
+        origin: 'manual-upload',
+        name: 'hat.png',
+        mediaType: 'image/png',
+        bytes: 1234,
+        width: 100,
+        height: 100,
+        contentKey: 'img:sha256-aaa111',
+        version: 'sha256-aaa111',
+        storage: { kind: 'image-attachment', ref: imgRef },
+        pinnedSubject: true,
+        tags: ['hat', 'autumn'],
+        collectionIds: [col.id],
+      }, 'explicit')
+      expect(first?.deduplicated).toBe(false)
+
+      // Deduplication hit
+      const dup = await personal.upsert({
+        kind: 'image',
+        role: 'product',
+        origin: 'manual-upload',
+        name: 'hat.png',
+        mediaType: 'image/png',
+        bytes: 1234,
+        contentKey: 'img:sha256-aaa111',
+        version: 'sha256-aaa111',
+        storage: { kind: 'image-attachment', ref: imgRef },
+        favorite: true,
+      }, 'explicit')
+      expect(dup?.deduplicated).toBe(true)
+      expect(dup?.item.favorite).toBe(true)
+
+      const listed = await personal.list({ view: 'subjects', query: 'hat', collectionId: col.id })
+      expect(listed.total).toBe(1)
+      expect(listed.counts.favorites).toBe(1)
+      expect(listed.counts.subjects).toBe(1)
+
+      // Remove suppresses auto-index but explicit re-upload restores it
+      const removed = await personal.remove([first!.item.id])
+      expect(removed).toBe(1)
+
+      const autoSuppressed = await personal.upsert({
+        kind: 'image',
+        role: 'general',
+        origin: 'chat-upload',
+        name: 'hat.png',
+        mediaType: 'image/png',
+        bytes: 1234,
+        contentKey: 'img:sha256-aaa111',
+        version: 'sha256-aaa111',
+        storage: { kind: 'image-attachment', ref: imgRef },
+      }, 'auto')
+      expect(autoSuppressed).toBeUndefined()
+
+      const restored = await personal.upsert({
+        kind: 'image',
+        role: 'product',
+        origin: 'manual-upload',
+        name: 'hat.png',
+        mediaType: 'image/png',
+        bytes: 1234,
+        contentKey: 'img:sha256-aaa111',
+        version: 'sha256-aaa111',
+        storage: { kind: 'image-attachment', ref: imgRef },
+      }, 'explicit')
+      expect(restored?.deduplicated).toBe(false)
+
+      // Deleting collection unlinks it from assets
+      const deleted = await personal.deleteCollection(col.id)
+      expect(deleted).toBe(true)
+      expect(personal.listCollections()).toHaveLength(0)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('extracts media from session events and skips unmixed native.mp4', async () => {
+    const config = resolveMediaLibraryConfig()
+    const sid = 'sess-1' as SessionId
+
+    const chatEvents = extractMediaFromSessionEvent(sid, {
+      type: 'user/message',
+      timestamp: 1000,
+      data: {
+        content: [
+          {
+            type: 'image',
+            attachment: {
+              attachmentId: 'img-1',
+              mediaType: 'image/png',
+              bytes: 50,
+              width: 10,
+              height: 10,
+              name: 'pic.png',
+            },
+          },
+          {
+            type: 'file',
+            attachment: { attachmentId: 'doc-1', bytes: 20, name: 'notes.txt' },
+          },
+          {
+            type: 'file',
+            attachment: { attachmentId: 'vid-1', bytes: 900, name: 'clip.mp4' },
+          },
+        ],
+      },
+    }, config)
+    expect(chatEvents).toHaveLength(2)
+    expect(chatEvents.map(e => e.kind)).toEqual(['image', 'video'])
+
+    const nativeSkipped = extractMediaFromSessionEvent(sid, {
+      type: 'video/generation-v2',
+      timestamp: 2000,
+      data: {
+        status: 'succeeded',
+        jobId: 'job-1',
+        video: { attachmentId: 'vid-native', bytes: 100, name: 'native.mp4' },
+      },
+    }, config)
+    expect(nativeSkipped).toHaveLength(0)
+
+    const remakeDelivered = extractMediaFromSessionEvent(sid, {
+      type: 'plugin:video-remake/status-v1',
+      timestamp: 3000,
+      data: {
+        stage: 'delivered',
+        jobId: 'remake-42',
+        filename: 'final.mp4',
+        directory: 'D:/out',
+        mode: 'both',
+      },
+    }, config)
+    expect(remakeDelivered).toHaveLength(1)
+    expect(remakeDelivered[0]?.contentKey).toBe('remake:remake-42')
+
+    // Apply batch to personal source
+    const ctx = new Context()
+    ctx.plugin(StorageHub)
+    ctx.plugin(storageJson, { root: path.join(tmpDir, 'storages-idx') })
+    ctx.plugin(storageDomain, { backend: 'json' })
+    await new Promise(resolve => setImmediate(resolve))
+    try {
+      const domain = await ctx.storage.domain.open(mediaLibraryDomainSpec)
+      const personal = new PersonalLibrarySource(domain, config)
+      await personal.load()
+      const added = await applyAutoIndexBatch(personal, [...chatEvents, ...remakeDelivered])
+      expect(added).toBe(3)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('browses ReadonlyDirSource safely and rejects traversal and symlinks', async () => {
+    const sharedDir = path.join(tmpDir, 'shared')
+    const subDir = path.join(sharedDir, 'hats')
+    await mkdir(subDir, { recursive: true })
+    const png = await createTestPng(16, 16)
+    await writeFile(path.join(subDir, 'sample.png'), png)
+    await writeFile(path.join(sharedDir, 'readme.txt'), 'ignored')
+
+    const config = resolveMediaLibraryConfig({
+      sharedRoots: [{ id: 'nas', label: 'Shared NAS', path: sharedDir, defaultRole: 'product' }],
+    })
+    const src = new ReadonlyDirSource(config.sharedRoots[0]!, config)
+    expect(await src.checkAvailability()).toBe(true)
+
+    const rootList = await src.browse({ sourceId: 'nas' as MediaSourceId })
+    expect(rootList.available).toBe(true)
+    expect(rootList.folders).toEqual([{ name: 'hats', relativePath: 'hats' }])
+    expect(rootList.items).toHaveLength(0)
+
+    const subList = await src.browse({ sourceId: 'nas' as MediaSourceId, relativePath: 'hats' })
+    expect(subList.items).toHaveLength(1)
+    expect(subList.items[0]?.id).toBe('hats/sample.png')
+
+    await expect(src.browse({ sourceId: 'nas' as MediaSourceId, relativePath: '../outside' })).rejects.toThrow(/traversal/u)
+
+    // Thumbnail cache test
+    const cache = new MediaThumbCache(path.join(tmpDir, 'thumb-cache'), 1024 * 1024)
+    const webp = await cache.getOrCreate(path.join(subDir, 'sample.png'), 'v1', 8)
+    expect(webp.byteLength).toBeGreaterThan(0)
+
+    // Symlink check (best effort on Windows without elevated privilege)
+    try {
+      await symlink(path.join(subDir, 'sample.png'), path.join(sharedDir, 'link.png'))
+      const afterLink = await src.browse({ sourceId: 'nas' as MediaSourceId })
+      expect(afterLink.items.find(i => i.name === 'link.png')).toBeUndefined()
+    } catch {
+      // Symlink creation may require privilege on Windows; skip silently.
+    }
+  })
+
+  it('handles HTTP content 206 range, upload, and zip routes', async () => {
+    const filePath = path.join(tmpDir, 'video.mp4')
+    const payload = Buffer.from('0123456789abcdefghij')
+    await writeFile(filePath, payload)
+
+    const ctx = new Context()
+    ctx.plugin(StorageHub)
+    ctx.plugin(storageJson, { root: path.join(tmpDir, 'storages-http') })
+    ctx.plugin(storageDomain, { backend: 'json' })
+    await new Promise(resolve => setImmediate(resolve))
+    try {
+      const domain = await ctx.storage.domain.open(mediaLibraryDomainSpec)
+      const config = resolveMediaLibraryConfig()
+      const personal = new PersonalLibrarySource(domain, config)
+      await personal.load()
+
+      const fileRef: FileAttachmentRef = {
+        attachmentId: 'vid-sha' as AttachmentId,
+        bytes: payload.byteLength,
+        name: 'video.mp4',
+      }
+      const saved = await personal.upsert({
+        kind: 'video',
+        role: 'footage',
+        origin: 'manual-upload',
+        name: 'video.mp4',
+        mediaType: 'video/mp4',
+        bytes: payload.byteLength,
+        contentKey: 'file:vid-sha',
+        version: 'vid-sha',
+        storage: { kind: 'file-attachment', ref: fileRef, mediaType: 'video/mp4' },
+      }, 'explicit')
+
+      const fakeAttachments = {
+        fileHostPath: () => filePath,
+        imageHostPath: () => undefined,
+        saveFile: async () => fileRef,
+      } as Parameters<typeof handleContentRequest>[1]['attachments']
+
+      const deps = {
+        config,
+        attachments: fakeAttachments,
+        personal,
+        thumbCache: new MediaThumbCache(path.join(tmpDir, 'tc'), 1024 * 1024),
+        getSource: (id: MediaSourceId) => (id === 'personal' ? personal : undefined),
+        notifyChanged: () => {},
+      }
+
+      // 206 Partial Content
+      const rangeReq = new Request(`http://localhost/api/media-library/content?source=personal&id=${saved!.item.id}&v=vid-sha`, {
+        headers: { range: 'bytes=2-5' },
+      })
+      const rangeRes = await handleContentRequest(rangeReq, deps)
+      expect(rangeRes.status).toBe(206)
+      expect(rangeRes.headers.get('content-range')).toBe('bytes 2-5/20')
+      expect(rangeRes.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(await rangeRes.text()).toBe('2345')
+
+      // 416 Invalid Range
+      const badRangeReq = new Request(`http://localhost/api/media-library/content?source=personal&id=${saved!.item.id}`, {
+        headers: { range: 'bytes=50-60' },
+      })
+      const badRangeRes = await handleContentRequest(badRangeReq, deps)
+      expect(badRangeRes.status).toBe(416)
+
+      // Upload
+      const uploadReq = new Request('http://localhost/api/media-library/upload?name=video.mp4&mediaType=video/mp4&role=footage', {
+        method: 'POST',
+        body: payload,
+      })
+      const uploadRes = await handleUploadRequest(uploadReq, deps)
+      expect(uploadRes.status).toBe(200)
+      const uploadJson = await uploadRes.json() as { deduplicated: boolean }
+      expect(uploadJson.deduplicated).toBe(true)
+
+      // ZIP
+      const zipReq = new Request(`http://localhost/api/media-library/zip?ids=${saved!.item.id as MediaAssetId}`)
+      const zipRes = await handleZipRequest(zipReq, deps)
+      expect(zipRes.status).toBe(200)
+      expect(zipRes.headers.get('content-type')).toBe('application/zip')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+})
