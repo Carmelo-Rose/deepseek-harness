@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-plugin-inventory/README.md
 /:
-  en: 9121298d88fe8ea6
-  zh: 5da705491f951d0e
+  en: 4b0678fa664def8a
+  zh: 62bd4f3e393920d7
 /deepseek-ai-dsh-client-ui-settings-plugin-inventory:
   en: 463eecf002ec0f54
   zh: b8dc6003ddccd14a
 /deepseek-ai-dsh-client-ui-settings-plugin-inventory/summary:
-  en: f52353cf99816eb8
-  zh: e172c1751289882f
+  en: ac68e30038c5b3ef
+  zh: f25617b4c431db9a
 /deepseek-ai-dsh-client-ui-settings-plugin-inventory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,8 +18,8 @@
   en: 67637808e7940157
   zh: d4d0716ea4d33e4a
 /deepseek-ai-dsh-client-ui-settings-plugin-inventory/use-this-package/reading-a-card:
-  en: 3cb7d3a63d5c0fea
-  zh: d127dfbb58e50e4b
+  en: 226ca8a59820c55e
+  zh: 09d9e01ee5a5639d
 /deepseek-ai-dsh-client-ui-settings-plugin-inventory/use-this-package/the-preset-switcher:
   en: 84e5938329199a22
   zh: 6f5cfaac56433e8b
