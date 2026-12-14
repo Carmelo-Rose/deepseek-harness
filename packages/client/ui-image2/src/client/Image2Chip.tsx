@@ -577,7 +577,7 @@ export function Image2Chip({
             setOpen(null)
           }}
         />}
-        {model.background === 'transparent' && (
+        {model.background === 'transparent' && !transparentTemplate && (
           <ModeChip.Segment
             kind="param"
             label={t('background.clear')}
