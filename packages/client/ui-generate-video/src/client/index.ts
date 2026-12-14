@@ -110,7 +110,6 @@ export function apply(ctx: Context): void {
       name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
       children: { 'conversation.video-generation.identity': { kind: 'chain', scope: 'session' } },
       label: () => t('chip.label'),
-      tag: () => t('composer.beta'),
       inject: (sessionId: SessionId) => ({
         ...ctx.conversation.composerToolChip(sessionId),
         setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },

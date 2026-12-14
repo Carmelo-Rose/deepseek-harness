@@ -14,7 +14,7 @@
       - text: Generate image
       - switch "Remove Generate image from the composer" [checked]
     - listitem:
-      - text: Generate video Beta
+      - text: Generate video
       - switch "Pin Generate video to the composer"
     - listitem:
       - text: Inventory reconciliation
