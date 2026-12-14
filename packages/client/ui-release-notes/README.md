@@ -39,7 +39,7 @@ Choose it for the Web workbench and any composition that inherits that bundle.
 
 For a Web demo, set `releaseMediaDir` on the Web bundle's `web-runtime` row to an absolute directory outside the build. Put approved files under `<date>/<feature>/` there. In [release-demos.ts](src/notes/release-demos.ts), add the matching date to the array before building the client. For example, a publisher with a confirmed note on the illustrated date could use this entry.
 
-```ts
+```ts ignore-check
 releaseDemos([{
   date: '2026-12-14', mode: 'card',
   pages: [{

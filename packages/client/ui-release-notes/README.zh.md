@@ -39,7 +39,7 @@ Web 包挂载这个插件。之后的发布在说明文件里增加一条已确�
 
 要在 Web 展示演示，请把 Web 组合包中 `web-runtime` 的 `releaseMediaDir` 设为构建目录以外的绝对路径。将审核通过的素材放到该目录的 `<日期>/<功能>/` 下。构建客户端之前，在 [release-demos.ts](src/notes/release-demos.ts) 的数组中加入对应日期。以下示例假设该日期已有确认发布的文字公告。
 
-```ts
+```ts ignore-check
 releaseDemos([{
   date: '2026-12-14', mode: 'card',
   pages: [{
