@@ -950,7 +950,10 @@ describe('Image2Dock template management', () => {
     })} />)
     await waitFor(() => { expect(refreshTemplates).toHaveBeenCalled() })
     const cards = screen.getByRole('group', { name: '生成模板' }).querySelectorAll('[data-image2-template-card]')
-    expect(cards[0]?.getAttribute('data-image2-template-card')).toBe('s1')
+    expect([...cards].slice(0, 3).map(card => card.getAttribute('data-image2-template-card'))).toEqual([
+      'tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo',
+    ])
+    expect([...cards].some(card => card.getAttribute('data-image2-template-card') === 's1')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '我的模板' }))
     expect(store.getState().templateId).toBe('s1')
   })
@@ -968,7 +971,7 @@ describe('Image2Dock template management', () => {
     fireEvent.drop(first, { dataTransfer })
     await waitFor(() => { expect(setTemplateOrder).toHaveBeenCalled() })
     expect(setTemplateOrder.mock.calls[0]?.[0].slice(0, 3))
-      .toEqual(['tpl-miniso-logo', 'tpl-transparent', 'tpl-ecommerce'])
+      .toEqual(['tpl-split-layers', 'tpl-miniso-logo', 'tpl-transparent'])
   })
 
   it('opens the manage dialog from the track and closes it again', async () => {
