@@ -3,6 +3,8 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { patchRuntimeDependencies } from './patch-runtime-dependencies.mjs'
+import { verifyInstalled } from './release-media.mjs'
+import { hash } from './publication.mjs'
 
 // The runtime layout names this file with a word the repository's verify-concrete-terms gate rejects in tracked
 // files, so the name is spelled in two parts.
@@ -107,7 +109,9 @@ try {
 
 // 5. origin record
 const record = readJson(join(work, '.dsh-build', 'client-build-environment.json'))
+const media = verifyInstalled(rel, work, sha)
 const origin = {
+  releaseMedia: hash(JSON.stringify(media)),
   source: {
     repository: 'D:\\hyk_sort\\apps\\dsh-dev (pinned clone D:\\hyk_sort\\apps\\dsh-cand-' + sha.slice(0, 7) + ')',
     branch: 'feat/video-to-prompt',
@@ -131,6 +135,8 @@ packed with \`pnpm pack\` and installed from those tarballs. It is a CANDIDATE: 
 - baoluo-deployment-bundle is re-issued as 1.0.1: only its business-package pins moved to ${dsh.version}; cordis.patch.yml unchanged.
 - Third-party versions were seeded from the live runtime's package-lock.json (all @deepseek-ai/* and bundle entries removed).
 - Static checks: ${notes.join('; ')}.
+- Web demos: release-media.json, ${media.date ?? 'no new announcement'}, ${media.reason ?? 'reviewed'}, BC revision ${media.revision}.
+- Review: ${media.review ?? 'none'}. Outcomes: ${media.outcomes.map(row => row.id + '=' + row.status).join(', ') || 'none'}.
 
 Rollback: set \`harness.repoRoot\` back to the previous release directory and restart the gateway.
 `

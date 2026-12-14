@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-release-notes` shows confirmed release notes that ship with the client. The first time a browser and gateway account open a newer confirmed version, a dialog lists that version. Closing it records the version id in localStorage. General settings lists every confirmed version. The version id is the date written in the notes file. No runtime invariant companion is published.
+`dsh-client-ui-release-notes` shows confirmed release notes that ship with the client. A new confirmed version opens once per browser and gateway account as a text dialog or Web presentation. Closing it records the version id in localStorage. General settings lists every confirmed version. The version id is the date written in the notes file. No runtime invariant companion is published.
 
 ## Table of Contents
 
@@ -37,7 +37,23 @@ Choose it for the Web workbench and any composition that inherits that bundle.
 - name: '@deepseek-ai/dsh-client-ui-release-notes'
 ```
 
-This package declares no configuration fields.
+For a Web demo, set `releaseMediaDir` on the Web bundle's `web-runtime` row to an absolute directory outside the build. Put approved files under `<date>/<feature>/` there. In [release-demos.ts](src/notes/release-demos.ts), add the matching date to the array before building the client. For example, a publisher with a confirmed note on the illustrated date could use this entry.
+
+```ts
+releaseDemos([{
+  date: '2026-12-14', mode: 'card',
+  pages: [{
+    id: 'product-set', video: 'demo.mp4', poster: 'cover.webp',
+    title: { zh: '商品套图', en: 'Product images' },
+    summary: { zh: '选择模板并预览效果', en: 'Choose a template and preview the result.' },
+    action: { kind: 'open' },
+  }],
+}])
+```
+
+Use `dialog` for a centered presentation. Order pages by priority. Use MP4, WebM or a looping GIF with a PNG, JPEG or WebP poster. Pausing a GIF shows its poster. Omit unready pages. Without a matching presentation, the original text dialog remains. Desktop keeps its text interface. Closing a presentation acknowledges the whole date. General settings replays it without changing that record.
+
+Omit `action` to hide the button. Product images supports `open`, `template` with a `templateId`, and `example` with a `templateId`, an `imageUrl` filename in the same directory and a string-valued `parameters` object. Examples create a separate draft and never submit it. See [the product entry](../../media/ui-product-pipeline/README.md) for template requirements.
 
 -----
 

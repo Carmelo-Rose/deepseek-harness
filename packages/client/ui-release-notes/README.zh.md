@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-client-ui-release-notes` 展示随客户端打包的已确认更新说明。某个浏览器和网关账号第一次打开更新的已确认版本时，弹窗列出该版本。关闭弹窗会把版本 id 记在 localStorage。通用设置列出每一个已确认版本。版本 id 是说明文件里写下的日期。不发布运行时不变量配套包。
+`dsh-client-ui-release-notes` 展示随客户端打包的已确认更新说明。某个浏览器和网关账号首次打开新的已确认版本时，显示文字弹窗或 Web 演示。关闭后会把版本 id 记在 localStorage。通用设置列出每一个已确认版本。版本 id 是说明文件里写下的日期。不发布运行时不变量配套包。
 
 ## 目录
 
@@ -37,7 +37,23 @@ Web 包挂载这个插件。之后的发布在说明文件里增加一条已确�
 - name: '@deepseek-ai/dsh-client-ui-release-notes'
 ```
 
-这个包没有配置字段。
+要在 Web 展示演示，请把 Web 组合包中 `web-runtime` 的 `releaseMediaDir` 设为构建目录以外的绝对路径。将审核通过的素材放到该目录的 `<日期>/<功能>/` 下。构建客户端之前，在 [release-demos.ts](src/notes/release-demos.ts) 的数组中加入对应日期。以下示例假设该日期已有确认发布的文字公告。
+
+```ts
+releaseDemos([{
+  date: '2026-12-14', mode: 'card',
+  pages: [{
+    id: 'product-set', video: 'demo.mp4', poster: 'cover.webp',
+    title: { zh: '商品套图', en: 'Product images' },
+    summary: { zh: '选择模板并预览效果', en: 'Choose a template and preview the result.' },
+    action: { kind: 'open' },
+  }],
+}])
+```
+
+居中弹窗使用 `dialog`。页面按配置顺序展示。演示支持 MP4、WebM 和循环 GIF，封面支持 PNG、JPEG 和 WebP。暂停 GIF 时显示封面。未就绪的演示不加入数组。没有对应演示时沿用文字弹窗，桌面端保持文字界面。关闭演示后整版记为已读，从通用设置回看不改变已读记录。
+
+省略 `action` 会隐藏按钮。商品套图支持 `open`、带 `templateId` 的 `template`，以及带 `templateId`、同目录图片文件名 `imageUrl` 和字符串键值对 `parameters` 的 `example`。示例会创建独立草稿，不自动发送。模板要求见[商品套图入口](../../media/ui-product-pipeline/README.zh.md)。
 
 -----
 

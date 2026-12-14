@@ -132,6 +132,7 @@ interface ChipOverrides {
   /** Defaults to a Host that never answers, which keeps the drive-only panel. */
   capabilities?: ProductPipelineChipProps['capabilities']
   uploadOriginals?: ProductPipelineChipProps['uploadOriginals']
+  registerReleaseHandler?: ProductPipelineChipProps['registerReleaseHandler']
 }
 
 /**
@@ -158,6 +159,7 @@ function renderChip(over: ChipOverrides = {}) {
     saveParameters = vi.fn(),
     capabilities = vi.fn(() => new Promise<never>(() => undefined)),
     uploadOriginals = vi.fn(async () => { throw new Error('uploads are not enabled') }),
+    registerReleaseHandler = () => () => undefined,
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
@@ -204,6 +206,7 @@ function renderChip(over: ChipOverrides = {}) {
         setFocusedId(id)
       },
       registerActivation: () => () => undefined,
+      registerReleaseHandler,
       t: dictionary === undefined ? t : translator(dictionary),
     } satisfies ProductPipelineChipProps
     return <ProductPipelineChip {...props} />
@@ -256,6 +259,29 @@ describe('ProductPipelineChip', () => {
     expect(radio('123')).toBeTruthy()
     expect(screen.getByText('请选择货号')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)
+    expect(setDraft).not.toHaveBeenCalled()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('opens a release example with its template pending and keeps the composer untouched', () => {
+    let launch: Parameters<ProductPipelineChipProps['registerReleaseHandler']>[0] | undefined
+    const registerReleaseHandler: ProductPipelineChipProps['registerReleaseHandler'] = (handler) => {
+      launch = handler
+      return () => { launch = undefined }
+    }
+    const { setDraft, submit } = renderChip({ registerReleaseHandler })
+    if (launch === undefined) throw new Error('release action handler was not registered')
+
+    act(() => {
+      launch?.({
+        kind: 'example', templateId: 'hat-closeup-ulzzang-v1', range: 'images',
+        parameters: { code: 'DEMO-1', brand: 'Demo', name: 'Hat', material: 'Cotton', size: 'Free' },
+      })
+    })
+
+    expect(panel()).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /年轻人群25-40/u })).toHaveProperty('checked', true)
+    expect(screen.getByText('示例图片和参数已放入输入框。生成前请选择货号目录，替换示例草稿前会再次确认。')).toBeTruthy()
     expect(setDraft).not.toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()
   })

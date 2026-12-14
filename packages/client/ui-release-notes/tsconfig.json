@@ -13,6 +13,7 @@
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },
     { "path": "../ui-slots" },
+    { "path": "../../media/ui-product-pipeline" },
     { "path": "../ui-layout" },
     { "path": "../ui-settings/tsconfig.client.json" }
   ]

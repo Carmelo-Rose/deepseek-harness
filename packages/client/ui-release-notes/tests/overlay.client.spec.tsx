@@ -9,6 +9,8 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
+import { releaseDemos, type DemoAccess, type DemoPage } from '../src/client/demos.ts'
+import { bundledDemos } from '../src/notes/release-demos.ts'
 import css from '../src/client/ReleaseNotes.module.css'
 import { ReleaseNotesOverlay, ReleaseNotesRow, type ReleaseNotesInjected } from '../src/client/ReleaseNotes.tsx'
 import { RELEASE_NOTES_BROWSER_SEEN_KEY, seenStorageKey, writeSeen } from '../src/client/seen.ts'
@@ -60,7 +62,7 @@ const hidden: ReleaseNote = {
   improvements: [], fixes: [],
 }
 
-async function mounted(plugin: boolean, notes: readonly ReleaseNote[] = [], language: 'zh' | 'en' = 'zh', prepare?: ReleaseNotesInjected['prepare']) {
+async function mounted(plugin: boolean, notes: readonly ReleaseNote[] = [], language: 'zh' | 'en' = 'zh', prepare?: ReleaseNotesInjected['prepare'], demos?: DemoAccess) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const locale = new LocaleRuntime(runtime.ctx)
@@ -79,6 +81,7 @@ async function mounted(plugin: boolean, notes: readonly ReleaseNote[] = [], lang
     const active = createSnapshotStore(language)
     const injected = (): ReleaseNotesInjected => ({
       notes,
+      ...demos === undefined ? {} : { demos },
       prepare: prepare ?? (async () => ({ scope: { kind: 'browser' }, prompt: true })),
       remember: (scope, id) => { writeSeen(localStorage, scope, id) },
       hooks: { language: active },
@@ -94,6 +97,110 @@ async function mounted(plugin: boolean, notes: readonly ReleaseNote[] = [], lang
   runtime.renderSlot('settings.general.item', {})
   return { runtime, locale }
 }
+
+const firstPage: DemoPage = {
+  id: 'product', title: { zh: '商品套图', en: 'Product images' }, summary: { zh: '从模板开始' },
+  video: 'clip.mp4', poster: 'cover.webp', action: { kind: 'open' },
+}
+const secondPage: DemoPage = {
+  id: 'more', title: { zh: '更多布局' }, summary: { zh: '预览排版' }, video: 'more.webm', poster: 'more.jpg',
+}
+
+it('pages manually, keeps actions on failure and replays a closed release from history', async () => {
+  const releases = releaseDemos([{ date: latest.id, mode: 'card', pages: [firstPage, secondPage] }])
+  const launch = vi.fn(async () => {})
+  await mounted(false, [latest, older], 'zh', undefined, { releases, available: async () => true, launch })
+  await screen.findByRole('complementary')
+  const video = document.querySelector('video')
+  if (!video) throw new Error('Missing video')
+  expect(video.getAttribute('src')).toBe('./release-media/2026-10-14/product/clip.mp4')
+  expect(video.loop).toBe(true)
+  fireEvent.ended(video)
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  fireEvent.error(video)
+  expect(await screen.findByRole('button', { name: zh.tryNow })).toBeTruthy()
+  fireEvent.error(screen.getByRole('img'))
+  expect(screen.queryByRole('img')).toBeNull()
+  fireEvent.click(screen.getByText(zh.retry))
+  expect(document.querySelectorAll('video')).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: zh.next }))
+  expect(screen.getByText('更多布局')).toBeTruthy()
+  expect(screen.queryByText(zh.tryNow)).toBeNull()
+  expect(document.querySelectorAll('video')).toHaveLength(1)
+  fireEvent.click(screen.getByText(zh.enlarge))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.getByText('2 / 2')).toBeTruthy()
+  expect(localStorage.length).toBe(0)
+  fireEvent.click(screen.getByText(zh.all))
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe(latest.id)
+  expect(document.querySelector('video')).toBeNull()
+  fireEvent.click(screen.getByText(zh.watch))
+  fireEvent.click(await screen.findByText(zh.tryNow))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(launch).toHaveBeenCalledWith({ kind: 'open' }, expect.any(AbortSignal))
+})
+
+it('keeps a single-page dialog usable when an action fails', async () => {
+  const releases = releaseDemos([{ date: latest.id, mode: 'dialog', pages: [firstPage] }])
+  const launch = vi.fn().mockRejectedValue(new Error('Unavailable'))
+  await mounted(false, [latest], 'en', undefined, { releases, available: async () => true, launch })
+  await screen.findByText('Product images')
+  expect(screen.queryByRole('button', { name: en.next })).toBeNull()
+  fireEvent.click(await screen.findByText(en.tryNow))
+  await screen.findByRole('alert')
+  expect(localStorage.length).toBe(0)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe(latest.id)
+})
+
+it('replays older GIFs on demand without writing the latest seen date', async () => {
+  const releases = releaseDemos([{ date: older.id, mode: 'card', pages: [{ ...firstPage, video: 'loop.gif' }] }])
+  const prepare = async () => ({ scope: { kind: 'browser' as const }, prompt: false })
+  await mounted(false, [latest, older], 'en', prepare, { releases, available: async () => false, launch: vi.fn() })
+  fireEvent.click(screen.getByText(en.entry))
+  fireEvent.click(screen.getByText('October 1, 2026'))
+  expect(screen.queryByRole('img')).toBeNull()
+  fireEvent.click(screen.getByText(en.watch))
+  expect(screen.queryByText(en.tryNow)).toBeNull()
+  expect(screen.getByRole('img').getAttribute('src')).toContain('loop.gif')
+  fireEvent.click(screen.getByText(en.pause))
+  expect(screen.getByRole('img').getAttribute('src')).toContain('cover.webp')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(dialog(en.historyTitle)).toBeTruthy()
+  expect(localStorage.length).toBe(0)
+})
+
+it('does not consult Web presentations in the desktop renderer', async () => {
+  const lookup = vi.spyOn(bundledDemos, 'get')
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }))
+  document.documentElement.dataset.platform = 'win32'
+  try {
+    await mounted(true)
+    await screen.findByRole('dialog')
+    expect(lookup).not.toHaveBeenCalled()
+    expect(document.querySelector('video')).toBeNull()
+  } finally {
+    delete document.documentElement.dataset.platform
+  }
+})
+
+it('resolves an example image beside its video and rejects a foreign example URL', () => {
+  const action = { kind: 'example' as const, templateId: 'basic', imageUrl: 'sample.jpg', parameters: { size: 'L' } }
+  const releases = releaseDemos([{ date: latest.id, mode: 'card', pages: [{ ...firstPage, action }] }])
+  expect(releases.get(latest.id)?.pages[0].action).toEqual({
+    ...action, imageUrl: './release-media/2026-10-14/product/sample.jpg',
+  })
+  expect(() => releaseDemos([{ date: latest.id, mode: 'card', pages: [
+    { ...firstPage, action: { ...action, imageUrl: '//other.invalid/sample.jpg' } },
+  ] }])).toThrow()
+})
+
+it('rejects duplicate features, non-local assets and asset traversal', () => {
+  for (const bad of [{ id: '..' }, { video: 'https://invalid.example/clip.mp4' }, { poster: '../poster.png' }]) {
+    expect(() => releaseDemos([{ date: latest.id, mode: 'card', pages: [{ ...firstPage, ...bad }] }])).toThrow()
+  }
+  expect(() => releaseDemos([{ date: latest.id, mode: 'card', pages: [firstPage, firstPage] }])).toThrow()
+})
 
 function dialog(name: string): HTMLElement {
   return screen.getByRole('dialog', { name })

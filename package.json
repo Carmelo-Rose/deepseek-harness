@@ -17,6 +17,8 @@
     "website"
   ],
   "scripts": {
+    "demo:review": "node scripts/release-review/index.ts",
+    "demo:bc": "node scripts/release-review/bc.ts",
     "prepare:primary-runtime": "tsx scripts/primary-runtime/prepare.ts",
     "build": "tsx scripts/build.ts",
     "build:artifacts": "tsx scripts/build.ts --scope artifacts",

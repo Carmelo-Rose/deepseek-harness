@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { pathToFileURL } from 'node:url'
 
 const NOTES_PATH = 'packages/client/ui-release-notes/src/notes/release-notes.json'
 const BACKLOG_PATH = '.agents/skills/dsh-release/release-notes-backlog.md'
@@ -64,7 +65,7 @@ function versionsOf(value, where) {
 }
 
 /** Read the notes literal tsdown inlines into the shipped client bundle. */
-function readBundledNotes(liveDir) {
+export function readBundledNotes(liveDir) {
   const bundlePath = join(liveDir, BUNDLE_PATH)
   let source
   try {
@@ -190,7 +191,7 @@ function main() {
   process.exitCode = failures === 0 ? 0 : 1
 }
 
-try {
+if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)) try {
   main()
 } catch (error) {
   console.error(`release notes check: ${error instanceof Error ? error.message : String(error)}`)

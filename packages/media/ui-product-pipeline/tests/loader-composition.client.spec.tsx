@@ -28,7 +28,7 @@ import {
 import { inject, mountProductPipeline } from '../src/client/mount.ts'
 import { createProductPipelineStore } from '../src/client/store.ts'
 import { ProductResultCard, type ProductResultActions } from '../src/client/ProductResultCard.tsx'
-import type { ProductPipelineJobId } from '@deepseek-ai/dsh-product-pipeline/types'
+import type { ProductPipelineJobId, ProductTemplateChoice } from '@deepseek-ai/dsh-product-pipeline/types'
 import { zh } from '../src/client/locales.ts'
 
 /** The Session the composed chip is bound to, as the slot machinery passes it. */
@@ -106,7 +106,7 @@ const standard = {
 /** The chip's inject face as its props declare it, minus the hooks compartment the renderer binds. */
 type ChipInjected = Pick<
   ProductPipelineChipProps, 'getCachedCandidates' | 'listCandidates' | 'listBrowseRoot' | 'listTemplates' | 'listTemplateUsage' | 'parameterHistory' | 'saveParameters'
-  | 'capabilities' | 'uploadOriginals' | 'setFocus'
+  | 'capabilities' | 'uploadOriginals' | 'setFocus' | 'registerReleaseHandler'
 >
 
 /**
@@ -118,7 +118,7 @@ type ChipInjected = Pick<
  */
 function isChipInjected(face: Record<string, unknown>): face is ChipInjected {
   const consumed = ['getCachedCandidates', 'listCandidates', 'listBrowseRoot', 'listTemplates', 'listTemplateUsage', 'parameterHistory', 'saveParameters',
-    'capabilities', 'uploadOriginals', 'setFocus']
+    'capabilities', 'uploadOriginals', 'setFocus', 'registerReleaseHandler']
   return consumed.every(name => typeof face[name] === 'function')
 }
 
@@ -126,6 +126,15 @@ const SLOTS = 'test-product-pipeline-client-slots'
 const SERVICES = 'test-product-pipeline-client-services'
 const UI = '@deepseek-ai/dsh-ui-product-pipeline/client'
 const CONTRIBUTION: TypertRemoteContribution = { package: '@deepseek-ai/dsh-ui-product-pipeline', descriptors: [] }
+const RELEASE_TEMPLATE: ProductTemplateChoice = {
+  workflowId: 'release-template', name: { zh: '演示模板', en: 'Demo template' },
+  description: { zh: '演示', en: 'Example' },
+  brand: { id: 'demo-brand', order: 1, zh: '演示品牌', en: 'Demo brand' },
+  category: { id: 'demo-category', order: 1, zh: '演示品类', en: 'Demo category' },
+  supportedRanges: ['images'], preview: '/templates/demo.png', previews: ['/templates/demo.png'],
+  paidCount: 0, informationCount: 0,
+}
+const FRESH_SESSION = SessionId('fresh-session')
 
 let root: string | undefined
 let context: Context | undefined
@@ -149,6 +158,8 @@ interface Bench {
   definitions: Map<string, unknown>
   draft: ReturnType<typeof vi.fn>
   focus: ReturnType<typeof vi.fn>
+  sessionStarts: ReturnType<typeof vi.fn>
+  addAttachments: ReturnType<typeof vi.fn>
 }
 
 /** Boot the real client entry after test-only services declare the conversation input slots. */
@@ -170,6 +181,15 @@ async function loadComposition(toolFocus: string | null = null): Promise<Bench> 
   const definitions = new Map<string, unknown>()
   const draft = vi.fn()
   const focus = vi.fn()
+  const addAttachments = vi.fn(() => true)
+  let currentSession: SessionId | undefined = SESSION
+  const sessionStarts = vi.fn(async (_workspaceId?: unknown, _options?: unknown) => {
+    currentSession = FRESH_SESSION
+    return FRESH_SESSION
+  })
+  const sessionScopes = new Map<SessionId, { sessionId: SessionId }>([
+    [SESSION, { sessionId: SESSION }], [FRESH_SESSION, { sessionId: FRESH_SESSION }],
+  ])
   let remote: RemoteService | undefined
   const slotRuntime = {
     name: SLOTS,
@@ -187,14 +207,22 @@ async function loadComposition(toolFocus: string | null = null): Promise<Bench> 
           ok: true as const,
           value: { ok: true as const, value: { browseFolders, candidates } },
         })),
-        listTemplates: vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [] } } })),
+        listTemplates: vi.fn(async () => ({ ok: true, value: { ok: true, value: { templates: [RELEASE_TEMPLATE] } } })),
         capabilities: vi.fn(async () => ({ ok: true, value: {
           mainBackend: 'cloud', cloudMainModel: 'gpt-image-2.5', upload: null, downloadRoute: 'api/product-pipeline/download',
         } })),
         start: starts,
       })
-      ctx.provide('sessions', { scope: () => ({ sessionId: SESSION }) })
-      ctx.provide('uiWorkspace', { openSession: vi.fn() })
+      ctx.provide('sessions', {
+        scope: (id: SessionId) => sessionScopes.get(id),
+        list: {
+          getSnapshot: () => ({ ids: [...sessionScopes.keys()] }),
+          subscribe: () => () => undefined,
+        },
+      })
+      ctx.provide('uiWorkspace', {
+        openSession: vi.fn(), currentSessionId: () => currentSession, startSession: sessionStarts,
+      })
       ctx.provide('uiConversation', { events: { register: (definition: { kind: string }) => {
         definitions.set(definition.kind, definition)
         return () => { definitions.delete(definition.kind) }
@@ -202,7 +230,13 @@ async function loadComposition(toolFocus: string | null = null): Promise<Bench> 
       ctx.provide('locales', undefined)
       ctx.provide('locale', { register: vi.fn(), bind: () => t })
       ctx.provide('conversation', {
-        input: { for: () => ({ state: { getSnapshot: () => INPUT_STATE }, setDraft: draft, focus }) },
+        createDrafts: (sessionId: SessionId, files: readonly File[]) => files.map(file => ({
+          kind: 'image', id: `draft-${sessionId}`, file,
+        })),
+        releaseDraftAttachments: vi.fn(),
+        input: { for: () => ({
+          state: { getSnapshot: () => INPUT_STATE }, setDraft: draft, focus, addAttachments,
+        }) },
         toolFocus: {
           set: vi.fn(),
           storeFor: () => ({ getSnapshot: () => toolFocus, subscribe: () => () => undefined }),
@@ -247,7 +281,7 @@ async function loadComposition(toolFocus: string | null = null): Promise<Bench> 
   })
   await context.loader.await()
   if (remote === undefined) throw new Error('expected the test Remote service to mount')
-  return { ctx: context, remote, starts, definitions, draft, focus }
+  return { ctx: context, remote, starts, definitions, draft, focus, sessionStarts, addAttachments }
 }
 
 /** Find one contribution registered by the production browser entry. */
@@ -308,6 +342,66 @@ describe('real Loader composition', () => {
     await uiEntry.fiber.dispose()
     expect(definitions.size).toBe(0)
     expect(ctx.slots.entries('conversation.chat.node')).toHaveLength(0)
+  })
+
+  it('opens a template release action in the current Session without editing its draft', async () => {
+    const { ctx, draft, starts, sessionStarts } = await loadComposition()
+    const chipEntry = entry(ctx, 'conversation.input.left')
+    if (typeof chipEntry.inject !== 'function') throw new Error('expected the chip release handler')
+    const inject = chipEntry.inject as (sessionId: SessionId) => Record<string, unknown>
+    const injected = inject(SESSION)
+    if (!isChipInjected(injected)) throw new Error('expected the release handler injection')
+    let received: unknown
+    const unregister = injected.registerReleaseHandler((request) => { received = request })
+    const release = ctx.get('productReleaseExperience')
+    if (release === undefined) throw new Error('expected the product release service')
+    const action = { kind: 'template' as const, templateId: RELEASE_TEMPLATE.workflowId }
+
+    expect(release.available(action)).toBe(true)
+    expect(await release.resolveAvailable(action)).toBe(true)
+    await release.launch(action)
+
+    expect(received).toEqual({ kind: 'template', templateId: RELEASE_TEMPLATE.workflowId, range: 'images' })
+    expect(sessionStarts).not.toHaveBeenCalled()
+    expect(draft).not.toHaveBeenCalled()
+    expect(starts).not.toHaveBeenCalled()
+    unregister()
+  })
+
+  it('prepares a publisher image and parameters in a fresh Session without submitting', async () => {
+    const { ctx, draft, starts, sessionStarts, addAttachments } = await loadComposition()
+    const controller = new AbortController()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['demo'], { type: 'image/png' }), { status: 200 })))
+    const release = ctx.get('productReleaseExperience')
+    if (release === undefined) throw new Error('expected the product release service')
+    const action = {
+      kind: 'example' as const, templateId: RELEASE_TEMPLATE.workflowId, imageUrl: '/release-example.png',
+      parameters: { code: 'DEMO-1', brand: 'Demo', name: 'Hat', material: 'Cotton', size: 'Free' },
+    }
+
+    await release.launch(action, controller.signal)
+
+    expect(fetch).toHaveBeenCalledWith('/release-example.png', { mode: 'same-origin', signal: controller.signal })
+    expect(sessionStarts).toHaveBeenCalledWith(undefined, expect.objectContaining({
+      fresh: true,
+      prompt: expect.stringContaining('workflowId=release-template'),
+    }))
+    expect(sessionStarts.mock.calls[0]?.[1]).not.toHaveProperty('whenDraftExists')
+    expect(addAttachments).toHaveBeenCalledWith(['draft-fresh-session'])
+    expect(draft).not.toHaveBeenCalled()
+    expect(starts).not.toHaveBeenCalled()
+
+    const chipEntry = entry(ctx, 'conversation.input.left')
+    if (typeof chipEntry.inject !== 'function') throw new Error('expected the chip release handler')
+    const inject = chipEntry.inject as (sessionId: SessionId) => Record<string, unknown>
+    const injected = inject(FRESH_SESSION)
+    if (!isChipInjected(injected)) throw new Error('expected the release handler injection')
+    let received: unknown
+    const unregister = injected.registerReleaseHandler((request) => { received = request })
+    expect(received).toEqual({
+      kind: 'example', templateId: RELEASE_TEMPLATE.workflowId, range: 'images', parameters: action.parameters,
+    })
+    unregister()
   })
 
   it('loads the three-range UI and writes Main + SKU without a detail template or renderer override', async () => {

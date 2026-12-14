@@ -219,6 +219,8 @@ export interface ProductPipelinePanelProps {
   draft: string
   /** The exact draft this chip last wrote; equal means the draft is still ours. */
   lastFilled: string | null
+  /** Whether this panel was opened for a release example that still needs a product folder. */
+  releaseExample?: boolean
   /** Persist the confirmed selection and write the draft. */
   onConfirm: (selection: ProductPipelineSelection) => void | Promise<void>
   /** Read Host-backed revisions within the selected product's brand folder. */
@@ -257,7 +259,7 @@ export function ProductPipelinePanel({
   onRequestCandidates, onListAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
-  recordUiAction = () => undefined,
+  releaseExample = false, recordUiAction = () => undefined,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
   // An upload in flight holds the panel open: dismissing it would hide the
@@ -892,6 +894,7 @@ export function ProductPipelinePanel({
               </button>
             </span>
           </div>
+          {releaseExample && <p className={css.note} role="status">{t('panel.release.example.hint')}</p>}
           <div ref={codeListRef} className={css.codeList} tabIndex={-1}
             role={!selectingOperations && (rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null))
               ? 'navigation' : 'radiogroup'}

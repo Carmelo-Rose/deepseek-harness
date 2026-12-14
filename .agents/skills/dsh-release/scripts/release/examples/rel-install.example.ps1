@@ -47,6 +47,10 @@ Step 'apply workspace dependency patches'
 node "$t\patch-runtime-dependencies.mjs" apply $rel $work
 if ($LASTEXITCODE -ne 0) { throw 'workspace dependency patch failed' }
 
+Step 'install frozen demos'
+node "$t\release-media.mjs" install $work $rel $live
+if ($LASTEXITCODE -ne 0) { throw 'release media installation failed' }
+
 Step 'verify'
 & node "$t\cand-verify.mjs" $rel $work $sha $gw 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw 'verify failed' }

@@ -49,4 +49,5 @@ try {
   }
 } finally { Pop-Location }
 Step 'apply source workspace dependency patches' { node "$tmp\patch-runtime-dependencies.mjs" apply $Rel $Work }
+Step 'bind installed Web demos to live history' { node "$PSScriptRoot\release-media.mjs" install $Work $Rel $LiveRel }
 "INSTALL OK: $Rel"

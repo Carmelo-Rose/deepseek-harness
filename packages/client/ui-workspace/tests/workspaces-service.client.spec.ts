@@ -435,6 +435,16 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.refreshProjections).not.toHaveBeenCalled()
   })
 
+  it('reads the selected main Session without retaining or opening it', () => {
+    const b = bench({ sessions: sessionState([], 'pending'), workspaces: workspaceState([], [], 'pending') })
+    expect(b.uiWorkspace.currentSessionId()).toBeUndefined()
+
+    b.uiWorkspace.openSession(sid('target'))
+
+    expect(b.uiWorkspace.currentSessionId()).toBe(sid('target'))
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('target'), { source: 'mainView' })
+  })
+
   it('keeps the current panel when retaining the target fails', () => {
     const b = bench()
     b.sessions.retain.mockImplementationOnce(() => { throw new Error('open failed') })
@@ -1044,6 +1054,61 @@ describe('UiWorkspaceService', () => {
   })
 
   describe('startSession draft initialization', () => {
+    it('creates separate fresh Sessions instead of reusing a blank or joining requests', async () => {
+      const first = Promise.withResolvers<SessionId>()
+      const second = Promise.withResolvers<SessionId>()
+      const blank = summary('blank', { blank: true, cwd: '/w/a' })
+      const b = bench({
+        workspaces: workspaceState([workspace('a', [blank.id, sid('previous')])]),
+        sessions: sessionState([blank], 'pending'),
+        configureSessions: (sessions) => {
+          sessions.create.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+        },
+      })
+      b.uiWorkspace.openSession(sid('previous'))
+
+      const firstOpening = b.uiWorkspace.startSession(wid('a'), { fresh: true, prompt: 'first draft' })
+      const secondOpening = b.uiWorkspace.startSession(wid('a'), { fresh: true, prompt: 'second draft' })
+
+      expect(b.sessions.create).toHaveBeenNthCalledWith(1, { workspaceId: wid('a') })
+      expect(b.sessions.create).toHaveBeenNthCalledWith(2, { workspaceId: wid('a') })
+      second.resolve(sid('fresh-second'))
+      await expect(secondOpening).resolves.toBe(sid('fresh-second'))
+      first.resolve(sid('fresh-first'))
+      await expect(firstOpening).resolves.toBeUndefined()
+
+      expect(b.sessions.retain.mock.calls.map(([target]) => target)).toEqual([
+        sid('previous'), sid('fresh-second'),
+      ])
+      expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
+        b.sessions.retained[1]!.reference.binding,
+        { prompt: 'second draft' },
+      )
+      expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
+      expect(b.uiWorkspace.currentSessionId()).toBe(sid('fresh-second'))
+    })
+
+    it('rejects fresh draft initialization without replacing the current Session', async () => {
+      const b = bench({
+        workspaces: workspaceState([workspace('a')]),
+        sessions: sessionState([], 'pending'),
+      })
+      b.uiWorkspace.openSession(sid('previous'))
+      const previous = b.sessions.retained[0]!
+      b.requestDraftInitialization.mockReturnValue('blocked')
+
+      const opening = b.uiWorkspace.startSession(wid('a'), { fresh: true, prompt: 'announcement' })
+      await expect(opening).rejects.toThrow('Could not fill the draft. Please try again shortly.')
+
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a') })
+      expect(b.sessions.retained[1]!.release).toHaveBeenCalledOnce()
+      expect(previous.release).not.toHaveBeenCalled()
+      expect(b.uiWorkspace.currentSessionId()).toBe(sid('previous'))
+      expect(b.notify).toHaveBeenCalledExactlyOnceWith({
+        kind: 'createFailed', message: 'Could not fill the draft. Please try again shortly.',
+      })
+    })
+
     it.each<{ name: string; options: DraftInitializationOptions }>([
       { name: 'plain text', options: { prompt: '草稿 🧭\nsecond line', clearPreviousDraft: true } },
       { name: 'empty text', options: { prompt: '' } },

@@ -9,6 +9,7 @@ import { mountProductPipeline } from './mount.ts'
 
 export { inject } from './mount.ts'
 export type { ProductPipelineKey } from './locales.ts'
+export type { ProductReleaseExperience, ReleaseExperience } from './release-experience.ts'
 
 /**
  * Mount the experimental Remote and register the product-set composer chip.
