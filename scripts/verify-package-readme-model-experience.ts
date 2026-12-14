@@ -208,6 +208,8 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/media/product-pipeline': { kind: 'indirect', reason: 'Cloud model inputs are recorded by the kernel; conversation tools and results are rendered by its consumers.' },
   'packages/media/ui-product-pipeline': { kind: 'none', reason: 'Browser conversation entry routes human requests to the Host Remote and renders ignorable job events without registering model context.' },
   'packages/media/image2-mode': { kind: 'none', reason: 'Host Remote and ignorable session events; generation results do not enter model context.' },
+  'packages/media/media-library': { kind: 'none', reason: 'Attachment-reference index, Remote reads, and HTTP routes; a user attachment action owns what reaches the model.' },
+  'packages/client/ui-media-library': { kind: 'none', reason: 'Browser presentation over the Host media library Remote with no tool, prompt, or Session event of its own.' },
   'packages/fs/fs-local': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-fs.' },
   'packages/experimental/hook-protocol': { kind: 'indirect', reason: 'Only the hook bridge plugins render decoded hook output to a model.' },
   'packages/host/directory-picker': { kind: 'none', reason: 'The GUI-host picking seam registers nothing model-facing.' },

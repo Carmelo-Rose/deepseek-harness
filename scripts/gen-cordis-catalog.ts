@@ -1238,6 +1238,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   MediaUploadProvider: 'media-upload provider contract is owned by packages/media/media-upload/README.md',
   MediaUploadRequest: 'media-upload request contract is owned by packages/media/media-upload/README.md',
   UploadedMedia: 'media-upload result contract is owned by packages/media/media-upload/README.md',
+  MediaLibraryChangedEvent: 'library change event fields are owned by packages/media/media-library/README.md',
   VideoResolveProvider: 'video-resolution provider contract is owned by packages/media/video-resolve/README.md',
   VideoResolveRequest: 'video-resolution request contract is owned by packages/media/video-resolve/README.md',
   ResolvedVideo: 'video-resolution result contract is owned by packages/media/video-resolve/README.md',
