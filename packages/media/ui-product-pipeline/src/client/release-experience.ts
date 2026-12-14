@@ -11,11 +11,23 @@ export type ReleaseExperience =
 
 /** Optional Web entry point used by release announcements. */
 export interface ProductReleaseExperience {
-  /** Whether this entry is active and the installed template is known, when the catalog is cached. */
+  /**
+   * Whether this entry is active and the installed template is known, when the catalog is cached.
+   * @param action - publisher entry the announcement links to.
+   * @returns whether the entry can be offered from the cached catalog.
+   */
   available(action: ReleaseExperience): boolean
-  /** Resolve whether a publisher action names an installed detail template. */
+  /**
+   * Resolve whether a publisher action names an installed detail template.
+   * @param action - publisher entry the announcement links to.
+   * @returns whether the template the action names is installed.
+   */
   resolveAvailable(action: ReleaseExperience): Promise<boolean>
-  /** Open the picker or prepare a reviewable draft without submitting it. */
+  /**
+   * Open the picker or prepare a reviewable draft without submitting it.
+   * @param action - publisher entry choosing the picker, a template, or a prefilled example.
+   * @param signal - aborts the example-image fetch and the remaining preparation steps.
+   */
   launch(action: ReleaseExperience, signal?: AbortSignal): Promise<void>
 }
 
