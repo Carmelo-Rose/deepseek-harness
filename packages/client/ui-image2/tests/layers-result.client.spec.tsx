@@ -70,7 +70,8 @@ describe('Image2LayerResult', () => {
     const bitmap = { close: vi.fn(), width: 2, height: 1 }
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
       canvasSize(this.width, this.height)
-      return { drawImage } as unknown as CanvasRenderingContext2D
+      const context: Pick<CanvasRenderingContext2D, 'drawImage'> = { drawImage }
+      return context as CanvasRenderingContext2D
     })
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
       callback(new Blob(['png'], { type: 'image/png' }))
