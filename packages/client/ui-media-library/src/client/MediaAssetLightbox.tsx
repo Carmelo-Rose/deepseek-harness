@@ -591,7 +591,7 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
                 >
                   <IconPanelLeftOutlineRegular size={14} className={css.lbInspectorGlyph} />
                   <span>{t('mediaLibrary.detail.inspector')}</span>
-                  <span className={css.lbKeyHint} aria-hidden="true">I</span>
+                  <span className={css.lbKeyHint} aria-hidden="true">{t('mediaLibrary.detail.inspectorKey')}</span>
                 </button>
               </Tooltip>
 
