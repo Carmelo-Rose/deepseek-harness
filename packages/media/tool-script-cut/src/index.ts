@@ -69,25 +69,8 @@ const probeSchema = {
   },
 } as const
 
-const intervalListPattern = /^\d+(?:\.\d+)?-\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?-\d+(?:\.\d+)?)*$/u
-
-/** Reject model-supplied trim values that could be parsed as another CLI option. */
-function validateTrimArgs(args: { keep?: string; drop?: string; noiseDb?: number; pauseSeconds?: number }): void {
-  for (const [name, value] of [['keep', args.keep], ['drop', args.drop]] as const) {
-    if (value === undefined) continue
-    if (!intervalListPattern.test(value) || value.split(',').some((part) => {
-      const [startText, endText] = part.split('-')
-      const start = Number(startText), end = Number(endText)
-      return !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start
-    })) throw new Error(`script_cut: ${name} must be comma-separated increasing source intervals such as 22.7-38.2,40-41.5`)
-  }
-  if (args.noiseDb !== undefined && (!Number.isFinite(args.noiseDb) || args.noiseDb > 0)) {
-    throw new Error('script_cut: noiseDb must be a finite number less than or equal to 0')
-  }
-  if (args.pauseSeconds !== undefined && (!Number.isFinite(args.pauseSeconds) || args.pauseSeconds <= 0)) {
-    throw new Error('script_cut: pauseSeconds must be a finite number greater than 0')
-  }
-}
+/** Spoken-pause trim is retired. Existing trim tasks stay readable through view. */
+const TRIM_RETIRED = 'script_cut: spoken-pause trim is no longer available'
 
 /** Materialize the declared canonical JSON fields from readonly review data. */
 function toolView(view: ScriptCutView) {
@@ -126,14 +109,14 @@ export function apply(ctx: Context): void {
 function register(ctx: Context): void {
   ctx.tools.register(defineTool({
     name: 'script_cut',
-    description: '为原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill；create 默认 mode=pick、必须带文案，并启动建档计时；mode=trim 可不带文案，只导入素材。随后 probe 返回有声占比、说话段、可用粗转写、与文案重合度及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写、或有声但与文案对不上时先问用户，用户明确说跳过口播文案、只剪停顿时直接选 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时使用 pick。pick 模式按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿/重拍候选；同一版本可含留后一遍主版和留第一遍变体，界面默认只播放留后一遍主版。等待后台完成通知，再读 job_output；inspect 获取 segmentsJson 和每个变体的切点图，必须 read_image 查看后再 publish。review 写明各变体的切点画面、剪掉区间和原因。对用户的完成回复只有一两句，说明成片已好以及原片时长到成片时长，不要罗列时间点。trim 没有 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔的非负递增秒数区间；noiseDb 必须为有限数且 <=0，pauseSeconds 必须为有限正数。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，只改指定句；已发布的 pick 任务不能切到 trim。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。',
+    description: '按文案从原素材逐句挑动作，裁剪拼接成参考视频。先加载 script-cut skill。create 使用默认 mode=pick，必须带完整文案，并启动建档计时。probe 返回有声占比、说话段、可用粗转写和与文案的重合度，只作参考；有人声但没有转写、或有声但与文案对不上时先问用户。口播去停顿已下线：不要传 mode=trim，不要调用 action=trim；用户只要剪停顿时说明该入口已移除，有文案则改走按文案挑动作。pick 按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。等待后台完成通知，再读一次 job_output。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有版本必须带 taskId、baseVersion、beatId，只改指定句。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。已有去停顿任务仍可用 view 读取。',
     parameters: {
       action: { type: 'string', enum: ['create', 'prepare', 'probe', 'trim', 'inspect', 'timeline', 'shotlog', 'render', 'publish', 'view', 'restore', 'stop'], required: true },
       taskId: { type: 'string', description: 'Task id returned by create; required except for create.' },
       sourcePath: { type: 'string', description: 'Uploaded or selected local source video; exactly one of sourcePath or recentTask.' },
       recentTask: { type: 'string', description: 'Reuse an imported source from the local operator’s recent tasks.' },
-      script: { type: 'string', description: 'Complete script, required for create mode=pick; omitted for explicit mode=trim.' },
-      mode: { type: 'string', enum: ['pick', 'trim'], description: 'Initial task mode; defaults to pick. Unpublished tasks can switch to trim.' },
+      script: { type: 'string', description: 'Complete script, required for create.' },
+      mode: { type: 'string', enum: ['pick', 'trim'], description: 'Initial task mode. Only pick is accepted; mode=trim is rejected.' },
       statesJson: { type: 'string', description: 'JSON map of role/state names to visible descriptions. create sets known roles. First render may add observed states; existing role descriptions must remain equal. Published-task edits must preserve states.' },
       requirements: { type: 'string', description: 'Optional operator requirements.' },
       shotlog: { type: 'string', description: 'Timestamped source observations and missing actions; required for action=shotlog.' },
@@ -173,7 +156,8 @@ function register(ctx: Context): void {
       const runtime = ctx.scriptCut
       if (args.action === 'create') {
         const mode = args.mode ?? 'pick'
-        if (mode === 'pick' && args.script === undefined) throw new Error('script_cut: script is required')
+        if (mode === 'trim') throw new Error(TRIM_RETIRED)
+        if (args.script === undefined) throw new Error('script_cut: script is required')
         const states = args.statesJson === undefined
           ? undefined
           : json.record(json.string(), json.string()).parse(JSON.parse(args.statesJson))
@@ -184,7 +168,7 @@ function register(ctx: Context): void {
           ...(states === undefined ? {} : { states }),
           ...(args.requirements === undefined ? {} : { requirements: args.requirements }),
         }, exec.agent, exec.signal)
-        return mode === 'trim' ? { taskId, mode } : runtime.prepare(taskId, exec.agent)
+        return runtime.prepare(taskId, exec.agent)
       }
       if (args.taskId === undefined) throw new Error('script_cut: taskId is required')
       const taskId = args.taskId as ScriptCutTaskId
@@ -192,17 +176,8 @@ function register(ctx: Context): void {
       switch (args.action) {
         case 'prepare': return runtime.prepare(taskId, exec.agent)
         case 'probe': return { taskId, probe: toolProbe(await runtime.probe(taskId, owner, exec.signal)) }
-        case 'trim': {
-          if (args.baseVersion === undefined) throw new Error('script_cut: baseVersion is required for trim')
-          validateTrimArgs(args)
-          return runtime.trim(taskId, args.baseVersion, {
-            ...(args.retake === undefined ? {} : { retake: args.retake }),
-            ...(args.keep === undefined ? {} : { keep: args.keep }),
-            ...(args.drop === undefined ? {} : { drop: args.drop }),
-            ...(args.noiseDb === undefined ? {} : { noiseDb: args.noiseDb }),
-            ...(args.pauseSeconds === undefined ? {} : { pauseSeconds: args.pauseSeconds }),
-          }, exec.agent)
-        }
+        case 'trim':
+          throw new Error(TRIM_RETIRED)
         case 'inspect': return { taskId, inspection: await runtime.inspect(taskId, owner, args.version) }
         case 'timeline':
           if (args.start === undefined || args.end === undefined) throw new Error('script_cut: start and end are required for timeline')

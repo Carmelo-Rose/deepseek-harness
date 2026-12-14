@@ -90,7 +90,7 @@ it('shows one trim failure reason and retries with the trim request', async () =
   const { send } = mount('trim', failed)
   expect((await screen.findByRole('alert')).textContent).toBe('转写失败')
   fireEvent.click(screen.getByRole('button', { name: '重试' }))
-  await waitFor(() => { expect(send).toHaveBeenCalledWith(expect.stringContaining(`重试口播去停顿任务 taskId=${taskId}`)) })
+  await waitFor(() => { expect(send).toHaveBeenCalledWith(expect.stringContaining(`口播去停顿已下线。不要对 taskId=${taskId} 调用 trim`)) })
   cleanup()
   const errored = mount('trim', undefined, { isError: true, text: '任务目录不可写' })
   expect((await screen.findByRole('alert')).textContent).toBe('任务目录不可写')

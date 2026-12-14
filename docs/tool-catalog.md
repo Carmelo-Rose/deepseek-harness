@@ -157,7 +157,7 @@ Starts Session-owned product-inspection batches and reads retained evidence for 
 
 ### `script_cut`
 
-为原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill；create 默认 mode=pick、必须带文案，并启动建档计时；mode=trim 可不带文案，只导入素材。随后 probe 返回有声占比、说话段、可用粗转写、与文案重合度及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写、或有声但与文案对不上时先问用户，用户明确说跳过口播文案、只剪停顿时直接选 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时使用 pick。pick 模式按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿/重拍候选；同一版本可含留后一遍主版和留第一遍变体，界面默认只播放留后一遍主版。等待后台完成通知，再读 job_output；inspect 获取 segmentsJson 和每个变体的切点图，必须 read_image 查看后再 publish。review 写明各变体的切点画面、剪掉区间和原因。对用户的完成回复只有一两句，说明成片已好以及原片时长到成片时长，不要罗列时间点。trim 没有 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔的非负递增秒数区间；noiseDb 必须为有限数且 <=0，pauseSeconds 必须为有限正数。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，只改指定句；已发布的 pick 任务不能切到 trim。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。
+按文案从原素材逐句挑动作，裁剪拼接成参考视频。先加载 script-cut skill。create 使用默认 mode=pick，必须带完整文案，并启动建档计时。probe 返回有声占比、说话段、可用粗转写和与文案的重合度，只作参考；有人声但没有转写、或有声但与文案对不上时先问用户。口播去停顿已下线：不要传 mode=trim，不要调用 action=trim；用户只要剪停顿时说明该入口已移除，有文案则改走按文案挑动作。pick 按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。等待后台完成通知，再读一次 job_output。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有版本必须带 taskId、baseVersion、beatId，只改指定句。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。已有去停顿任务仍可用 view 读取。
 
 ```json
 {
@@ -194,11 +194,11 @@ Starts Session-owned product-inspection batches and reads retained evidence for 
     },
     "script": {
       "type": "string",
-      "description": "Complete script, required for create mode=pick; omitted for explicit mode=trim."
+      "description": "Complete script, required for create."
     },
     "mode": {
       "type": "string",
-      "description": "Initial task mode; defaults to pick. Unpublished tasks can switch to trim.",
+      "description": "Initial task mode. Only pick is accepted; mode=trim is rejected.",
       "enum": [
         "pick",
         "trim"
