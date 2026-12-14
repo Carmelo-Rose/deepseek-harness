@@ -28,6 +28,7 @@ const imageMediaTypeSchema = z.union([
   z.literal('image/gif'),
 ]) satisfies z.ZodType<ImageMediaType>
 
+/** Zod schema for one persisted image attachment reference, validated then projected as an `ImageAttachmentRef`. */
 export const imageRefSchema = z.object({
   attachmentId: z.string().min(1).transform(value => value as AttachmentId),
   mediaType: imageMediaTypeSchema,
