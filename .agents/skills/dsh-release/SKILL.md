@@ -111,6 +111,20 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 
 新增条目会被测试锁死：`ui-release-notes/tests/notes.client.spec.ts` 和 `overlay.client.spec.tsx` 写死了最新条目的 id 和文案，要同步改，再跑 `npx vitest run packages/client/ui-release-notes`。更新日志在 `node_modules\@deepseek-ai\dsh-client-ui-release-notes\lib\client.js`，不在前端入口文件里，所以新包的入口 `index-*.js` 文件名和线上一样是正常的；核实时搜这个文件里的日期。
 
+## Web 演示随版本发布
+
+普通发布默认使用 `text`。用户没有要求带视频时，沿用原来的文字公告流程，不询问演示、不访问 BC 公告服务、不发起选题或制作。原有网关与 BC 版本对齐仍按发布规则执行。选题、制作、审核可以单独进行，不会触发发布。已有历史演示随原清单保留。
+
+仅在用户要求带视频时，从 BC「待发布」为具体日期选择成片，记录候选完整 SHA、修订号、展示方式和顺序。可跨批次使用，不需要重新录制。发版前从有 Git 历史的 DSH 仓库执行 `node .agents/skills/dsh-release/scripts/release/release-media.mjs preflight DATE REVISION SHA`，按项报告结果。`current` 和 `unchanged` 继续采用。`changed` 和 `unknown` 提醒用户在目标版本内查看成片并重新确认适用性，或保留文字。有新审核结论时使用新的修订号。不要替用户审批。
+
+1. P1 先比对线上公告和台账。只给最新且比线上所有日期都新的已确认条目关联 BC。每项的核心变化都要写进文字公告。候选 SHA 调整后更新目标版本并重新比较相关代码，保留未受影响的审核结论。带视频的构建机需能访问 [BC 发布接口](../../../scripts/release-review/BC.md)，同时同步 `publication.mjs`、`release-media.mjs`、`switch-runtime.mjs`、`smoke-release-media.mjs` 和修改过的包装脚本。不要在命令行、日志或构建记录写凭据。
+2. P2 的 `cand-build.ps1` 在隔离检出中核对历史，使用 `-LiveRel` 和 `-DemoRevision` 冻结。默认 `text`，不访问 BC。数字代表明确选定的审核修订。修订变化、服务不可用或版本不符时，本次只发文字。逐项核对状态、类型、文件头、SHA-256 和落盘内容，失败单项不进入播放器。核对输出中的原因并记入发布记录。已上线历史缺失或损坏应停止并从备份恢复。不要通过删除历史让构建通过。
+3. 默认素材库是 `D:\hyk_sort\dsh-lan\release-media`，可用 `-MediaStore` 指定独立绝对路径。使用支持硬链接的同一持久卷，发布账号可写，租户运行账号只读。仅挂载候选自己的快照，地址为同源 `/release-media/<日期>/<功能 ID>/<摘要>.<扩展名>`。禁止原地改写文件。安装、验证和封印核对候选记录、实际客户端包、Web 路径和媒体。构建后若变更顺序、文案、入口、通过项或文件，重新冻结并完整构建新候选。不可手改产物或复用旧快照冒充新修订。
+4. P3 备份当前和可回滚 runtime 的 `release-media.json` 与引用的快照目录，保留绝对路径和访问控制。历史硬链接按不可变文件备份，不要求还原后保持链接关系。切换脚本核对当前版本和冻结时的基准。首次从没有媒体记录的旧版升级时允许空历史。回滚只认记录中的直接前版，需要单独授权。网关重启后核对真实运行目录。禁止按文件年龄清理快照，自动清理只限本次未完成的上传临时目录。
+5. P4 使用 `node release-media.mjs verify <实际 runtime>` 核对记录。旧版回滚没有此记录时按旧版流程核对。获准执行页面探针时，`smoke-page` 检查实际首屏、翻页、历史回看、登录后的分段响应与缓存，不点击体验入口。用户跳过探针时明确记为未验证。P5 记录审核位置、修订、已采用项、降级原因、素材快照、核对结论与回滚目标。
+
+6. 仅当实际运行版本已确认上线且本次包含新演示时，用有 BC 公告权限的受控进程执行 `node release-media.mjs shipped <实际 runtime>`。只登记实际采用项。回执失败单独报告并用相同记录重试，不为登记回执再次发版。下载、构建、模拟演练和回滚都不登记。登记后该版本只读，“已发布”表示曾交付过，回滚时保留交付历史。
+
 ## A. 发布（P1–P3）
 
 **P1 前置核对（只读，不需要放行）**
@@ -139,7 +153,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 **P2 构建·安装·封印（从这里开始需要放行；都在 `C:\Users\AILAB\dsh-tmp\`）**
 
 1. 代码要 bundle + scp 到服务机 `D:\hyk_sort\apps\dsh-dev`（`dev-apply.ps1`、`dev-head.ps1`）。先看 `dsh-dev` 的 HEAD 和 `D:\hyk_sort\releases\` 里是否已有这个提交的候选目录（`baoluo-dsh-runtime-<日期>-dev<sha>`），有且装好就复用。
-2. `cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha>` → `cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>` → `node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级，用后台执行。`cand-install` 已自动钉住线上 vitest 版本（原来每次都要手动续装）；安装被中断必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。如需把本次已打包但 bundle 未列出的依赖加入部署包，先在同一 PowerShell 会话将 `DSH_RELEASE_BUNDLE_EXTRA` 设为逗号分隔的包名（逗号间不留空格），再运行 `cand-install.ps1`；每个包必须出现在本次 `pack-manifest.json`，bundle 会固定到该包的本次打包版本。
+2. `cand-build.ps1 -Sha <sha> -Work D:\hyk_sort\apps\dsh-cand-<sha> -LiveRel <线上 release 目录> -DemoRevision <修订号或 text>` → `cand-install.ps1 -Work <同上> -Rel <新 release 目录> -LiveRel <线上 release 目录>` → `node cand-verify.mjs`。约 7–10 分钟，BelowNormal 优先级，用后台执行。`cand-install` 已自动钉住线上 vitest 版本（原来每次都要手动续装）；安装被中断必须 `rmdir /s /q node_modules` 后整装一次，并对比 tarball 条目与已装文件。如需把本次已打包但 bundle 未列出的依赖加入部署包，先在同一 PowerShell 会话将 `DSH_RELEASE_BUNDLE_EXTRA` 设为逗号分隔的包名（逗号间不留空格），再运行 `cand-install.ps1`；每个包必须出现在本次 `pack-manifest.json`，bundle 会固定到该包的本次打包版本。
 3. **封印（必做）**：网关启动会校验 `<repoRoot>\management\release.json`，缺了或字节对不上就拒绝启动。
    - 构建克隆目录里：`node --import tsx/esm C:\Users\AILAB\dsh-tmp\seal-cand.mjs <克隆目录> <候选 release 目录> <网关策略目录>`，或包装脚本 `seal-run.ps1 -Src <克隆目录> -Rt <候选 release 目录> -Gw <网关策略目录> [-LiveRt <当前线上 release>]`（封印后顺带做两次只读校验）。
    - 网关策略目录取 `tenant-runner` 命令行里 `--patch <目录>\tenant.cordis.patch.yml` 的 `<目录>`，**不是** `dist\tenant-runner.js` 所在目录，否则误报 `file changed after export`。
@@ -150,10 +164,10 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 **P3 切换**
 
 1. **备份**到 `D:\hyk_sort\backups\dsh-release-<日期>-<sha8>`：`gateway.config.yaml`、`model-control.env`、违禁检测报告存储（有 registry 时再加 `tenant-deployments.json`）。
-2. **无 registry（现状）**：`switch-repo-root.ps1 -To <新 release>`（校验封印 → 改 `repoRoot` → 再校验），然后**停启网关**：取 9090 监听 PID → 它的父进程（cmd 包装）→ 核对命令行确实是 `dsh-gateway` 的启动脚本 → `taskkill /T /PID <父 PID>`。ConsoleAgent（`restart: on-failure`）约 6 秒自动拉起；杀前、杀后都核对身份，不要碰 `BC Model Control`、灰度租户或别的 node 进程。如果端口 PID 和启动时间都不变，先查是不是由独立计划任务持有，别把「没停」当成「停了又自动重启」。需要改 `DSH_MODEL_DEFAULT_RELEASE` 时再跑 `restart-model-control.ps1`。
+2. **无 registry（现状）**：`switch-repo-root.ps1 -To <新 release> -Gw <匹配的网关策略目录>`（校验封印 → 改 `repoRoot` → 再校验），然后**停启网关**：取 9090 监听 PID → 它的父进程（cmd 包装）→ 核对命令行确实是 `dsh-gateway` 的启动脚本 → `taskkill /T /PID <父 PID>`。ConsoleAgent（`restart: on-failure`）约 6 秒自动拉起；杀前、杀后都核对身份，不要碰 `BC Model Control`、灰度租户或别的 node 进程。如果端口 PID 和启动时间都不变，先查是不是由独立计划任务持有，别把「没停」当成「停了又自动重启」。需要改 `DSH_MODEL_DEFAULT_RELEASE` 时再跑 `restart-model-control.ps1`。
 3. **有 registry**：只切 `repoRoot` 会让所有租户启动失败（`legacy CLI mapping requires sourceCli`）。复制 `examples/prepare-registry.example.mjs` 改名生成候选分配表和切换计划（正式 release 不带 `sourceCli`，灰度保留原目标只改 `sourceCli`，已有 id 不改、新建 id；显式正式租户也要改指新 release）；**必须在网关停止、持发布锁时**用 `examples/switch-registry.example.mjs` 原子替换分配表、`repoRoot` 和 `model-control.env`，再 `restart-model-control.ps1`。因为 ConsoleAgent 会在几秒内把网关拉回去，来不及切分配表，所以这种情况**退回分步**：用户在 Console 停、切完后在 Console 启（这一条是按机制推断，未实测）。
 4. **BC 跟进（仅当 P1.7 清单非空且用户在 P0 选了一起上）**：在 P4 的 `release-check` / `smoke-page` 通过之后做，不和 runtime 切换搅在一起。做法参照 2026-11-09 的 BC 发布：服务机 BC 检出拉到目标提交（保留别人的未提交改动）→ `gateway` 下 `npm run build` → 杀 `run-gateway.cmd` 进程树（**必须 `taskkill /F /T`**，不带 `/F` 整体被拒、什么都没杀）→ ConsoleAgent 约 10 秒拉起 → 再跑 `smoke-page` / `scan-tenants`；`console/`（:8090）目录有改动才重启 Console，没改动不动。**撤回的文件在此时还原并重新封印**（如 `git checkout -- gateway/roles/admin.cordis.patch.yml`，因为新 runtime 已声明对应取值）。备份先做，回滚用备份目录。
-5. 切完等网关起来，进入 P4。**回滚命令随时备好**：`switch-repo-root.ps1 -To <上一个 runtime>` 后按 P3.2 重启；有 registry 时还要从备份目录恢复分配表、`gateway.config.yaml`、`model-control.env` 和违禁检测报告，重启 `BC Model Control`。如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，并把 Console 里 `dsh-gateway` 的 `cwd` 改回上一个网关目录；具体目录名以 `release-check.ps1` 当时输出和发布记录为准。
+5. 切完等网关起来，进入 P4。**回滚命令随时备好**：`switch-repo-root.ps1 -To <上一个 runtime> -Gw <上一版策略目录> -Rollback` 后按 P3.2 重启；有 registry 时还要从备份目录恢复分配表、`gateway.config.yaml`、`model-control.env` 和违禁检测报告，重启 `BC Model Control`。如果这次重启同时带上了别的会话切好的网关目录，要连网关一起退，并把 Console 里 `dsh-gateway` 的 `cwd` 改回上一个网关目录；具体目录名以 `release-check.ps1` 当时输出和发布记录为准。
 
 ### 常规发布的坑
 
@@ -207,7 +221,7 @@ Get-ChildItem .agents/skills/dsh-release/scripts -Recurse -File | Where-Object {
 适用：线上提交到新提交之间只有文档或这一处修复，不碰服务端、上游、overlay、BC。用户明确要求「最快」才用，砍掉的核对要在记录里写明。
 
 1. 本机 `git bundle create <文件> <线上提交>..<修复分支>`，scp 到服务机 `dsh-tmp\`，`git -C D:\hyk_sort\apps\dsh-dev fetch --no-tags <bundle> +refs/heads/<分支>:refs/remotes/local/<分支>`：只送对象，不动 dsh-dev 工作区，不用 `dev-apply`（它要求 dsh-dev 在同名分支上 ff）。
-2. 一个包装脚本顺序跑：`cand-build.ps1 -Sha <40 位>` → `cand-install.ps1` → `cand-verify.mjs`，约 3 分钟（依赖缓存命中时）。
+2. 一个包装脚本顺序跑：`cand-build.ps1 -Sha <40 位> -Work <新克隆目录> -LiveRel <线上 runtime> -DemoRevision text` → `cand-install.ps1` → `cand-verify.mjs`，约 3 分钟（依赖缓存命中时）。
 3. 封印：真实网关目录没有 `gateway.config.yaml`，`seal-run.ps1` 会失败；用 `examples/seal-temp-gateway.example.ps1`（不传 `-OverlayNew`）：备份 → 临时副本封印 → 两次校验。
 4. 切换：校验真实目录 → `switch-repo-root.ps1 -To` → 再校验。**这一步只改了配置文件，什么都没生效**：网关只在启动时读 `harness.repoRoot`，不重启的话新起的租户后端仍是旧版（2026-11-24 实测：切换后 10:36、10:40 新起的后端都在旧 runtime）。不要说「不重启也会慢慢换新」。
 5. 重启网关（P3.2：9090 监听进程 → 父进程须是 `run-gateway` 的 cmd 包装 → `taskkill /F /T` 它；ConsoleAgent 几秒内拉起，实测 4620 → 26004 约 10 秒）。要先问用户：所有租户会断一下，在途生成可能被打断。不想打断就选闲时，或者不发。

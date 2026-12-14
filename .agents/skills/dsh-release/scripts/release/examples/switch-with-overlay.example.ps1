@@ -29,7 +29,7 @@ try {
 } finally { Pop-Location }
 
 "--- switch repoRoot"
-& powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\AILAB\dsh-tmp\switch-repo-root.ps1 -To $Rt
+& powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\AILAB\dsh-tmp\switch-repo-root.ps1 -To $Rt -Gw $gwReal
 if ($LASTEXITCODE -ne 0) { throw "switch-repo-root failed ($LASTEXITCODE)" }
 
 if ($NoRestart) { "NoRestart: gateway left running on the old runtime until it is restarted"; return }

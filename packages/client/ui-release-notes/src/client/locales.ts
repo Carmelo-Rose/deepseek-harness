@@ -2,6 +2,17 @@
 
 /** Simplified Chinese dictionary; owns the complete key set. */
 export const zh = {
+  watch: '查看演示',
+  all: '查看全部更新',
+  tryNow: '立即体验',
+  launchFailed: '暂时无法打开，请重试',
+  previous: '上一项',
+  next: '下一项',
+  play: '播放',
+  pause: '暂停',
+  enlarge: '放大演示',
+  retry: '重试',
+  unavailable: '视频暂时无法播放',
   promptTitle: '{date} 更新',
   acknowledge: '知道了',
   close: '关闭',
@@ -24,6 +35,17 @@ export type ReleaseNoteKey = keyof typeof zh
 
 /** English dictionary checked against the Chinese key set. */
 export const en = {
+  watch: 'Watch demo',
+  all: 'View all updates',
+  tryNow: 'Try it now',
+  launchFailed: 'Could not open this feature. Try again.',
+  previous: 'Previous',
+  next: 'Next',
+  play: 'Play',
+  pause: 'Pause',
+  enlarge: 'Expand demo',
+  retry: 'Retry',
+  unavailable: 'Video unavailable',
   promptTitle: '{date} update',
   acknowledge: 'Got it',
   close: 'Close',

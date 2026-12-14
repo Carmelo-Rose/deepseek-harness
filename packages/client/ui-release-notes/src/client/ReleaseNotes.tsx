@@ -9,12 +9,18 @@ import type { ReleaseNote, ReleaseNoteGroup, ReleaseNoteScope } from '../types.t
 import { noteLanguage, noteText, visibleReleaseNotes } from './notes.ts'
 import type { createReleaseNotesStore } from './store.ts'
 import { promptTarget, releaseDateFields } from './view.ts'
+import { DemoViewer } from './DemoViewer.tsx'
+import type { DemoAccess } from './demos.ts'
 import css from './ReleaseNotes.module.css'
 
 type Store = ReturnType<typeof createReleaseNotesStore>
 
 /** Notes, account lookup, and the seen-id write supplied by the plugin assembly. */
 export interface ReleaseNotesInjected {
+  /** Settings owns its own modal, which must yield to a successful launch. */
+  readonly settings?: { close: (() => void) | undefined }
+  /** Optional Web presentations for confirmed dates. */
+  readonly demos?: DemoAccess
   /** Parsed notes, including unconfirmed entries. */
   readonly notes: readonly ReleaseNote[]
   /**
@@ -116,12 +122,14 @@ function NoteItems({ note, language, t }: {
 
 /**
  * Render one older release, collapsed until its row is opened.
+ * @param props.replay - open the optional presentation for this release.
  * @param props.note - version to render.
  * @param props.language - notes language.
  * @param props.t - localized chrome.
  * @returns the date row and, once opened, that day's sentences.
  */
-function HistoryDay({ note, language, t }: {
+function HistoryDay({ note, language, t, replay }: {
+  replay: (() => void) | undefined
   note: ReleaseNote
   language: 'zh' | 'en'
   t: OverlayProps['t']
@@ -143,6 +151,7 @@ function HistoryDay({ note, language, t }: {
         <span className={open ? css.markOpen : css.mark} aria-hidden="true" />
       </button>
       {open && <NoteItems note={note} language={language} t={t} />}
+      {open && replay && <Button size="sm" variant="outline" onClick={replay}>{t('watch')}</Button>}
     </div>
   )
 }
@@ -212,13 +221,24 @@ function PromptDialog({ target, language, remember, acknowledge, t }: {
  * @returns the dialogs that are currently open.
  */
 export function ReleaseNotesOverlay({
-  useStore, actions, notes, prepare, remember, useLanguage, t,
+  useStore, actions, notes, prepare, remember, useLanguage, t, demos, settings,
 }: OverlayProps) {
   const state = useStore(snapshot => snapshot)
   const language = noteLanguage(useLanguage(active => active))
   const visible = visibleReleaseNotes(notes)
   const latestNote = visible[0]
   const target = promptTarget(state.phase, state.prompt, latestNote)
+  const [replay, setReplay] = useState<string>()
+  const current = state.history ? replay : target?.note.id
+  const demo = current === undefined ? undefined : demos?.releases.get(current)
+  function dismiss() {
+    if (state.history) {
+      setReplay(undefined)
+    } else if (target) {
+      remember(target.scope, target.note.id)
+      actions.acknowledge()
+    }
+  }
   useEffect(() => {
     const controller = new AbortController()
     void prepare(controller.signal).then((decision) => {
@@ -227,9 +247,19 @@ export function ReleaseNotesOverlay({
     })
     return () => { controller.abort() }
   }, [actions, prepare])
+  if (demo && demos && current) {
+    return <DemoViewer key={current} demo={demo} access={demos} language={language} t={t}
+      title={t('promptTitle', { date: formatReleaseDate(current, language, t) })}
+      close={dismiss} onLaunch={() => {
+        dismiss()
+        if (state.history) settings?.close?.()
+        actions.closeHistory()
+      }}
+      {...state.history ? {} : { history: () => { dismiss(); actions.openHistory() } }} />
+  }
   return (
     <>
-      {target !== undefined && (
+      {target !== undefined && !state.history && (
         <PromptDialog target={target} language={language} remember={remember} acknowledge={actions.acknowledge} t={t} />
       )}
       {state.history && (
@@ -246,12 +276,16 @@ export function ReleaseNotesOverlay({
                     <span className={css.latestBadge}>{t('latest')}</span>
                   </div>
                   <NoteItems note={latestNote} language={language} t={t} />
+                  {demos?.releases.has(latestNote.id) && (
+                    <Button size="sm" variant="outline" onClick={() => { setReplay(latestNote.id) }}>{t('watch')}</Button>
+                  )}
                 </section>
                 {visible.length > 1 && (
                   <section className={css.history}>
                     <h3 className={css.historyHeading}>{t('historyHeading')}</h3>
                     {visible.slice(1).map(note => (
-                      <HistoryDay key={note.id} note={note} language={language} t={t} />
+                      <HistoryDay key={note.id} note={note} language={language} t={t}
+                        replay={demos?.releases.has(note.id) ? () => { setReplay(note.id) } : undefined} />
                     ))}
                   </section>
                 )}

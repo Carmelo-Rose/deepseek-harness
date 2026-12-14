@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, existsSync, writeFileSync, globSync } from 'no
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import { smokeReleaseMedia } from './smoke-release-media.mjs'
 
 const [link, outDir, expectFile, gatewayDir] = process.argv.slice(2)
 if (!link || !outDir || !expectFile || !gatewayDir) throw new Error('usage: smoke-page.mjs <login link> <out dir> <expect.json> <gateway dir>')
@@ -46,6 +47,12 @@ if (/__gw\/link/.test(page.url())) {
 }
 await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {})
 await page.waitForTimeout(8000) // tenant backend cold start + client hydration
+try {
+  await smokeReleaseMedia(page, config.harness.repoRoot, outDir)
+} catch (error) {
+  problems.push('release demos: ' + error.message.slice(0, 300))
+  await page.screenshot({ path:join(outDir, 'announcement-error.png') }).catch(() => {})
+}
 // ui-release-notes (since 2026-10-17) opens a first-open "what's new" dialog that covers the page; close it first
 for (let i = 0; i < 3; i++) {
   const dialog = page.locator('[role=dialog], div[role=presentation]').filter({ has: page.locator('h1,h2,h3,h4') }).first()

@@ -16,6 +16,7 @@ Existing logo-removal batches still show a result card that names incomplete ima
 ## Table of Contents
 
 - [Configure a product set](#configure-a-product-set)
+- [Open from a release announcement](#open-from-a-release-announcement)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -36,6 +37,15 @@ Each job's durable settlement produces a Chat result card independently of the a
 Hat templates with a parameter page show a parameter summary in Generation settings. Edit parameters opens a separate view with product code and brand on one row, name on another, and multiline material and size on the last. Switching views or products retains pending edits until the dialog closes. Optional parameter pages hide blank rows. Optional pages can be omitted with their checkbox without clearing facts; confirmation still saves those facts, but an omitted page sends no parameters to generation. The `scarf-universal-v1` page always retains all five labels, leaving missing values blank; its checkbox stays checked and disabled while its fields remain editable, and its summary identifies the blank included page or shows entered values. Reopening within the same mounted chip retains the last confirmed optional-page choice; refreshing starts with inclusion enabled. Selecting a product loads its latest confirmation. Copy from history searches only the selected first-level brand folder, across its business folders, and keeps the current code. With no configured brand folders, history covers the source root. View history replaces the editor and restores revisions as pending edits. Confirmation saves to Host storage before filling the composer; cancel saves nothing. Identical facts add no revision; clearing or restoring changed facts does. Failed saves retain edits for retry. History survives chats, refreshes, and restarts within the current Host storage instance.
 
 The dialog keeps the same size across folder levels, ranges, and template counts: up to 880px wide and 620px high, bounded by the viewport. Each range card carries a one-line hint naming what it produces; the product-code list and configuration pane scroll independently on wide screens. Enlarged previews appear above the configuration panel. Changing the selection, draft, or template catalog cancels pending draft-replacement confirmation; confirmation remains unavailable while required templates are loading or missing.
+
+<a id="open-from-a-release-announcement"></a>
+### Open from a release announcement
+
+The optional `ctx.productReleaseExperience` service is available while the browser entry is mounted. Publishers can use `available(action)` for a synchronous check and `resolveAvailable(action)` to check an installed template against the Host catalog. `launch(action, signal)` checks availability again before it changes the interface.
+
+An `open` action opens the picker in the current main Session and leaves its draft untouched. A `template` action opens the picker with that template and a supported detail range selected as pending edits; it does not confirm the selection or change the draft. Either action opens a fresh blank Session when no current Session is available.
+
+An `example` action always opens a new Session. It fetches the publisher's same-origin image, adds it as a composer attachment, and pre-fills the draft with the template and parameters. It never submits the draft. The panel says that generation still needs a product folder because the pipeline reads originals from the Host's configured source folders. If the user confirms a folder while the example text is present, the existing draft-replacement confirmation protects that text; the image attachment stays in the composer.
 
 <a id="model-experience"></a>
 ## Model Experience

@@ -30,7 +30,7 @@ interface MainSelection {
   readonly subagentAddress?: SubagentAddress
 }
 
-/** Content preparation and Agent preset for the Session a Workspace flow opens. */
+/** Content preparation and Agent preset for a Workspace Session. */
 export interface StartSessionOptions extends DraftInitializationOptions {
   /** Agent preset the Session runs; the Host default when omitted. */
   readonly agentPreset?: string
@@ -38,6 +38,11 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+  /**
+   * Read the currently selected main Session without retaining or opening it.
+   * @returns selected main Session id, or undefined while no main Session is selected.
+   */
+  currentSessionId(): SessionId | undefined
   /**
    * Select a Session and show its Conversation, superseding unfinished navigation.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -86,13 +91,21 @@ export interface UiWorkspace {
    */
   connectScratch(): Promise<SessionId>
   /**
-   * Reuse the Workspace's first blank Session (keeping its unsent draft), or create one. Without an
-   * available Workspace, an ordinary New Session creates scratch. An implicit choice waits for
-   * pending Workspace and Session catalogs when they could supply a Workspace. A Host refusal
-   * is shown through the Workspace notice and leaves the selection as it was.
+   * Start a fresh Session and wait for navigation to commit.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
-   * @param options - initial content, the blank's preset, and `whenDraftExists`, which decides
-   * whether existing text or attachments are kept, replaced, or followed by the prompt.
+   * @param options - draft content, Agent preset, and `fresh: true` to create instead of reuse.
+   * @returns the selected Session id, or undefined when another navigation supersedes this request.
+   * @throws when creation or draft initialization fails.
+   */
+  startSession(
+    workspaceId: WorkspaceId | undefined,
+    options: StartSessionOptions & { readonly fresh: true },
+  ): Promise<SessionId | undefined>
+  /**
+   * Start a Workspace conversation with the ordinary blank-reuse behavior.
+   * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
+   * @param options - initial content and the blank's Agent preset. Without `fresh: true`, existing
+   * blank selection and request-sharing behavior applies.
    */
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void
   /** Create and open a Session explicitly outside every Workspace. */
@@ -214,6 +227,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         reference?.release()
       }
     }, 'ui-workspace: Workspace navigation policy')
+  }
+
+  currentSessionId(): SessionId | undefined {
+    return this.mainReference?.sessionId
   }
 
   connectWorkspace(workspaceId: WorkspaceId, options: Pick<StartSessionOptions, 'agentPreset'> = {}): Promise<SessionId> {
@@ -364,24 +381,28 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     })
   }
 
-  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
+  startSession(
+    workspaceId: WorkspaceId | undefined,
+    options: StartSessionOptions & { readonly fresh: true },
+  ): Promise<SessionId | undefined>
+  startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void
+  startSession(
+    workspaceId?: WorkspaceId,
+    options?: StartSessionOptions & { readonly fresh?: true },
+  ): void | Promise<SessionId | undefined> {
+    const { agentPreset, fresh, ...draft } = options ?? {}
     const manualStart = this.beginManualStart()
-    const { agentPreset, ...draft } = options ?? {}
     const draftOptions = options === undefined ? undefined : draft
     const initializeDraft = draftOptions !== undefined && (draftOptions.prompt !== undefined
       || (draftOptions.whenDraftExists ?? (draftOptions.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+    if (fresh === true) {
+      return this.openFreshSession(workspaceId, agentPreset, initializeDraft ? draftOptions : undefined, manualStart)
+    }
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
-    const current = this.mainReference?.sessionId
-    const currentWorkspaceId = current === undefined
-      ? undefined
-      : workspace.items.find(item => item.sessionIds.includes(current))?.workspaceId
-    const recent = workspace.phase === 'ready' && sessions.phase === 'ready'
-      ? recentWorkspace(workspace.items, sessions.byId)
-      : undefined
-    const target = workspaceId ?? currentWorkspaceId ?? recent
+    const target = workspaceId ?? this.currentWorkspaceId(workspace) ?? this.recentWorkspace(workspace, sessions)
     if (target === undefined) {
-      if (workspace.phase !== 'ready' || (workspace.items.length > 0 && sessions.phase !== 'ready')) {
+      if (this.catalogsCanProvideWorkspace(workspace, sessions)) {
         this.startWhenCatalogsReady(options, manualStart)
         return
       }
@@ -405,6 +426,113 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
     )
+  }
+
+  /** Create one isolated Session and resolve only after its navigation commits. */
+  private async openFreshSession(
+    workspaceId: WorkspaceId | undefined,
+    agentPreset: string | undefined,
+    draftOptions: DraftInitializationOptions | undefined,
+    manualStart: object,
+  ): Promise<SessionId | undefined> {
+    try {
+      let workspace = this.workspaces.list.getSnapshot()
+      let sessions = this.sessions.list.getSnapshot()
+      let target = workspaceId ?? this.currentWorkspaceId(workspace) ?? this.recentWorkspace(workspace, sessions)
+      let navigation: AbortSignal | undefined
+      if (target === undefined && this.catalogsCanProvideWorkspace(workspace, sessions)) {
+        navigation = this.beginNavigation(manualStart)
+        if (!await this.waitForCatalogsReady(navigation)) return undefined
+        if (this.manualStart !== manualStart) return undefined
+        workspace = this.workspaces.list.getSnapshot()
+        sessions = this.sessions.list.getSnapshot()
+        target = workspaceId ?? this.currentWorkspaceId(workspace) ?? this.recentWorkspace(workspace, sessions)
+      }
+      if (target === undefined && draftOptions !== undefined) {
+        const message = this.ctx.locale.bind('workspace')('draft.workspaceRequired')
+        this.notify({ kind: 'createFailed', message })
+        throw new Error(message)
+      }
+      navigation ??= this.beginNavigation(manualStart)
+      const superseded = (signal: AbortSignal): boolean => signal.aborted || this.manualStart !== manualStart
+      if (superseded(navigation)) return undefined
+
+      let sessionId: SessionId
+      try {
+        sessionId = target === undefined
+          ? await this.connectScratch()
+          : await this.createFreshInWorkspace(target, agentPreset)
+      } catch (error: unknown) {
+        if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+        throw error
+      }
+      if (navigation.aborted || this.manualStart !== manualStart) return undefined
+
+      const beforeOpen = draftOptions === undefined ? undefined : (id: SessionId): void => {
+        const binding = this.sessions.binding(id)
+        if (binding === undefined) this.draftPreparationFailed()
+        this.prepareDraft(binding, draftOptions)
+      }
+      return this.replaceMain(sessionId, navigation, 'reveal', beforeOpen) ? sessionId : undefined
+    } finally {
+      this.finishManualStart(manualStart)
+    }
+  }
+
+  private async createFreshInWorkspace(
+    workspaceId: WorkspaceId,
+    agentPreset: string | undefined,
+  ): Promise<SessionId> {
+    const workspace = this.workspaces.list.getSnapshot().items
+      .find(item => item.workspaceId === workspaceId)
+    if (workspace === undefined) throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
+    return this.createNamed({
+      workspaceId,
+      ...(agentPreset === undefined ? {} : { agentPreset }),
+    })
+  }
+
+  private currentWorkspaceId(workspaces: WorkspaceSnapshot): WorkspaceId | undefined {
+    const current = this.mainReference?.sessionId
+    return current === undefined
+      ? undefined
+      : workspaces.items.find(item => item.sessionIds.includes(current))?.workspaceId
+  }
+
+  private recentWorkspace(workspaces: WorkspaceSnapshot, sessions: SessionListState): WorkspaceId | undefined {
+    return workspaces.phase === 'ready' && sessions.phase === 'ready'
+      ? recentWorkspace(workspaces.items, sessions.byId)
+      : undefined
+  }
+
+  private catalogsCanProvideWorkspace(workspaces: WorkspaceSnapshot, sessions: SessionListState): boolean {
+    return workspaces.phase !== 'ready' || (workspaces.items.length > 0 && sessions.phase !== 'ready')
+  }
+
+  private waitForCatalogsReady(navigation: AbortSignal): Promise<boolean> {
+    if (navigation.aborted) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      let settled = false
+      const disposers = new Set<() => void>()
+      const finish = (ready: boolean): void => {
+        if (settled) return
+        settled = true
+        for (const dispose of [...disposers]) dispose()
+        disposers.clear()
+        navigation.removeEventListener('abort', onAbort)
+        resolve(ready)
+      }
+      const check = (): void => {
+        const workspaces = this.workspaces.list.getSnapshot()
+        const sessions = this.sessions.list.getSnapshot()
+        if (!this.catalogsCanProvideWorkspace(workspaces, sessions)) finish(true)
+      }
+      const onAbort = (): void => { finish(false) }
+      disposers.add(this.workspaces.list.subscribe(check))
+      disposers.add(this.sessions.list.subscribe(check))
+      navigation.addEventListener('abort', onAbort, { once: true })
+      check()
+    })
   }
 
   private beginManualStart(): object {
@@ -651,7 +779,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     signal: AbortSignal,
     panel: 'reveal' | 'preserve',
     beforeOpen?: (sessionId: SessionId) => void,
-  ): void {
+  ): boolean {
     signal.throwIfAborted()
     const reference = this.sessions.retain(target, { source: 'mainView' })
     try {
@@ -659,7 +787,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       beforeOpen?.(reference.sessionId)
       if (signal.aborted) {
         reference.release()
-        return
+        return false
       }
       const subagentAddress = typeof target === 'string'
         ? this.sessions.subagentAddress(reference.sessionId)
@@ -676,6 +804,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.mainReference = reference
     previous?.release()
     if (panel === 'reveal') this.ctx.layout.selectPanel(null)
+    return true
   }
 
 }

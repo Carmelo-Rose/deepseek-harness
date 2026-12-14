@@ -332,6 +332,8 @@ export interface LaunchOptions {
    * ordering.
    */
   extraOverlayPath?: string | readonly string[]
+  /** Approved release media fixture outside the frontend dist. */
+  releaseMediaDir?: string
   /**
    * Additional package manifests whose dependency closures supply experimental
    * profile layers named by {@link extraOverlayPath}.
@@ -675,7 +677,10 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     // URL line are disabled because this scaffold owns its Playwright browser.
     // Preserve the composed surface-context choice because a patch replaces
     // the row's complete config.
-    { id: 'web-runtime', config: { openBrowser: false, printUrl: false, surfaceContext } },
+    { id: 'web-runtime', config: {
+      openBrowser: false, printUrl: false, surfaceContext,
+      ...options.releaseMediaDir === undefined ? {} : { releaseMediaDir: options.releaseMediaDir },
+    } },
     ...publicHost === undefined && options.remoteAuthority === undefined
       ? []
       : [{

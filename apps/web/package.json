@@ -22,6 +22,7 @@
     "src"
   ],
   "scripts": {
+    "demo:release": "node scripts/release-demo/index.ts",
     "build": "vite build",
     "dev": "vite",
     "watch": "vite build --watch --no-emptyOutDir",

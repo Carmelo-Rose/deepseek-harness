@@ -124,6 +124,8 @@ try {
   assertStopped()
   const pending = verifyInputs()
   verifySeal()
+  const { cutover } = await import('file:///C:/Users/AILAB/dsh-tmp/release-media.mjs')
+  cutover(plan.runtime, plan.oldRuntime, false)
   const configBytes = fs.readFileSync(config)
   const configText = configBytes.toString('utf8')
   assert.ok(Buffer.from(configText, 'utf8').equals(configBytes), 'config is not round-trip UTF-8')

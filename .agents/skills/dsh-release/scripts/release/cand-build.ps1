@@ -4,7 +4,11 @@
 # ASCII only on purpose: this box reads BOM-less .ps1 as GBK.
 param(
   [Parameter(Mandatory = $true)][string]$Sha,
-  [Parameter(Mandatory = $true)][string]$Work
+  [Parameter(Mandatory = $true)][string]$Work,
+  [Parameter(Mandatory = $true)][string]$LiveRel,
+  [string]$DemoRevision = 'text',
+  [string]$MediaStore = 'D:\hyk_sort\dsh-lan\release-media',
+  [string]$AllowChangedNotes = ''
 )
 $ErrorActionPreference = 'Continue'   # native stderr must not become terminating errors on PS 5.1; exit codes are checked below
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'   # children inherit it, so the build yields to the live tenants
@@ -35,6 +39,16 @@ foreach ($rel in @('packages\experimental\ui-dewu-sourcing\src\css-modules.d.ts'
 
 Push-Location $Work
 try {
+  $notesArgs = @('--repo', $Work, '--live', $LiveRel)
+  if ($AllowChangedNotes) { $notesArgs += @('--allow-changed', $AllowChangedNotes) }
+  Step 'release notes before freezing demos' { node "$PSScriptRoot\check-release-notes.mjs" @notesArgs }
+  try {
+    Step 'freeze reviewed Web demos' { node "$PSScriptRoot\release-media.mjs" freeze $Work $LiveRel $head $MediaStore $DemoRevision }
+  } finally {
+    # Do not pass BC credentials to package scripts.
+    $env:BC_USER = $null
+    $env:BC_PASSWORD = $null
+  }
   Step 'pnpm install --offline --frozen-lockfile' { & $pnpm install --offline --frozen-lockfile }
   Step 'pnpm run build (complete build, default client profile)' { & $pnpm run build }
   "BUILD OK: $Work @ $head"

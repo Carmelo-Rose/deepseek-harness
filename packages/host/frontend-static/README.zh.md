@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-从配置的发布目录向浏览器提供已构建的 Web 壳。根路径与配置的 index 路径渲染包含启动信息的 index；已有资产直接提供，而缺失或非文件路径返回 404、路径遍历返回 403、不支持的方法返回 405。访问 index 需要有效的进程 token 或浏览器 cookie，但静态资产仍可公开访问。同一时间只能有一个实例处理未匹配的路由；第二个实例启动失败，卸载活动实例后，未匹配的请求返回 404。
+从配置目录向浏览器提供已构建 Web 壳以及可选的发布媒体。根路径与配置的 index 路径渲染包含启动信息的 index；已有 dist 资产直接提供，缺失路径返回 404，dist 遍历返回 403。访问 index 与发布媒体需要浏览器 cookie；dist 资产仍可公开访问。发布媒体支持视频、封面图片与字节范围。不支持的方法返回 405。同一时间只能有一个实例处理未匹配的路由；第二个实例启动失败，卸载活动实例后，未匹配的请求返回 404。
 
 ## 目录
 
@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在服务已构建 Web 壳的浏览器宿主中组合本插件：它占据 webserver 的回退席位，并应答所有未被具名路由命中的请求。它只需要一个配置值——已构建前端的 `index.html` 位于何处。
+在服务已构建 Web 壳的浏览器宿主中组合本插件：它占据 webserver 的回退席位，并应答所有未被具名路由命中的请求。配置已构建前端的 `index.html` 路径；还可配置独立的媒体目录。
 
 ### 最小配置
 
@@ -33,9 +33,12 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-host-frontend-static'
   config:
     distIndex: /absolute/path/to/dist/index.html
+    releaseMediaDir: /absolute/path/to/release-media
 ```
 
 `distIndex` 是组合应用的组装事实：[`dsh-web-app`](../../bundle/web-app/README.zh.md) 通过前端包的 exports 解析它并挂载本插件；部署绝不硬编码它。
+
+`releaseMediaDir` 是可选的绝对目录路径。文件按 `<releaseMediaDir>/<YYYY-MM-DD>/<feature-slug>/<filename>` 放置；对应的同源 URL 为 `/release-media/<YYYY-MM-DD>/<feature-slug>/<filename>`。日期必须有效；功能 slug 只用小写字母、数字与单个连字符；文件名只用简单 ASCII 字母、数字、点、下划线与连字符，Windows 设备名会被拒绝。端点提供 MP4、WebM 视频以及 PNG、JPG/JPEG、WebP、GIF 封面图，每个请求支持 `GET`、`HEAD` 与单一字节范围。媒体目录必须位于公开的前端 dist 之外；缺失文件或不支持的扩展名返回 404，且不会渲染 SPA。HTTP 请求需要浏览器认证 cookie；进程内读取使用调用方已准入的 Peer。
 
 ### 服务器实施的约束
 
@@ -43,7 +46,7 @@ kind: "package-reference"
 
 所服务的 HTML 携带唯一的文档 base `<base href="./">`，位于每一条注入资源行之前，因此它冻结页面加载时所处的入口目录：shell 自身的应用目录相对引用与宿主的插件资源行都在服务该页面的挂载下解析。同一份 index 因而既服务源站根目录，也服务剥离前缀的代理所拥有的任一挂载；本插件只为 dist 根目录与配置的 index 路径渲染它。
 
-对根路径与配置 index 的 HTTP 请求会在读取 HTML 前调用 `ctx.connection.authorizeIndex`。有效进程 token 会得到 303 重定向与持久浏览器 cookie；已有有效 cookie 时直接提供 index；其他 index 请求得到 Connection 所有的 401 响应。非 index 文件仍是公开静态资源。Token、cookie、过期时间与签名记录语义都归 Connection 所有。
+对根路径与配置 index 的 HTTP 请求会在读取 HTML 前调用 `ctx.connection.authorizeIndex`。有效进程 token 会得到 303 重定向与持久浏览器 cookie；已有有效 cookie 时直接提供 index；其他 index 请求得到 Connection 所有的 401 响应。Dist 资产仍是公开静态资源；发布媒体请求使用相同的浏览器 cookie 认证。Token、cookie、过期时间与签名记录语义都归 Connection 所有。
 
 其他所有提供的文件也都由浏览器重新验证。这类响应携带 `cache-control: no-cache` 和由文件内容 SHA-1 生成的弱 ETag，因此文件内容变化后即使名字不变也会得到新的 ETag；`If-None-Match` 等于当前 ETag 的请求得到空的 304。渲染出的 index 携带 `cache-control: no-cache`，不带 ETag。
 
@@ -71,7 +74,7 @@ kind: "package-reference"
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `serveStatic` 与 `apply`：回退 resource、遍历拒绝、index 鉴权与渲染、重新验证、MIME 表 |
+| [`src/index.ts`](src/index.ts) | `serveStatic`、发布媒体流与 `apply`：回退 resource、路径栅栏、index 与媒体鉴权、范围响应、MIME 表 |
 
 </details>
 

@@ -203,6 +203,8 @@ export const zh = {
   // contract with the product-pipeline tool.
   'prompt.range': '生成范围：{label}（range={range}）',
   'prompt.template': '详情模板：{name}（workflowId={workflowId}）',
+  'prompt.example': '请参考随附的商品示例图和参数准备商品套图。请先让我选择货号目录，再开始生成。',
+  'panel.release.example.hint': '示例图片和参数已放入输入框。生成前请选择货号目录，替换示例草稿前会再次确认。',
 
   'logo.chip': '批量去 logo',
   'logo.outcome.partial': '处理结束，有图片未完成',
@@ -418,6 +420,8 @@ export const en = {
 
   'prompt.range': 'Deliverables: {label} (range={range})',
   'prompt.template': 'Detail template: {name} (workflowId={workflowId})',
+  'prompt.example': 'Use the attached product example and parameters to prepare a product set. Ask me to choose a product folder before starting generation.',
+  'panel.release.example.hint': 'The example image and parameters are in your draft. Choose a product folder to continue. You’ll be asked before replacing the draft.',
 
   'logo.chip': 'Batch logo removal',
   'logo.outcome.partial': 'Finished with incomplete images',
