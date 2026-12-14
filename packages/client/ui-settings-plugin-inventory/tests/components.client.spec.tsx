@@ -625,7 +625,7 @@ describe('PluginInventorySettingsTab', () => {
   })
 
   it('keeps infrastructure plugins out of the business block', async () => {
-    const guideOf: PluginInventorySettingsTabInjected['guideOf'] = moduleName => {
+    const guideOf: PluginInventorySettingsTabInjected['guideOf'] = (moduleName) => {
       if (moduleName === '@fixture/pipeline') return { kind: 'business', what: '商品套图', how: '点「商品套图」' }
       if (moduleName === '@fixture/shell') return { kind: 'core', what: '命令执行', how: '自动' }
       return undefined

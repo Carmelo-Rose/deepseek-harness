@@ -162,7 +162,7 @@ function register(ctx: Context): void {
           ? undefined
           : json.record(json.string(), json.string()).parse(JSON.parse(args.statesJson))
         const taskId = await runtime.create({
-          ...(args.script === undefined ? {} : { script: args.script }), ...(args.mode === undefined ? {} : { mode: args.mode }),
+          script: args.script, ...(args.mode === undefined ? {} : { mode: args.mode }),
           ...(args.sourcePath === undefined ? {} : { sourcePath: args.sourcePath }),
           ...(args.recentTask === undefined ? {} : { recentTask: args.recentTask as ScriptCutTaskId }),
           ...(states === undefined ? {} : { states }),
