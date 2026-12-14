@@ -13,13 +13,13 @@ Web UI and optional Client Cordis service (`ctx.mediaLibrary`) for the unified m
 - **Modal asset picker** (`shell.overlay`): reusable picker opened via `ctx.mediaLibrary.openPicker(...)` or the composer `+` menu.
 - **App-wide toast** (`shell.overlay`): transient feedback for uploads, deduplication hits, favorites, and removals.
 
-## Model Experience
-
-This client package adds no model-facing tools or implicit prompt content.
-
 ## Video previews
 
 On supported hover pointers, video cards pause and reset playback when the pointer leaves. Unmounting an idle card does not seek its video.
+
+## Model Experience
+
+This client package adds no model-facing tools or implicit prompt content.
 
 ## Known Limitations and Deferred Work
 
