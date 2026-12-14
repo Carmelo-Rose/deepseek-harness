@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-image2-mode/src/inspiration-builtins
  */
 
-import { IMAGE2_TRANSPARENT_TEMPLATE_ID } from './types.ts'
+import { IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_TRANSPARENT_TEMPLATE_ID } from './types.ts'
 
 /** One built-in inspiration template the usage file can name. */
 export interface Image2BuiltinInspiration {
@@ -18,7 +18,7 @@ export interface Image2BuiltinInspiration {
 
 /** Built-in inspiration templates in client catalog order. */
 export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
-  { id: 'tpl-split-layers', name: '拆分图层', prompt: '' },
+  { id: 'tpl-split-layers', name: '拆分图层', prompt: IMAGE2_LAYER_SPLIT_INSTRUCTION },
   {
     id: IMAGE2_TRANSPARENT_TEMPLATE_ID,
     name: '透明背景',

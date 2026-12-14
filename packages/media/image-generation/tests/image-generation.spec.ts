@@ -5,6 +5,9 @@ import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import type { ImageGenerationRequest, ReplyType } from '@deepseek-ai/dsh-image-generation'
+import {
+  composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT, NANO_LAYER_OUTPUT_CONSTRAINTS,
+} from '@deepseek-ai/dsh-image-generation'
 
 const API_KEY_ENV = 'MONO_IMAGE_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
@@ -130,6 +133,7 @@ describe('Grsai layer splitting', () => {
     expect(result.provider).toBe('grsai')
     expect(requestBody(fetchMock)).toMatchObject({
       model: 'nano-banana-3', imageSize: '4K', aspectRatio: 'auto', replyType: 'async',
+      prompt: LEGACY_NANO_LAYER_PROMPT,
       images: ['data:image/png;base64,AQID'],
     })
     expect(fetchMock.mock.calls.map(([url]) => {
@@ -142,6 +146,25 @@ describe('Grsai layer splitting', () => {
     expect(result.layers.map(layer => layer.name)).toEqual(['layer-00.png', 'layer-01.png', 'layer-02.png'])
     expect(savedImages.map(image => Buffer.from(image.data))).toEqual([background, first, second])
     expect(fetchMock.mock.calls.slice(3).map(([, options]) => options?.headers)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('wraps a caller instruction with the fixed layer output rules', async () => {
+    const opaque = await sharp({ create: { width: 2, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const transparent = await sharp(new Uint8Array([255, 0, 0, 255, 0, 0, 0, 0]), {
+      raw: { width: 2, height: 1, channels: 4 },
+    }).png().toBuffer()
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({
+        status: 'succeeded', results: [{ url: backgroundUrl }, { url: firstUrl }],
+      }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(opaque)))
+      .mockResolvedValueOnce(new Response(new Uint8Array(transparent)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await ctx.imageGeneration.splitNanoLayers(source, undefined, { instruction: '只把人物拆出来' })
+    expect(requestBody(fetchMock).prompt).toBe(composeNanoLayerPrompt('只把人物拆出来'))
+    expect(String(requestBody(fetchMock).prompt)).toContain(NANO_LAYER_OUTPUT_CONSTRAINTS)
+    expect(() => composeNanoLayerPrompt('   ')).toThrow('图层拆分说明不能为空')
   })
 
   it('rejects a completed stack with multiple opaque images before saving layers', async () => {

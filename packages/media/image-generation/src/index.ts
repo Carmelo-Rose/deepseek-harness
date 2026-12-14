@@ -18,6 +18,11 @@ import {
   generateNanoNative, isNanoRouteUnsupported, MAX_NANO_RASTER_LAYERS, NanoNativeFailure,
   type NanoNativeProvider, type NanoNativeRequest,
 } from './nano-native.ts'
+import { composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT } from './nano-layer-prompt.ts'
+
+export {
+  composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT, NANO_LAYER_OUTPUT_CONSTRAINTS,
+} from './nano-layer-prompt.ts'
 
 /** Aspect ratios the vendor accepts, in UI display order. */
 export const ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
@@ -1313,9 +1318,14 @@ export class ImageGenerationService extends Service {
    * Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.
    * @param source - admitted source image to send to Nano Banana 3.
    * @param signal - optional cancellation for the request and attachment read.
+   * @param prompt - caller instruction to wrap, or the pre-wrapping English vendor prompt.
    * @returns committed layers in back-to-front order and the provider that rendered them.
    */
-  async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{
+  async splitNanoLayers(
+    source: ImageAttachmentRef,
+    signal?: AbortSignal,
+    prompt: { readonly instruction: string } | { readonly useLegacyPrompt: true } = { useLegacyPrompt: true },
+  ): Promise<{
     readonly layers: readonly ImageAttachmentRef[]
     readonly provider: 'grsai' | 'google'
   }> {
@@ -1326,10 +1336,7 @@ export class ImageGenerationService extends Service {
       const stored = await this.ctx.attachments.readImage(source, budget.signal)
       const result = await this.nanoNative({
         operation: 'layers',
-        prompt: 'Decompose this image into three to five separate full-canvas PNG raster layers. Return one opaque inpainted background first. '
-          + 'Then return the prominent foreground subjects, graphic text and decorations as separate transparent layers '
-          + 'in back-to-front order. Keep related small elements together. Preserve text, position and scale. '
-          + 'Return each layer as its own PNG. Do not return a collage or composite preview.',
+        prompt: 'useLegacyPrompt' in prompt ? LEGACY_NANO_LAYER_PROMPT : composeNanoLayerPrompt(prompt.instruction),
         images: [`data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`],
         imageSize: '4K',
       }, deadline, budget.signal, signal)

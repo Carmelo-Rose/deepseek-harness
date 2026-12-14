@@ -33,7 +33,8 @@ import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import { addMinisoLogo } from './miniso-logo.ts'
 import {
   IMAGE2_ACTIVE_MODEL_CHOICES, IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_DEFAULT_MODEL,
-  IMAGE2_HD_SIZES, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID, IMAGE2_REMOVE_LOGO_OPERATION,
+  IMAGE2_HD_SIZES, IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  IMAGE2_REMOVE_LOGO_OPERATION,
   IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
   IMAGE2_REFERENCE_MODEL_CHOICES, image2ReferenceChoices, image2ReferenceSize,
   IMAGE2_TEMPLATE_TITLE_MAX, IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, IMAGE2_VARIANT_COUNTS,
@@ -110,7 +111,8 @@ import type {
 export type * from './types.ts'
 export {
   IMAGE2_ASPECT_RATIOS, IMAGE2_DEFAULT_MODEL, IMAGE2_EFFORT_MODELS, IMAGE2_EFFORT_TIERS,
-  IMAGE2_EDGE_STYLES, IMAGE2_HD_SIZES, IMAGE2_MODEL_CHOICES, IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_TEMPLATE_TITLE_MAX,
+  IMAGE2_EDGE_STYLES, IMAGE2_HD_SIZES, IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_MODEL_CHOICES,
+  IMAGE2_MODEL_EFFORT_TIERS, IMAGE2_TEMPLATE_TITLE_MAX,
   IMAGE2_VARIANT_COUNTS, image2ReferenceChoices, image2SlotReferences, image2SupportsBackground, image2SupportsEffort,
   isImage2ModelSelection, resolveImage2Model,
 } from './types.ts'
@@ -239,6 +241,7 @@ const layerTaskSchema = z.object({
   attempt: z.number().int().positive(),
   status: z.enum(['running', 'failed', 'interrupted']),
   message: z.string().optional(),
+  instruction: z.string().min(1).optional(),
 })
 
 const openJobsStateSchema = z.object({
@@ -255,8 +258,12 @@ function foldOpenJobs(state: Image2OpenJobsState, event: SessionEvent): Image2Op
       return rest.length === state.layerTasks.length ? state : { ...state, layerTasks: rest }
     }
     const parsedTask = layerTaskSchema.parse(event.data)
-    const { message, ...taskFields } = parsedTask
-    const task: Image2LayerTask = message === undefined ? taskFields : { ...taskFields, message }
+    const { message, instruction, ...taskFields } = parsedTask
+    const task: Image2LayerTask = {
+      ...taskFields,
+      ...message === undefined ? {} : { message },
+      ...instruction === undefined ? {} : { instruction },
+    }
     return { ...state, layerTasks: [...rest, task] }
   }
   if (event.type !== 'image2/job-start' && event.type !== 'image2/job-progress' && event.type !== 'image2/job-end') {
@@ -273,7 +280,7 @@ function foldOpenJobs(state: Image2OpenJobsState, event: SessionEvent): Image2Op
 /** Open Image2 jobs projection used by restart recovery and tests. */
 export const image2OpenJobsProjection = {
   key: 'image2OpenJobs',
-  stateVersion: 2,
+  stateVersion: 3,
   stateSchema: openJobsStateSchema,
   init: () => EMPTY_OPEN_JOBS,
   apply: foldOpenJobs,
@@ -2166,7 +2173,7 @@ export class Image2ModeService extends TypertRemoteService {
 
   /**
    * Decompose an existing or uploaded image and commit one layer stack to the Session.
-   * @param request - owning Session and the image to split.
+   * @param request - owning Session, the image to split, and an optional instruction.
    * @returns a start receipt when requested, the stack in back-to-front order, or a failure.
    */
   @Remote('splitLayers')
@@ -2178,6 +2185,7 @@ export class Image2ModeService extends TypertRemoteService {
     const denial = this.entitlements?.check(charges, 1)
     if (denial !== undefined) return rejected({ code: 'layer-split-failed', message: denial.message })
     let source: ImageAttachmentRef
+    let recordedInstruction: string | undefined
     const retry = request.retry
     if (retry !== undefined) {
       const handle = await this.openJobs
@@ -2188,12 +2196,19 @@ export class Image2ModeService extends TypertRemoteService {
         return rejected({ code: 'layer-split-failed', message: '图层任务已更新，请刷新后再试。' })
       }
       source = prior.source
+      recordedInstruction = prior.instruction
     } else if (isAttachmentRef(request.image)) {
       source = request.image
     } else {
       const [upload] = await admitEncodedImages(this.ctx.attachments, [request.image])
       if (upload === undefined) return rejected({ code: 'layer-split-failed', message: '无法保存上传图片' })
       source = upload
+    }
+    const vendorPrompt = retry !== undefined && recordedInstruction === undefined
+      ? { useLegacyPrompt: true as const }
+      : { instruction: recordedInstruction ?? request.instruction?.trim() ?? IMAGE2_LAYER_SPLIT_INSTRUCTION }
+    if (!('useLegacyPrompt' in vendorPrompt) && vendorPrompt.instruction === '') {
+      return rejected({ code: 'layer-split-failed', message: '图层拆分说明不能为空' })
     }
     if (this.ctx.sessions.get(session.id) !== session) return this.sessionNotFound(session.id)
     const key = `${request.sessionId}:${source.attachmentId}`
@@ -2214,6 +2229,7 @@ export class Image2ModeService extends TypertRemoteService {
         attempt: (retry?.attempt ?? 0) + 1,
         source,
         status: 'running',
+        ...'useLegacyPrompt' in vendorPrompt ? {} : { instruction: vendorPrompt.instruction },
       }
       if (request.returnOnStart && retry === undefined && !isAttachmentRef(request.image)) {
         this.titleSessionIfUntitled(session, '拆分图层-')
@@ -2224,7 +2240,7 @@ export class Image2ModeService extends TypertRemoteService {
         await this.ctx.sessions.flush(session)
         signal.throwIfAborted()
         receipt.resolve(success(task))
-        result = await this.ctx.imageGeneration.splitNanoLayers(source, signal)
+        result = await this.ctx.imageGeneration.splitNanoLayers(source, signal, vendorPrompt)
         signal.throwIfAborted()
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : '拆分图层失败'

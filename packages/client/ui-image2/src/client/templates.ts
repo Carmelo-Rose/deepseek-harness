@@ -1,6 +1,6 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
 import {
-  IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  IMAGE2_EDGE_STYLES, IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
   IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, image2SelectionForNewRun,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
@@ -134,7 +134,7 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     descriptionKey: 'template.tpl-split-layers.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-split-layers'],
     operation: 'split-layers',
-    prompt: '',
+    prompt: IMAGE2_LAYER_SPLIT_INSTRUCTION,
   },
   {
     id: IMAGE2_TRANSPARENT_TEMPLATE_ID,

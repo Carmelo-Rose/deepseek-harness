@@ -24,7 +24,7 @@ import type {
   Image2GenerateRequest, Image2HistoryItem, Image2JobId, Image2JobSnapshot, Image2ModelSelection,
   Image2ReferenceModelResult, Image2SavedTemplateId,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { image2JobEventDataOf } from '@deepseek-ai/dsh-image2-mode/types'
+import { IMAGE2_LAYER_SPLIT_INSTRUCTION, image2JobEventDataOf } from '@deepseek-ai/dsh-image2-mode/types'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import { apply as applyComposer, inject as composerInject } from '../src/client/composer.ts'
 import { Image2Chip, type Image2ChipProps } from '../src/client/Image2Chip.tsx'
@@ -1176,7 +1176,7 @@ function chipProps(over: ChipProps): Image2ChipProps {
 }
 
 describe('Image2Chip intercept branches', () => {
-  it('clears the current prompt when the layer inspiration template is applied', () => {
+  it('prefills the default layer instruction when the layer inspiration template is applied', () => {
     const store = makeStore('layer-template-clears-prompt')
     const setDraft = vi.fn()
     render(<Image2Chip {...chipProps({
@@ -1191,10 +1191,10 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /拆分图层/ }))
     expect(store.getState().templateId).toBe('tpl-split-layers')
-    expect(setDraft).toHaveBeenCalledExactlyOnceWith('')
+    expect(setDraft).toHaveBeenCalledExactlyOnceWith(IMAGE2_LAYER_SPLIT_INSTRUCTION)
   })
 
-  it('submits the layer template without a prompt and hides generation parameters', async () => {
+  it('submits the layer template with the composer instruction and hides generation parameters', async () => {
     const store = makeStore('layer-template-send')
     store.actions.setTemplateId('tpl-split-layers')
     const draftId = 'layer-source' as DraftAttachmentId
@@ -1224,18 +1224,32 @@ describe('Image2Chip intercept branches', () => {
     expect(screen.queryByRole('button', { name: '清晰度' })).toBeNull()
     expect(screen.queryByRole('button', { name: '画面比例' })).toBeNull()
     expect(screen.queryByRole('button', { name: '生成张数' })).toBeNull()
-    expect(setPlaceholder).toHaveBeenCalledWith('上传一张图片，然后发送')
+    expect(setPlaceholder).toHaveBeenCalledWith('写清要拆出哪些图层，然后发送')
     expect(setPresentation).toHaveBeenCalledWith({ kind: 'rail', maxImages: 1, requiresImage: true })
-    await expect(interceptor?.(send({ text: '', draftText: '', attachmentIds: [] }))).resolves.toEqual({
+    await expect(interceptor?.(send({ text: '', draftText: '', attachmentIds: [draftId] }))).resolves.toEqual({
+      kind: 'error', text: 'Image2：提示词不能为空',
+    })
+    expect(splitLayerDraft).not.toHaveBeenCalled()
+    await expect(interceptor?.(send({
+      text: IMAGE2_LAYER_SPLIT_INSTRUCTION, draftText: IMAGE2_LAYER_SPLIT_INSTRUCTION, attachmentIds: [],
+    }))).resolves.toEqual({
       kind: 'error', text: 'Image2：拆分图层需要且只接受一张图片',
     })
     expect(splitLayerDraft).not.toHaveBeenCalled()
 
-    await expect(interceptor?.(send({ text: '', draftText: '', attachmentIds: [draftId] })))
-      .resolves.toEqual({ kind: 'success' })
-    expect(splitLayerDraft).toHaveBeenCalledExactlyOnceWith(draftId)
+    await expect(interceptor?.(send({
+      text: IMAGE2_LAYER_SPLIT_INSTRUCTION, draftText: IMAGE2_LAYER_SPLIT_INSTRUCTION, attachmentIds: [draftId],
+    }))).resolves.toEqual({ kind: 'success' })
+    expect(splitLayerDraft).toHaveBeenCalledExactlyOnceWith(draftId, IMAGE2_LAYER_SPLIT_INSTRUCTION)
+    splitLayerDraft.mockClear()
+    await expect(interceptor?.(send({
+      text: '只把人物和标题拆开', draftText: '只把人物和标题拆开', attachmentIds: [draftId],
+    }))).resolves.toEqual({ kind: 'success' })
+    expect(splitLayerDraft).toHaveBeenCalledExactlyOnceWith(draftId, '只把人物和标题拆开')
     expect(submit).not.toHaveBeenCalled()
-    expect(releaseDraftAttachment).toHaveBeenCalledExactlyOnceWith(draftId)
+    expect(releaseDraftAttachment).toHaveBeenCalledTimes(2)
+    expect(releaseDraftAttachment).toHaveBeenNthCalledWith(1, draftId)
+    expect(releaseDraftAttachment).toHaveBeenNthCalledWith(2, draftId)
     expect(store.getState().generated).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(store.getState().templateId).toBeNull()

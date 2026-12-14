@@ -47,7 +47,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:image2/job-end` | event | `f2cc226ade6a99646f8cf36ba09a829b2080963ec5ecaa302bd61d05a3a6ed00` | [`{ type: "image2/job-end" }`](#persistence-type-sha256-f2cc226ade6a99646f8cf36ba09a829b2080963ec5ecaa302bd61d05a3a6ed00) |
 | `event:image2/job-progress` | event | `82a0f26817551bbc4288394ecc3799562345cab9b434741deda5baa5c1dab68e` | [`{ type: "image2/job-progress" }`](#persistence-type-sha256-82a0f26817551bbc4288394ecc3799562345cab9b434741deda5baa5c1dab68e) |
 | `event:image2/job-start` | event | `3fd1f6a7c4d38de73761b25e154d24aa3f6295496b382877564fd180d2b4b707` | [`{ type: "image2/job-start" }`](#persistence-type-sha256-3fd1f6a7c4d38de73761b25e154d24aa3f6295496b382877564fd180d2b4b707) |
-| `event:image2/layer-task` | event | `8ff571d3db2142d31fb78959b6c1abd88fd7ef816207e279ea8b59307d4434c4` | [`{ type: "image2/layer-task" }`](#persistence-type-sha256-8ff571d3db2142d31fb78959b6c1abd88fd7ef816207e279ea8b59307d4434c4) |
+| `event:image2/layer-task` | event | `6c628f1fa4049ffd581df672116ed2af95d48634d782397cef181f122c77c822` | [`{ type: "image2/layer-task" }`](#persistence-type-sha256-6c628f1fa4049ffd581df672116ed2af95d48634d782397cef181f122c77c822) |
 | `event:image2/layers` | event | `16dc3f32c743fbe8c0990cc1b002680df9a0170bd06b460fee5f476788071f68` | [`{ type: "image2/layers" }`](#persistence-type-sha256-16dc3f32c743fbe8c0990cc1b002680df9a0170bd06b460fee5f476788071f68) |
 | `event:image2/split` | event | `6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1` | [`{ type: "image2/split" }`](#persistence-type-sha256-6f502dcd99bbb0b2fcd41cece5ff250e5dd2e1525ef0a1656f08a8971f9570e1) |
 | `event:inventory/reconciliation` | event | `11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529` | [`{ type: "inventory/reconciliation" }`](#persistence-type-sha256-11c33dd3562ae97021f7370cf14e1828c7351139e8efbb98dde1a47234954529) |
@@ -667,7 +667,7 @@ Source: [`packages/compaction/compaction-image-offload/src/projection.ts:25`](..
 'image2/job-end': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:926`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:932`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-progress--log-only"></a>
 
@@ -681,7 +681,7 @@ Source: [`packages/media/image2-mode/src/types.ts:926`](../packages/media/image2
 'image2/job-progress': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:921`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:927`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2job-start--log-only"></a>
 
@@ -695,7 +695,7 @@ Source: [`packages/media/image2-mode/src/types.ts:921`](../packages/media/image2
 'image2/job-start': Image2JobEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:916`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:922`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2layer-task--log-only"></a>
 
@@ -706,7 +706,7 @@ Source: [`packages/media/image2-mode/src/types.ts:916`](../packages/media/image2
 'image2/layer-task': Image2LayerTask
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:938`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:944`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2layers--log-only"></a>
 
@@ -720,7 +720,7 @@ Source: [`packages/media/image2-mode/src/types.ts:938`](../packages/media/image2
 'image2/layers': Image2LayerSplit
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:936`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:942`](../packages/media/image2-mode/src/types.ts)
 
 <a id="image2split--log-only"></a>
 
@@ -734,7 +734,7 @@ Source: [`packages/media/image2-mode/src/types.ts:936`](../packages/media/image2
 'image2/split': Image2SplitEventData
 ```
 
-Source: [`packages/media/image2-mode/src/types.ts:931`](../packages/media/image2-mode/src/types.ts)
+Source: [`packages/media/image2-mode/src/types.ts:937`](../packages/media/image2-mode/src/types.ts)
 
 ### `inventory/*`
 
@@ -4197,7 +4197,7 @@ SHA-256: `570e85022434613394418ad33e77e9f1f7a05699b33d0b62eae0677a638c3833`
 
 SHA-256: `2445e4c3964ce751b2b66d1ca2997880535ad8858bc0e5da934615d57984d21c`
 
-Sources: [`packages/media/image2-mode/src/types.ts:172`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:178`](../packages/media/image2-mode/src/types.ts)
 
 `"transparent"`
 
@@ -5352,7 +5352,7 @@ One of:
 
 SHA-256: `dd5f038f5da2d2241ac9c808c0abcf340bc811a6f1ab41f0536cd8a778aad77c`
 
-Sources: [`packages/media/image2-mode/src/types.ts:118`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:124`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5370,7 +5370,7 @@ One of:
 
 SHA-256: `7a16f454c9ee8e718ebcaa699ac8c631a5cb3068fef376c3eb455f6897ee0203`
 
-Sources: [`packages/media/image2-mode/src/types.ts:638`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:644`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5401,7 +5401,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:638`](../packages/media/image
 
 SHA-256: `cb017597ce34b50185f4a853c75666c4a7f2f179627e2084312c010041ded2a1`
 
-Sources: [`packages/media/image2-mode/src/types.ts:284`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:290`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5419,7 +5419,7 @@ One of:
 
 SHA-256: `594c2010686bccdaff18458bf97779f0cfac42ad3e3774fa1ba4f8de2c29db3d`
 
-Sources: [`packages/media/image2-mode/src/types.ts:302`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:308`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5436,7 +5436,7 @@ One of:
 
 SHA-256: `d797dde53329ed7718b66165abcafa1c43a2971da54b10645bbdf734a8ef670c`
 
-Sources: [`packages/media/image2-mode/src/types.ts:310`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:316`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5456,7 +5456,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:310`](../packages/media/image
 
 SHA-256: `60fc62533ea9fdf0661331e72d013323588b6cc7c3ba5ab6a4dbfa954004d4d8`
 
-Sources: [`packages/media/image2-mode/src/types.ts:547`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:553`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5493,7 +5493,7 @@ Array of [`Image2JobEventSlot`](#persistence-type-sha256-60fc62533ea9fdf0661331e
 
 SHA-256: `9cf9a8041917852fc28ce5ce7072aec8c53aa0a1b81a93f11acdd58c60a08977`
 
-Sources: [`packages/media/image2-mode/src/types.ts:558`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:564`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5519,7 +5519,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:558`](../packages/media/image
 
 SHA-256: `fed38a55367e9f93809c04b86100cbb94698fd85fd6efe5cf9c0f5b55031ae00`
 
-Sources: [`packages/media/image2-mode/src/types.ts:965`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:981`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5529,7 +5529,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:965`](../packages/media/image
 | `source` | required | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
 | `splitId` | required | `string` |
 
-<a id="persistence-type-sha256-6d18b4aee85d58eeb654c20ab181c809422b5d7cdfbbb21b289d0ca91a1b64b0"></a>
+<a id="persistence-type-sha256-c0fbfbbd47cf3b95a935e692b64f3e9376cef0fc0676a6bf11c5f7f20dea62db"></a>
 
 <a id="persistence-type-image2layertask"></a>
 
@@ -5537,13 +5537,14 @@ Sources: [`packages/media/image2-mode/src/types.ts:965`](../packages/media/image
 
 ### `Image2LayerTask`
 
-SHA-256: `6d18b4aee85d58eeb654c20ab181c809422b5d7cdfbbb21b289d0ca91a1b64b0`
+SHA-256: `c0fbfbbd47cf3b95a935e692b64f3e9376cef0fc0676a6bf11c5f7f20dea62db`
 
-Sources: [`packages/media/image2-mode/src/types.ts:956`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:967`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
 | `attempt` | required | `number` |
+| `instruction` | optional | `string` |
 | `message` | optional | `string` |
 | `source` | required | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
 | `splitId` | required | `string` |
@@ -5559,7 +5560,7 @@ Sources: [`packages/media/image2-mode/src/types.ts:956`](../packages/media/image
 
 SHA-256: `d5bf08d31b5b91699dd73e4d1cc5a5909837d524989ec9bccb006ba0f05833e2`
 
-Sources: [`packages/media/image2-mode/src/types.ts:887`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:893`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5586,7 +5587,7 @@ Array of [`Image2PanelBox`](#persistence-type-sha256-d5bf08d31b5b91699dd73e4d1cc
 
 SHA-256: `6cffd54f8e3094ec2d5906b600c128d6e2b97332b4425fc2407954a5441ca930`
 
-Sources: [`packages/media/image2-mode/src/types.ts:91`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:97`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5609,7 +5610,7 @@ One of:
 
 SHA-256: `7605ff1ff771c6c10d50a5f6408558530fb27ae9b192564a0745c630236b7cf8`
 
-Sources: [`packages/media/image2-mode/src/types.ts:581`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:587`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5628,7 +5629,7 @@ One of:
 
 SHA-256: `64609bf1958fdebb5bc7bc70cde9bc3ad7660e9dee0a78426e8afd3dc1d04c12`
 
-Sources: [`packages/media/image2-mode/src/types.ts:573`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:579`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5648,7 +5649,7 @@ One of:
 
 SHA-256: `759b0e8074df8e7577e6a180a7bf74a6f62d9755e7640d10ce3b65a6d2ea4194`
 
-Sources: [`packages/media/image2-mode/src/types.ts:599`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:605`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5669,7 +5670,7 @@ One of:
 
 SHA-256: `7b368deb78d45b1b912c34f0058ec95db0c60f10e942cb2a81db384bdcecf5ee`
 
-Sources: [`packages/media/image2-mode/src/types.ts:612`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:618`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5707,7 +5708,7 @@ Array of [`Image2ReferenceModelChoice`](#persistence-type-sha256-6cffd54f8e3094e
 
 SHA-256: `c8466f085f8673533f0f6c66e5ad9cba8bca9745aefa06593551244b3cad4174`
 
-Sources: [`packages/media/image2-mode/src/types.ts:584`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:590`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5737,7 +5738,7 @@ Array of [`Image2ReferenceModelEventResult`](#persistence-type-sha256-c8466f085f
 
 SHA-256: `4c4757873af2a51de4be015558626e15df730150ee36897a48fea1027a80245b`
 
-Sources: [`packages/media/image2-mode/src/types.ts:589`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:595`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5767,7 +5768,7 @@ Array of [`Image2ReferenceModelResultV1`](#persistence-type-sha256-4c4757873af2a
 
 SHA-256: `d5307f3ad3c9df19bc27cb21fb15b6a6457a918c1bb7c5ca4d0aca573ace6885`
 
-Sources: [`packages/media/image2-mode/src/types.ts:594`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:600`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5797,7 +5798,7 @@ Array of [`Image2ReferenceModelResultV2`](#persistence-type-sha256-d5307f3ad3c9d
 
 SHA-256: `e71a76ca82a678370f436d13429f0bad962a1a8e518c3145767aa9883f48dee4`
 
-Sources: [`packages/media/image2-mode/src/types.ts:608`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:614`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5827,7 +5828,7 @@ Array of [`Image2ReferenceModelResultV3`](#persistence-type-sha256-e71a76ca82a67
 
 SHA-256: `a038608753105e956ad5bc53a165aa6005263b60eca39f265bc9a6a2cd70719e`
 
-Sources: [`packages/media/image2-mode/src/types.ts:614`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:620`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5857,7 +5858,7 @@ Array of [`Image2ReferenceModelResultV4`](#persistence-type-sha256-a038608753105
 
 SHA-256: `f2624ba1003ee2fd1d0deba21daf92ee49363de3737dcdf79f2058ee25b429f1`
 
-Sources: [`packages/media/image2-mode/src/types.ts:64`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:70`](../packages/media/image2-mode/src/types.ts)
 
 One of:
 
@@ -5880,7 +5881,7 @@ One of:
 
 SHA-256: `df07ab45f568a0b907101a9aeb5029d80a2f7535337425ab1e7a6f1b8edd3299`
 
-Sources: [`packages/media/image2-mode/src/types.ts:899`](../packages/media/image2-mode/src/types.ts)
+Sources: [`packages/media/image2-mode/src/types.ts:905`](../packages/media/image2-mode/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -12272,17 +12273,17 @@ SHA-256: `3fd1f6a7c4d38de73761b25e154d24aa3f6295496b382877564fd180d2b4b707`
 | `time` | required | `number` |
 | `type` | required | `"image2/job-start"` |
 
-<a id="persistence-type-sha256-8ff571d3db2142d31fb78959b6c1abd88fd7ef816207e279ea8b59307d4434c4"></a>
+<a id="persistence-type-sha256-6c628f1fa4049ffd581df672116ed2af95d48634d782397cef181f122c77c822"></a>
 
 <a id="persistence-type-eventimage2layer-task"></a>
 
 ### `{ type: "image2/layer-task" }`
 
-SHA-256: `8ff571d3db2142d31fb78959b6c1abd88fd7ef816207e279ea8b59307d4434c4`
+SHA-256: `6c628f1fa4049ffd581df672116ed2af95d48634d782397cef181f122c77c822`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`Image2LayerTask`](#persistence-type-sha256-6d18b4aee85d58eeb654c20ab181c809422b5d7cdfbbb21b289d0ca91a1b64b0) |
+| `data` | required | [`Image2LayerTask`](#persistence-type-sha256-c0fbfbbd47cf3b95a935e692b64f3e9376cef0fc0676a6bf11c5f7f20dea62db) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
