@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The **Plugin list** tab lets Web users inspect plugins without changing their configuration. Business plugins, the ones whose guide kind is business, open first; agent presets stay open; the global inventory stays collapsed until opened. A search opens every group that is present. Cards show localized titles and descriptions when available, identify instances by stable entry id, and expose enablement, source details, runtime status, disabled conditions, and discovery failures; preset-provided global entries name their presets. Search covers every group and points to matches in other presets. The tab handles loading, empty, no-match, failure, and retry states without exposing transport details. A deployment with no business guides omits that group, and the tab still shows the global inventory without a preset roster.
+The **Plugin list** tab lets Web users inspect plugins without changing their configuration. Business plugins open first; agent presets stay open; the global inventory stays collapsed until opened. A search opens every present group. Cards show localized titles and descriptions, identify instances by stable entry id, and expose enablement, source details, runtime status, disabled conditions, and discovery failures; preset-provided global entries name their presets. Search points to matches in other presets. Loading, empty, no-match, failure, and retry states avoid transport details. A deployment with no business guides omits that group but keeps the global inventory.
 
 ## Table of Contents
 
