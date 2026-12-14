@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/media/media-library/README.md
+/:
+  en: 083dedd79fbff9ad
+  zh: 4eee156a6fb997de
+/deepseek-ai-dsh-media-library:
+  en: da2386ca21d043cc
+  zh: 85fe4b1a73909b7b
+/deepseek-ai-dsh-media-library/summary:
+  en: dbcbaeff0a9be8d4
+  zh: 4fc4383880f1985e
+/deepseek-ai-dsh-media-library/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: bda879a892f240f0
+/deepseek-ai-dsh-media-library/use-this-package:
+  en: 952e1682741c5051
+  zh: 378d302cf59d8e89
+/deepseek-ai-dsh-media-library/understand-the-implementation:
+  en: ee4615a04fa6503d
+  zh: ee2c5fb2204a43cf
+/deepseek-ai-dsh-media-library/understand-the-implementation/service-api:
+  en: 80191b7e5865bd04
+  zh: 091017d3a30f4ad6
+/deepseek-ai-dsh-media-library/understand-the-implementation/configuration:
+  en: fd308cc7ef3c5b20
+  zh: 510c88dd792409ac
+/deepseek-ai-dsh-media-library/further-exploration:
+  en: c447bb733eaef88a
+  zh: 9c053608f2f5f87c
+/deepseek-ai-dsh-media-library/model-experience:
+  en: 00e2766cc3279a08
+  zh: 9d5c2fb084c71233
+/deepseek-ai-dsh-media-library/model-experience/kv-cache-effect:
+  en: 4f0eadf94828e66e
+  zh: 549ab4bd42766195
+/deepseek-ai-dsh-media-library/known-limitations-and-deferred-work:
+  en: 92492c76e680b333
+  zh: eb11d0d7fdac10ea
+/deepseek-ai-dsh-media-library/known-limitations-and-deferred-work/dev-note:
+  en: 524ba34962703e94
+  zh: 7d59600a12a38ada

@@ -69,7 +69,10 @@ export class ReadonlyDirSource implements MediaLibrarySource {
     }
   }
 
-  /** Probe root availability without throwing. */
+  /**
+   * Probe root availability without throwing.
+   * @returns true when the root exists as a directory, false when it is missing or unreadable; the probe refreshes reported availability.
+   */
   async checkAvailability(): Promise<boolean> {
     try {
       const st = await stat(this.root.path)

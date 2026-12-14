@@ -160,7 +160,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return Promise.resolve(this.assets.get(id))
   }
 
-  /** Look up one indexed asset by its deduplication content key. */
+  /**
+   * Look up one indexed asset by its deduplication content key.
+   * @param contentKey - deduplication key stored on the asset.
+   * @returns the asset indexed under the key, or undefined when none matches.
+   */
   getByContentKey(contentKey: string): MediaAssetRecord | undefined {
     const id = this.byContentKey.get(contentKey)
     return id === undefined ? undefined : this.assets.get(id)
@@ -308,7 +312,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     })
   }
 
-  /** Update mutable fields of one personal asset. */
+  /**
+   * Update mutable fields of one personal asset.
+   * @param req - target asset id plus the fields to overwrite; omitted fields keep their current values.
+   * @returns the updated record, or undefined when the id is not indexed.
+   */
   async update(req: MediaUpdateRequest): Promise<MediaAssetRecord | undefined> {
     const existing = this.assets.get(req.id)
     if (existing === undefined) return undefined
@@ -333,7 +341,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return updated
   }
 
-  /** Batch-update multiple personal assets. */
+  /**
+   * Batch-update multiple personal assets.
+   * @param req - target asset ids and the shared patch: role, favorite, pinned-subject, and tag or collection additions and removals.
+   * @returns the records that were updated; ids missing from the index are skipped, so the result can be shorter than the request.
+   */
   async batchUpdate(req: MediaBatchUpdateRequest): Promise<readonly MediaAssetRecord[]> {
     const updatedList: MediaAssetRecord[] = []
     for (const id of req.ids) {
@@ -366,7 +378,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return updatedList
   }
 
-  /** Remove assets from the index (non-destructive) and suppress future auto-backfill. */
+  /**
+   * Remove assets from the index (non-destructive) and suppress future auto-backfill.
+   * @param ids - assets to dismiss from the library; unknown ids are skipped.
+   * @returns the number of records removed.
+   */
   async remove(ids: readonly MediaAssetId[]): Promise<number> {
     let removed = 0
     const now = Date.now()
@@ -388,7 +404,12 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return removed
   }
 
-  /** Toggle or set favorite state by content key. */
+  /**
+   * Toggle or set favorite state by content key.
+   * @param contentKey - deduplication key of the target asset.
+   * @param favorite - desired state; omitted flips the current value.
+   * @returns the updated record, or undefined when the key is not indexed; an already-matching record returns unchanged.
+   */
   async toggleFavoriteByKey(contentKey: string, favorite?: boolean): Promise<MediaAssetRecord | undefined> {
     const existing = this.getByContentKey(contentKey)
     if (existing === undefined) return undefined
@@ -397,12 +418,19 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return this.update({ id: existing.id, favorite: nextFavorite })
   }
 
-  /** List all user collections sorted by creation time. */
+  /**
+   * List all user collections sorted by creation time.
+   * @returns a snapshot of every collection, oldest first.
+   */
   listCollections(): readonly MediaCollectionRecord[] {
     return [...this.collections.values()].sort((a, b) => a.createdAt - b.createdAt)
   }
 
-  /** Create a new collection. */
+  /**
+   * Create a new collection.
+   * @param name - display name, trimmed, truncated to 80 characters, and non-blank.
+   * @returns the persisted collection record.
+   */
   async createCollection(name: string): Promise<MediaCollectionRecord> {
     const trimmed = name.trim()
     if (trimmed.length === 0) {
@@ -420,7 +448,12 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return record
   }
 
-  /** Rename an existing collection. */
+  /**
+   * Rename an existing collection.
+   * @param id - collection to rename.
+   * @param name - new display name, trimmed, truncated to 80 characters, and non-blank.
+   * @returns the updated record, or undefined when the id is unknown.
+   */
   async renameCollection(id: MediaCollectionId, name: string): Promise<MediaCollectionRecord | undefined> {
     const existing = this.collections.get(id)
     if (existing === undefined) return undefined
@@ -438,7 +471,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return updated
   }
 
-  /** Delete a collection and unlink it from all assets. */
+  /**
+   * Delete a collection and unlink it from all assets.
+   * @param id - collection to delete.
+   * @returns true when the collection existed and was removed, false when the id is unknown.
+   */
   async deleteCollection(id: MediaCollectionId): Promise<boolean> {
     if (!this.collections.has(id)) return false
     await this.domain.table('collections').delete(id)

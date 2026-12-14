@@ -24,7 +24,7 @@ export type MediaAssetKind = 'image' | 'video' | 'audio' | 'file'
 /** Semantic business role of a media asset for cross-tool slot routing. */
 export type MediaAssetRole = 'general' | 'product' | 'model' | 'logo' | 'footage' | 'reference' | 'output'
 
-/** Provenance category describing how an asset entered the library. */
+/** How the asset entered the library: manual upload, shared import, chat upload, a tool output, or a readonly external source. */
 export type MediaAssetOrigin =
   | 'manual-upload'
   | 'shared-import'
@@ -56,7 +56,7 @@ export type MediaAssetStorage =
     readonly version: string
   }
 
-/** Optional generation or import provenance metadata displayed in the detail drawer. */
+/** Fields naming the Session, job, prompt, and model that produced an asset, shown in the detail drawer. */
 export interface MediaAssetOriginMeta {
   readonly sessionId?: SessionId
   readonly jobId?: string
