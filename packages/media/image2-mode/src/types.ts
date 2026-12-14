@@ -30,6 +30,12 @@ export const IMAGE2_MINISO_LOGO_TEMPLATE_ID = 'tpl-miniso-logo'
 /** Built-in template for generating 4K images with a transparent background. */
 export const IMAGE2_TRANSPARENT_TEMPLATE_ID = 'tpl-transparent'
 
+/**
+ * Prefill for Split layers, and the instruction used when a request omits one.
+ * The composer shows this text; the Host wraps it with fixed PNG output rules.
+ */
+export const IMAGE2_LAYER_SPLIT_INSTRUCTION = '把这张图拆成三到五层。先是一张补全后的不透明背景，然后把主要前景主体、画面文字和装饰分成独立的透明图层，从后往前排列。相关的小元素放在同一层。保留文字、位置和大小。'
+
 /** Snapshot marker for deterministic MINISO wordmark jobs. */
 export const IMAGE2_MINISO_LOGO_OPERATION = 'miniso-logo'
 
@@ -950,6 +956,11 @@ export interface Image2LayerSplitRequest {
   readonly retry?: { readonly splitId: Image2SplitId; readonly attempt: number }
   readonly sessionId: SessionId
   readonly image: Image2GenerateImage
+  /**
+   * What to extract. Omitted uses {@link IMAGE2_LAYER_SPLIT_INSTRUCTION}.
+   * A blank string is rejected. Retries ignore this field and reuse the recorded task.
+   */
+  readonly instruction?: string
 }
 
 /** Current non-success state of a split. The first attempt anchors its conversation card. */
@@ -959,6 +970,11 @@ export interface Image2LayerTask {
   readonly attempt: number
   readonly status: 'running' | 'failed' | 'interrupted'
   readonly message?: string
+  /**
+   * Instruction sent for this attempt. Absent on splits recorded before wrapping.
+   * A retry without this field resubmits the legacy English vendor prompt.
+   */
+  readonly instruction?: string
 }
 
 /** A durable stack of aligned image attachments. Index zero is the background. */

@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { IMAGE2_BUILTIN_INSPIRATION } from '@deepseek-ai/dsh-image2-mode/src/inspiration-builtins.ts'
-import type { Image2SavedTemplate, Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_LAYER_SPLIT_INSTRUCTION, type Image2SavedTemplate, type Image2SavedTemplateId,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import { zh } from '../src/client/locales.ts'
 import {
   image2TemplateCard, image2TemplateCards, moveImage2TemplateCard, placeImage2TemplateFirst,
@@ -50,7 +52,7 @@ describe('image2TemplateCards', () => {
       'tpl-miniso-logo', 'tpl-ecommerce', 'tpl-transparent', 'tpl-split-layers',
     ])
     expect(cards[3]).toMatchObject({
-      kind: 'builtin', title: '拆分图层', prompt: '', operation: 'split-layers',
+      kind: 'builtin', title: '拆分图层', prompt: IMAGE2_LAYER_SPLIT_INSTRUCTION, operation: 'split-layers',
     })
     expect(cards[3]?.thumbnail).toMatch(/^data:image\/svg\+xml,/)
     expect(cards.at(-1)).toMatchObject({ kind: 'saved', title: '我的一号', prompt: '我的一号 的提示词' })
@@ -108,7 +110,7 @@ describe('image2TemplateCard', () => {
     const cards = image2TemplateCards({ saved: [], order: [], t })
     expect(image2TemplateCard(cards, 'tpl-ecommerce')?.kind).toBe('builtin')
     expect(image2TemplateCard(cards, 'tpl-split-layers')).toMatchObject({
-      prompt: '', operation: 'split-layers',
+      prompt: IMAGE2_LAYER_SPLIT_INSTRUCTION, operation: 'split-layers',
     })
     expect(image2TemplateCard(cards, null)).toBeUndefined()
     expect(image2TemplateCard(cards, undefined)).toBeUndefined()

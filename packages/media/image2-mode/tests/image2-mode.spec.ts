@@ -22,7 +22,8 @@ import type { ImageGenerationSnapshot } from '@deepseek-ai/dsh-image-generation'
 import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-status/types'
 import type { Image2HistoryItem, Image2JobId, Image2SplitId } from '../src/types.ts'
 import {
-  IMAGE2_EFFORT_MODELS, IMAGE2_HD_SIZES, IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_EFFORT_TIERS,
+  IMAGE2_EFFORT_MODELS, IMAGE2_HD_SIZES, IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_MODEL_CAPABILITIES,
+  IMAGE2_MODEL_EFFORT_TIERS,
   image2JobEventDataOf, image2JobEventValueOf, image2ReferenceChoices, isImage2StoredModelSelection,
 } from '../src/types.ts'
 import Image2ModeService, {
@@ -2553,7 +2554,13 @@ describe('Image2 restart recovery', () => {
       release()
     }
     expect(split).toHaveBeenCalledTimes(1)
+    expect(split).toHaveBeenCalledWith(
+      layerSource, expect.any(AbortSignal), { instruction: IMAGE2_LAYER_SPLIT_INSTRUCTION },
+    )
     expect(session.snapshotEvents().filter(event => event.type === 'image2/layers')).toHaveLength(1)
+    expect(session.snapshotEvents().find(event => event.type === 'image2/layer-task')?.data).toMatchObject({
+      instruction: IMAGE2_LAYER_SPLIT_INSTRUCTION,
+    })
   })
 
   it('shares concurrent splits and retries only the recorded failure in place', async () => {
@@ -2573,11 +2580,48 @@ describe('Image2 restart recovery', () => {
     await expect(ctx.image2.splitLayers(retry)).resolves.toMatchObject({ ok: false })
     expect(split).toHaveBeenCalledTimes(2)
     expect(session.snapshotEvents().filter(event => event.type.startsWith('image2/'))).toMatchObject([
-      { type: 'image2/layer-task', data: { splitId, attempt: 1, status: 'running' } },
-      { type: 'image2/layer-task', data: { splitId, attempt: 1, status: 'failed', message: 'provider unavailable' } },
-      { type: 'image2/layer-task', data: { splitId, attempt: 2, status: 'running' } },
+      { type: 'image2/layer-task', data: { splitId, attempt: 1, status: 'running', instruction: IMAGE2_LAYER_SPLIT_INSTRUCTION } },
+      { type: 'image2/layer-task', data: { splitId, attempt: 1, status: 'failed', message: 'provider unavailable', instruction: IMAGE2_LAYER_SPLIT_INSTRUCTION } },
+      { type: 'image2/layer-task', data: { splitId, attempt: 2, status: 'running', instruction: IMAGE2_LAYER_SPLIT_INSTRUCTION } },
       { type: 'image2/layers', data: { splitId, attempt: 2, provider: 'google' } },
     ])
+  })
+
+  it('wraps a caller instruction and retries a recorded split without one using the legacy vendor prompt', async () => {
+    const session = ctx.sessions.create(SessionId('layer-instruction'))
+    const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers')
+      .mockResolvedValueOnce({ layers: [layerSource], provider: 'grsai' })
+      .mockResolvedValueOnce({ layers: [layerSource], provider: 'google' })
+    await expect(ctx.image2.splitLayers({
+      sessionId: session.id, image: layerSource, instruction: '只拆标题文字',
+    })).resolves.toMatchObject({ ok: true })
+    expect(split).toHaveBeenCalledWith(
+      layerSource, expect.any(AbortSignal), { instruction: '只拆标题文字' },
+    )
+    await expect(ctx.image2.splitLayers({
+      sessionId: session.id, image: layerSource, instruction: '   ',
+    })).resolves.toMatchObject({ ok: false, error: { message: '图层拆分说明不能为空' } })
+
+    const legacy = ctx.sessions.create(SessionId('layer-legacy-retry'), {
+      meta: header('layer-legacy-retry'),
+      seed: [{
+        type: 'image2/layer-task', seq: SessionSeq(0), time: 1, ignorable: true,
+        data: {
+          splitId: 'legacy-split' as Image2SplitId, source: layerSource,
+          status: 'failed', attempt: 1, message: 'provider unavailable',
+        },
+      }],
+    })
+    await vi.waitFor(() => {
+      expect(legacy.snapshotEvents().some(event => event.type === 'image2/layer-task')).toBe(true)
+    })
+    await expect(ctx.image2.splitLayers({
+      sessionId: legacy.id, image: layerSource,
+      retry: { splitId: 'legacy-split' as Image2SplitId, attempt: 1 },
+    })).resolves.toMatchObject({ ok: true, value: { attempt: 2 } })
+    expect(split).toHaveBeenLastCalledWith(
+      layerSource, expect.any(AbortSignal), { useLegacyPrompt: true },
+    )
   })
 
   it('marks an orphaned split interrupted without resubmitting it or touching finished stacks', async () => {

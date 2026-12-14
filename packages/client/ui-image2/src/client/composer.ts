@@ -724,12 +724,14 @@ export function apply(ctx: Context): void {
     sessionId: SessionId,
     image: Image2GenerateImage,
     retry?: { readonly splitId: Image2LayerTask['splitId']; readonly attempt: number },
+    instruction?: string,
   ): Promise<void> => {
     const result = await ctx.remote.image2.splitLayers({
       sessionId,
       image,
       returnOnStart: true,
       ...retry === undefined ? {} : { retry },
+      ...instruction === undefined ? {} : { instruction },
     })
     if (!result.ok) throw new Error(transportFailureText(result.error))
     if (!result.value.ok) {
@@ -744,13 +746,14 @@ export function apply(ctx: Context): void {
   }
   const splitLayerDraft = (sessionId: SessionId) => async (
     id: DraftAttachmentId,
+    instruction: string,
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     try {
       const serialized = await ctx.conversation.serializeDraftAttachments([id])
       const attachment = serialized.attachments[0]
       if (attachment?.type !== 'image') return { ok: false, message: t('submit.error.imagesOnly') }
       const { type: _type, ...image } = attachment
-      await commitLayers(sessionId, image)
+      await commitLayers(sessionId, image, undefined, instruction)
       return { ok: true }
     } catch (error: unknown) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }

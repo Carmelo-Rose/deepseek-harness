@@ -52,7 +52,10 @@ export interface Image2ChipInjected {
   /** Keep only image-kind ids from the current generic attachment draft. */
   imageAttachmentIds: (ids: readonly DraftAttachmentId[]) => readonly DraftAttachmentId[]
   /** Serialize one composer image and submit it as a persisted layer split. */
-  splitLayerDraft: (id: DraftAttachmentId) => Promise<{ ok: true } | { ok: false; message: string }>
+  splitLayerDraft: (
+    id: DraftAttachmentId,
+    instruction: string,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
   /**
@@ -308,6 +311,10 @@ export function Image2Chip({
         }
         const selected = state.template
         if (selected?.operation === 'split-layers') {
+          const instruction = request.text.trim()
+          if (instruction === '') {
+            return { kind: 'error', text: t('submit.error.promptRequired') }
+          }
           if (requestImageIds.length !== 1) {
             return { kind: 'error', text: t('submit.error.layerImageCount') }
           }
@@ -315,7 +322,7 @@ export function Image2Chip({
           if (layerImageId === undefined) {
             return { kind: 'error', text: t('submit.error.layerImageCount') }
           }
-          const outcome = await splitLayerDraft(layerImageId)
+          const outcome = await splitLayerDraft(layerImageId, instruction)
           if (!outcome.ok) return { kind: 'error', text: outcome.message }
           actions.markGenerated()
           releaseDraftAttachment(layerImageId)

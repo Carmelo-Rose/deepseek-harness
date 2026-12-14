@@ -139,13 +139,15 @@ describe('composer layer-split registrations', () => {
 
     const splitDraft = composer?.inject?.(SESSION)?.splitLayerDraft as (
       id: DraftAttachmentId,
+      instruction: string,
     ) => Promise<{ ok: true } | { ok: false; message: string }>
-    await expect(splitDraft(draftId)).resolves.toEqual({ ok: true })
+    await expect(splitDraft(draftId, '只拆人物')).resolves.toEqual({ ok: true })
     expect(conversation.serializeDraftAttachments).toHaveBeenCalledWith([draftId])
     expect(remoteSplitLayers).toHaveBeenCalledWith({
       sessionId: SESSION,
       image: { mediaType: 'image/png', name: 'source.png', data: 'YQ==' },
       returnOnStart: true,
+      instruction: '只拆人物',
     })
 
     const consume = node?.consumeLayerReveal as (id: Image2LayerTask['splitId']) => boolean
