@@ -26,7 +26,6 @@
 - button "Open video generation": Generate video
 - button "Open reverse prompt": Reverse prompt
 - button "Open reverse video": Reverse video
-- button "Trim spoken pauses"
 - button "Select model, current streaming-fence-highlight-test/streaming-fence"
 - button "Stop generating"
 
