@@ -1528,7 +1528,6 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'video-remake RemakeAttachments',
       'ui-product-compliance FolderAttachments',
-      'ui-product-pipeline LogoFolderAttachments',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.input.attachments.presentation\', () => ctx.slots.register(\n      { name: \'conversation.input.attachments.presentation\', select: owner => null },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
@@ -1716,9 +1715,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'video-remake RemakeEntry',
       'ui-image-to-prompt ImageToPromptChip',
       'ui-product-compliance ComplianceChip id \'product-compliance\'',
-      'ui-product-pipeline LogoRemovalChip',
       'ui-product-pipeline ProductPipelineChip',
-      'ui-script-cut Intake id \'script-cut\'',
       'ui-video-to-prompt VideoToPromptChip',
     ],
     replaceRisk: 'none',

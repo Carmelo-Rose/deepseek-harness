@@ -110,7 +110,7 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
 
   if (focus !== null && !active) return null
   if (!active) return <ModeChip><ModeChip.Segment kind="identity" label={t('composer.open')}
-    icon={<IconVideoGenerateOutlineRegular size={14} />} tag={t('composer.beta')} onClick={activate}>{t('chip.label')}</ModeChip.Segment></ModeChip>
+    icon={<IconVideoGenerateOutlineRegular size={14} />} onClick={activate}>{t('chip.label')}</ModeChip.Segment></ModeChip>
   const ratio = settings.aspectRatio ?? model?.defaults.aspectRatio
   const resolution = settings.resolution ?? model?.defaults.resolution
   const unsupportedMode = model !== undefined

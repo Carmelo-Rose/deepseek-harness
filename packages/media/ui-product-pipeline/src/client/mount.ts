@@ -239,5 +239,5 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       recordUiAction,
     }),
   }, ProductPipelineChip))
-  void startLogoRemoval(ctx, t)
+  startLogoRemoval(ctx)
 }

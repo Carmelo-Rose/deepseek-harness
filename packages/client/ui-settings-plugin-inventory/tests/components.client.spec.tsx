@@ -610,7 +610,8 @@ describe('PluginInventorySettingsTab', () => {
       }],
     } satisfies Snapshot)
     const view = render(<PluginInventorySettingsTab {...props(list, undefined, undefined, guideOf)} />)
-    fireEvent.click(await waitFor(() => globalToggle()))
+    expect(await screen.findByRole('button', { name: en.businessTitle })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.globalTitle })).toBeNull()
 
     const card = screen.getByRole('button', { name: 'pipeline, Enabled' })
     expect(card.getAttribute('title')).toBe('商品套图生成\n点「商品套图」')
@@ -621,6 +622,32 @@ describe('PluginInventorySettingsTab', () => {
     fireEvent.click(card)
     const guide = view.container.querySelector('[data-plugin-guide]')
     expect(guide?.textContent).toBe(`${en.guideWhat}商品套图生成${en.guideHow}点「商品套图」`)
+  })
+
+  it('keeps infrastructure plugins out of the business block', async () => {
+    const guideOf: PluginInventorySettingsTabInjected['guideOf'] = (moduleName) => {
+      if (moduleName === '@fixture/pipeline') return { kind: 'business', what: '商品套图', how: '点「商品套图」' }
+      if (moduleName === '@fixture/shell') return { kind: 'core', what: '命令执行', how: '自动' }
+      return undefined
+    }
+    const list = async () => ({
+      entries: [
+        { entryId: 'pipeline' as PluginEntryId, moduleName: '@fixture/pipeline', enabled: true, fiberPhase: 'active' as const },
+        { entryId: 'shell' as PluginEntryId, moduleName: '@fixture/shell', enabled: true, fiberPhase: 'active' as const },
+      ],
+    } satisfies Snapshot)
+    const view = render(<PluginInventorySettingsTab {...props(list, undefined, undefined, guideOf)} />)
+    const business = await waitFor(() => {
+      const section = view.container.querySelector('[data-plugin-scope="business"]')
+      if (section === null) throw new Error('business section missing')
+      return section
+    })
+    expect(business.textContent).toContain('pipeline')
+    expect(business.textContent).not.toContain('shell')
+    fireEvent.click(screen.getByRole('button', { name: en.globalTitle }))
+    const global = view.container.querySelector('[data-plugin-scope="global"]')
+    expect(global?.textContent).toContain('shell')
+    expect(global?.textContent).not.toContain('pipeline')
   })
 
   it('renders a preset-only snapshot without the global section', async () => {
@@ -634,6 +661,7 @@ describe('PluginInventorySettingsTab', () => {
     })
 
     expect(screen.queryByRole('button', { name: (name: string) => name.startsWith(en.globalTitle) })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.businessTitle })).toBeNull()
     expect(screen.queryByText(en.empty)).toBeNull()
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
   })

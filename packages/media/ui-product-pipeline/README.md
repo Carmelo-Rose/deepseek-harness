@@ -1,5 +1,5 @@
 ---
-description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution, adds a product-set composer chip, and, when logo storage is configured for the signed-in owner, a batch logo-removal chip that sends folders to the host."
+description: "Browser entry for the product-pipeline Host kernel: it mounts the kernel's remote contribution and adds a product-set composer chip. Existing logo-removal batches still render a result card."
 kind: "package-reference"
 ---
 
@@ -9,9 +9,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template in one panel. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details.
+Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details.
 
-With logo storage, the composer offers Batch logo removal: sending folders opens a `去logo-MMDD` session with upload-to-export progress. Result cards name incomplete images and the export path; ZIP and box editing are unavailable.
+Existing logo-removal batches still show a result card that names incomplete images and the export path, with a ZIP download for finished images. The composer no longer offers a batch logo-removal chip; new logo removal starts from image generation.
 
 ## Table of Contents
 
@@ -40,11 +40,11 @@ The dialog keeps the same size across folder levels, ranges, and template counts
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this UI package contributes no model-facing schema or result. Product-set configuration and retry actions only write composer drafts, while those surfaces belong to `@deepseek-ai/dsh-tool-product-pipeline`. Batch logo removal does not write a composer draft or a user message, so sending it does not start a model turn.
+None, as this UI package contributes no model-facing schema or result. Product-set configuration and retry actions only write composer drafts, while those surfaces belong to `@deepseek-ai/dsh-tool-product-pipeline`.
 
 #### KV Cache effect
 
-No direct effect. After the operator sends a product-set draft, that user message enters the next model request like any other human turn. Batch logo removal does not append a user message.
+No direct effect. After the operator sends a product-set draft, that user message enters the next model request like any other human turn.
 
 ## Known Limitations and Deferred Work
 

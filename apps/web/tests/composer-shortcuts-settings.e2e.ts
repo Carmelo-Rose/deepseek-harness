@@ -42,7 +42,6 @@ async function expectDeniedToolsHidden(page: Page): Promise<void> {
     expect(await menu.getByRole('menuitem', { name: label, exact: true }).count()).toBe(0)
   }
   expect(await menu.getByRole('menuitem', { name: 'Generate video', exact: true }).count()).toBeGreaterThan(0)
-  expect(await menu.getByRole('menuitem', { name: 'Trim spoken pauses', exact: true }).count()).toBeGreaterThan(0)
   await page.keyboard.press('Escape')
 
   const dialog = await settings(page)

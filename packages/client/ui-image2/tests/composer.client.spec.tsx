@@ -1566,8 +1566,11 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('button', { name: '生成模板' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /透明背景/ }))
     expect(setDraft).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: '关闭透明背景' }).textContent).toBe('透明背景')
+    expect(screen.queryByRole('button', { name: '关闭透明背景' })).toBeNull()
     expect(screen.getByRole('button', { name: '清晰度' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: '模型' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '画面比例' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '生成张数' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.queryByRole('menuitem', { name: /同时出参考/ })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'GPT Image 2.6' })).toBeNull()
@@ -1581,10 +1584,23 @@ describe('Image2Chip intercept branches', () => {
       includeReferenceModels: false, referenceModels: null,
     }))
 
-    fireEvent.click(screen.getByRole('button', { name: '关闭透明背景' }))
+    fireEvent.click(screen.getByRole('button', { name: '退出生成图片模式' }))
     expect(store.getState()).toMatchObject({
       model: ordinary, templateId: null, includeReferenceModels: true, referenceModels: ['gpt-image-2.5'],
     })
+    expect(screen.queryByRole('button', { name: '关闭透明背景' })).toBeNull()
+  })
+
+  it('keeps a clear control when transparency is set without the template', () => {
+    const store = makeStore('transparent-without-template')
+    store.actions.setModel({ model: 'gpt-image-2.6', quality: 'hd', size: '1K', background: 'transparent' })
+    render(<Image2Chip {...chipProps({
+      ...store, setPresentation: vi.fn(), releaseDraftAttachment: vi.fn(), submit: vi.fn(), t,
+      registerSubmitInterceptor: () => () => undefined,
+    })} />)
+    expect(screen.getByRole('button', { name: '关闭透明背景' }).textContent).toBe('透明背景')
+    fireEvent.click(screen.getByRole('button', { name: '关闭透明背景' }))
+    expect(store.getState().model).toEqual({ model: 'gpt-image-2.6', quality: 'hd', size: '1K' })
     expect(screen.queryByRole('button', { name: '关闭透明背景' })).toBeNull()
   })
 
@@ -1602,6 +1618,7 @@ describe('Image2Chip intercept branches', () => {
     fireEvent.click(screen.getByRole('button', { name: '模型' }))
     expect(screen.queryByRole('menuitem', { name: 'GPT Image 2.6 Sunburst' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'GPT Image 2.5 Sunburst' }))
+    expect(screen.queryByRole('button', { name: '关闭透明背景' })).toBeNull()
     expect(store.getState().model).toEqual({
       model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent', effort: 'high',
     })

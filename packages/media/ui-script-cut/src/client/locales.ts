@@ -2,7 +2,6 @@
 export const zh = {
   label: '按文案挑动作', 'label.trim': '口播去停顿', close: '关闭',
   'mode.pick': '按文案挑动作', 'mode.trim': '口播去停顿',
-  'chip.draft.trim': '请只剪这条视频的口播停顿，保留原声。',
   upload: '请先选择一条视频', oneVideo: '请只保留一条视频',
   review: '审片', open: '打开审片', 'open.trim': '打开口播去停顿审片', preview: '参考剪辑（交付版）', original: '原素材', version: '版本', current: '当前版本',
   compare: '查看旧版', restore: '恢复这个版本', modify: '修改这句', edit: '补充修改要求（可选）', submit: '填入输入框', cancel: '取消',
@@ -33,7 +32,7 @@ export const zh = {
   'request.stop': '停止文案剪辑任务：用 script_cut stop，taskId={id}。',
   'request.retry': '重试文案剪辑任务 taskId={id}，保留当前已发布版本。读取任务和上次错误，继续选段、render、自检和看图复核，成功后 publish。',
   'request.stop.trim': '停止口播去停顿任务：用 script_cut stop，taskId={id}。',
-  'request.retry.trim': '重试口播去停顿任务 taskId={id}，保留已发布版本。读取任务和上次错误，按原参数再次 trim；inspect 查看切点图，写明复核结果后 publish。',
+  'request.retry.trim': '口播去停顿已下线。不要对 taskId={id} 调用 trim。已发布版本仍可用 view 查看。',
 } satisfies Record<string, string>
 /** Keys owned by this plugin. */
 export type ScriptCutKey = keyof typeof zh
@@ -41,7 +40,6 @@ export type ScriptCutKey = keyof typeof zh
 export const en = {
   label: 'Choose actions from script', 'label.trim': 'Trim spoken pauses', close: 'Close',
   'mode.pick': 'Choose actions to match script', 'mode.trim': 'Trim spoken pauses',
-  'chip.draft.trim': 'Please remove only the spoken pauses from this video and keep the original audio.',
   upload: 'Choose one video first', oneVideo: 'Keep only one video',
   review: 'Review cut', open: 'Open review', 'open.trim': 'Open pause trim review', preview: 'Reference cut (deliverable)', original: 'Source', version: 'Version', current: 'Current version',
   compare: 'View earlier version', restore: 'Restore this version', modify: 'Modify sentence', edit: 'Additional changes (optional)', submit: 'Fill composer', cancel: 'Cancel',
@@ -72,7 +70,7 @@ export const en = {
   'request.stop': 'Stop the script cut with script_cut stop: taskId={id}.',
   'request.retry': 'Retry script cut taskId={id}, preserving published versions. Read the task and previous error, continue selection, render, checks and visual review, then publish.',
   'request.stop.trim': 'Stop the spoken-pause trim with script_cut stop: taskId={id}.',
-  'request.retry.trim': 'Retry spoken-pause trim taskId={id}, preserving published versions. Read the task and previous error, rerun trim with the recorded parameters, inspect the cut-point image, record the review, then publish.',
+  'request.retry.trim': 'Spoken-pause trim is retired. Do not call trim for taskId={id}. Published versions remain readable with view.',
 } satisfies Record<ScriptCutKey, string>
 declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { scriptCut: ScriptCutKey } }
 

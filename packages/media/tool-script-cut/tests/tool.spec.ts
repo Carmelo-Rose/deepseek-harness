@@ -56,11 +56,10 @@ describe('script_cut schema', () => {
 })
 
 describe('script_cut trim mode', () => {
-  it('creates an explicit trim task without a script or preparation job', async () => {
-    scriptCut.create.mockResolvedValue('trim-task')
+  it('rejects a new trim task before the runtime', async () => {
     const result = await execute({ action: 'create', mode: 'trim', sourcePath: 'D:/videos/take.mov' })
-    expect(result).toMatchObject({ isError: false, value: { taskId: 'trim-task', mode: 'trim' }, meta: { mode: 'trim' } })
-    expect(scriptCut.create).toHaveBeenCalledWith({ mode: 'trim', sourcePath: 'D:/videos/take.mov' }, agent, expect.any(AbortSignal))
+    expect(result).toMatchObject({ isError: true })
+    expect(scriptCut.create).not.toHaveBeenCalled()
     expect(scriptCut.prepare).not.toHaveBeenCalled()
   })
 
@@ -75,16 +74,13 @@ describe('script_cut trim mode', () => {
     expect(scriptCut.probe).toHaveBeenCalledWith('trim-task', 'script-cut-session', expect.any(AbortSignal))
   })
 
-  it('forwards the trim version fence and validated overrides', async () => {
-    scriptCut.trim.mockResolvedValue({ taskId: 'trim-task', jobId: 'job', directory: 'v1', candidateVersion: 1 })
+  it('rejects trim before the runtime, including previously valid overrides', async () => {
     const result = await execute({
       action: 'trim', taskId: 'trim-task', baseVersion: 0, retake: 'both',
       keep: '13.3-13.6,40-41.5', drop: '22.7-38.2', noiseDb: -25, pauseSeconds: 1.2,
     })
-    expect(result).toMatchObject({ isError: false, value: { candidateVersion: 1 } })
-    expect(scriptCut.trim).toHaveBeenCalledWith('trim-task', 0, {
-      retake: 'both', keep: '13.3-13.6,40-41.5', drop: '22.7-38.2', noiseDb: -25, pauseSeconds: 1.2,
-    }, agent)
+    expect(result).toMatchObject({ isError: true })
+    expect(scriptCut.trim).not.toHaveBeenCalled()
   })
 
   it.each([

@@ -226,10 +226,10 @@ it('accepts an unpublished trim task without media routes and keeps pick routes 
   expect(viewSchema.safeParse({ ...pending, mode: 'pick' }).success).toBe(false)
 })
 
-it('retries a failed trim using trim-specific review instructions', async () => {
+it('tells a failed trim retry that new trim calls are retired', async () => {
   const { send } = mount(undefined, undefined, { ...trimView, stage: 'failed' })
   fireEvent.click(await screen.findByRole<HTMLButtonElement>('button', { name: '重试' }))
-  await waitFor(() => { expect(send).toHaveBeenCalledWith(expect.stringContaining('重试口播去停顿任务'), false, undefined) })
-  expect(send.mock.calls[0]?.[0]).toContain('按原参数再次 trim')
-  expect(send.mock.calls[0]?.[0]).toContain('inspect 查看切点图')
+  await waitFor(() => { expect(send).toHaveBeenCalledWith(expect.stringContaining('口播去停顿已下线'), false, undefined) })
+  expect(send.mock.calls[0]?.[0]).toContain('不要对 taskId=')
+  expect(send.mock.calls[0]?.[0]).toContain('view 查看')
 })

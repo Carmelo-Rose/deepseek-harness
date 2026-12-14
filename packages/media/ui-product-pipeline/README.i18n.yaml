@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/media/ui-product-pipeline/README.md
 /:
-  en: d20aef7c339dd836
-  zh: f340418e0294efe7
+  en: d7270ef6eb71644e
+  zh: f70bac7a5290c3ad
 /deepseek-ai-dsh-ui-product-pipeline:
   en: d1146e5c744db13d
   zh: b40ad814f2904e20
 /deepseek-ai-dsh-ui-product-pipeline/summary:
-  en: 7b00a77ffeadbcd3
-  zh: 28e3065c166d4624
+  en: 408521b5890d8ff7
+  zh: 781316125b04d3e1
 /deepseek-ai-dsh-ui-product-pipeline/table-of-contents:
   en: 8028e7ee0ea3cc1d
   zh: dfc89fd32b4529ba
@@ -18,11 +18,11 @@
   en: fcff5a93c5fedf13
   zh: 081fa66af62b91b2
 /deepseek-ai-dsh-ui-product-pipeline/model-experience:
-  en: ecb94f6777f55f8c
-  zh: 82d9ea48e3a46af1
+  en: d580ee8a5d6e5c0a
+  zh: 5a0204b31fb3a414
 /deepseek-ai-dsh-ui-product-pipeline/model-experience/kv-cache-effect:
-  en: d8fc1e009c13e5e1
-  zh: 9d7778fe12068118
+  en: 5cfb4d610aec02a1
+  zh: 9705402d9a0de832
 /deepseek-ai-dsh-ui-product-pipeline/known-limitations-and-deferred-work:
   en: 08ad699339d55c7e
   zh: dfe6180b6b8d7077
