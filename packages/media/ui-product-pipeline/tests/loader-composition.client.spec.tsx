@@ -382,11 +382,15 @@ describe('real Loader composition', () => {
     await release.launch(action, controller.signal)
 
     expect(fetch).toHaveBeenCalledWith('/release-example.png', { mode: 'same-origin', signal: controller.signal })
-    expect(sessionStarts).toHaveBeenCalledWith(undefined, expect.objectContaining({
-      fresh: true,
-      prompt: expect.stringContaining('workflowId=release-template'),
-    }))
-    expect(sessionStarts.mock.calls[0]?.[1]).not.toHaveProperty('whenDraftExists')
+    expect(sessionStarts).toHaveBeenCalledWith(undefined, expect.objectContaining({ fresh: true }))
+    const invocation: unknown = sessionStarts.mock.calls[0]
+    if (!Array.isArray(invocation)) throw new Error('expected a startSession call')
+    const options: unknown = invocation[1]
+    if (typeof options !== 'object' || options === null || !('prompt' in options) || typeof options.prompt !== 'string') {
+      throw new Error('expected a release prompt')
+    }
+    expect(options.prompt).toContain('workflowId=release-template')
+    expect(options).not.toHaveProperty('whenDraftExists')
     expect(addAttachments).toHaveBeenCalledWith(['draft-fresh-session'])
     expect(draft).not.toHaveBeenCalled()
     expect(starts).not.toHaveBeenCalled()

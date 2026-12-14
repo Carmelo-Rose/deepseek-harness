@@ -9,6 +9,16 @@ import { noteText } from './notes.ts'
 import css from './ReleaseNotes.module.css'
 
 type Text = Translate<ReleaseNoteKey>
+
+/** jsdom leaves `matchMedia` unimplemented. A missing implementation is no preference. */
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch (error: unknown) {
+    if (error instanceof TypeError) return false
+    throw error
+  }
+}
 type ViewerProps = {
   demo: ReleaseDemo
   access: DemoAccess
@@ -29,7 +39,7 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
   const [expanded, expand] = useState(false)
   const [failed, fail] = useState(false)
   const [noPoster, hidePoster] = useState(false)
-  const [autoplay, setAutoplay] = useState(() => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  const [autoplay, setAutoplay] = useState(() => !prefersReducedMotion())
   const animatedImage = page.video.endsWith('.gif')
   const [playing, setPlaying] = useState(animatedImage && autoplay)
   useEffect(() => {
@@ -60,7 +70,7 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
   }
   const player = failed ? (
     <div className={css.demoBody}>
-      {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => hidePoster(true)} />}
+      {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => { hidePoster(true) }} />}
       <div className={css.toolbar}>
         <span role="status">{t('unavailable')}</span>
         <Button ref={retry} size="sm" variant="outline" onClick={() => {
@@ -73,24 +83,24 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
     </div>
   ) : (
     <div className={css.demoBody}>
-      <button ref={screen} type="button" className={css.screen} aria-label={expanded ? t('close') : t('enlarge')} onClick={() => resize(!expanded)}>
+      <button ref={screen} type="button" className={css.screen} aria-label={expanded ? t('close') : t('enlarge')} onClick={() => { resize(!expanded) }}>
         {animatedImage
-          ? <img className={css.media} src={playing ? page.video : page.poster} alt={label} onError={() => fail(true)} />
+          ? <img className={css.media} src={playing ? page.video : page.poster} alt={label} onError={() => { fail(true) }} />
           : <video className={css.media} ref={video} src={page.video} poster={page.poster}
-              autoPlay={autoplay} muted loop playsInline preload={autoplay ? 'auto' : 'none'}
-              onLoadedMetadata={event => { if (resume.current > 0) event.currentTarget.currentTime = resume.current }}
-              onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => fail(true)} />}
+            autoPlay={autoplay} muted loop playsInline preload={autoplay ? 'auto' : 'none'}
+            onLoadedMetadata={(event) => { if (resume.current > 0) event.currentTarget.currentTime = resume.current }}
+            onPlaying={() => { setPlaying(true) }} onPause={() => { setPlaying(false) }} onError={() => { fail(true) }} />}
       </button>
       <div className={css.toolbar}>
         <Button size="sm" onClick={toggle} icon={playing ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}>
           {playing ? t('pause') : t('play')}
         </Button>
-        {!expanded && <Button size="sm" onClick={() => resize(true)}>{t('enlarge')}</Button>}
+        {!expanded && <Button size="sm" onClick={() => { resize(true) }}>{t('enlarge')}</Button>}
       </div>
     </div>
   )
   return expanded ? (
-    <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={() => resize(false)}>
+    <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={() => { resize(false) }}>
       {player}
     </Modal>
   ) : player
@@ -112,7 +122,7 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
   useEffect(() => {
     if (!action) return
     let current = true
-    void access.available(action).then(available => {
+    void access.available(action).then((available) => {
       if (current) setAvailablePage(available ? page : undefined)
     }, () => {
       // A missing catalog only hides the action. The demo remains playable.
@@ -136,9 +146,9 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
       </div>
       {demo.pages.length > 1 && (
         <div className={css.pager}>
-          <Button size="sm" aria-label={t('previous')} disabled={busy || index === 0} onClick={() => move(index - 1)} icon={<IconChevronLeftOutlineRegular />} />
+          <Button size="sm" aria-label={t('previous')} disabled={busy || index === 0} onClick={() => { move(index - 1) }} icon={<IconChevronLeftOutlineRegular />} />
           <span>{index + 1} / {demo.pages.length}</span>
-          <Button size="sm" aria-label={t('next')} disabled={busy || index === demo.pages.length - 1} onClick={() => move(index + 1)} icon={<IconChevronRightOutlineRegular />} />
+          <Button size="sm" aria-label={t('next')} disabled={busy || index === demo.pages.length - 1} onClick={() => { move(index + 1) }} icon={<IconChevronRightOutlineRegular />} />
         </div>
       )}
       {error && <span role="alert">{t('launchFailed')}</span>}
@@ -165,7 +175,7 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
     </div>
   )
   return demo.mode === 'card' && history ? (
-    <aside className={css.card} aria-label={title} onKeyDown={event => {
+    <aside className={css.card} aria-label={title} onKeyDown={(event) => {
       if (event.key === 'Escape' && !event.repeat && !event.nativeEvent.isComposing
         && event.target instanceof Node && event.currentTarget.contains(event.target)) {
         event.preventDefault()

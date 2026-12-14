@@ -58,6 +58,7 @@
     "tests/generate-video-row.e2e.ts",
     "tests/product-pipeline-parameters.e2e.ts",
     "tests/product-pipeline-upload.e2e.ts",
+    "tests/release-media.e2e.ts",
     "tests/product-compliance-input.e2e.ts",
     "tests/product-compliance-folder.snapshot.ts",
     "tests/product-compliance-report.e2e.ts",

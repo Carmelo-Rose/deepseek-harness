@@ -7,7 +7,7 @@ import { attach, choose, decide, refresh, snapshot } from './release-review/revi
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'review-'))
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
   const p = project.parse({ date: '2026-12-14', base: 'a'.repeat(40), candidate: 'b'.repeat(40),
     layout: 'dialog', selected: false, items: [], log: [] })
   const topics: Topic[] = ['a', 'b', 'c'].map(id => ({ id, commit: p.candidate, title: id, access: 'Web',
@@ -19,7 +19,7 @@ function fixture() {
     const page = { id, title: { zh: id }, summary: { zh: 'summary' }, video: 'demo.mp4', poster: 'cover.jpg',
       action: { kind: 'example', templateId: 'cap', imageUrl: 'sample.jpg', parameters: { code: 'cap' } } }
     const entry = join(folder, 'announcement.json')
-    const write = () => save(entry, { date: p.date, mode: p.layout, pages: [page] })
+    const write = () => { save(entry, { date: p.date, mode: p.layout, pages: [page] }) }
     write()
     writeFileSync(join(media, page.video), '0000ftypdemo')
     for (const name of ['cover.jpg', 'sample.jpg']) writeFileSync(join(media, name), Buffer.from([255, 216, 255, 0]))
@@ -56,7 +56,7 @@ it('retains only the ordered selection, resumes the same decisions, and excludes
   expect(snapshot(restored, dir, 'export').entries).toEqual([])
 })
 
-it.each(['demo.mp4', 'cover.jpg', 'sample.jpg', 'copy', 'action', 'missing'])('invalidates only the edited item on %s', change => {
+it.each(['demo.mp4', 'cover.jpg', 'sample.jpg', 'copy', 'action', 'missing'])('invalidates only the edited item on %s', (change) => {
   const { p, topics, dir, take, preview } = fixture()
   choose(p, topics, ['a', 'b'])
   const changed = take('a')
@@ -70,24 +70,24 @@ it.each(['demo.mp4', 'cover.jpg', 'sample.jpg', 'copy', 'action', 'missing'])('i
   else if (change === 'missing') unlinkSync(join(changed.media, 'cover.jpg'))
   else writeFileSync(join(changed.media, change), 'replaced', { flag: 'a' })
   changed.write()
-  expect(() => decide(p, row, 'approve', old, '')).toThrow()
+  expect(() => { decide(p, row, 'approve', old, '') }).toThrow()
   expect(snapshot(p, dir, 'export').manifest.map(entry => entry.id)).toEqual(['b'])
   expect(row.state).toBe('pending')
 })
 
 it('refuses inaccessible topics, unsafe paths, approvals without a preview and interrupted work', () => {
   const { p, topics, dir, take } = fixture()
-  expect(() => choose(p, [{ ...topics[0]!, access: '' }], ['a'])).toThrow()
+  expect(() => { choose(p, [{ ...topics[0]!, access: '' }], ['a']) }).toThrow()
   choose(p, topics, ['a'])
   const row = p.items[0]!, current = take('a')
   current.page.video = '../raw.mp4'
   current.write()
-  expect(() => attach(p, row, current.folder)).toThrow()
+  expect(() => { attach(p, row, current.folder) }).toThrow()
   current.page.video = 'demo.mp4'
   current.write()
   attach(p, row, current.folder)
-  expect(() => decide(p, row, 'approve', row.identity!, '')).toThrow()
+  expect(() => { decide(p, row, 'approve', row.identity!, '') }).toThrow()
   row.state = 'recording'
-  expect(() => decide(p, row, 'skip', 'none', '')).toThrow()
+  expect(() => { decide(p, row, 'skip', 'none', '') }).toThrow()
   expect(snapshot(p, dir, 'export').entries).toEqual([])
 })

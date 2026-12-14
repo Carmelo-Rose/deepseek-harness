@@ -263,7 +263,7 @@ describe('ProductPipelineChip', () => {
     expect(submit).not.toHaveBeenCalled()
   })
 
-  it('opens a release example with its template pending and keeps the composer untouched', () => {
+  it('opens a release example with its template pending and keeps the composer untouched', async () => {
     let launch: Parameters<ProductPipelineChipProps['registerReleaseHandler']>[0] | undefined
     const registerReleaseHandler: ProductPipelineChipProps['registerReleaseHandler'] = (handler) => {
       launch = handler
@@ -280,7 +280,7 @@ describe('ProductPipelineChip', () => {
     })
 
     expect(panel()).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /年轻人群25-40/u })).toHaveProperty('checked', true)
+    expect(await screen.findByRole('radio', { name: /年轻人群25-40/u })).toHaveProperty('checked', true)
     expect(screen.getByText('示例图片和参数已放入输入框。生成前请选择货号目录，替换示例草稿前会再次确认。')).toBeTruthy()
     expect(setDraft).not.toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()

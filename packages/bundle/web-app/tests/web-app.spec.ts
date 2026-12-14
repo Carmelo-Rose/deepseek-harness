@@ -107,7 +107,7 @@ describe('web-app runtime glue', () => {
     onTestFinished(() => ctx.fiber.dispose())
     const { server } = fakeHttpServer()
     const resources: WebResource[] = []
-    server.registerFallback = fallback => {
+    server.registerFallback = (fallback) => {
       if (typeof fallback !== 'function') resources.push(fallback.resource)
       return () => {}
     }
@@ -115,7 +115,7 @@ describe('web-app runtime glue', () => {
     provideConnection(ctx)
     provideLoader(ctx)
     apply(ctx, new Config({ releaseMediaDir, openBrowser: false, printUrl: false, surfaceContext: false }))
-    await vi.waitFor(() => expect(resources).toHaveLength(1))
+    await vi.waitFor(() => { expect(resources).toHaveLength(1) })
     const resource = resources[0]
     if (!resource) throw new Error('Missing frontend resource')
     const response = await resource(new Request('http://localhost/release-media/2026-12-14/product-set/clip.mp4', {

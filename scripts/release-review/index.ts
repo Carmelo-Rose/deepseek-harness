@@ -56,7 +56,7 @@ function plan() {
 }
 
 function preview() {
-  const batch = update(p => {
+  const batch = update((p) => {
     if (p.candidate !== commit('HEAD')) throw Error('请在所选候选提交上启动预览')
     return snapshot(p, dir, 'preview')
   })
@@ -67,10 +67,10 @@ function preview() {
   child.stdout?.resume()
   child.stderr?.pipe(process.stderr)
   let ready = false
-  child.once('message', url => {
+  child.once('message', (url) => {
     try {
       if (typeof url !== 'string' || !/^http:\/\/127\.0\.0\.1:\d+\/\?token=\S+$/.test(url)) throw Error('预览地址无效')
-      update(p => {
+      update((p) => {
         for (const entry of batch.manifest) {
           const row = selected(p, entry.id)
           if (row.identity !== entry.digest) throw Error('预览启动期间内容发生变化')
@@ -86,7 +86,7 @@ function preview() {
       process.exitCode = 1
     }
   })
-  child.on('error', error => { console.error(error.message); process.exitCode = 1 })
+  child.on('error', (error) => { console.error(error.message); process.exitCode = 1 })
   child.once('exit', () => { if (!ready) process.exitCode = 1 })
   const stop = () => { if (child.connected) child.disconnect() }
   process.once('SIGINT', stop)
@@ -116,7 +116,8 @@ function produce(p: Project, item: Item) {
   const child = spawnSync(process.execPath, [join(root, 'apps/web/scripts/release-demo/index.ts'),
     ...flags, '--date', p.date, '--layout', p.layout, ...(!recut && mode === 'live' ? ['--live'] : [])],
   { cwd: root, encoding: 'utf8', windowsHide: true })
-  const path = /^公告草稿 (.+)$/m.exec(child.stdout ?? '')?.[1]
+  const matched = /^公告草稿 (.+)$/m.exec(child.stdout)
+  const path = matched === null ? undefined : matched[1]
   if (child.status !== 0 || !path) {
     console.error(child.stdout, child.stderr)
     if (mode !== 'live' || recut) {

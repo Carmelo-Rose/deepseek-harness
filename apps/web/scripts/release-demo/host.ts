@@ -63,9 +63,9 @@ export async function withHost(run: string, options: Options, visit: (url: strin
     const url = await new Promise<string>((resolve, reject) => {
       const timeout = setTimeout(() => reject(Error('隔离 Web 启动超时')), 90_000)
       const finish = () => clearTimeout(timeout)
-      child.once('error', error => { finish(); reject(error) })
-      child.once('exit', code => { finish(); reject(Error('隔离 Web 提前退出，检查本机 Web 构建和插件配置。退出码 ' + String(code))) })
-      lines.on('line', line => {
+      child.once('error', (error) => { finish(); reject(error) })
+      child.once('exit', (code) => { finish(); reject(Error('隔离 Web 提前退出，检查本机 Web 构建和插件配置。退出码 ' + String(code))) })
+      lines.on('line', (line) => {
         const address = /^dsh web: (http:\/\/127\.0\.0\.1:\d+\/\?token=\S+)$/.exec(line)?.[1]
         if (address) { finish(); resolve(address) }
       })

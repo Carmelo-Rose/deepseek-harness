@@ -24,7 +24,7 @@ async function showResults(page: Page, source: string, run: string, files: Recei
       await writeFile(dest, bytes)
     }
   }
-  await page.evaluate(async items => {
+  await page.evaluate(async (items) => {
     const panel = document.createElement('section')
     panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f0f3f8;color:#142139;display:flex;gap:22px;padding:68px 48px 115px;align-items:stretch'
     for (const { label, src } of items) {

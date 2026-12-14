@@ -136,7 +136,7 @@ it('pages manually, keeps actions on failure and replays a closed release from h
   expect(document.querySelector('video')).toBeNull()
   fireEvent.click(screen.getByText(zh.watch))
   fireEvent.click(await screen.findByText(zh.tryNow))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   expect(launch).toHaveBeenCalledWith({ kind: 'open' }, expect.any(AbortSignal))
 })
 

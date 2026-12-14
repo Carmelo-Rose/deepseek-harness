@@ -22,7 +22,7 @@ export function log(p: Project, row: Item, event: string, reason = '', snapshot?
 export function choose(p: Project, topics: Topic[], ids: string[]) {
   if (new Set(ids).size !== ids.length) throw Error('选题不能重复')
   if (p.items.some(item => item.state === 'recording')) throw Error('请先处理尚未结束的录制')
-  const selected = ids.map(id => {
+  const selected = ids.map((id) => {
     const topic = topics.find(t => t.id === id)
     if (!topic?.access.trim()) throw Error(id + ' 缺少目标用户可用的证据')
     if (topic.paid !== (topic.mode === 'live')) throw Error('只有实录可以声明模型费用，实录必须明确标记费用')
@@ -107,7 +107,7 @@ export function snapshot(p: Project, dir: string, purpose: 'preview' | 'export')
   if (!p.selected) throw Error('尚未确认选题')
   const folder = mkdtempSync(join(dir, '.building-'))
   const pages: Snapshot['page'][] = []
-  const manifest: { id: string, digest: string }[] = []
+  const manifest: { id: string; digest: string }[] = []
   const omitted: string[] = []
   for (const row of p.items) {
     const { current } = refresh(p, row)

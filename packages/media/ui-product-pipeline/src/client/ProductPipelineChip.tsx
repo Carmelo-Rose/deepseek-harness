@@ -426,8 +426,6 @@ export function ProductPipelineChip({
               ? releaseRequest.templateId : workflowId,
             parameterPageEnabled,
           }}
-          releaseSelection={releaseRequest?.kind === 'template' || releaseRequest?.kind === 'example'
-            ? { templateId: releaseRequest.templateId, range: releaseRequest.range } : undefined}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
           browseRootLabels={browseRootLabels}

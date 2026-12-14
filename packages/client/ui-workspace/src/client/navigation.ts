@@ -97,7 +97,10 @@ export interface UiWorkspace {
    * @returns the selected Session id, or undefined when another navigation supersedes this request.
    * @throws when creation or draft initialization fails.
    */
-  startSession(workspaceId: WorkspaceId | undefined, options: StartSessionOptions & { readonly fresh: true }): Promise<SessionId | undefined>
+  startSession(
+    workspaceId: WorkspaceId | undefined,
+    options: StartSessionOptions & { readonly fresh: true },
+  ): Promise<SessionId | undefined>
   /**
    * Start a Workspace conversation with the ordinary blank-reuse behavior.
    * @param workspaceId - explicit target; absent inherits the current or most recent Workspace.
@@ -378,7 +381,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     })
   }
 
-  startSession(workspaceId: WorkspaceId | undefined, options: StartSessionOptions & { readonly fresh: true }): Promise<SessionId | undefined>
+  startSession(
+    workspaceId: WorkspaceId | undefined,
+    options: StartSessionOptions & { readonly fresh: true },
+  ): Promise<SessionId | undefined>
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void
   startSession(
     workspaceId?: WorkspaceId,
@@ -448,7 +454,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         throw new Error(message)
       }
       navigation ??= this.beginNavigation(manualStart)
-      if (navigation.aborted || this.manualStart !== manualStart) return undefined
+      const superseded = (signal: AbortSignal): boolean => signal.aborted || this.manualStart !== manualStart
+      if (superseded(navigation)) return undefined
 
       let sessionId: SessionId
       try {
@@ -504,7 +511,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   private waitForCatalogsReady(navigation: AbortSignal): Promise<boolean> {
     if (navigation.aborted) return Promise.resolve(false)
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       let settled = false
       const disposers = new Set<() => void>()
       const finish = (ready: boolean): void => {

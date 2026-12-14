@@ -4,6 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { TypertRemoteContribution, TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
 import type {
@@ -54,7 +55,10 @@ async function fetchExampleImage(imageUrl: string, signal?: AbortSignal): Promis
   const byExtension: Readonly<Record<string, string>> = {
     gif: 'image/gif', jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
   }
-  const type = blob.type || byExtension[extension ?? '']
+  // A generic type does not identify the image; the same-origin extension does.
+  const declared = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  const generic = declared === '' || declared === 'text/plain' || declared === 'application/octet-stream'
+  const type = generic ? byExtension[extension ?? ''] : declared
   if (type === undefined || !EXAMPLE_IMAGE_TYPES.has(type)) {
     throw new Error('product-pipeline: example image must be PNG, JPEG, WebP, or GIF')
   }
@@ -253,6 +257,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   const releaseHandlers = new Map<SessionId, (request: ProductPipelineReleaseRequest) => void>()
   const pendingReleaseRequests = new Map<SessionId, ProductPipelineReleaseRequest>()
   let releaseServiceDisposed = false
+  const releaseEntryActive = (): boolean => !releaseServiceDisposed
   const registerReleaseHandler = (sessionId: SessionId, handler: (request: ProductPipelineReleaseRequest) => void): (() => void) => {
     releaseHandlers.set(sessionId, handler)
     const pending = pendingReleaseRequests.get(sessionId)
@@ -301,7 +306,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       if (action.kind === 'open') return true
       try {
         const selected = await templateForReleaseAction(action)
-        return !releaseServiceDisposed && selected !== undefined
+        return releaseEntryActive() && selected !== undefined
       } catch {
         return false
       }

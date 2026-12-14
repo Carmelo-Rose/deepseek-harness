@@ -104,12 +104,14 @@ export function inspect(p: Project, row: Item): Snapshot {
     const stat = lstatSync(path)
     if (!stat.isFile() || stat.size === 0) throw Error('素材为空或不是普通文件 ' + name)
     const data = readFileSync(path)
-    const valid = name.endsWith('.mp4') ? data.toString('ascii', 4, 8) === 'ftyp'
-      : name.endsWith('.webm') ? data.subarray(0, 4).toString('hex') === '1a45dfa3'
-      : name.endsWith('.gif') ? /^GIF8[79]a/.test(data.toString('ascii', 0, 6))
-      : name.endsWith('.png') ? data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
-      : name.endsWith('.webp') ? data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP'
-      : data[0] === 255 && data[1] === 216 && data[2] === 255
+    let valid = false
+    if (name.endsWith('.mp4')) valid = data.toString('ascii', 4, 8) === 'ftyp'
+    else if (name.endsWith('.webm')) valid = data.subarray(0, 4).toString('hex') === '1a45dfa3'
+    else if (name.endsWith('.gif')) valid = /^GIF8[79]a/.test(data.toString('ascii', 0, 6))
+    else if (name.endsWith('.png')) valid = data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
+    else if (name.endsWith('.webp')) {
+      valid = data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP'
+    } else valid = data[0] === 255 && data[1] === 216 && data[2] === 255
     if (!valid) throw Error('素材格式与文件名不符 ' + name)
     files[name] = sha256(data)
   }

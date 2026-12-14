@@ -277,7 +277,7 @@ export function ReleaseNotesOverlay({
                   </div>
                   <NoteItems note={latestNote} language={language} t={t} />
                   {demos?.releases.has(latestNote.id) && (
-                    <Button size="sm" variant="outline" onClick={() => setReplay(latestNote.id)}>{t('watch')}</Button>
+                    <Button size="sm" variant="outline" onClick={() => { setReplay(latestNote.id) }}>{t('watch')}</Button>
                   )}
                 </section>
                 {visible.length > 1 && (
@@ -285,7 +285,7 @@ export function ReleaseNotesOverlay({
                     <h3 className={css.historyHeading}>{t('historyHeading')}</h3>
                     {visible.slice(1).map(note => (
                       <HistoryDay key={note.id} note={note} language={language} t={t}
-                        replay={demos?.releases.has(note.id) ? () => setReplay(note.id) : undefined} />
+                        replay={demos?.releases.has(note.id) ? () => { setReplay(note.id) } : undefined} />
                     ))}
                   </section>
                 )}
@@ -302,12 +302,7 @@ export function ReleaseNotesOverlay({
  * @param props - shared viewing state and localized chrome.
  * @returns the changelog button.
  */
-export function ReleaseNotesRow({ actions, t, settings, closeSettings }: RowProps) {
-  useEffect(() => {
-    if (!settings) return
-    settings.close = closeSettings
-    return () => { if (settings.close === closeSettings) settings.close = undefined }
-  }, [settings, closeSettings])
+export function ReleaseNotesRow({ actions, t }: RowProps) {
   return (
     <div className={css.row}>
       <button type="button" className={css.entry} onClick={actions.openHistory}>{t('entry')}</button>

@@ -10,7 +10,7 @@ export const product = {
   range: 'all', parameters: { code: '', brand: '', name: '', material: '', size: '' },
 }
 export const viewport = { width: 1280, height: 800 }
-export type Mode = { kind: 'draft' } | { kind: 'live' } | { kind: 'reuse', source: string }
+export type Mode = { kind: 'draft' } | { kind: 'live' } | { kind: 'reuse'; source: string }
 export function options(args: string[]) {
   const { values } = parseArgs({ args, options: {
     date: { type: 'string' }, layout: { type: 'string', default: 'card' },
@@ -36,7 +36,7 @@ export const digest = (data: Buffer) => createHash('sha256').update(data).digest
 export async function originals(directory: string) {
   const names = (await readdir(directory)).sort()
   if (!names.length) throw Error('缺少商品原图')
-  return Promise.all(names.map(async name => {
+  return Promise.all(names.map(async (name) => {
     const file = join(directory, name)
     if (!/\.(jpe?g|png)$/i.test(name) || !(await lstat(file)).isFile()) throw Error('原图目录只能包含普通 JPG 或 PNG 文件')
     return { name, hash: digest(await readFile(file)) }
@@ -49,16 +49,22 @@ export async function fingerprint(directory: string, prompt: string) {
   return { product, template, prompt, inputs: await originals(directory) }
 }
 export type Fingerprint = Awaited<ReturnType<typeof fingerprint>>
-export interface Receipt { path: string, sha256: string }
+export interface Receipt { path: string; sha256: string }
 interface ProductJob {
   id: string
   status: string
   request: {
-    relativePath: string, workflowId: string, range?: string, mainBackend: string,
-    onlyMain?: string[], onlySlots?: string[], retryMain?: boolean, parameters?: unknown
+    relativePath: string
+    workflowId: string
+    range?: string
+    mainBackend: string
+    onlyMain?: string[]
+    onlySlots?: string[]
+    retryMain?: boolean
+    parameters?: unknown
   }
   sourceManifest: Fingerprint['inputs']
-  settled?: { jobId: string, overall: string, relativePath: string, publishedFiles: string[] }
+  settled?: { jobId: string; overall: string; relativePath: string; publishedFiles: string[] }
   published: Receipt[]
   cloudConfig: { model: string }
 }
@@ -68,7 +74,8 @@ export function matchJob(job: ProductJob, key: Fingerprint, id: string): Receipt
   if (!/^product-set-[a-f0-9-]+$/.test(id) || job?.id !== id || job.status !== 'completed'
     || job.settled?.overall !== 'succeeded' || job.settled.jobId !== id || job.settled.relativePath !== product.code
     || request?.relativePath !== product.code || request.workflowId !== product.template || (request.range ?? 'all') !== product.range
-    || request.onlyMain || request.onlySlots || request.retryMain || !isDeepStrictEqual(request.parameters ?? product.parameters, product.parameters)
+    || request.onlyMain || request.onlySlots || request.retryMain
+    || !isDeepStrictEqual(request.parameters ?? product.parameters, product.parameters)
     || !Array.isArray(sources) || !key.inputs.length || sources.length !== key.inputs.length
     || !key.inputs.every(input => sources.some(source => isDeepStrictEqual(input, source)))) {
     throw Error('任务未全部完成，或货号、原图、模板、参数与本次操作不符')

@@ -7,6 +7,31 @@ import { expect, it } from 'vitest'
 import { root } from '../scripts/release-demo/recipe.ts'
 
 const exec = promisify(execFile)
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function eventTargets(value: unknown): unknown[] {
+  if (!isRecord(value) || !Array.isArray(value.events)) throw new Error('timeline is missing events')
+  const targets: unknown[] = []
+  for (const event of value.events) {
+    const item: unknown = event
+    targets.push(isRecord(item) ? item.target : undefined)
+  }
+  return targets
+}
+
+function announcementPage(value: unknown): { date: string; id: string; video: string; poster: string } {
+  if (!isRecord(value) || typeof value.date !== 'string' || !Array.isArray(value.pages)) {
+    throw new Error('announcement is missing pages')
+  }
+  const page: unknown = value.pages[0]
+  if (!isRecord(page) || typeof page.id !== 'string' || typeof page.video !== 'string' || typeof page.poster !== 'string') {
+    throw new Error('announcement page is missing media')
+  }
+  return { date: value.date, id: page.id, video: page.video, poster: page.poster }
+}
 it.skipIf(process.env.DSH_RECORD_DEMO_E2E !== '1')('records an isolated draft and recuts without overwriting its review', async () => {
   const script = join(root, 'apps/web/scripts/release-demo/index.ts')
   const record = async (...args: string[]) => {
@@ -21,15 +46,17 @@ it.skipIf(process.env.DSH_RECORD_DEMO_E2E !== '1')('records an isolated draft an
     throw Error('unexpected recording directory')
   }
   try {
-    const read = async (file: string) => JSON.parse(await readFile(file, 'utf8'))
+    const read = async (file: string): Promise<unknown> => {
+      const parsed: unknown = JSON.parse(await readFile(file, 'utf8'))
+      return parsed
+    }
     const timeline = await read(join(run, 'timeline.json'))
-    expect(timeline.events.map((event: { target?: string }) => event.target)).not.toContain('发送消息')
+    expect(eventTargets(timeline)).not.toContain('发送消息')
     const second = await record('--recut', run, '--speed', '1.25')
     expect(second).not.toBe(review)
     for (const dir of [review, second]) {
-      const entry = await read(join(dir, 'announcement.json'))
-      const page = entry.pages[0]
-      const folder = join(dir, 'release-media', entry.date, page.id)
+      const page = announcementPage(await read(join(dir, 'announcement.json')))
+      const folder = join(dir, 'release-media', page.date, page.id)
       expect((await readFile(join(folder, page.video))).toString('ascii', 4, 8)).toBe('ftyp')
       expect((await readFile(join(folder, page.poster))).readUInt16BE(0)).toBe(0xffd8)
       expect(await read(join(dir, 'review.json'))).toMatchObject({ status: 'pending', recording: 'draft' })

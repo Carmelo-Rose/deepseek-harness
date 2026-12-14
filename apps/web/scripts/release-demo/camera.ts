@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { digest, viewport } from './recipe.ts'
 
-export interface Shot { start: number, title: string, zoom: number, x: number, y: number }
+export interface Shot { start: number; title: string; zoom: number; x: number; y: number }
 export interface Timeline {
   shots: Shot[]
-  frames: { time: number, name: string, sha256?: string }[]
-  events: { time: number, action: string, x: number, y: number, target?: string }[]
+  frames: { time: number; name: string; sha256?: string }[]
+  events: { time: number; action: string; x: number; y: number; target?: string }[]
   end: number
   poster: number
-  cut?: { from: number, to: number }
+  cut?: { from: number; to: number }
 }
 
 /** Times are monotonic milliseconds since recording started. Coordinates are viewport CSS pixels. */
@@ -26,7 +26,7 @@ export async function camera(page: Page, run: string) {
     cursor.style.cssText = 'position:fixed;pointer-events:none;left:845px;top:535px;z-index:2147483647'
     cursor.innerHTML = '<svg width="28" height="34" viewBox="0 0 30 35" style="filter:drop-shadow(0 2px 2px #16223555)"><path fill="#162235" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M2 2L4 28L11 21L17 33L23 30L17 18L28 18Z"/></svg>'
     document.body.append(cursor)
-    document.addEventListener('pointermove', e => {
+    document.addEventListener('pointermove', (e) => {
       cursor.style.left = e.clientX + 'px'
       cursor.style.top = e.clientY + 'px'
     }, true)
@@ -43,7 +43,7 @@ export async function camera(page: Page, run: string) {
   let failure: unknown
   const pending = new Set<Promise<void>>()
   let stopped = false
-  session.on('Page.screencastFrame', event => {
+  session.on('Page.screencastFrame', (event) => {
     if (stopped) return
     const name = String(timeline.frames.length).padStart(7, '0') + '.jpg'
     const data = Buffer.from(event.data, 'base64')

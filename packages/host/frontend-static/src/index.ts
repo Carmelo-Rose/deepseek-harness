@@ -113,7 +113,13 @@ function byteStream(nodeStream: ReturnType<typeof createReadStream>): ReadableSt
     async pull(controller) {
       const next = await iterator.next()
       if (next.done) controller.close()
-      else controller.enqueue(new Uint8Array(next.value))
+      else {
+        const chunk: unknown = next.value
+        if (!(chunk instanceof Uint8Array)) throw new Error('frontend-static: media chunk is not bytes')
+        const copy = new Uint8Array(chunk.byteLength)
+        copy.set(chunk)
+        controller.enqueue(copy)
+      }
     },
     cancel() { nodeStream.destroy() },
   })

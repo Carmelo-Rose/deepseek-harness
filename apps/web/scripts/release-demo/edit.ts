@@ -43,7 +43,7 @@ async function ffmpeg(cwd: string, args: string[], frames?: string[], originals?
   const child = spawn('ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...args],
     { cwd, windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] })
   let message = ''
-  child.stderr.setEncoding('utf8').on('data', chunk => { message = (message + String(chunk)).slice(-1600) })
+  child.stderr.setEncoding('utf8').on('data', (chunk) => { message = (message + String(chunk)).slice(-1600) })
   child.stdin.on('error', () => {})
   const done = once(child, 'close').catch((error: Error) => { message = error.message; return [1] })
   try {
@@ -60,7 +60,7 @@ async function ffmpeg(cwd: string, args: string[], frames?: string[], originals?
         }
         if (child.stdin.destroyed) break
         if (!child.stdin.write(image)) {
-          await new Promise<void>(resolve => {
+          await new Promise<void>((resolve) => {
             const resume = () => {
               child.stdin.off('drain', resume)
               child.stdin.off('close', resume)
