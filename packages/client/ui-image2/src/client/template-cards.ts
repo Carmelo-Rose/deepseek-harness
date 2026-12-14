@@ -5,7 +5,8 @@ import type {
   Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import {
-  IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode, type Image2TemplateOperation,
+  IMAGE2_LEADING_TEMPLATE_IDS, IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode,
+  type Image2TemplateOperation,
 } from './templates.ts'
 
 /**
@@ -81,11 +82,13 @@ function savedCard(item: Image2SavedTemplate): Image2TemplateCard {
 }
 
 /**
- * The whole track in display order: the cards the reader arranged, in the order
- * the arrangement names, then everything it does not name — this build's
- * templates in declared order, then saved ones newest first. An id the
- * arrangement names but no card answers to (a retired built-in, a deleted
- * template) contributes nothing, so a stale arrangement never leaves a gap.
+ * The whole track in display order. Split layers, transparent background, and
+ * batch logo editing lead, in that order, ahead of any stored arrangement and
+ * ahead of templates the reader saved. The arrangement then names the remaining
+ * cards, and everything it does not name follows: this build's other templates
+ * in declared order, then saved ones newest first. A leading card the
+ * arrangement also names is not repeated. An id no card answers to contributes
+ * nothing, so a stale arrangement never leaves a gap.
  * @param input - the saved templates, the stored arrangement, and the dictionary.
  * @returns the cards to render, in order.
  */
@@ -98,12 +101,14 @@ export function image2TemplateCards(input: {
   const byId = new Map(natural.map(card => [card.id, card]))
   const arranged: Image2TemplateCard[] = []
   const placed = new Set<string>()
-  for (const id of input.order) {
+  const take = (id: string): void => {
     const card = byId.get(id)
-    if (card === undefined || placed.has(id)) continue
+    if (card === undefined || placed.has(id)) return
     arranged.push(card)
     placed.add(id)
   }
+  for (const id of IMAGE2_LEADING_TEMPLATE_IDS) take(id)
+  for (const id of input.order) take(id)
   return Object.freeze([...arranged, ...natural.filter(card => !placed.has(card.id))])
 }
 
@@ -111,8 +116,7 @@ export function image2TemplateCards(input: {
  * Put one just-saved template at the front of a stored arrangement.
  * Ids the arrangement already names keep their relative order. An id that
  * was already named moves to the front instead of being repeated. The display
- * order renders arranged ids before everything they omit, so this places the
- * new card ahead of this build's templates without reshuffling the rest.
+ * order still draws the leading built-ins before this id.
  * @param order - the arrangement the Host last stored.
  * @param id - the template that was just saved.
  * @returns the arrangement to store. The same array when `id` is already first.

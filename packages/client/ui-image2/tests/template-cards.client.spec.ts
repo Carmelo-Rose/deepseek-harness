@@ -13,7 +13,7 @@ import { zh } from '../src/client/locales.ts'
 import {
   image2TemplateCard, image2TemplateCards, moveImage2TemplateCard, placeImage2TemplateFirst,
 } from '../src/client/template-cards.ts'
-import { IMAGE2_TEMPLATE_IDS, IMAGE2_TEMPLATES } from '../src/client/templates.ts'
+import { IMAGE2_LEADING_TEMPLATE_IDS, IMAGE2_TEMPLATE_IDS, IMAGE2_TEMPLATES } from '../src/client/templates.ts'
 
 const t = makeTranslate(zh)
 
@@ -28,6 +28,10 @@ const saved = (id: string, title: string, over: Partial<Image2SavedTemplate> = {
 describe('built-in inspiration catalog', () => {
   it('uses the host prompt and the Chinese card title for every built-in id', () => {
     expect(IMAGE2_TEMPLATE_IDS).toEqual(IMAGE2_BUILTIN_INSPIRATION.map(item => item.id))
+    expect(IMAGE2_TEMPLATE_IDS.slice(0, 3)).toEqual([...IMAGE2_LEADING_TEMPLATE_IDS])
+    expect([...IMAGE2_TEMPLATE_IDS].slice(3)).toEqual([
+      'tpl-ecommerce', 'tpl-replace-product', 'tpl-design-to-photo', 'tpl-ref-gen', 'tpl-viral-hero', 'tpl-scarf-fold',
+    ])
     const removed = ['tpl-night-flash', 'tpl-mid-century', 'tpl-triptych'] as const
     expect(IMAGE2_TEMPLATE_IDS).not.toEqual(expect.arrayContaining([...removed]))
     expect(IMAGE2_BUILTIN_INSPIRATION.map(item => item.name)).not.toEqual(expect.arrayContaining([
@@ -46,16 +50,39 @@ describe('image2TemplateCards', () => {
   it('lists this build first, then saved templates, when nothing was arranged', () => {
     const cards = image2TemplateCards({ saved: [saved('s1', '我的一号')], order: [], t })
     expect(cards.map(card => card.id)).toEqual([...IMAGE2_TEMPLATE_IDS, 's1'])
-    expect(cards[0]).toMatchObject({ kind: 'builtin', title: '批量 Logo 处理' })
-    expect(cards[1]).toMatchObject({ kind: 'builtin', title: '电商详情页' })
-    expect(cards.slice(0, 4).map(card => card.id)).toEqual([
-      'tpl-miniso-logo', 'tpl-ecommerce', 'tpl-transparent', 'tpl-split-layers',
+    expect(cards.slice(0, 3).map(card => card.id)).toEqual([
+      'tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo',
     ])
-    expect(cards[3]).toMatchObject({
+    expect(cards[0]).toMatchObject({
       kind: 'builtin', title: '拆分图层', prompt: IMAGE2_LAYER_SPLIT_INSTRUCTION, operation: 'split-layers',
     })
-    expect(cards[3]?.thumbnail).toMatch(/^data:image\/svg\+xml,/)
+    expect(cards[0]?.thumbnail).toMatch(/^data:image\/svg\+xml,/)
+    expect(cards[1]).toMatchObject({ kind: 'builtin', title: '透明背景' })
+    expect(cards[2]).toMatchObject({ kind: 'builtin', title: '批量 Logo 处理' })
+    expect(cards[3]).toMatchObject({ kind: 'builtin', title: '电商详情页' })
     expect(cards.at(-1)).toMatchObject({ kind: 'saved', title: '我的一号', prompt: '我的一号 的提示词' })
+  })
+
+  it('draws the leading built-ins before a stored order and leaves saved cards behind them', () => {
+    const cards = image2TemplateCards({
+      saved: [saved('s-old', '旧的', { createdAt: 1 }), saved('s-new', '新的', { createdAt: 2 })],
+      order: ['s-new', 'tpl-viral-hero', 'tpl-ecommerce', 'tpl-miniso-logo', 'tpl-transparent', 'tpl-split-layers'],
+      t,
+    })
+    const ids = cards.map(card => card.id)
+    expect(ids.slice(0, 3)).toEqual(['tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo'])
+    expect(ids.filter(id => id === 'tpl-split-layers')).toEqual(['tpl-split-layers'])
+    expect(ids.filter(id => id === 'tpl-transparent')).toEqual(['tpl-transparent'])
+    expect(ids.filter(id => id === 'tpl-miniso-logo')).toEqual(['tpl-miniso-logo'])
+    expect(ids.slice(3, 6)).toEqual(['s-new', 'tpl-viral-hero', 'tpl-ecommerce'])
+    expect(ids.filter(id => id === 's-new' || id === 's-old').slice(0, 1)).toEqual(['s-new'])
+    expect(ids.indexOf('s-new')).toBeGreaterThan(2)
+    expect(ids.filter(id => [
+      'tpl-replace-product', 'tpl-design-to-photo', 'tpl-ref-gen', 'tpl-scarf-fold',
+    ].includes(id))).toEqual([
+      'tpl-replace-product', 'tpl-design-to-photo', 'tpl-ref-gen', 'tpl-scarf-fold',
+    ])
+    expect(ids.at(-1)).toBe('s-old')
   })
 
   it('puts the arranged cards first and keeps the rest in their natural order', () => {
@@ -64,7 +91,9 @@ describe('image2TemplateCards', () => {
       order: ['s1', 'tpl-scarf-fold'],
       t,
     })
-    expect(cards.slice(0, 2).map(card => card.id)).toEqual(['s1', 'tpl-scarf-fold'])
+    expect(cards.slice(0, 5).map(card => card.id)).toEqual([
+      'tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo', 's1', 'tpl-scarf-fold',
+    ])
     expect(cards.map(card => card.id).filter(id => id === 'tpl-scarf-fold')).toHaveLength(1)
     expect(cards).toHaveLength(IMAGE2_TEMPLATE_IDS.length + 1)
   })
@@ -75,12 +104,14 @@ describe('image2TemplateCards', () => {
       order: ['tpl-gone', 'tpl-scarf-fold', 'tpl-scarf-fold'],
       t,
     })
-    expect(cards[0]?.id).toBe('tpl-scarf-fold')
+    expect(cards.slice(0, 4).map(card => card.id)).toEqual([
+      'tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo', 'tpl-scarf-fold',
+    ])
     expect(cards).toHaveLength(IMAGE2_TEMPLATE_IDS.length)
   })
 
   it('carries the settings a saved card reproduces', () => {
-    const [card] = image2TemplateCards({
+    const cards = image2TemplateCards({
       saved: [saved('s1', '带参数', {
         model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
         aspectRatio: '16:9',
@@ -95,6 +126,10 @@ describe('image2TemplateCards', () => {
       order: ['s1'],
       t,
     })
+    const card = cards.find(item => item.id === 's1')
+    expect(cards.slice(0, 3).map(item => item.id)).toEqual([
+      'tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo',
+    ])
     expect(card).toMatchObject({
       kind: 'saved',
       model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', effort: 'high' },
@@ -144,8 +179,10 @@ describe('placeImage2TemplateFirst', () => {
       order: next,
       t,
     })
-    expect(cards[0]).toMatchObject({ id: 's2', kind: 'saved', title: '新的' })
-    expect(cards[0]?.id).not.toBe(IMAGE2_TEMPLATE_IDS[0])
+    expect(cards.slice(0, 4).map(card => card.id)).toEqual([
+      'tpl-split-layers', 'tpl-transparent', 'tpl-miniso-logo', 's2',
+    ])
+    expect(cards[3]).toMatchObject({ id: 's2', kind: 'saved', title: '新的' })
     expect(cards.map(card => card.id).filter(id => previous.includes(id))).toEqual(previous)
     expect(cards.find(card => card.id === 's2')?.description).toBeUndefined()
   })

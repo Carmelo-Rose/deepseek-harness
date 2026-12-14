@@ -1251,9 +1251,10 @@ export interface Image2SavedTemplate {
 /**
  * Reader-arranged order of the template track, holding both built-in template
  * ids (owned by the Web client) and {@link Image2SavedTemplateId}s. The Host
- * stores the arrangement without interpreting it: an id the client no longer
- * knows is ignored on read, and a template absent from the list is shown after
- * the ones that are in it. Empty until the reader drags a card.
+ * stores the arrangement without interpreting it. The Web client draws
+ * `tpl-split-layers`, `tpl-transparent`, and `tpl-miniso-logo` before this
+ * list, skips an id it no longer knows, and shows a template this list omits
+ * after the ones it names. Empty until the reader drags a card.
  */
 export interface Image2TemplateOrder {
   readonly ids: readonly string[]
