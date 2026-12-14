@@ -39,6 +39,8 @@ export const remoteDefaultResponses: RemoteTable = {
     'web/listProviders': ok({ search: [], fetch: [] }),
     // ui-permission-presets `PermissionCatalogDirectory` on its first read for a connection generation.
     'permissionPresets/catalog': ok({ options: [] }),
+    // ui-media-library `refreshLibraryCache()` at apply and on `connection/reset`.
+    'mediaLibrary/list': ok({ items: [], total: 0, counts: { all: 0, favorites: 0, subjects: 0, uploads: 0, outputs: 0, byCollection: {} } }),
     // ui-settings-account refreshes details after a stored-grant snapshot.
     'account/getProfile': ok(null),
     'account/getBalance': ok(null),
