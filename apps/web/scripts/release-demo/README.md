@@ -38,4 +38,4 @@ Put `--recut` first. It uses a completed take's frames and timeline to produce a
 
 - Each take retains `raw.mp4`, `frames/`, `timeline.json`, `request.json` and, for generated results, `result.json` and `output/`. Keep raw footage, sessions, host credentials and local paths private. Never upload the whole take.
 - Each completed `review-*/release-media/<date>/product-set/` contains a silent MP4 and JPEG poster. The review directory holds one draft announcement entry in `announcement.json` and duration, mode and checksums in `review.json`. Interrupted captures and failed edits leave ineligible working files. Check the existing job before repeating an interrupted paid submission.
-- Use only isolated previews before review. Inspect captions, image provenance, privacy, loop boundaries and legibility at card size. The command does not edit production announcements, upload assets or grant release approval.
+- Use only isolated previews before review. Inspect captions, image source, privacy, loop boundaries and legibility at card size. The command does not edit production announcements, upload assets or grant release approval.

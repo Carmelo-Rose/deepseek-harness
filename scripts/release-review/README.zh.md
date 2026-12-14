@@ -23,7 +23,7 @@ pnpm demo:review layout PROJECT dialog
 商品套图操作示例使用如下选题。把提交号替换为对应的完整 SHA，并填写具体可用范围。其他功能使用独立 ID 和 `manual`，按确认的步骤制作后导入。需要真实模型调用时选择 `live` 并标明 `paid: true`，复用选 `reuse`。
 
 ```json
-{"id":"product-set","commit":"REPLACE_WITH_40_HEX_SHA","title":"商品套图","access":"已启用商品套图的 Web 工作区","reason":"一次填入三类图片需求","steps":["选择货号","预览模板","填入需求"],"mode":"draft","paid":false,"entry":"打开商品套图","recipe":"product-set","estimate":"约 14 秒"}
+{"id":"product-set","commit":"REPLACE_WITH_40_HEX_SHA","title":"Product sets","access":"Web workspaces with product sets enabled","reason":"Prepare three image types together","steps":["Select a product","Preview a template","Fill the composer"],"mode":"draft","paid":false,"entry":"Open product sets","recipe":"product-set","estimate":"14 seconds"}
 ```
 
 用户确认后在 `select PROJECT` 后按顺序列出全部选中 ID。只改变顺序会保留已有审核。使用 `--none` 全部跳过。布局默认 `card`，可改为 `dialog`。
@@ -47,7 +47,7 @@ pnpm demo:review preview PROJECT
 ```sh
 pnpm demo:review status PROJECT
 pnpm demo:review decide PROJECT product-set approve DIGEST
-pnpm demo:review decide PROJECT product-set rework DIGEST "延长模板展示"
+pnpm demo:review decide PROJECT product-set rework DIGEST "Hold the template longer"
 pnpm demo:review decide PROJECT product-set skip DIGEST
 pnpm demo:review export PROJECT
 ```

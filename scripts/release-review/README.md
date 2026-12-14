@@ -38,7 +38,7 @@ pnpm demo:review preview PROJECT
 
 Choose one of the first two commands. Automatic recording runs only for the named, selected product-set topic. Append `--input PHOTOS --allow-paid` for live mode or `--input PHOTOS --reuse PRIOR_RUN` for reuse. Append `--recut PRIOR_RUN --speed 1.25` to rework a take without regenerating it. Use absolute paths.
 
-For imports, `TAKE` points to a review directory with an `announcement.json` containing `date`, `mode` and one entry in `pages`. Match the date and selected ID. Place assets under `release-media/DATE/ID/`. Only the referenced video, poster and optional example image are copied. Review provenance, playback, copy and actions. Headers and hashes cannot establish correct content or permission to use it.
+For imports, `TAKE` points to a review directory with an `announcement.json` containing `date`, `mode` and one entry in `pages`. Match the date and selected ID. Place assets under `release-media/DATE/ID/`. Only the referenced video, poster and optional example image are copied. Review source material, playback, copy and actions. Headers and hashes cannot establish correct content or permission to use it.
 
 Open the private login link while the preview runs. The card, modal and history share a frozen copy. Scroll horizontally on narrow screens. The snapshot's `review.json` lists IDs and digests in display order. Record decisions in another terminal. Stop the preview with Ctrl+C and start a new preview after edits.
 
