@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { useCallback, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import {
@@ -57,6 +58,26 @@ const sampleImage: MediaAssetRecord = {
   updatedAt: 1000,
 }
 
+const sampleVideo: MediaAssetRecord = {
+  ...sampleImage,
+  id: 'video-1' as MediaAssetId,
+  kind: 'video',
+  role: 'footage',
+  origin: 'video-output',
+  name: 'generated-video.mp4',
+  mediaType: 'video/mp4',
+  durationSeconds: 4,
+  storage: {
+    kind: 'file-attachment',
+    ref: {
+      attachmentId: 'video-1' as AttachmentId,
+      bytes: 4096,
+      name: 'generated-video.mp4',
+    },
+    mediaType: 'video/mp4',
+  },
+}
+
 describe('@deepseek-ai/dsh-client-ui-media-library', () => {
   afterEach(cleanup)
 
@@ -88,6 +109,75 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     expect(screen.getByRole('button', { name: '设为常用' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '人像' }))
     expect(onUse).toHaveBeenCalledWith(asset, 'person')
+  })
+
+  it('keeps multi-select work local and closes without loading or seeking idle video thumbnails', () => {
+    const pickerItems: readonly MediaAssetRecord[] = [sampleImage, sampleVideo]
+    const tSpy = vi.fn((key: MediaLibraryMessageKey): string => t(key))
+
+    function MultiSelectPickerFixture(): React.ReactElement {
+      const [open, setOpen] = useState(true)
+      const [selectedIds, setSelectedIds] = useState<ReadonlySet<MediaAssetId>>(() => new Set())
+      const onToggleSelect = useCallback((asset: MediaAssetRecord): void => {
+        setSelectedIds((current) => {
+          const next = new Set(current)
+          if (next.has(asset.id)) next.delete(asset.id)
+          else next.add(asset.id)
+          return next
+        })
+      }, [])
+
+      return (
+        <MediaPickerModal
+          open={open}
+          multiple
+          items={pickerItems}
+          selectedIds={selectedIds}
+          search=""
+          loading={false}
+          t={tSpy}
+          onSearchChange={() => {}}
+          onToggleSelect={onToggleSelect}
+          onConfirm={() => {}}
+          onCancel={() => { setOpen(false) }}
+        />
+      )
+    }
+
+    render(<MultiSelectPickerFixture />)
+    const selectionLabel = t('mediaLibrary.selectItem')
+    const labelReads = (): number => tSpy.mock.calls.filter(([key]) => key === 'mediaLibrary.selectItem').length
+    const bothCards = labelReads()
+    expect(bothCards).toBeGreaterThan(0)
+    tSpy.mockClear()
+    fireEvent.click(screen.getAllByRole('button', { name: selectionLabel })[0]!)
+    expect(labelReads()).toBe(bothCards / 2)
+    tSpy.mockClear()
+    fireEvent.click(screen.getAllByRole('button', { name: selectionLabel })[1]!)
+    expect(labelReads()).toBe(bothCards / 2)
+
+    const videos = document.querySelectorAll('video')
+    expect(videos).toHaveLength(2)
+    expect(videos[1]?.preload).toBe('none')
+    const mask = document.querySelector('[role="presentation"] > div')
+    expect(mask).not.toBeNull()
+    if (!(mask instanceof HTMLElement)) throw new Error('Expected the modal mask')
+    expect(mask.style.backdropFilter).toBe('none')
+
+    const idleVideo = videos[0]
+    if (idleVideo === undefined) throw new Error('Expected a video card thumbnail')
+    const pause = vi.fn()
+    const seek = vi.fn()
+    Object.defineProperty(idleVideo, 'pause', { configurable: true, value: pause })
+    Object.defineProperty(idleVideo, 'currentTime', {
+      configurable: true,
+      get: () => 0,
+      set: seek,
+    })
+    fireEvent.click(screen.getByRole('button', { name: t('mediaLibrary.cancel') }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(pause).not.toHaveBeenCalled()
+    expect(seek).not.toHaveBeenCalled()
   })
 
   it('renders minimalist MediaLibraryPage with tabs, time groups, filter menu, batch pill, and preview modal', () => {

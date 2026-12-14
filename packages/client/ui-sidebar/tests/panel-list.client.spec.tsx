@@ -358,7 +358,16 @@ describe('sidebar launcher pins', () => {
     expect(within(navigation).getAllByRole('button').map(row => row.textContent)).toEqual(['Beta panel', 'Alpha panel'])
   })
 
-  it('shows More and hides unpinned rows only while the actions list has registrations', async () => {
+  it('keeps panels visible without More or unpin controls when only plugin discovery is registered', async () => {
+    const { runtime, locale, view } = await bench()
+    await mountProbeActions(runtime, 'entry-customization')
+    await mountPanels(runtime, locale)
+    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    expect(within(navigation).getAllByRole('button').map(row => row.getAttribute('aria-label')))
+      .toEqual(['Beta panel', 'Alpha panel'])
+  })
+
+  it('shows More and hides unpinned rows only while the actions list has panel actions', async () => {
     const { runtime, locale, view } = await bench()
     const probe = await mountProbeActions(runtime)
     expect(view.queryByRole('navigation')).toBeNull()

@@ -749,11 +749,7 @@ export function RemakeStudioPanel({
                   <div className={css.trackTitleGroup}>
                     <span className={css.trackIndex} aria-hidden="true">01</span>
                     <h2 className={css.trackTitle}>{t('source')}</h2>
-                    <span className={css.quietPill}>
-                      {dualTracks.videosSupplemented && trimmedQuery.length === 0
-                        ? t('studioSupplementVideo')
-                        : t('studioTrackVideoHint')}
-                    </span>
+                    {trimmedQuery.length === 0 && <span className={css.quietPill}>{t('studioTrackVideoHint')}</span>}
                   </div>
                   <button
                     type="button"
@@ -807,11 +803,7 @@ export function RemakeStudioPanel({
                   <div className={css.trackTitleGroup}>
                     <span className={css.trackIndex} aria-hidden="true">02</span>
                     <h2 className={css.trackTitle}>{t('studioTrackImageTitle')}</h2>
-                    <span className={css.quietPill}>
-                      {dualTracks.imagesSupplemented && trimmedQuery.length === 0
-                        ? t('studioSupplementImage')
-                        : t('studioTrackImageHint')}
-                    </span>
+                    {trimmedQuery.length === 0 && <span className={css.quietPill}>{t('studioTrackImageHint')}</span>}
                   </div>
                   <button
                     type="button"

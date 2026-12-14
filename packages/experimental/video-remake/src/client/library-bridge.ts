@@ -365,8 +365,6 @@ export function rankLibraryAssetsForWall(
 export interface StudioWallSelection {
   readonly items: readonly RemakeLibraryAsset[]
   readonly counts: { readonly all: number; readonly videos: number; readonly images: number }
-  readonly usingFallbackRecent: boolean
-  readonly supplementedKind: 'video' | 'image' | null
 }
 
 function matchesWallQuery(asset: RemakeLibraryAsset, normalized: string): boolean {
@@ -378,13 +376,12 @@ function matchesWallQuery(asset: RemakeLibraryAsset, normalized: string): boolea
 
 /**
  * Curate the Studio quick-pick wall so it complements (rather than duplicates) the full Library modal:
- * - Without search: shows starred ("常用") assets; if starred items omit either videos or images,
- *   auto-supplements with recent assets of that missing kind; falls back to the 8 newest assets when nothing is starred.
+ * - Without search: shows only starred ("常用") assets.
  * - With search: searches across all Library videos/images (starred first, newest tie-break).
  * @param assets - personal Library assets snapshot.
  * @param filter - active kind tab (`all`, `video`, or `image`).
  * @param query - optional search text.
- * @returns filtered items, tab counts, and fallback/supplement flags.
+ * @returns filtered items and counts.
  */
 export function selectStudioWallAssets(
   assets: readonly RemakeLibraryAsset[],
@@ -394,58 +391,16 @@ export function selectStudioWallAssets(
   const media = assets.filter(asset => asset.kind === 'video' || asset.kind === 'image')
   const normalized = query.trim().toLowerCase()
 
-  let pool: readonly RemakeLibraryAsset[]
-  let usingFallbackRecent = false
-  let supplementedKind: 'video' | 'image' | null = null
-
-  if (normalized.length > 0) {
-    pool = [...media]
-      .filter(asset => matchesWallQuery(asset, normalized))
-      .sort((a, b) => {
-        const aFreq = a.favorite || a.pinnedSubject ? 1 : 0
-        const bFreq = b.favorite || b.pinnedSubject ? 1 : 0
-        if (aFreq !== bFreq) return bFreq - aFreq
-        return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
-      })
-  } else {
-    const starred = media
-      .filter(asset => asset.favorite || asset.pinnedSubject)
-      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-    if (starred.length > 0) {
-      const hasStarredVideo = starred.some(asset => asset.kind === 'video')
-      const hasStarredImage = starred.some(asset => asset.kind === 'image')
-      if (!hasStarredVideo) {
-        const recentVideos = media
-          .filter(asset => asset.kind === 'video')
-          .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-          .slice(0, 4)
-        if (recentVideos.length > 0) {
-          supplementedKind = 'video'
-          pool = [...starred, ...recentVideos].sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-        } else {
-          pool = starred
-        }
-      } else if (!hasStarredImage) {
-        const recentImages = media
-          .filter(asset => asset.kind === 'image')
-          .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-          .slice(0, 6)
-        if (recentImages.length > 0) {
-          supplementedKind = 'image'
-          pool = [...starred, ...recentImages].sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-        } else {
-          pool = starred
-        }
-      } else {
-        pool = starred
-      }
-    } else {
-      usingFallbackRecent = true
-      pool = [...media]
-        .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
-        .slice(0, 8)
-    }
-  }
+  const pool = media
+    .filter(asset => normalized.length > 0
+      ? matchesWallQuery(asset, normalized)
+      : asset.favorite || asset.pinnedSubject)
+    .sort((a, b) => {
+      const aFreq = a.favorite || a.pinnedSubject ? 1 : 0
+      const bFreq = b.favorite || b.pinnedSubject ? 1 : 0
+      if (aFreq !== bFreq) return bFreq - aFreq
+      return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+    })
 
   let videos = 0
   let images = 0
@@ -458,8 +413,6 @@ export function selectStudioWallAssets(
   return {
     items,
     counts: { all: videos + images, videos, images },
-    usingFallbackRecent,
-    supplementedKind,
   }
 }
 
@@ -467,18 +420,15 @@ export function selectStudioWallAssets(
 export interface StudioDualTrackSelection {
   readonly videos: readonly RemakeLibraryAsset[]
   readonly images: readonly RemakeLibraryAsset[]
-  readonly videosSupplemented: boolean
-  readonly imagesSupplemented: boolean
 }
 
 /**
  * Curate the Studio's dual-track shelves so original videos and reference images stay separated:
- * - With search: searches across all Library videos and images (starred first, newest tie-break).
- * - Without search: each track prefers starred ("常用") assets and falls back to the newest assets
- *   of that kind (up to 4 videos / 8 images) when none of that kind are starred.
+ * - With search: searches all Library videos and images (starred first, newest tie-break).
+ * - Without search: shows only starred ("常用") assets, newest first, on each track.
  * @param assets - personal Library assets snapshot.
  * @param query - optional search text.
- * @returns curated video and image tracks with fallback indicators.
+ * @returns curated video and image tracks.
  */
 export function selectStudioDualTracks(
   assets: readonly RemakeLibraryAsset[],
@@ -501,21 +451,14 @@ export function selectStudioDualTracks(
     return {
       videos: allVideos.filter(asset => matchesWallQuery(asset, normalized)).sort(byStarThenNewest),
       images: allImages.filter(asset => matchesWallQuery(asset, normalized)).sort(byStarThenNewest),
-      videosSupplemented: false,
-      imagesSupplemented: false,
     }
   }
 
   const starredVideos = allVideos.filter(asset => asset.favorite || asset.pinnedSubject).sort(byNewest)
   const starredImages = allImages.filter(asset => asset.favorite || asset.pinnedSubject).sort(byNewest)
 
-  const videosSupplemented = starredVideos.length === 0 && allVideos.length > 0
-  const imagesSupplemented = starredImages.length === 0 && allImages.length > 0
-
   return {
-    videos: starredVideos.length > 0 ? starredVideos : [...allVideos].sort(byNewest).slice(0, 4),
-    images: starredImages.length > 0 ? starredImages : [...allImages].sort(byNewest).slice(0, 8),
-    videosSupplemented,
-    imagesSupplemented,
+    videos: starredVideos,
+    images: starredImages,
   }
 }

@@ -71,7 +71,9 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
   const panelPins = createPanelPins()
   const entryActions = {
-    getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
+    // The built-in plugin discovery footer alone should not expose More or unpin controls.
+    getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions')
+      .some(({ options }) => options.id !== 'entry-customization'),
     subscribe: (listener: () => void) => ctx.slots.subscribe('sidebar.panellist.actions', listener),
   }
 

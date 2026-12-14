@@ -48,7 +48,7 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
   const [rebased, setRebased] = useState(false)
   const request = useRef<AbortController>()
   const editId = useRef<string>()
-  const modeField = useRef<HTMLSelectElement>(null)
+  const modeField = useRef<HTMLInputElement>(null)
   const mode = modeChange ?? base.mode
   const notes = notesChange ?? base.notes
   const roles = remakeRoles(mode)
@@ -164,20 +164,23 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
   return <form className={css.editForm} aria-label={t('editOrder')} aria-busy={busy}
     onSubmit={(event) => { void save(event) }}>
     <fieldset className={css.editFields} disabled={busy}>
-      <label className={css.editField}>
+      <div className={css.modeRow} role="radiogroup" aria-label={t('editMode')}>
         <span>{t('editMode')}</span>
-        <select ref={modeField} value={mode} className={css.editInput} disabled={blocked} onChange={(event) => {
-          const next = modes.find(candidate => candidate === event.currentTarget.value)
-          if (next !== undefined) {
-            setModeChange(next === base.mode ? undefined : next)
-            changeDraft()
-          }
-        }}>
-          {modes.map(option => <option key={option} value={option}>{t(option)}</option>)}
-        </select>
-      </label>
-      {roles.map(role => <EditMaterial key={role} {...{ role, t, add, remove }} view={base}
-        materials={selected.filter(item => item.role === role)} disabled={blocked} />)}
+        <div className={css.modeChoices}>
+          {modes.map(option => <label key={option}>
+            <input type="radio" ref={mode === option ? modeField : undefined} name="remake-mode"
+              checked={mode === option} disabled={blocked} onChange={() => {
+                setModeChange(option === base.mode ? undefined : option)
+                changeDraft()
+              }} />
+            <span>{t(option)}</span>
+          </label>)}
+        </div>
+      </div>
+      <div className={css.orderGrid}>
+        {roles.map(role => <EditMaterial key={role} {...{ role, t, add, remove }} view={base}
+          materials={selected.filter(item => item.role === role)} disabled={blocked} />)}
+      </div>
       <label className={css.editField}>
         <span>{t('notes')}</span>
         <textarea className={css.editInput} rows={3} maxLength={4000} value={notes} readOnly={blocked} onChange={(event) => {
@@ -202,21 +205,57 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
   </form>
 }
 
+/** Show the submitted files in the same role order as the editor, preserving their original file indices.
+ * @param props - The tenant's current order revision and localized labels.
+ * @returns A comparison of the source clip and its replacement references.
+ */
+export function OrderMaterials({ view, t }: PropsLocale<'videoRemake'> & { view: RemakeEditView }) {
+  const materials = view.files.map((file, previousIndex) => ({ ...file, previousIndex, id: `stored-${previousIndex}` }))
+  return <div className={css.orderGrid} role="group" aria-label={t('materials')}>
+    {remakeRoles(view.mode).map((role) => {
+      const items = materials.filter(item => item.role === role)
+      return items.length > 0 && <EditMaterial key={role} {...{ role, t, view }} materials={items} disabled />
+    })}
+  </div>
+}
+
+function MaterialPreview({
+  item, url, label, fallback,
+}: { item: SelectedMaterial; url: string | undefined; label: string; fallback: string }) {
+  const [local, setLocal] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (item.file === undefined) return
+    const src = URL.createObjectURL(item.file)
+    setLocal(src)
+    return () => { URL.revokeObjectURL(src) }
+  }, [item.file])
+  const src = url ?? local
+  if (src === undefined) return null
+  if (failed) return <span className={css.mediaFallback}>{fallback}</span>
+  return item.role === 'source'
+    ? <video className={css.orderPreview} controls playsInline preload="metadata" src={src}
+      aria-label={label} onError={() => { setFailed(true) }} />
+    : <a href={src} target="_blank" rel="noreferrer" className={css.orderImage}>
+      <img className={css.orderPreview} src={src} alt={label} loading="lazy" onError={() => { setFailed(true) }} />
+    </a>
+}
+
 function EditMaterial({ role, t, add, remove, view, materials, disabled }: PropsLocale<'videoRemake'> & {
   role: RemakeRole
   view: RemakeEditView
   materials: readonly SelectedMaterial[]
   disabled: boolean
-  add: (role: RemakeRole, files: readonly File[]) => void
-  remove: (material: SelectedMaterial) => void
+  add?: (role: RemakeRole, files: readonly File[]) => void
+  remove?: (material: SelectedMaterial) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const pick = useRef<HTMLButtonElement>(null)
   const label = t(materialLabels[role])
-  return <div className={css.editField} role="group" aria-label={label}>
+  return <div className={css.orderTile} role="group" aria-label={label}>
     <div className={css.editMaterialHeader}>
       <span>{label}</span>
-      <input ref={input} type="file" hidden disabled={disabled} multiple={role !== 'source'}
+      {add !== undefined && <><input ref={input} type="file" hidden disabled={disabled} multiple={role !== 'source'}
         accept={role === 'source' ? materialAccept.source : materialAccept.image} onChange={(event) => {
           const files = Array.from(event.currentTarget.files ?? [])
           event.currentTarget.value = ''
@@ -225,20 +264,24 @@ function EditMaterial({ role, t, add, remove, view, materials, disabled }: Props
       <Button ref={pick} size="sm" variant="outline" disabled={disabled} onClick={() => { input.current?.click() }}
         aria-label={t(role === 'source' && materials.length > 0 ? 'editReplaceRole' : 'editAddRole', { label })}>
         {t(role === 'source' && materials.length > 0 ? 'editReplace' : 'add')}
-      </Button>
+      </Button></>}
     </div>
     {materials.length > 0 && <ul className={css.editFileList}>
-      {materials.map((material) => {
+      {materials.map((material, position) => {
         const name = material.file === undefined ? material.name : material.file.name
+        const url = view.revision != null && material.previousIndex !== undefined
+          ? remakeMaterialUrl(view.jobId, view.revision, material.previousIndex) : undefined
         return <li key={material.id}>
-          {view.revision != null && material.previousIndex !== undefined
-            ? <a href={remakeMaterialUrl(view.jobId, view.revision, material.previousIndex)} target="_blank" rel="noreferrer">{name}</a>
-            : <span>{name}</span>}
-          <Button size="sm" disabled={disabled} aria-label={t('remove', { label: name })}
-            onClick={() => {
-              remove(material)
-              pick.current?.focus({ preventScroll: true })
-            }} icon={<IconCloseOutlineRegular size={14} aria-hidden />} />
+          {position === 0 && <MaterialPreview key={url ?? material.id} item={material} url={url}
+            label={name} fallback={t('materialPreviewFailed')} />}
+          <div className={css.fileRow}>
+            {url === undefined ? <span>{name}</span> : <a href={url} target="_blank" rel="noreferrer">{name}</a>}
+            {remove !== undefined && <Button size="sm" disabled={disabled} aria-label={t('remove', { label: name })}
+              onClick={() => {
+                remove(material)
+                pick.current?.focus({ preventScroll: true })
+              }} icon={<IconCloseOutlineRegular size={14} aria-hidden />} />}
+          </div>
         </li>
       })}
     </ul>}

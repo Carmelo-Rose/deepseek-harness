@@ -231,7 +231,7 @@ export type SidebarRootInjected = {
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
     /** Ids of unpinned panel launchers held in memory until plugin reload. */
     entryPins: ObservableSnapshot<readonly string[]>
-    /** Whether `sidebar.panellist.actions` has registrations. */
+    /** Whether the sidebar has menu actions beyond the built-in plugin discovery footer. */
     entryActions: ObservableSnapshot<boolean>
   }
 }
