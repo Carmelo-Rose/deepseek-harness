@@ -90,8 +90,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      * preference (locale → Language, ui-theme → Appearance, ui-conversation →
      * Composer Enter). Options: `id` (row key), `order` (row position). The
      * section column only stacks rows, so a row draws its own internals,
-     * including its label: nothing projects a `label` here and the owner passes
-     * no props at all — copy, current value, and the write path are all yours,
+     * including its label. The owner supplies only an optional close action.
+     * Copy, current value, and the write path are all yours,
      * through your own inject face and `host.call`. Declared at runtime by
      * ui-settings-general's General entry; the type lives here with every other
      * settings slot type, because this package is the settings domain's base
@@ -113,9 +113,10 @@ export interface SettingsPreferencesItemOwnerProps {
   /** Marker field: item owner props are intentionally empty. */
   children?: never
 }
-/** Owner share of a General preference row (the section supplies nothing). */
+/** General preference rows may leave settings when launching a feature. */
 export interface SettingsGeneralItemOwnerProps {
-  /** Marker field: item owner props are intentionally empty. */
+  /** Leave settings when a General item navigates to a workspace. */
+  closeSettings?: () => void
   children?: never
 }
 

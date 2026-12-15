@@ -55,7 +55,10 @@ Host 侧媒体库：建立在 `attachments/v1` 之上的租户级个人索引，
 | `sharedRoots` | `[]` | 只读共享目录来源（`{ id, label, path, defaultRole? }`）。 |
 | `maxUploadBytes` | `536870912` | 单次上传的字节上限（512 MiB）。 |
 | `thumbCacheMaxBytes` | `536870912` | 单租户缩略图缓存的容量上限（512 MiB）。 |
-| `thumbMaxEdge` | `360` | 网格缩略图的最长边像素。 |
+| `thumbMaxEdge` | `360` | 图片网格缩略图的最长边像素。 |
+| `videoThumbConcurrency` | `2` | 前台请求与后台预热共用的视频封面提取并发上限。 |
+| `videoThumbTimeoutMs` | `30000` | 单次提取视频封面的超时毫秒数。 |
+| `ffmpegPath` | `ffmpeg` | ffmpeg 可执行文件名或绝对路径。 |
 | `displayMaxEdge` | `1600` | 展示预览的最长边像素。 |
 | `defaultPageSize` | `60` | `list` 与 `browse` 的默认分页大小。 |
 | `maxPageSize` | `200` | `list` 与 `browse` 的最大分页大小。 |
@@ -73,6 +76,8 @@ Host 侧媒体库：建立在 `attachments/v1` 之上的租户级个人索引，
 任何改变记录、合集或已注册来源集合的操作都会发出 `media-library/changed`，负载是 `MediaLibraryChangedEvent`：单调递增的 `revision`，以及 `upsert`、`update`、`remove`、`collection`、`backfill`、`sources` 之一的 `reason`。消费方从 Remote 重新拉取而不是信任负载内容，因此漏掉一个事件的代价是一页陈旧数据，而不是丢记录。
 
 -----
+
+视频封面请求 `variant=thumb` 默认最长边为 720 像素，可指定 `edge=720` 或 `edge=1080`。封面等比缩小，不放大，使用 Lanczos 重采样并编码为质量 92 的 WebP。个人库已有视频和新上传视频按从小到大的顺序预热两种尺寸。请安装 ffmpeg 或配置 `ffmpegPath`。提取失败时返回 HTTP 503，客户端可回退到原视频。
 
 <a id="further-exploration"></a>
 ## 进一步探索

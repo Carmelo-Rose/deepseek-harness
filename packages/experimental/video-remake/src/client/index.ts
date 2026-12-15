@@ -28,7 +28,7 @@ import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { RemakeStudioPanel, type RemakeStudioSessionFace } from './RemakeStudioPanel.tsx'
 import { createRemakeDraft, remakeTool, type RemakeRole } from './draft.ts'
-import { createLatestVideoPicker, createRemakeLibraryBridge, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
+import { createRemakeLibraryBridge, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
 
 /** Global main-panel identifier for the full-viewport Video Remake Studio. */
 export const REMAKE_STUDIO_PANEL_ID = 'video-remake-studio' as MainPanelId
@@ -137,7 +137,6 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
   const drafts = new Map<SessionId, {
     draft: ReturnType<typeof createRemakeDraft>
     dispose: () => Promise<void>
-    pickVideo: (asset: RemakeLibraryAsset) => Promise<void>
   }>()
   let returningToGeneration = false
   let wasInStudio = false
@@ -198,7 +197,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
     if (current !== undefined) return current.draft
     const binding = ctx.sessions.binding(sessionId)
     if (binding === undefined) throw new Error('video-remake: missing Session binding')
-    const draft = createRemakeDraft(ctx, binding, t, libraryBridge.saveSubmittedMaterials)
+    const draft = createRemakeDraft(ctx, binding, t, libraryBridge.saveSubmittedMaterials, libraryBridge.fetchFile)
     const dispose = binding.ctx.effect(() => () => {
       drafts.delete(sessionId)
       draft.dispose()
@@ -207,15 +206,12 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         closeStudio()
       }
     }, 'video-remake: draft')
-    const pickVideo = createLatestVideoPicker(libraryBridge.fetchFile, (file) => { draft.replace('source', [file]) })
-    drafts.set(sessionId, { draft, dispose, pickVideo })
+    drafts.set(sessionId, { draft, dispose })
     return draft
   }
   const sessionFaceFor = (sessionId: SessionId): RemakeStudioSessionFace | undefined => {
     if (ctx.sessions.binding(sessionId) === undefined) return undefined
     const controller = draftFor(sessionId)
-    const pickVideo = drafts.get(sessionId)?.pickVideo
-    if (pickVideo === undefined) return undefined
     const pickImage = async (asset: RemakeLibraryAsset): Promise<void> => {
       try {
         const file = await libraryBridge.fetchFile(asset)
@@ -265,7 +261,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
       submit: controller.submit,
       backToGeneration: backToGenerationFromStudio,
       exit: controller.exit,
-      pickVideo,
+      pickVideo: controller.pickVideo,
       pickImage,
       removeAssetFromSlot,
     }

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AttachmentStore, {
   type AttachmentId,
@@ -91,6 +91,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
     expect(resolved.sharedRoots).toEqual([])
     expect(resolved.defaultPageSize).toBe(60)
     expect(resolved.autoIndexChatDocuments).toBe(false)
+    expect(resolved.videoThumbConcurrency).toBe(2)
 
     expect(() => resolveMediaLibraryConfig({
       sharedRoots: [{ id: 'personal', label: 'Bad', path: tmpDir }],
@@ -313,7 +314,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
     await expect(src.browse({ sourceId: 'nas' as MediaSourceId, relativePath: '../outside' })).rejects.toThrow(/traversal/u)
 
     // Thumbnail cache test
-    const cache = new MediaThumbCache(path.join(tmpDir, 'thumb-cache'), 1024 * 1024)
+    const cache = new MediaThumbCache(path.join(tmpDir, 'thumb-cache'), 1024 * 1024, 'ffmpeg', 2, 30_000)
     const webp = await cache.getOrCreate(path.join(subDir, 'sample.png'), 'v1', 8)
     expect(webp.byteLength).toBeGreaterThan(0)
 
@@ -325,6 +326,19 @@ describe('@deepseek-ai/dsh-media-library', () => {
     } catch {
       // Symlink creation may require privilege on Windows; skip silently.
     }
+  })
+
+  it('warms video-cover sizes in ascending order', async () => {
+    const cache = new MediaThumbCache(path.join(tmpDir, 'warm-cache'), 1024 * 1024, 'ffmpeg', 2, 30_000)
+    const prewarm = vi.spyOn(cache, 'prewarmVideoThumb').mockResolvedValue(true)
+
+    await expect(cache.prewarmVideoThumbs('video.mp4', 'source-v1')).resolves.toBe(true)
+    expect(prewarm.mock.calls.map(([, , edge]) => edge)).toEqual([720, 1080])
+
+    prewarm.mockResolvedValueOnce(false)
+    await expect(cache.prewarmVideoThumbs('video.mp4', 'source-v2')).resolves.toBe(false)
+    expect(prewarm.mock.calls.slice(2).map(([, , edge]) => edge)).toEqual([720, 1080])
+    cache.dispose()
   })
 
   it('handles HTTP content 206 range, upload, and zip routes', async () => {
@@ -361,12 +375,17 @@ describe('@deepseek-ai/dsh-media-library', () => {
       }, 'explicit')
 
       const fakeAttachments = new TestAttachmentStore(ctx, fileRef, filePath)
+      let uploadPrewarmCalls = 0
 
       const deps = {
         config,
         attachments: fakeAttachments,
         personal,
-        thumbCache: new MediaThumbCache(path.join(tmpDir, 'tc'), 1024 * 1024),
+        thumbCache: {
+          getOrCreate: async () => Buffer.alloc(0),
+          getVideoOrCreate: async () => ({ bytes: Buffer.alloc(0) }),
+          prewarmVideoThumbs: async () => { uploadPrewarmCalls++; return true },
+        },
         getSource: (id: MediaSourceId) => (id === 'personal' ? personal : undefined),
         notifyChanged: () => {},
       }
@@ -388,6 +407,54 @@ describe('@deepseek-ai/dsh-media-library', () => {
       const badRangeRes = await handleContentRequest(badRangeReq, deps)
       expect(badRangeRes.status).toBe(416)
 
+      const coverBytes = Buffer.from('webp-cover')
+      const coverEdges: number[] = []
+      const coverDeps = {
+        ...deps,
+        thumbCache: {
+          getOrCreate: async () => Buffer.alloc(0),
+          getVideoOrCreate: async (_sourcePath: string, _version: string, edge: number) => {
+            coverEdges.push(edge)
+            return { bytes: coverBytes, durationSeconds: 12.5 }
+          },
+          prewarmVideoThumbs: async () => true,
+        },
+      }
+      const coverReq = new Request(
+        `http://localhost/api/media-library/content?source=personal&id=${saved!.item.id}&variant=thumb&v=vid-sha`,
+      )
+      const coverRes = await handleContentRequest(coverReq, coverDeps)
+      expect(coverRes.status).toBe(200)
+      expect(coverRes.headers.get('content-type')).toBe('image/webp')
+      expect(coverRes.headers.get('x-media-duration-seconds')).toBe('12.5')
+      expect(Buffer.from(await coverRes.arrayBuffer())).toEqual(coverBytes)
+      expect(coverEdges).toEqual([720])
+
+      const highResolutionCoverRes = await handleContentRequest(new Request(
+        `http://localhost/api/media-library/content?source=personal&id=${saved!.item.id}&variant=thumb&edge=1080`,
+      ), coverDeps)
+      expect(highResolutionCoverRes.status).toBe(200)
+      expect(coverEdges).toEqual([720, 1080])
+
+      const unsupportedEdgeRes = await handleContentRequest(new Request(
+        `http://localhost/api/media-library/content?source=personal&id=${saved!.item.id}&variant=thumb&edge=360`,
+      ), coverDeps)
+      expect(unsupportedEdgeRes.status).toBe(400)
+      expect(coverEdges).toEqual([720, 1080])
+
+      const failedCoverRes = await handleContentRequest(coverReq, {
+        ...coverDeps,
+        thumbCache: {
+          ...coverDeps.thumbCache,
+          getVideoOrCreate: async () => { throw new Error('ffmpeg unavailable') },
+        },
+      })
+      expect(failedCoverRes.ok).toBe(false)
+      const originalAfterCoverFailure = await handleContentRequest(new Request(
+        `http://localhost/api/media-library/content?source=personal&id=${saved!.item.id}&variant=original`,
+      ), deps)
+      expect(originalAfterCoverFailure.status).toBe(200)
+
       // Upload
       const uploadReq = new Request('http://localhost/api/media-library/upload?name=video.mp4&mediaType=video/mp4&role=footage', {
         method: 'POST',
@@ -397,6 +464,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       expect(uploadRes.status).toBe(200)
       const uploadJson = await uploadRes.json() as { deduplicated: boolean }
       expect(uploadJson.deduplicated).toBe(true)
+      expect(uploadPrewarmCalls).toBe(1)
 
       // ZIP
       const zipReq = new Request(`http://localhost/api/media-library/zip?ids=${saved!.item.id}`)

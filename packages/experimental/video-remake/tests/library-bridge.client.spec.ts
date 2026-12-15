@@ -25,9 +25,12 @@ it('keeps the most recently clicked video when fetches resolve out of order', as
     else resolveSecond = resolve
   }))
   const replace = vi.fn()
-  const pick = createLatestVideoPicker(fetchFile, replace)
+  const pending = vi.fn()
+  const { pick } = createLatestVideoPicker(fetchFile, replace, pending)
   const first = pick(asset('first'))
+  expect(pending).toHaveBeenCalledWith(asset('first'))
   const second = pick(asset('second'))
+  expect(pending).toHaveBeenLastCalledWith(asset('second'))
   const firstFile = new File(['first'], 'same.mp4', { type: 'video/mp4' })
   const secondFile = new File(['second'], 'same.mp4', { type: 'video/mp4' })
   resolveSecond(secondFile)
@@ -36,6 +39,22 @@ it('keeps the most recently clicked video when fetches resolve out of order', as
   await first
   expect(replace).toHaveBeenCalledTimes(1)
   expect(replace).toHaveBeenCalledWith(secondFile)
+})
+
+it('aborts a pending download when cleared and ignores a late response', async () => {
+  let resolve!: (file: File) => void
+  const fetchFile = vi.fn((_asset: RemakeLibraryAsset, _signal?: AbortSignal) =>
+    new Promise<File>((done) => { resolve = done }))
+  const replace = vi.fn()
+  const pending = vi.fn()
+  const picker = createLatestVideoPicker(fetchFile, replace, pending)
+  const work = picker.pick(asset('video'))
+  picker.cancel()
+  expect(fetchFile.mock.calls[0]?.[1]?.aborted).toBe(true)
+  expect(pending).toHaveBeenLastCalledWith(undefined)
+  resolve(new File(['late'], 'late.mp4'))
+  await work
+  expect(replace).not.toHaveBeenCalled()
 })
 
 it('matches a selected library asset by identity, never by a manual file name', () => {
@@ -75,7 +94,7 @@ it('leaves empty default shelves empty when no assets are marked frequently used
 })
 
 it('searches the full library when a Studio query is entered', () => {
-  const assets = [
+  const assets: RemakeLibraryAsset[] = [
     { ...asset('video-frequent'), favorite: true, name: 'Featured.mp4' },
     { ...asset('video-library'), favorite: false, name: 'Library.mp4' },
   ]

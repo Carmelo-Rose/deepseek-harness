@@ -29,6 +29,7 @@ import {
   IconUserOutlineRegular,
   IconVideoPromptOutlineRegular,
   useObjectUrl,
+  useVideoPoster,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -242,7 +243,10 @@ function StudioWallCard({
   onTogglePick,
   onToggleFavorite,
 }: StudioWallCardProps): ReactElement {
-  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [preview, setPreview] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const stopRef = useRef<(() => void) | undefined>(undefined)
   const thumbUrl = remakeAssetThumbUrl(asset)
   const dur = formatTrayDuration(asset.durationSeconds)
   const starred = asset.favorite || asset.pinnedSubject
@@ -252,27 +256,53 @@ function StudioWallCard({
     ? t('libraryRemoveItem', { name: asset.name })
     : t('libraryPickItem', { name: asset.name })
 
-  const handleMouseEnter = (): void => {
-    if (asset.kind !== 'video') return
-    const el = videoRef.current
-    if (el === null) return
-    void el.play().catch(() => {
-      // Browser autoplay restriction can decline muted hover playback.
-    })
-  }
+  const gateway = asset.storage.kind === 'video-remake-gateway'
+  const poster = useVideoPoster(asset.kind === 'video' && !gateway ? remakeAssetThumbUrl(asset, 'thumb') : undefined)
+  const fallback = gateway || poster.failed
+  const handleMouseLeave = (): void => { stopRef.current?.() }
+  useEffect(() => () => { stopRef.current?.() }, [thumbUrl, selected, disabled])
 
-  const handleMouseLeave = (): void => {
-    if (asset.kind !== 'video') return
-    const el = videoRef.current
-    if (el === null) return
-    el.pause()
-    if (Number.isFinite(el.duration) && el.currentTime > 0) {
-      try {
-        el.currentTime = 0
-      } catch {
-        // Ignore seek errors while metadata is still streaming.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!preview || video === null) return
+    let active = true
+    const reveal = (): void => { if (active) setPlaying(true) }
+    const requestFrame = Reflect.get(video, 'requestVideoFrameCallback')
+    const frame = typeof requestFrame === 'function'
+      ? Reflect.apply(requestFrame, video, [reveal])
+      : undefined
+    if (frame === undefined) video.addEventListener('playing', reveal, { once: true })
+    void video.play().catch(() => { /* Leave the still visible if autoplay is blocked. */ })
+    return () => {
+      active = false
+      if (frame !== undefined) {
+        const cancelFrame = Reflect.get(video, 'cancelVideoFrameCallback')
+        if (typeof cancelFrame === 'function') Reflect.apply(cancelFrame, video, [frame])
+      }
+      video.removeEventListener('playing', reveal)
+      video.pause()
+      if (!fallback) {
+        video.removeAttribute('src')
+        video.load()
+      } else if (video.readyState >= 1) {
+        video.currentTime = 0
       }
     }
+  }, [preview, fallback, thumbUrl])
+
+  const handleMouseEnter = (): void => {
+    if (asset.kind !== 'video' || disabled) return
+    stopRef.current?.()
+    const timer = window.setTimeout(() => { setPreview(true) }, 350)
+    const stop = (): void => {
+      window.clearTimeout(timer)
+      window.removeEventListener('scroll', stop, true)
+      stopRef.current = undefined
+      setPlaying(false)
+      setPreview(false)
+    }
+    stopRef.current = stop
+    window.addEventListener('scroll', stop, true)
   }
 
   return (
@@ -297,17 +327,23 @@ function StudioWallCard({
         title={asset.name}
         onClick={() => { onTogglePick(asset, assignedRole) }}
       >
-        <div className={cx(css.wallMedia, aspect === 'video' && css.wallMediaVideo)}>
+        <div ref={poster.ref} className={cx(css.wallMedia, aspect === 'video' && css.wallMediaVideo)}>
           {asset.kind === 'video' ? (
-            <video
-              ref={videoRef}
-              src={thumbUrl}
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              aria-hidden="true"
-            />
+            <>
+              {poster.src && <img src={poster.src} alt="" draggable={false} />}
+              {(preview || fallback) && (
+                <video
+                  src={thumbUrl}
+                  ref={videoRef}
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  className={cx(css.wallPreview, (playing || fallback) && css.wallPreviewReady)}
+                  aria-hidden="true"
+                />
+              )}
+            </>
           ) : (
             <img src={thumbUrl} alt={asset.name} loading="lazy" draggable={false} />
           )}
@@ -354,7 +390,14 @@ function StudioWallCard({
   )
 }
 
+function PendingVideoThumb({ asset }: { readonly asset: RemakeLibraryAsset }): ReactElement {
+  const [failed, setFailed] = useState(false)
+  if (failed || asset.storage.kind === 'video-remake-gateway') return <IconVideoPromptOutlineRegular size={14} />
+  return <img src={remakeAssetThumbUrl(asset, 'thumb') + '&edge=720&pv=2'} alt="" draggable={false} onError={() => { setFailed(true) }} />
+}
+
 function SlimSlotChip({
+  pendingVideo,
   role,
   files,
   disabled,
@@ -362,6 +405,7 @@ function SlimSlotChip({
   t,
 }: {
   readonly role: RemakeRole
+  readonly pendingVideo?: RemakeLibraryAsset | undefined
   readonly files: readonly DraftMaterial[]
   readonly disabled: boolean
   readonly replace: (role: RemakeRole, files: readonly File[]) => boolean
@@ -372,8 +416,9 @@ function SlimSlotChip({
   const label = t(ROLE_LABEL_KEYS[role])
   const Icon = ROLE_ICONS[role]
   const selected = files[0]?.file
-  const tooltip = files.map(item => item.file.name).join(', ')
-  const fileSig = files.map(item => item.id).join(',')
+  const filled = pendingVideo !== undefined || selected !== undefined
+  const tooltip = pendingVideo?.name ?? files.map(item => item.file.name).join(', ')
+  const fileSig = pendingVideo?.id ?? files.map(item => item.id).join(',')
   const prevSigRef = useRef(fileSig)
 
   useEffect(() => {
@@ -389,11 +434,12 @@ function SlimSlotChip({
     <div
       className={cx(
         css.slimSlot,
-        selected !== undefined && css.slimSlotFilled,
+        filled && css.slimSlotFilled,
         pulsing && css.slimSlotPulsing,
       )}
       data-remake-role={role}
-      data-selected={selected !== undefined || undefined}
+      data-selected={filled || undefined}
+      aria-busy={pendingVideo !== undefined}
       data-stacked={files.length > 1 || undefined}
     >
       <input
@@ -416,15 +462,17 @@ function SlimSlotChip({
         className={css.slimSlotTrigger}
         disabled={disabled}
         aria-label={label}
-        title={selected === undefined ? undefined : tooltip}
+        title={filled ? tooltip : undefined}
         onClick={() => { inputRef.current?.click() }}
       >
         <span className={css.slimSlotThumb} aria-hidden="true">
-          {selected === undefined
-            ? <Icon size={14} />
-            : role === 'source'
-              ? <MaterialVideoThumb file={selected} />
-              : <MaterialThumb file={selected} />}
+          {pendingVideo !== undefined
+            ? <PendingVideoThumb key={pendingVideo.id} asset={pendingVideo} />
+            : selected === undefined
+              ? <Icon size={14} />
+              : role === 'source'
+                ? <MaterialVideoThumb file={selected} />
+                : <MaterialThumb file={selected} />}
         </span>
         <span className={css.slimSlotLabel}>{label}</span>
         {files.length > 1 && selected !== undefined && (
@@ -434,7 +482,7 @@ function SlimSlotChip({
         )}
       </button>
 
-      {selected !== undefined && (
+      {filled && (
         <button
           type="button"
           className={css.slimSlotClear}
@@ -512,6 +560,7 @@ export function RemakeStudioPanel({
   const missingRoles = roles.filter(role => !draft.materials.some(item => item.role === role))
   const readyToSubmit = sessionFace !== undefined
     && !submitting
+    && draft.pendingVideo === undefined
     && missingRoles.length === 0
     && draft.pendingImages.length === 0
 
@@ -527,13 +576,17 @@ export function RemakeStudioPanel({
       sessionFace.removeAssetFromSlot(assignedRole, asset)
       return
     }
+    if (asset.kind === 'video') {
+      void sessionFace.pickVideo(asset)
+      return
+    }
     if (loadingAssetIds.has(asset.id)) return
     setLoadingAssetIds((prev) => {
       const next = new Set(prev)
       next.add(asset.id)
       return next
     })
-    const action = asset.kind === 'video' ? sessionFace.pickVideo(asset) : sessionFace.pickImage(asset)
+    const action = sessionFace.pickImage(asset)
     void action.finally(() => {
       setLoadingAssetIds((prev) => {
         if (!prev.has(asset.id)) return prev
@@ -613,13 +666,15 @@ export function RemakeStudioPanel({
     }
   }
 
-  const readinessText = draft.pendingImages.some(item => item.status === 'classifying')
-    ? t('studioClassifyingShort')
-    : missingRoles.length === 0 && draft.pendingImages.length === 0
-      ? t('studioReady')
-      : t('studioMissing', { slots: missingRoles.map(role => t(ROLE_LABEL_KEYS[role])).join('、') })
+  const readinessText = draft.pendingVideo !== undefined
+    ? t('studioVideoLoading')
+    : draft.pendingImages.some(item => item.status === 'classifying')
+      ? t('studioClassifyingShort')
+      : missingRoles.length === 0 && draft.pendingImages.length === 0
+        ? t('studioReady')
+        : t('studioMissing', { slots: missingRoles.map(role => t(ROLE_LABEL_KEYS[role])).join('、') })
 
-  const hasAnyMaterials = draft.materials.length > 0 || draft.pendingImages.length > 0
+  const hasAnyMaterials = draft.pendingVideo !== undefined || draft.materials.length > 0 || draft.pendingImages.length > 0
   const hasSwappableImages = draft.materials.some(item => item.role === 'product' || item.role === 'person')
   const trimmedQuery = query.trim()
 
@@ -778,7 +833,9 @@ export function RemakeStudioPanel({
                 ) : (
                   <div className={css.trackVideoStrip}>
                     {dualTracks.videos.map((asset) => {
-                      const assignedRole = roleForLibraryAsset(draft.materials, asset.id)
+                      const assignedRole = draft.pendingVideo === undefined
+                        ? roleForLibraryAsset(draft.materials, asset.id)
+                        : draft.pendingVideo.id === asset.id ? 'source' : undefined
                       return (
                         <StudioWallCard
                           key={asset.id}
@@ -928,6 +985,7 @@ export function RemakeStudioPanel({
               <div className={css.slimSlots} data-remake-studio-slots role="group" aria-label={t('materials')}>
                 <SlimSlotChip
                   role="source"
+                  pendingVideo={draft.pendingVideo}
                   files={draft.materials.filter(item => item.role === 'source')}
                   disabled={submitting}
                   replace={sessionFace.replace}
@@ -997,7 +1055,7 @@ export function RemakeStudioPanel({
                 <span
                   className={cx(
                     css.readinessPill,
-                    missingRoles.length === 0 && draft.pendingImages.length === 0 && css.readinessPillReady,
+                    readyToSubmit && css.readinessPillReady,
                   )}
                 >
                   <span className={css.readinessDot} aria-hidden="true" />
