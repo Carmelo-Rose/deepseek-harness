@@ -7,7 +7,7 @@ import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import type { ImageGenerationRequest, ReplyType } from '@deepseek-ai/dsh-image-generation'
 import {
   composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT, NANO_LAYER_OUTPUT_CONSTRAINTS,
-} from '@deepseek-ai/dsh-image-generation'
+} from '../src/nano-layer-prompt.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'

@@ -71,6 +71,18 @@ function matchesIfNoneMatch(request: Request, etag: string): boolean {
   })
 }
 
+function webpPreviewResponse(webp: Uint8Array, immutable: boolean, etag: string | undefined): Response {
+  return new Response(new Uint8Array(webp), {
+    status: 200,
+    headers: securityHeaders({
+      'content-type': 'image/webp',
+      'content-length': String(webp.byteLength),
+      'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate' : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
+      ...etag === undefined ? {} : { etag },
+    }),
+  })
+}
+
 /** Dependencies required to serve media-library HTTP endpoints. */
 export interface MediaLibraryHttpDeps {
   readonly config: ResolvedMediaLibraryConfig
@@ -275,15 +287,7 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
         }
         const webp = await deps.thumbCache.getOrCreate(hostPath, asset.version, edge)
         deps.authorizeTenant?.()
-        return new Response(new Uint8Array(webp), {
-          status: 200,
-          headers: securityHeaders({
-            'content-type': 'image/webp',
-            'content-length': String(webp.byteLength),
-            'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate' : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
-            ...etag === undefined ? {} : { etag },
-          }),
-        })
+        return webpPreviewResponse(webp, immutable, etag)
       }
     }
     const hostPath = deps.attachments.imageHostPath(ref)
@@ -359,15 +363,7 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
         return new Response(null, { status: 304, headers: securityHeaders({ 'cache-control': 'private, no-cache, must-revalidate', etag }) })
       }
       if (webp === undefined) throw new Error('Missing image preview')
-      return new Response(new Uint8Array(webp), {
-        status: 200,
-        headers: securityHeaders({
-          'content-type': 'image/webp',
-          'content-length': String(webp.byteLength),
-          'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate' : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
-          ...etag === undefined ? {} : { etag },
-        }),
-      })
+      return webpPreviewResponse(webp, immutable, etag)
     }
     deps.authorizeTenant?.()
     return streamFileWithRange(request, target.hostPath, target.mediaType, target.filename, immutable, download)

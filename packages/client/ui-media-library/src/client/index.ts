@@ -24,7 +24,7 @@ import type {
 } from '@deepseek-ai/dsh-media-library/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { readDraggedMediaAsset } from './drag.ts'
-import { mediaLibraryLocales } from './locales/index.ts'
+import { mediaLibraryLocales } from './locales.ts'
 import { MediaLibraryPanel, type MediaLibraryPanelFace } from './MediaLibraryPanel.tsx'
 import { MediaLibraryPanelIcon } from './MediaLibraryPanelIcon.tsx'
 import { MediaLibraryPickerOverlay, type ActivePickerRequest } from './MediaLibraryPickerOverlay.tsx'
@@ -38,8 +38,8 @@ import {
 import { VIDEO_GENERATION_TOOL_ID } from './video-subject-source.ts'
 
 export type { ClientMediaLibraryService, MediaIntakePayload, MediaPickerOptions } from './service.ts'
-export type { MediaLibraryMessageKey } from './locales/index.ts'
-export { mediaLibraryLocales } from './locales/index.ts'
+export type { MediaLibraryMessageKey } from './locales.ts'
+export { mediaLibraryLocales } from './locales.ts'
 export { AssetCard, type AssetCardProps } from './AssetCard.tsx'
 export { MediaLibraryPage, type MediaLibraryPageProps } from './MediaLibraryPage.tsx'
 export { MediaLibraryTab, type MediaLibraryTabProps } from './MediaLibraryTab.tsx'
@@ -343,7 +343,7 @@ export function apply(ctx: Context): void {
     },
     downloadZip: (ids) => {
       const anchor = document.createElement('a')
-      anchor.href = `/api/media-library/zip?${new URLSearchParams({ ids: ids.join(',') }).toString()}`
+      anchor.href = `api/media-library/zip?${new URLSearchParams({ ids: ids.join(',') }).toString()}`
       anchor.download = 'media-library.zip'
       anchor.click()
     },

@@ -118,7 +118,11 @@ function fingerprint(records: readonly { readonly key: string; readonly value: s
   return hash.digest('hex')
 }
 
-/** Serialize persisted media values independently of property insertion order. */
+/**
+ * Serialize persisted media values independently of property insertion order.
+ * @param value - value to serialize.
+ * @returns canonical JSON text with object keys sorted.
+ */
 export function canonicalMediaJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(entry => canonicalMediaJson(entry)).join(',')}]`
   if (value !== null && typeof value === 'object') {
@@ -128,7 +132,14 @@ export function canonicalMediaJson(value: unknown): string {
   return JSON.stringify(value)
 }
 
-/** Hash the complete legacy dataset with the same canonical keys used by SQLite verification. */
+/**
+ * Hash the complete legacy dataset with the same canonical keys used by SQLite verification.
+ * @param assets - complete asset records to include in the digest.
+ * @param collections - complete collection records to include in the digest.
+ * @param dismissed - dismissed content keys to include in the digest.
+ * @param globalState - backfill checkpoint to include in the digest; defaults to the initial checkpoint.
+ * @returns lowercase hex SHA-256 digest of the canonical records.
+ */
 export function mediaLibraryFingerprint(
   assets: readonly MediaAssetRecord[],
   collections: readonly MediaCollectionRecord[],
@@ -281,19 +292,28 @@ export class MediaLibrarySqliteStore {
     this.db.close()
   }
 
-  /** Read one tenant asset by its stable identifier. */
+  /**
+   * Read one tenant asset by its stable identifier.
+   * @param id - stable asset identifier.
+   * @returns parsed asset record, or undefined when no row matches.
+   */
   getAsset(id: MediaAssetId): MediaAssetRecord | undefined {
     const json = readString(this.db.prepare('SELECT record_json FROM media_assets WHERE id = ?').get(id), 'record_json')
     return json === undefined ? undefined : parseAsset(json)
   }
 
-  /** Read one tenant asset by its deduplication key. */
+  /**
+   * Read one tenant asset by its deduplication key.
+   * @param contentKey - deduplication key stored on the asset.
+   * @returns parsed asset record, or undefined when no row matches.
+   */
   getAssetByContentKey(contentKey: string): MediaAssetRecord | undefined {
     const json = readString(this.db.prepare('SELECT record_json FROM media_assets WHERE content_key = ?').get(contentKey), 'record_json')
     return json === undefined ? undefined : parseAsset(json)
   }
 
   /**
+   * Read one consistent worker snapshot inside a rollback-only transaction.
    * @param revision - Committed version authorized by the caller.
    * @param query - Requested filters and cursor.
    * @param maximum - Configured page ceiling.
@@ -307,7 +327,13 @@ export class MediaLibrarySqliteStore {
     } finally { this.db.exec('ROLLBACK') }
   }
 
-  /** Query one indexed, stable page and all-time navigation counts. */
+  /**
+   * Query one indexed, stable page and all-time navigation counts.
+   * @param query - filters, sort, and optional cursor.
+   * @param maxPageSize - configured page ceiling.
+   * @param defaultPageSize - page length used when query.limit is omitted.
+   * @returns page items, next cursor when more rows exist, and aggregate counts.
+   */
   list(query: MediaListQuery, maxPageSize: number, defaultPageSize: number): MediaListResult {
     const limit = Math.max(1, Math.min(query.limit ?? defaultPageSize, maxPageSize))
     const sort = query.sort ?? 'newest'
@@ -370,7 +396,10 @@ export class MediaLibrarySqliteStore {
     }
   }
 
-  /** Insert or replace a complete asset and its searchable associations. */
+  /**
+   * Insert or replace a complete asset and its searchable associations.
+   * @param record - complete asset record to persist.
+   */
   putAsset(record: MediaAssetRecord): void {
     this.transaction(() => {
       this.putAssetRow(record)
@@ -378,7 +407,11 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Restore a dismissed key and upsert its asset as one durable operation. */
+  /**
+   * Restore a dismissed key and upsert its asset as one durable operation.
+   * @param record - complete asset record to persist.
+   * @param contentKey - dismissed content key to clear in the same transaction.
+   */
   putAssetAndRestore(record: MediaAssetRecord, contentKey: string): void {
     this.transaction(() => {
       this.db.prepare('DELETE FROM media_dismissed WHERE content_key = ?').run(contentKey)
@@ -387,7 +420,10 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Atomically import a migration batch. Existing IDs are replaced idempotently. */
+  /**
+   * Atomically import a migration batch. Existing IDs are replaced idempotently.
+   * @param records - asset records to import; an empty list is a no-op.
+   */
   putAssetBatch(records: readonly MediaAssetRecord[]): void {
     if (records.length === 0) return
     this.transaction(() => {
@@ -449,7 +485,11 @@ export class MediaLibrarySqliteStore {
     for (const tag of record.tags) tagInsert.run(record.id, tag)
   }
 
-  /** Remove one asset row and its indexed associations. */
+  /**
+   * Remove one asset row and its indexed associations.
+   * @param id - stable asset identifier.
+   * @returns true when a row was removed.
+   */
   deleteAsset(id: MediaAssetId): boolean {
     let removed = 0
     this.transaction(() => {
@@ -459,7 +499,12 @@ export class MediaLibrarySqliteStore {
     return removed > 0
   }
 
-  /** Remove an asset and suppress automatic reindexing in one transaction. */
+  /**
+   * Remove an asset and suppress automatic reindexing in one transaction.
+   * @param id - stable asset identifier to remove.
+   * @param record - dismissed key to store when the row existed.
+   * @returns true when a row was removed and dismissed.
+   */
   deleteAssetAndDismiss(id: MediaAssetId, record: DismissedContentKeyRecord): boolean {
     let removed = 0
     this.transaction(() => {
@@ -475,7 +520,10 @@ export class MediaLibrarySqliteStore {
     return removed > 0
   }
 
-  /** @param keys - Stable source IDs captured while the legacy writer is held. */
+  /**
+   * Clear copied media tables and capture the current legacy asset keys.
+   * @param keys - Stable source IDs captured while the legacy writer is held.
+   */
   clearForMigration(keys: Iterable<string>): void {
     if (this.isActive) throw new Error('media-library: cannot clear the active SQLite library')
     this.transaction(() => {
@@ -488,6 +536,7 @@ export class MediaLibrarySqliteStore {
   }
 
   /**
+   * Return the next durable window of legacy keys to copy.
    * @param after - Last copied legacy key.
    * @param limit - Maximum number of keys.
    * @returns Next durable copy window, including any keys removed since capture.
@@ -497,7 +546,12 @@ export class MediaLibrarySqliteStore {
       .map(row => String(row.id))
   }
 
-  /** Read a legacy copy batch ordered by stable asset ID. */
+  /**
+   * Read a legacy copy batch ordered by stable asset ID.
+   * @param afterId - exclusive lower bound on asset ID.
+   * @param limit - maximum number of records to return.
+   * @returns assets ordered by ID ascending.
+   */
   assetBatch(afterId: string, limit: number): readonly MediaAssetRecord[] {
     const rows = this.db.prepare(
       'SELECT record_json FROM media_assets WHERE id > ? ORDER BY id ASC LIMIT ?',
@@ -509,7 +563,10 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Read every asset for a maintenance operation; normal queries never use this method. */
+  /**
+   * Read every asset for a maintenance operation; normal queries never use this method.
+   * @returns every asset record ordered by ID ascending.
+   */
   allAssets(): readonly MediaAssetRecord[] {
     const rows = this.db.prepare('SELECT record_json FROM media_assets ORDER BY id ASC').all()
     return rows.map((row) => {
@@ -519,12 +576,18 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Count durable personal asset rows. */
+  /**
+   * Count durable personal asset rows.
+   * @returns number of asset rows in the tenant database.
+   */
   countAssets(): number {
     return readInteger(this.db.prepare('SELECT COUNT(*) AS count FROM media_assets').get(), 'count')
   }
 
-  /** Read the durable session-backfill checkpoint. */
+  /**
+   * Read the durable session-backfill checkpoint.
+   * @returns durable backfill version and last run timestamp, defaulting to version 0 with no timestamp.
+   */
   backfillState(): MediaLibraryGlobalState {
     const json = readString(this.db.prepare('SELECT value FROM media_meta WHERE key = ?').get('backfill'), 'value')
     if (json === undefined) return { backfillVersion: 0, lastBackfillAt: null }
@@ -536,7 +599,10 @@ export class MediaLibrarySqliteStore {
     return parsed.data
   }
 
-  /** Persist the session-backfill checkpoint in the authoritative media database. */
+  /**
+   * Persist the session-backfill checkpoint in the authoritative media database.
+   * @param state - backfill version and last run timestamp to persist.
+   */
   setBackfillState(state: MediaLibraryGlobalState): void {
     this.transaction(() => {
       this.db.prepare('UPDATE media_meta SET value = ? WHERE key = ?').run(JSON.stringify(state), 'backfill')
@@ -544,12 +610,19 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Check whether a content key was removed by the user. */
+  /**
+   * Check whether a content key was removed by the user.
+   * @param contentKey - deduplication key to check.
+   * @returns true when the key is stored as dismissed.
+   */
   isDismissed(contentKey: string): boolean {
     return this.db.prepare('SELECT 1 FROM media_dismissed WHERE content_key = ?').get(contentKey) !== undefined
   }
 
-  /** Persist a dismissed key in the same tenant database. */
+  /**
+   * Persist a dismissed key in the same tenant database.
+   * @param record - dismissed key and timestamp to upsert.
+   */
   putDismissed(record: DismissedContentKeyRecord): void {
     this.transaction(() => {
       this.db.prepare(`
@@ -560,7 +633,10 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Clear one dismissed key when the user explicitly restores it. */
+  /**
+   * Clear one dismissed key when the user explicitly restores it.
+   * @param contentKey - dismissed key to remove.
+   */
   deleteDismissed(contentKey: string): void {
     this.transaction(() => {
       const result = this.db.prepare('DELETE FROM media_dismissed WHERE content_key = ?').run(contentKey)
@@ -568,7 +644,10 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** List the small collection catalog in its display order. */
+  /**
+   * List the small collection catalog in its display order.
+   * @returns collection records ordered by creation time.
+   */
   listCollections(): readonly MediaCollectionRecord[] {
     const rows = this.db.prepare('SELECT record_json FROM media_collections ORDER BY created_at ASC, id ASC').all()
     return rows.map((row) => {
@@ -578,13 +657,20 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Read one collection by ID. */
+  /**
+   * Read one collection by ID.
+   * @param id - collection identifier.
+   * @returns parsed collection record, or undefined when no row matches.
+   */
   getCollection(id: MediaCollectionId): MediaCollectionRecord | undefined {
     const json = readString(this.db.prepare('SELECT record_json FROM media_collections WHERE id = ?').get(id), 'record_json')
     return json === undefined ? undefined : parseCollection(json)
   }
 
-  /** Insert or replace one collection. */
+  /**
+   * Insert or replace one collection.
+   * @param record - collection record to persist.
+   */
   putCollection(record: MediaCollectionRecord): void {
     this.transaction(() => {
       this.putCollectionRow(record)
@@ -592,7 +678,11 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Remove a collection record while synchronizing a migration snapshot. */
+  /**
+   * Remove a collection record while synchronizing a migration snapshot.
+   * @param id - collection identifier.
+   * @returns true when a row was removed.
+   */
   deleteCollection(id: MediaCollectionId): boolean {
     let removed = 0
     this.transaction(() => {
@@ -614,7 +704,12 @@ export class MediaLibrarySqliteStore {
     `).run(record.id, record.name, record.createdAt, record.updatedAt, JSON.stringify(record))
   }
 
-  /** Remove a collection and update members atomically. */
+  /**
+   * Remove a collection and update members atomically.
+   * @param id - collection identifier to remove.
+   * @param updatedAt - timestamp written to each released asset.
+   * @returns assets whose collection membership was removed.
+   */
   unlinkCollection(id: MediaCollectionId, updatedAt: number): readonly MediaAssetRecord[] {
     const updated: MediaAssetRecord[] = []
     this.transaction(() => {
@@ -639,12 +734,20 @@ export class MediaLibrarySqliteStore {
     return updated
   }
 
-  /** Copy one authoritative SQLite record batch to a legacy domain. */
+  /**
+   * Copy one authoritative SQLite record batch to a legacy domain.
+   * @param afterId - exclusive lower bound on asset ID.
+   * @param limit - maximum number of records to return.
+   * @returns authoritative assets ordered by ID ascending.
+   */
   legacyBatch(afterId: string, limit: number): readonly MediaAssetRecord[] {
     return this.assetBatch(afterId, limit)
   }
 
-  /** Read all dismissed keys for migration or rollback. */
+  /**
+   * Read all dismissed keys for migration or rollback.
+   * @returns every dismissed key record ordered by content key.
+   */
   allDismissed(): readonly DismissedContentKeyRecord[] {
     const rows = this.db.prepare('SELECT record_json FROM media_dismissed ORDER BY content_key ASC').all()
     return rows.map((row) => {
@@ -657,7 +760,10 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Read durable migration progress. */
+  /**
+   * Read durable migration progress.
+   * @returns durable migration progress, defaulting to the initial state.
+   */
   migrationState(): MediaMigrationState {
     const json = readString(this.db.prepare('SELECT value FROM media_meta WHERE key = ?').get('migration'), 'value')
     if (json === undefined) return INITIAL_MIGRATION_STATE
@@ -666,14 +772,21 @@ export class MediaLibrarySqliteStore {
     return parsed.data
   }
 
-  /** Persist migration progress independently from user media writes. */
+  /**
+   * Persist migration progress independently from user media writes.
+   * @param state - migration progress to persist.
+   */
   setMigrationState(state: MediaMigrationState): void {
     this.transaction(() => {
       this.db.prepare('UPDATE media_meta SET value = ? WHERE key = ?').run(JSON.stringify(migrationStateSchema.parse(state)), 'migration')
     })
   }
 
-  /** Make SQLite authoritative only after a matching verified snapshot. */
+  /**
+   * Make SQLite authoritative only after a matching verified snapshot.
+   * @param active - whether SQLite becomes the authoritative store.
+   * @param state - migration progress persisted with the marker.
+   */
   setActive(active: boolean, state: MediaMigrationState): void {
     this.transaction(() => {
       this.db.prepare('UPDATE media_meta SET value = ? WHERE key = ?').run(active ? 'sqlite' : 'legacy', 'active')
@@ -682,7 +795,10 @@ export class MediaLibrarySqliteStore {
     })
   }
 
-  /** Produce a deterministic digest for an offline migration verification. */
+  /**
+   * Produce a deterministic digest for an offline migration verification.
+   * @returns SHA-256 digest of all assets, collections, dismissed keys, and backfill state.
+   */
   dataFingerprint(): string {
     return mediaLibraryFingerprint(this.allAssets(), this.listCollections(), this.allDismissed(), this.backfillState())
   }

@@ -68,20 +68,42 @@ export interface OriginalFilesManifest {
 export interface UnifiedStorage {
   /** Shared tenant budget. Consumers must authorize the source before accessing a rendition. */
   readonly previews: Pick<PreviewFiles, 'get' | 'put'>
-  /** @param dataset - Business owner. @returns Its tenant-local SQLite path. */
+  /**
+   * Resolve the tenant-local SQLite file for one dataset.
+   * @param dataset - Business owner.
+   * @returns Its tenant-local SQLite path.
+   */
   databasePath(dataset: Dataset): string
-  /** @param dataset - Business owner. @param owner - Live migration callbacks. @returns Unregister callback. */
+  /**
+   * Bind a live dataset owner for migration commands.
+   * @param dataset - Business owner.
+   * @param owner - Live migration callbacks.
+   * @returns Unregister callback.
+   */
   registerDataset(dataset: Dataset, owner: DatasetOwner): () => void
-  /** @param root - Configured root. @param request - Filters and page. @returns Public page or undefined for a private root. */
+  /**
+   * Query one published product catalog page.
+   * @param root - Configured root.
+   * @param request - Filters and page.
+   * @returns Public page or undefined for a private root.
+   */
   products(root: string, request: ProductRequest): Promise<ProductPage | undefined>
-  /** @param root - Configured root. @param request - Folder and filters. @returns Public page or undefined for a private root. */
+  /**
+   * Query one published media or browse catalog page.
+   * @param root - Configured root.
+   * @param request - Folder and filters.
+   * @returns Public page or undefined for a private root.
+   */
   browse(root: string, request: BrowseRequest): Promise<BrowsePage | undefined>
   /**
-   * @param root - Authorized browse root. @param relativePath - Checked child path.
+   * List one directory from a published media or browse catalog.
+   * @param root - Authorized browse root.
+   * @param relativePath - Checked child path.
    * @returns Ordered directory entries, or undefined for a private source.
    */
   directory(root: string, relativePath: string): Promise<{ name: string; kind: 'directory' | 'file' }[] | undefined>
   /**
+   * Load and cache the image names and file versions for one originals directory.
    * @param root - Absolute originals directory under an authorized product, media or browse source.
    * @param identity - Current directory identity/version, including the directory path and modification stamp.
    * @param load - Callback that validates the current directory and returns its image names and file versions.
@@ -95,22 +117,42 @@ export interface UnifiedStorage {
     load: () => Promise<OriginalFilesManifest>,
     refresh?: boolean,
   ): Promise<OriginalFilesManifest | undefined>
-  /** Forget this directory's manifests after detecting a changed file. @param root - Absolute originals directory. */
+  /**
+   * Forget this directory's manifests after detecting a changed file.
+   * @param root - Absolute originals directory.
+   */
   invalidateOriginalFiles?(root: string): void
   /**
-   * @param dataset - Tenant dataset. @param version - Committed revision. @param request - JSON query.
-   * @param load - Authoritative read. @returns JSON page.
+   * Serve one JSON query result through the shared cache.
+   * @param dataset - Tenant dataset.
+   * @param version - Committed revision.
+   * @param request - JSON query.
+   * @param load - Authoritative read.
+   * @returns JSON page.
    */
   cached<T>(dataset: Dataset, version: string, request: unknown, load: () => Promise<T>): Promise<T>
-  /** @returns Path of the tenant's derived product-output index. */
+  /**
+   * Resolve the tenant's derived product-output index path.
+   * @returns Path of the tenant's derived product-output index.
+   */
   outputIndexPath(): string
   /** Reject further private operations if the principal no longer exists. */
   authorizeTenant(): void
-  /** @param root - Authorized template source. @returns Validated publisher payload, or undefined for a private source. */
+  /**
+   * Read the validated publisher payload from a template source.
+   * @param root - Authorized template source.
+   * @returns Validated publisher payload, or undefined for a private source.
+   */
   templates(root: string): Promise<unknown[] | undefined>
-  /** @param root - Host-configured directory to authorize again before file access. */
+  /**
+   * Verify that a host-configured directory is authorized for file access.
+   * @param root - Host-configured directory to authorize again before file access.
+   */
   authorizeRoot(root: string): void
-  /** @param root - Tenant output directory, which cannot be an authorized public catalog. */
+  /**
+   * Verify that a tenant output directory is not an authorized public catalog.
+   * @param root - Tenant output directory, which cannot be an authorized public catalog.
+   */
   authorizeOutput(root: string): void
 }
 declare module '@deepseek-ai/dsh-storage' {
@@ -128,7 +170,10 @@ export const name = 'unified-storage'
 /** Both profiles require the existing storage registry. */
 export const inject = ['storage']
 /** The gateway supplies identity through the process environment, never through a request. */
-export interface Config { role: 'public' | 'tenant' }
+export interface Config {
+  /** Whether this process publishes shared catalogs or serves one tenant. */
+  role: 'public' | 'tenant'
+}
 /** Validated startup role. */
 export const Config: z<Config> = z.object({ role: z.union(['public', 'tenant'] as const).required() })
 

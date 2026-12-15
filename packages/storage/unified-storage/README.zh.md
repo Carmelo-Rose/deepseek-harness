@@ -26,7 +26,13 @@ kind: "package-reference"
 网关为每个租户进程提供独立的账号实例标识。在服务端策略中配置共享和私有目录。缺少授权、策略不可读或来源类型不匹配时，服务拒绝读取。只有明确登记的私有目录才会从目录查询返回 `undefined`，让业务插件读取本地文件。公共查询失败时禁止回退到本地目录。
 
 ```ts
-const page = await ctx.get('unifiedStorage')?.products(config.sourceRoot, { query: '23', limit: 80 })
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-unified-storage'
+
+async function firstPage(ctx: Context, sourceRoot: string): Promise<void> {
+  const page = await ctx.get('unifiedStorage')?.products(sourceRoot, { query: '23', limit: 80 })
+  void page
+}
 ```
 
 翻页时原样传回游标，保持筛选条件一致。权限变化或发布新版本后，从第一页重新读取。仅凭记录路径无法取得文件访问权。提供文件或执行任务前，业务插件必须复核配置目录、路径包含关系、实际文件和当前业务权限。

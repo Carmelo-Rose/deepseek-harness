@@ -43,11 +43,20 @@ export const pageSchema = z.strictObject({
 /** A completed scan batch may leave pending work on disk. */
 export const scanResult = z.strictObject({ count: z.number(), done: z.number(), pending: z.number() })
 
-/** @param settings - Deployment paths. @param source - Authorized source. @returns Source-specific publication directory. */
+/**
+ * Resolve the publication directory for one authorized source.
+ * @param settings - Deployment paths.
+ * @param source - Authorized source.
+ * @returns Source-specific publication directory.
+ */
 export function catalogDir(settings: Settings, source: Source): string {
   return join(settings.dir, 'public', digest(source))
 }
-/** @param dir - Source-specific directory. @returns Last completely published generation. */
+/**
+ * Read the pointer to the last completely published generation.
+ * @param dir - Source-specific directory.
+ * @returns Last completely published generation.
+ */
 export function published(dir: string): Publication {
   try {
     return publication.parse(JSON.parse(readFileSync(join(dir, 'current.json'), 'utf8')))
@@ -88,7 +97,11 @@ export class CatalogWorker {
     return thread
   }
 
-  /** @param work - One batch or page. @returns Result for validation by the requesting operation. */
+  /**
+   * Send one batch or page to the worker thread.
+   * @param work - One batch or page.
+   * @returns Result for validation by the requesting operation.
+   */
   async run(work: Work): Promise<unknown> {
     if (this.closed || this.queue.size >= 128) throw new Error('Storage busy. Retry the request.')
     const thread = this.thread ??= this.spawn()
@@ -99,7 +112,10 @@ export class CatalogWorker {
     })
   }
 
-  /** @returns Completion after worker shutdown and rejection of outstanding requests. */
+  /**
+   * Stop the worker thread and reject outstanding requests.
+   * @returns Completion after worker shutdown and rejection of outstanding requests.
+   */
   async close(): Promise<void> {
     this.closed = true
     await this.thread?.terminate()

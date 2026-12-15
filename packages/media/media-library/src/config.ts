@@ -9,31 +9,53 @@ import type { MediaAssetRole, MediaSourceId } from './types.ts'
 
 /** One configured readonly shared directory root. */
 export interface SharedRootConfig {
+  /** Stable source identifier matching `^[a-z0-9][a-z0-9_-]{0,47}$`; `personal` is reserved. */
   readonly id: string
+  /** Display name shown in the UI; blank values fall back to the id. */
   readonly label: string
+  /** Absolute filesystem path of the shared directory. */
   readonly path: string
+  /** Asset role assigned to discovered items; defaults to `general`. */
   readonly defaultRole?: MediaAssetRole
 }
 
 /** Validated, deployment-configurable options for the media library Host service. */
 export interface MediaLibraryConfig {
+  /** Readonly shared directory roots exposed as additional library sources; defaults to none. */
   readonly sharedRoots?: SharedRootConfig[] | undefined
+  /** Maximum upload size in bytes; defaults to 512 MiB and requires at least 1 KiB. */
   readonly maxUploadBytes?: number | undefined
+  /** Maximum total bytes retained by the tenant thumbnail cache; defaults to 512 MiB. */
   readonly thumbCacheMaxBytes?: number | undefined
+  /** Maximum edge in pixels for generated thumbnails; defaults to 360 within 64–2048. */
   readonly thumbMaxEdge?: number | undefined
+  /** Maximum concurrent video cover extractions; defaults to 2 within 1–8. */
   readonly videoThumbConcurrency?: number | undefined
+  /** Timeout in milliseconds for one video cover extraction; defaults to 30000 within 1000–300000. */
   readonly videoThumbTimeoutMs?: number | undefined
+  /** Executable name or path of ffmpeg used for video covers; defaults to `ffmpeg`. */
   readonly ffmpegPath?: string | undefined
+  /** Maximum edge in pixels for display-size preview derivatives; defaults to 1600 within 256–4096. */
   readonly displayMaxEdge?: number | undefined
+  /** Page length used when a query omits `limit`; defaults to 60 and clamps to `maxPageSize`. */
   readonly defaultPageSize?: number | undefined
+  /** Upper bound on page length accepted from queries; defaults to 200 within 1–500. */
   readonly maxPageSize?: number | undefined
+  /** Maximum number of tags retained on one asset; defaults to 20 within 1–100. */
   readonly maxTagsPerAsset?: number | undefined
+  /** Maximum characters retained per tag, truncating longer input; defaults to 40 within 1–120. */
   readonly maxTagLength?: number | undefined
+  /** Maximum characters retained in an asset note, truncating longer input; defaults to 1000 within 1–10000. */
   readonly maxNoteLength?: number | undefined
+  /** Maximum number of items included in one zip download; defaults to 100 within 1–500. */
   readonly maxZipItems?: number | undefined
+  /** Maximum total bytes included in one zip download; defaults to 512 MiB and requires at least 1 KiB. */
   readonly maxZipBytes?: number | undefined
+  /** Whether startup scans recent sessions and indexes media automatically; defaults to true. */
   readonly backfillOnStart?: boolean | undefined
+  /** Maximum number of most recent sessions scanned by a backfill pass; defaults to 200 within 0–5000. */
   readonly backfillMaxSessions?: number | undefined
+  /** Whether chat file attachments outside image, video, and audio kinds are also indexed automatically; defaults to false. */
   readonly autoIndexChatDocuments?: boolean | undefined
 }
 

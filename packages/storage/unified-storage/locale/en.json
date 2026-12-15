@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Unified storage",
+    "description": "Tenant-authorized SQLite catalog queries, migration coordination and bounded Redis caching."
+  }
+}

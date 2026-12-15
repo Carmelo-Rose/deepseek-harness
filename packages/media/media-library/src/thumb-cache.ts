@@ -20,6 +20,7 @@ export const DEFAULT_VIDEO_THUMB_EDGE = VIDEO_THUMB_EDGES[0]
 /** Supported maximum edge for a video cover. */
 export type VideoThumbEdge = typeof VIDEO_THUMB_EDGES[number]
 
+/** Cache-key version tag for encoded video covers; bump when the encoder or output format changes. */
 export const VIDEO_THUMB_CACHE_FORMAT = 'video-cover-v2-lanczos-webp92'
 
 /** Encoded video cover and duration reported by the source container, when available. */

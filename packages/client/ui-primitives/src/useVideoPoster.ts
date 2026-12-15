@@ -1,5 +1,5 @@
 /** Shared, viewport-aware video poster requests for library and studio cards. */
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 
 interface Poster {
   readonly blob: Blob
@@ -81,7 +81,12 @@ interface Loaded {
  * @param url - versioned video thumbnail URL, or undefined for a non-video card.
  * @returns a container ref and the current poster's image URL, duration and failure state.
  */
-export function useVideoPoster(url: string | undefined) {
+export function useVideoPoster(url: string | undefined): {
+  readonly ref: Dispatch<SetStateAction<HTMLElement | null>>
+  readonly src: string | undefined
+  readonly durationSeconds: number | undefined
+  readonly failed: boolean
+} {
   const [node, ref] = useState<HTMLElement | null>(null)
   const [target, setTarget] = useState<string>()
   const [loaded, setLoaded] = useState<Loaded>()

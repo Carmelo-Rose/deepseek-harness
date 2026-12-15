@@ -39,7 +39,11 @@ export class LegacyJournal implements StorageBackend {
     this.kv = { open: descriptor => this.wrap(descriptor) }
   }
 
-  /** @param dataset - Migration owner. @returns Whether a base snapshot exists and all writes have known outcomes. */
+  /**
+   * Report whether a dataset has a base snapshot with no pending writes.
+   * @param dataset - Migration owner.
+   * @returns Whether a base snapshot exists and all writes have known outcomes.
+   */
   ready(dataset: Dataset): boolean {
     return !!this.db.prepare(`SELECT 1 FROM backups WHERE unit=? AND NOT EXISTS
       (SELECT 1 FROM changes WHERE unit=? AND state='pending') LIMIT 1`).get(units[dataset], units[dataset])

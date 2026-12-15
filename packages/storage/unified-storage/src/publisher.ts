@@ -41,8 +41,20 @@ export class Publisher {
     return this.db.prepare('SELECT * FROM scans WHERE target=? AND signature=?').get(source.id, digest(source)) as Job | undefined
   }
 
-  /** @param source - Policy source. @returns Publication and active task metadata. */
-  describe(source: Source) {
+  /**
+   * Describe publication state and active task metadata for one policy source.
+   * @param source - Policy source.
+   * @returns Publication and active task metadata.
+   */
+  describe(source: Source): {
+    id: string
+    count: number | null
+    updatedAt: string | null
+    status: string
+    progress: number
+    error: string | null
+    taskId: string | null
+  } {
     const job = this.job(source)
     let count: number | null = null
     let updatedAt: string | null = null
@@ -59,8 +71,13 @@ export class Publisher {
       progress: job?.progress ?? 0, error: job?.error ?? warning, taskId: job?.id ?? null }
   }
 
-  /** @param source - Policy source. @param action - Authorized index command. @returns Durable job identity. */
-  schedule(source: Source, action: string) {
+  /**
+   * Queue, pause, or resume the index job for one policy source.
+   * @param source - Policy source.
+   * @param action - Authorized index command.
+   * @returns Durable job identity.
+   */
+  schedule(source: Source, action: string): { taskId: string; status: string } {
     const job = this.job(source)
     if (action === 'task.pause' || action === 'task.resume') {
       if (!job || !['running', 'paused', 'queued'].includes(job.status)) throw new Error('Index job is not active')
@@ -76,7 +93,10 @@ export class Publisher {
     return { taskId, status: 'queued' }
   }
 
-  /** @param sources - Latest policy. Schedules periodic reconciliation even if no watcher fired. */
+  /**
+   * Reconcile watchers and index jobs against the latest policy, scheduling periodic repairs.
+   * @param sources - Latest authorized sources.
+   */
   tick(sources: Source[]): void {
     const config = this.config()
     const live = new Set(sources.map(source => digest(source)))
@@ -235,7 +255,10 @@ export class Publisher {
     } finally { db.close() }
   }
 
-  /** @returns Settlement of all workers. Their queues remain on disk for restart. */
+  /**
+   * Close watchers and workers while leaving their queues on disk.
+   * @returns Settlement of all workers. Their queues remain on disk for restart.
+   */
   async close(): Promise<void> {
     this.closing = true
     for (const watcher of this.watchers.values()) watcher.close()

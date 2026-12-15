@@ -74,10 +74,17 @@ export class Cache {
 
   constructor(private readonly environment: string, private readonly getConfig: () => Tuning) {}
 
-  /** @returns Connection state for the aggregate overview. */
+  /**
+   * Report whether the Redis client is connected and healthy.
+   * @returns Connection state for the aggregate overview.
+   */
   get ready(): boolean { return this.client?.isReady === true && !this.failed }
 
-  /** @param scope - Global partition or tenant incarnation. @returns Aggregate cache counters. */
+  /**
+   * Read or initialize telemetry for one cache partition.
+   * @param scope - Global partition or tenant incarnation.
+   * @returns Aggregate cache counters.
+   */
   sample(scope: string): Sample {
     let sample = this.samples.get(scope)
     if (!sample) {
@@ -115,8 +122,13 @@ export class Cache {
   }
 
   /**
-   * @param scope - Authorized partition. @param quota - Current byte limit. @param op - Bounded operation.
-   * @param key - Opaque digest. @param value - Serialized page. @returns Cached text on hit.
+   * Run one bounded cache operation and update partition telemetry.
+   * @param scope - Authorized partition.
+   * @param quota - Current byte limit.
+   * @param op - Bounded operation.
+   * @param key - Opaque digest.
+   * @param value - Serialized page.
+   * @returns Cached text on hit.
    */
   async execute(scope: string, quota: number, op: 'get' | 'put' | 'clear' | 'expired', key = '', value = ''): Promise<string | null> {
     const sample = this.sample(scope)

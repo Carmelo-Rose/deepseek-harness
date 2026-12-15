@@ -292,17 +292,28 @@ export class ProductJobs implements ExternalJobProvider {
   /** Reopen the old writer after a failed cutover. */
   resumeWrites(): void { this.writesPaused = false }
 
-  /** @returns whether any product task is running or stopping. */
+  /**
+   * Report whether any product task is running or stopping.
+   * @returns whether any product task is running or stopping.
+   */
   hasActiveJobs(): boolean {
     return [...this.store.recoveryEntries(false)].some(([, record]) => !record.removed && !terminal(record.status))
   }
 
-  /** Read one cached source classification. */
+  /**
+   * Read one cached source classification.
+   * @param key - Source classification key.
+   * @returns The cached classification, or undefined when absent.
+   */
   classification(key: string): CloudMainClassification | undefined {
     return this.store.classifications.get(key)
   }
 
-  /** Save one source classification durably through the task write barrier. */
+  /**
+   * Save one source classification durably through the task write barrier.
+   * @param key - Source classification key.
+   * @param value - Classification to persist.
+   */
   saveClassification(key: string, value: CloudMainClassification): Promise<void> {
     return this.write(() => this.store.classifications.put(key, value))
   }

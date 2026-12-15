@@ -163,6 +163,11 @@ flowchart LR
   svc_storageDomain["ctx.storageDomain<br/>Domain data facility"]
   pkg_workspace["workspace"]
   pkg_image2_mode["image2-mode"]
+  pkg_unified_storage["unified-storage"]
+  svc_unifiedStorage["ctx.unifiedStorage<br/>Unified tenant storage gateway"]
+  pkg_media_library["media-library"]
+  svc_mediaLibrary["ctx.mediaLibrary<br/>Unified media library Host Remote"]
+  pkg_client_ui_media_library["client-ui-media-library"]
   svc_messageFeedback["ctx.messageFeedback<br/>Lifecycle-bound message feedback"]
   pkg_command_feedback["command-feedback"]
   svc_sessionFeedback["ctx.sessionFeedback<br/>Session-level feedback recorder"]
@@ -456,6 +461,7 @@ flowchart LR
   pkg_mcp_client --> svc_mcpResources
   pkg_mcp_manager --> svc_mcpManager
   pkg_mcp_resources --> svc_mcpResources
+  pkg_media_library --> svc_mediaLibrary
   pkg_media_upload --> svc_mediaUpload
   pkg_media_upload_tos --> svc_mediaUpload
   pkg_message_feedback --> svc_messageFeedback
@@ -531,6 +537,7 @@ flowchart LR
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_ui_action_log --> svc_uiActionLog
+  pkg_unified_storage --> svc_unifiedStorage
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
   pkg_video_resolve --> svc_videoResolve
@@ -612,6 +619,7 @@ flowchart LR
   svc_managedWorkspaces --> pkg_api_session_controller
   svc_managedWorkspaces --> pkg_api_workspace_controller
   svc_mcpResources --> pkg_mcp_resources
+  svc_mediaLibrary --> pkg_client_ui_media_library
   svc_mediaUpload --> pkg_tool_video_to_prompt
   svc_officeKit --> pkg_client_ui_sidebar_documentpreview
   svc_officeKit --> pkg_tool_office
@@ -712,6 +720,7 @@ flowchart LR
   svc_translator --> pkg_experimental_client_ui_cot_translation
   svc_typert --> pkg_api_gateway
   svc_typert --> pkg_typert_loader
+  svc_unifiedStorage --> pkg_media_library
   svc_userQuestions --> pkg_tool_ask_user
   svc_videoGeneration --> pkg_client_ui_generate_video
   svc_videoPromptAnalysis --> pkg_tool_generate_video
@@ -796,6 +805,8 @@ flowchart LR
 | `ctx.sessionTelemetry` | `seam` | [`session-telemetry`](../packages/session/session-telemetry) | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | - | 该 seam 捕获会话记录、进行脱敏并交给一个后端；没有其他组件消费该服务，其输出会离开当前进程。 |
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | 各后端以不同名称并列注册；数据形态（领域优先）挂载到枢纽上，并将类型化操作转换为不透明的 KV 单元原语。 |
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`message-feedback`](../packages/feedback/message-feedback), [`image2-mode`](../packages/media/image2-mode) | - | 等待所有已配置后端就绪，然后将领域形态发布为一个受生命周期约束的服务，用于类型化持久状态。 |
+| `ctx.unifiedStorage` | `service` | [`unified-storage`](../packages/storage/unified-storage) | - | [`media-library`](../packages/media/media-library) | - | 通过存储中枢提供带索引的租户目录查询、数据集迁移命令、共享预览和已授权的原始文件清单。 |
+| `ctx.mediaLibrary` | `core` | [`media-library`](../packages/media/media-library) | - | [`client-ui-media-library`](../packages/client/ui-media-library) | - | 基于附件与领域存储管理个人媒体索引、合集、元数据以及已授权的内容、上传和 zip 路由。 |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | 拥有权威 Session 日志中的逐 assistant 消息反馈、目标校验、逐条目 compare-and-set 及 Host 一元 Remote 契约。反馈不进入模型历史；日志导出遵循消费方策略。 |
 | `ctx.sessionFeedback` | `core` | [`command-feedback`](../packages/feedback/command-feedback) | - | - | - | 通过 Host 一元 Remote 契约在 live Session 上把一条带分类的 Session 级评价记录为仅写日志的 feedback/record 事件；/feedback 命令共用同一个生产方。 |
 | `ctx.uiActionLog` | `core` | [`ui-action-log`](../packages/feedback/ui-action-log) | - | - | - | 通过 Host 一元 Remote 契约把一次目录内的浏览器点击追加为 harness home 下的一行 JSONL；点击不进入 Session 日志和模型历史。 |

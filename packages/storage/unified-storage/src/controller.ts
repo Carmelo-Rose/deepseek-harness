@@ -67,7 +67,10 @@ export class Controller {
     this.admin = new Control(settings, templates)
   }
 
-  /** @returns Resolution after the publisher has bound its loopback listener. */
+  /**
+   * Bind the loopback listener and start periodic maintenance.
+   * @returns Resolution after the publisher has bound its loopback listener.
+   */
   async start(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject)
@@ -185,7 +188,10 @@ export class Controller {
     return result
   }
 
-  /** @returns Settlement after dropping the listener, workers, cache connection, and control database. */
+  /**
+   * Stop maintenance, close the listener, and release workers, cache, and database.
+   * @returns Settlement after dropping the listener, workers, cache connection, and control database.
+   */
   async close(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     const stopped = new Promise<void>((resolve) => { this.server.close(() =>{  resolve() }) })

@@ -169,17 +169,26 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return Promise.resolve()
   }
 
-  /** @returns Settlement of writes accepted before teardown. */
+  /**
+   * Wait for all writes queued before teardown to settle.
+   * @returns settlement once the accepted write chain drains.
+   */
   drain(): Promise<void> { return this.writeChain }
 
-  /** Current authoritative SQLite revision for cache keys, or undefined in legacy mode. */
+  /**
+   * Current authoritative SQLite revision for cache keys, or undefined in legacy mode.
+   * @returns monotonic SQLite revision, or undefined while the legacy domain is authoritative.
+   */
   queryVersion(): string | undefined {
     this.authorize?.()
     this.assertOperational?.()
     return this.sqlite?.isActive === true ? this.sqlite.revision : undefined
   }
 
-  /** Read the current backfill checkpoint from the authoritative store. */
+  /**
+   * Read the current backfill checkpoint from the authoritative store.
+   * @returns durable backfill version and last run timestamp.
+   */
   async backfillState(): Promise<MediaLibraryGlobalState> {
     this.authorize?.()
     this.assertOperational?.()
@@ -187,7 +196,10 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return (await this.getDomain()).global.get()
   }
 
-  /** Persist the backfill checkpoint with the authoritative media data. */
+  /**
+   * Persist the backfill checkpoint with the authoritative media data.
+   * @param state - backfill version and last run timestamp to persist.
+   */
   async setBackfillState(state: MediaLibraryGlobalState): Promise<void> {
     return this.withWriteLock(async () => {
       if (this.sqlite?.isActive === true) this.sqlite.setBackfillState(state)
@@ -195,7 +207,10 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     })
   }
 
-  /** Migration status for the tenant coordinator. */
+  /**
+   * Migration status for the tenant coordinator.
+   * @returns dataset migration status, progress, and verification flags.
+   */
   async migrationReport(): Promise<DatasetReport> {
     this.authorize?.()
     if (this.sqlite === undefined) {
@@ -228,7 +243,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     }
   }
 
-  /** Copy and verify legacy media, then switch only after explicit coordinator commands. */
+  /**
+   * Copy and verify legacy media, then switch only after explicit coordinator commands.
+   * @param action - coordinator command selecting copy, verify, switch, rollback, or rebuild.
+   * @param batchSize - requested copy batch size, clamped to 1–10000 records.
+   */
   runMigration(action: DatasetAction, batchSize: number): Promise<void> {
     this.authorize?.()
     if (this.sqlite === undefined) {
@@ -484,7 +503,11 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     })
   }
 
-  /** Batch-update multiple personal assets. */
+  /**
+   * Batch-update multiple personal assets.
+   * @param req - target asset ids plus shared flag, tag, and collection changes.
+   * @returns updated records in request order, omitting ids that are not indexed.
+   */
   async batchUpdate(req: MediaBatchUpdateRequest): Promise<readonly MediaAssetRecord[]> {
     return this.withWriteLock(async () => {
       const updatedList: MediaAssetRecord[] = []
@@ -873,7 +896,10 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return mediaLibraryFingerprint(assets, collections, dismissed, domain.global.get())
   }
 
-  /** Compare complete legacy and SQLite snapshots while recovering a marked cutover. */
+  /**
+   * Compare complete legacy and SQLite snapshots while recovering a marked cutover.
+   * @returns true when SQLite is mounted and its fingerprint matches the legacy snapshot.
+   */
   async matchesSqliteSnapshot(): Promise<boolean> {
     if (this.sqlite === undefined) return false
     return await this.legacyFingerprint() === this.sqlite.dataFingerprint()

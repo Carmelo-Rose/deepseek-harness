@@ -40,7 +40,7 @@ import type {
 import { clampAssetAspect } from './AssetCard.tsx'
 import { GalleryCard, GalleryViewport } from './GalleryCard.tsx'
 import { LayoutGlyph } from './LayoutGlyph.tsx'
-import type { MediaLibraryMessageKey } from './locales/index.ts'
+import type { MediaLibraryMessageKey } from './locales.ts'
 import { MediaAssetLightbox } from './MediaAssetLightbox.tsx'
 import css from './MediaLibrary.module.css'
 import {
@@ -590,6 +590,39 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
     ? ''
     : sharedSegments.at(-2)?.path ?? ''
 
+  const uploadEmptyButton = (
+    <button
+      type="button"
+      className={css.uploadBtn}
+      onClick={() => { fileInputRef.current?.click() }}
+    >
+      <IconPlusOutlineRegular size={14} />
+      <span>{t('mediaLibrary.upload')}</span>
+    </button>
+  )
+
+  const galleryCard = (asset: MediaAssetRecord, mode: 'masonry' | 'grid', aspectRatio?: number): React.ReactElement => (
+    <GalleryCard
+      viewport={viewport}
+      key={`${asset.sourceId}:${asset.id}`}
+      asset={asset}
+      fit={props.fit}
+      layoutMode={mode}
+      {...aspectRatio === undefined ? {} : { aspectRatio }}
+      selected={props.selectedIds.has(asset.id)}
+      selectionMode={selectionActive}
+      previewDisabled={detailAsset !== undefined}
+      t={t}
+      onSelect={selectionActive ? (a) => { props.onToggleSelectId(a.id) } : undefined}
+      onToggleSelect={!isSharedMode ? (a) => { props.onToggleSelectId(a.id) } : undefined}
+      onOpenDetail={(a) => { props.onOpenDetail(a) }}
+      onToggleFavorite={props.onToggleFavorite}
+      {...mode === 'masonry' ? { onMeasureAspect: handleMeasureAspect } : {}}
+      onUse={props.onUseAsset}
+      onImport={props.onImportAsset}
+    />
+  )
+
   const pendingSingleName = pendingRemoveIds?.length === 1
     ? items.find(item => item.id === pendingRemoveIds[0])?.name
     : undefined
@@ -907,14 +940,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
               </div>
               <div className={css.emptyTitle}>{t('mediaLibrary.empty.favorites')}</div>
               <div className={css.emptyDesc}>{t('mediaLibrary.empty.favoritesHint')}</div>
-              <button
-                type="button"
-                className={css.uploadBtn}
-                onClick={() => { fileInputRef.current?.click() }}
-              >
-                <IconPlusOutlineRegular size={14} />
-                <span>{t('mediaLibrary.upload')}</span>
-              </button>
+              {uploadEmptyButton}
             </div>
           ) : props.view === 'outputs' ? (
             <div className={css.emptyState}>
@@ -931,14 +957,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
               </div>
               <div className={css.emptyTitle}>{t('mediaLibrary.empty')}</div>
               <div className={css.emptyDesc}>{t('mediaLibrary.empty.hint')}</div>
-              <button
-                type="button"
-                className={css.uploadBtn}
-                onClick={() => { fileInputRef.current?.click() }}
-              >
-                <IconPlusOutlineRegular size={14} />
-                <span>{t('mediaLibrary.upload')}</span>
-              </button>
+              {uploadEmptyButton}
             </div>
           )
         ) : (
@@ -974,51 +993,13 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
                   <div className={css.masonry}>
                     {distributeMasonryColumns(group.items, masonryCols, measuredRatios).map((column, colIdx) => (
                       <div key={colIdx} className={css.masonryCol}>
-                        {column.map(({ asset, aspect }) => (
-                          <GalleryCard
-                            viewport={viewport}
-                            key={`${asset.sourceId}:${asset.id}`}
-                            asset={asset}
-                            fit={props.fit}
-                            layoutMode="masonry"
-                            aspectRatio={aspect}
-                            selected={props.selectedIds.has(asset.id)}
-                            selectionMode={selectionActive}
-                            previewDisabled={detailAsset !== undefined}
-                            t={t}
-                            onSelect={selectionActive ? (a) => { props.onToggleSelectId(a.id) } : undefined}
-                            onToggleSelect={!isSharedMode ? (a) => { props.onToggleSelectId(a.id) } : undefined}
-                            onOpenDetail={(a) => { props.onOpenDetail(a) }}
-                            onToggleFavorite={props.onToggleFavorite}
-                            onMeasureAspect={handleMeasureAspect}
-                            onUse={props.onUseAsset}
-                            onImport={props.onImportAsset}
-                          />
-                        ))}
+                        {column.map(({ asset, aspect }) => galleryCard(asset, 'masonry', aspect))}
                       </div>
                     ))}
                   </div>
                 ) : (
                   <div className={css.grid}>
-                    {group.items.map(asset => (
-                      <GalleryCard
-                        viewport={viewport}
-                        key={`${asset.sourceId}:${asset.id}`}
-                        asset={asset}
-                        fit={props.fit}
-                        layoutMode="grid"
-                        selected={props.selectedIds.has(asset.id)}
-                        selectionMode={selectionActive}
-                        previewDisabled={detailAsset !== undefined}
-                        t={t}
-                        onSelect={selectionActive ? (a) => { props.onToggleSelectId(a.id) } : undefined}
-                        onToggleSelect={!isSharedMode ? (a) => { props.onToggleSelectId(a.id) } : undefined}
-                        onOpenDetail={(a) => { props.onOpenDetail(a) }}
-                        onToggleFavorite={props.onToggleFavorite}
-                        onUse={props.onUseAsset}
-                        onImport={props.onImportAsset}
-                      />
-                    ))}
+                    {group.items.map(asset => galleryCard(asset, 'grid'))}
                   </div>
                 )}
               </section>

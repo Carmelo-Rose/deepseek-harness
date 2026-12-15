@@ -280,7 +280,10 @@ function templateRows(file: string): unknown[] {
   try {
     if (userVersion(db) !== SCHEMA_VERSION) throw new Error('Unknown template index version')
     return db.prepare('SELECT body FROM templates ORDER BY position').all()
-      .map(row => JSON.parse(String(row.body)) as unknown)
+      .map((row) => {
+        const parsed: unknown = JSON.parse(String(row.body))
+        return parsed
+      })
   } finally { db.close() }
 }
 

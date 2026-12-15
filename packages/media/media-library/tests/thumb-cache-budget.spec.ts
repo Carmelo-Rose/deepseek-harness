@@ -59,7 +59,7 @@ it('moves valid legacy image and HD video previews into tenant preview storage w
           values.set(laneKey(key, lane), Buffer.from(bytes))
         },
       },
-    } as unknown as UnifiedStorage
+    } as UnifiedStorage
     const cache = new MediaThumbCache(cacheDir, 1024 * 1024, storage, 'missing-ffmpeg')
 
     await expect(cache.getOrCreate(source, imageVersion, edge)).resolves.toEqual(poster)

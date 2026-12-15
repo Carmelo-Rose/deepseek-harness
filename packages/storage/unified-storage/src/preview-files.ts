@@ -21,7 +21,12 @@ export class PreviewFiles {
     return path.join(this.cacheDir, key.slice(0, 2), key + (kind === 'duration' ? '.duration' : '.webp'))
   }
 
-  /** @param key - Versioned digest. @param kind - Image or video duration sidecar. @returns Encoded bytes, or undefined on a miss. */
+  /**
+   * Read one encoded preview rendition from disk.
+   * @param key - Versioned digest.
+   * @param kind - Image or video duration sidecar.
+   * @returns Encoded bytes, or undefined on a miss.
+   */
   async get(key: string, kind: 'webp' | 'duration' = 'webp'): Promise<Buffer | undefined> {
     const file = this.file(key, kind)
     try {
@@ -36,7 +41,10 @@ export class PreviewFiles {
   }
 
   /**
-   * @param key - Versioned digest. @param bytes - Encoded rendition. @param kind - Image or video duration sidecar.
+   * Queue one encoded rendition for serialized storage.
+   * @param key - Versioned digest.
+   * @param bytes - Encoded rendition.
+   * @param kind - Image or video duration sidecar.
    * @returns Settlement of this best-effort write.
    */
   async put(key: string, bytes: Buffer, kind: 'webp' | 'duration' = 'webp'): Promise<void> {
@@ -48,7 +56,10 @@ export class PreviewFiles {
     await this.writes
   }
 
-  /** @returns Completion of previously queued writes. */
+  /**
+   * Wait for all queued preview writes.
+   * @returns Completion of previously queued writes.
+   */
   drain(): Promise<void> { return this.writes }
 
   private async store(file: string, bytes: Buffer): Promise<void> {

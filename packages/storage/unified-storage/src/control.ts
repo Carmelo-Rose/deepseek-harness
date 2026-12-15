@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync, statfsSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { z } from 'zod'
 import { Cache } from './cache.ts'
 import { Publisher } from './publisher.ts'
@@ -30,6 +30,64 @@ const actionSchema = z.strictObject({
   config: z.record(z.string(), z.unknown()).optional(), requestId: z.string().min(1).max(160).optional(), confirmed: z.boolean().optional(),
 })
 type Action = z.infer<typeof actionSchema>
+/** Effective byte quotas for one owner. */
+interface QuotaLimits { quotaBytes: number; diskQuotaBytes: number }
+/** Aggregate migration state for one owner dataset. */
+interface MigrationView {
+  count: number | null
+  status: string
+  checkpoint: string
+  progress: number
+  error: string | null
+  verified: boolean
+  backup: boolean
+  rollbackReady: boolean
+  id: string
+  tenantId: string
+  dataset: string
+  taskId: SQLOutputValue
+  sampledAt: string | null
+}
+/** Publication and active task metadata for one policy source. */
+interface SourceOverview {
+  id: string
+  count: number | null
+  updatedAt: string | null
+  status: string
+  progress: number
+  error: string | null
+  taskId: string | null
+}
+/** Sanitized administration snapshot returned to the gateway. */
+interface ControlOverview {
+  revision: number
+  sampledAt: string
+  overview: {
+    status: string
+    redis: string
+    sqliteBytes: number | null
+    freeBytes: number | null
+    hitRate: number | null
+    queryMs: number | null
+    degraded: boolean
+    errors: string[]
+  }
+  publicIndexes: SourceOverview[]
+  tenants: {
+    id: string
+    mediaCount: number | null
+    jobCount: number | null
+    sqliteBytes: number
+    cacheBytes: number | null
+    diskCacheBytes: number | null
+    quotaBytes: number
+    diskQuotaBytes: number
+  }[]
+  cache: { id: string; bytes: number | null; hits: number; misses: number; evictions: number; status: string }[]
+  migrations: MigrationView[]
+  config: Tuning
+  operations: (Record<string, SQLOutputValue> & { ts: string; summary: string })[]
+}
 /** Safe administrative failure. */
 export class Conflict extends Error {}
 
@@ -39,9 +97,13 @@ function bytes(file: string) {
 
 /** Central record of accepted operations. Tenant adapters alone perform dataset writes. */
 export class Control {
+  /** Control database holding settings, quotas, commands and operation records. */
   readonly db: DatabaseSync
+  /** Shared Redis cache and per-partition telemetry. */
   readonly cache: Cache
+  /** Public catalog publisher and durable index jobs. */
   readonly publisher: Publisher
+  /** Current validated tuning settings. */
   config: Tuning
   private revision: number
   private readonly settings: Settings
@@ -86,15 +148,24 @@ export class Control {
     }
   }
 
-  /** @param owner - Authorized principal. @returns Current effective quota. */
-  limits(owner: string) {
+  /**
+   * Resolve the effective quotas for one authorized principal.
+   * @param owner - Authorized principal.
+   * @returns Current effective quota.
+   */
+  limits(owner: string): QuotaLimits {
     const row = this.db.prepare('SELECT config FROM quotas WHERE owner=?').get(owner)
     return row ? quota.parse(JSON.parse(String(row.config)))
       : { quotaBytes: this.config.quotaBytes, diskQuotaBytes: this.config.diskQuotaBytes }
   }
 
-  /** @param owner - Authenticated principal. @param data - Tenant reports. @returns The next queued command without claiming it. */
-  deliver(owner: string, data: z.infer<typeof poll>) {
+  /**
+   * Record tenant reports, update command state, and offer the next queued command.
+   * @param owner - Authenticated principal.
+   * @param data - Tenant reports and optional completion receipt.
+   * @returns The next queued command without claiming it.
+   */
+  deliver(owner: string, data: z.infer<typeof poll>): { diskQuotaBytes: number; command: z.infer<typeof command> | null } {
     if (data.completion) {
       const status = data.completion.success ? 'completed' : 'failed'
       this.db.prepare("UPDATE commands SET status=?,updated=? WHERE id=? AND owner=? AND status IN ('running','interrupted')")
@@ -121,7 +192,10 @@ export class Control {
   }
 
   /**
-   * @param owner - Authenticated principal. @param id - Offered task. @param policy - Latest grants.
+   * Attempt to claim one offered tenant task.
+   * @param owner - Authenticated principal.
+   * @param id - Offered task.
+   * @param policy - Latest grants.
    * @returns Whether this request won the claim.
    */
   accept(owner: string, id: string, policy: Policy): boolean {
@@ -137,7 +211,7 @@ export class Control {
       .run(Date.now(), id, owner).changes === 1
   }
 
-  private migration(owner: string, dataset: string) {
+  private migration(owner: string, dataset: string): MigrationView {
     const row = this.db.prepare('SELECT * FROM reports WHERE owner=? AND dataset=?').get(owner, dataset)
     const last = this.db.prepare('SELECT id,status FROM commands WHERE owner=? AND dataset=? ORDER BY created DESC,rowid DESC LIMIT 1').get(owner, dataset)
     const info = row ? report.parse(JSON.parse(String(row.body))) : {
@@ -151,7 +225,12 @@ export class Control {
       status: pending ? String(last.status) : info.status }
   }
 
-  /** @param owner - Authorized tenant. @param clear - Remove only recognized renditions. @returns Sample completion. */
+  /**
+   * Measure or clear recognized preview renditions for one tenant.
+   * @param owner - Authorized tenant.
+   * @param clear - Remove only recognized renditions.
+   * @returns Sample completion.
+   */
   async samplePreviews(owner: string, clear = false): Promise<void> {
     const dir = join(tenantDir(this.settings, owner), 'previews')
     this.disk.delete(owner)
@@ -159,14 +238,24 @@ export class Control {
     this.disk.set(owner, z.number().nonnegative().parse(value))
   }
 
-  /** @returns Completion of outstanding preview accounting. */
+  /**
+   * Stop the preview worker and reject outstanding samples.
+   * @returns Completion of outstanding preview accounting.
+   */
   closePreviews(): Promise<void> { return this.previews.close() }
 
-  /** @param ms - Most recent public page latency. */
+  /**
+   * Record the latency of the most recent public page request.
+   * @param ms - Most recent public page latency.
+   */
   recordQuery(ms: number): void { this.lastQuery = Math.round(ms * 100) / 100 }
 
-  /** @param policy - Live authorized sources and tenants. @returns Sanitized administration data. */
-  overview(policy: Policy) {
+  /**
+   * Build a sanitized administration snapshot from current policy and state.
+   * @param policy - Live authorized sources and tenants.
+   * @returns Sanitized administration data.
+   */
+  overview(policy: Policy): ControlOverview {
     const publicIndexes = policy.sources.map(source => this.publisher.describe(source))
     const migrations = policy.tenants.flatMap(({ id }) => ['media', 'jobs'].map(dataset => this.migration(id, dataset)))
     const tenants = policy.tenants.map(({ id }) => {
@@ -264,8 +353,13 @@ export class Control {
     return { taskId: id, status: 'running' }
   }
 
-  /** @param policy - Current authority. @param body - Gateway-authenticated request. @returns Idempotent operation result. */
-  async perform(policy: Policy, body: unknown) {
+  /**
+   * Validate, record, and execute one administrative action.
+   * @param policy - Current authority.
+   * @param body - Gateway-authenticated request.
+   * @returns Idempotent operation result.
+   */
+  async perform(policy: Policy, body: unknown): Promise<{ taskId: string; status: string }> {
     const input = actionSchema.parse(body)
     const { action, target, actor } = input
     if (!['index.refresh', 'task.pause', 'task.resume', 'migration.verify', 'migration.pause', 'migration.resume', 'migration.retry'].includes(action)

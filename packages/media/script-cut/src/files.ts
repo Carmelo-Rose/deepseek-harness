@@ -63,9 +63,10 @@ export async function mediaResponse(request: Request, file: string, mime: string
   if (request.method === 'HEAD') return new Response(null, { status: raw === null ? 200 : 206, headers })
   if (size === 0) return new Response(new Uint8Array(0), { status: 200, headers })
   const stream = createReadStream(file, { start, end })
-  const cancel = (): void => { stream.destroy() }
-  request.signal.addEventListener('abort', cancel, { once: true })
-  stream.once('close', () => { request.signal.removeEventListener('abort', cancel) })
-  if (request.signal.aborted) cancel()
-  return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { status: raw === null ? 200 : 206, headers })
+  const abort = (): void => { stream.destroy() }
+  request.signal.addEventListener('abort', abort, { once: true })
+  stream.once('close', () => { request.signal.removeEventListener('abort', abort) })
+  if (request.signal.aborted) abort()
+  const body = Readable.toWeb(stream, { strategy: { highWaterMark: 1 } }) as ReadableStream<Uint8Array>
+  return new Response(body, { status: raw === null ? 200 : 206, headers })
 }

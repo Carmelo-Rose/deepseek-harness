@@ -50,11 +50,25 @@ function migrationReport(state: MigrationRecord, activeCount: number | null) {
   }
 }
 
-/** Read migration progress without opening the full legacy job domain. */
+/**
+ * Read migration progress without opening the full legacy job domain.
+ * @param stateDomain - Legacy product domain holding durable migration state.
+ * @param activeCount - Active job count for the selected store, or null when unavailable.
+ * @returns Aggregate migration progress without job records or private paths.
+ */
 export function reportProductJobMigration(
   stateDomain: Domain<typeof productJobMigrationDomain>,
   activeCount: number | null,
-) {
+): {
+  count: number | null
+  status: string
+  checkpoint: string
+  progress: number
+  error: string | null
+  verified: boolean
+  backup: boolean
+  rollbackReady: boolean
+} {
   return migrationReport(stateDomain.table('state').get('jobs') ?? initialState(), activeCount)
 }
 
@@ -89,10 +103,16 @@ export class ProductJobMigration {
     },
   ) {}
 
-  /** Current authoritative task store from durable migration metadata. */
+  /**
+   * Read the current authoritative task store from durable migration metadata.
+   * @returns The active task store selected in durable metadata.
+   */
   selectedStore(): StoreName { return this.state().activeStore }
 
-  /** Read aggregate progress without exposing job records or private paths. */
+  /**
+   * Read aggregate progress without exposing job records or private paths.
+   * @returns Aggregate migration progress for the selected store.
+   */
   report(): {
     count: number | null
     status: string
@@ -107,7 +127,11 @@ export class ProductJobMigration {
     return migrationReport(state, state.activeStore === 'legacy' ? this.legacy.count('jobs') : this.sqlite.count('jobs'))
   }
 
-  /** Run one bounded migration action. No action silently selects SQLite for production. */
+  /**
+   * Run one bounded migration action. No action silently selects SQLite for production.
+   * @param action - Migration action to execute.
+   * @param batchSize - Maximum records copied per batch, from 1 to 5000.
+   */
   async run(action: 'start' | 'pause' | 'resume' | 'retry' | 'verify' | 'switch' | 'rollback' | 'rebuild', batchSize: number): Promise<void> {
     if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 5000) {
       throw new Error('product-pipeline: product job migration batchSize must be from 1 to 5000')

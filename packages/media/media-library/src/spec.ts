@@ -27,24 +27,21 @@ export const CURRENT_BACKFILL_VERSION = 2
 
 const nonNegativeSafeInt = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 
-const imageMediaTypeSchema = z.union([
-  z.literal('image/png'),
-  z.literal('image/jpeg'),
-  z.literal('image/webp'),
-  z.literal('image/gif'),
-]) satisfies z.ZodType<ImageMediaType>
+const imageMediaTypeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']) satisfies z.ZodType<ImageMediaType>
+const attachmentIdSchema = z.string().min(1).transform(value => value as AttachmentId)
+const positiveDimensionSchema = z.number().int().positive()
 
 const imageRefSchema = z.object({
-  attachmentId: z.string().min(1).transform(value => value as AttachmentId),
+  attachmentId: attachmentIdSchema,
   mediaType: imageMediaTypeSchema,
   bytes: nonNegativeSafeInt,
-  width: z.number().int().positive(),
-  height: z.number().int().positive(),
+  width: positiveDimensionSchema,
+  height: positiveDimensionSchema,
   name: z.string().min(1).optional(),
 }) as z.ZodType<ImageAttachmentRef>
 
 const fileRefSchema = z.object({
-  attachmentId: z.string().min(1).transform(value => value as AttachmentId),
+  attachmentId: attachmentIdSchema,
   bytes: nonNegativeSafeInt,
   name: z.string().min(1).optional(),
 }) as z.ZodType<FileAttachmentRef>

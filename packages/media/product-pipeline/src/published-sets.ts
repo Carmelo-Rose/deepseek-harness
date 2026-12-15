@@ -65,13 +65,20 @@ export class PublishedSetIndex {
     }
   }
 
-  /** @param root - Published folder whose grant must still be active when returning image bytes. */
+  /**
+   * Authorize a published root folder.
+   * @param root - Published folder whose grant must still be active when returning image bytes.
+   */
   authorize(root: string): void {
     if (this.closed) throw new Error('Product index is closed')
     this.storage.authorizeOutput(root)
   }
 
-  /** @param root - Published product directory. @returns Current file list after validating directory versions. */
+  /**
+   * List indexed deliverable files for a published product directory after validating directory versions.
+   * @param root - Published product directory.
+   * @returns Current file list after validating directory versions.
+   */
   async list(root: string): Promise<readonly ProductDeliverableFile[]> {
     this.authorize(root)
     const pending = this.loading.get(root)
@@ -112,7 +119,10 @@ export class PublishedSetIndex {
     return current.files.map(entry => ({ entry, absolute: path.join(root, entry) }))
   }
 
-  /** @param root - Newly committed directory. A failed derived write never retries the paid operation. */
+  /**
+   * Discard the cached manifest for a newly committed directory and rebuild it.
+   * @param root - Newly committed directory. A failed derived write never retries the paid operation.
+   */
   async refresh(root: string): Promise<void> {
     try {
       this.storage.authorizeOutput(root)
@@ -124,7 +134,10 @@ export class PublishedSetIndex {
     }
   }
 
-  /** @returns Settlement after all active manifest reads finish. */
+  /**
+   * Close the index after all active manifest reads finish.
+   * @returns Settlement after all active manifest reads finish.
+   */
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true

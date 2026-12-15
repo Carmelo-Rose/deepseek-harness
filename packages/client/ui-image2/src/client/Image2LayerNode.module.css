@@ -9,7 +9,7 @@
   align-items: center;
   gap: 32px;
   padding: 24px 36px 24px 24px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
 }
 
@@ -33,7 +33,7 @@
 .card[data-processing='true'] .stack::before,
 .card[data-processing='true'] .stack::after {
   content: '';
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   transform: translate(20px, -15px) rotate(5deg);
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, var(--dsw-alias-bg-layer-1));
 }
@@ -77,7 +77,7 @@
   height: 30%;
   transform: translateY(85%);
   background: linear-gradient(transparent, color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent));
-  border-bottom: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 40%, white);
+  border-bottom: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 40%, var(--dsw-alias-label-on-color));
   animation: scan 3.6s ease-in-out infinite alternate;
 }
 

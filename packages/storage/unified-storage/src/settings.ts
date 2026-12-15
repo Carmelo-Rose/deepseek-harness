@@ -86,12 +86,21 @@ export interface Settings {
   policyCache?: { text: string; parsed: Policy }
 }
 
-/** @param settings - Deployment root. @param principal - Gateway account incarnation. @returns Private data directory. */
+/**
+ * Resolve the private data directory for one gateway principal.
+ * @param settings - Deployment root.
+ * @param principal - Gateway account incarnation.
+ * @returns Private data directory.
+ */
 export function tenantDir(settings: Settings, principal: string): string {
   return join(settings.dir, 'tenants', digest(principal))
 }
 
-/** @param settings - Deployment root. @returns Validated current grants. */
+/**
+ * Read and validate the current deployment grants from the policy file.
+ * @param settings - Deployment root.
+ * @returns Validated current grants.
+ */
 export function readPolicy(settings: Settings): Policy {
   const text = readFileSync(join(settings.dir, 'policy.json'), 'utf8')
   if (settings.policyCache?.text === text) return settings.policyCache.parsed
@@ -144,7 +153,7 @@ function overlaps(a: string, b: string): boolean {
  * @param root - Business plugin configuration, never a client path.
  * @returns Grant and policy fingerprint. Unlisted roots fail closed.
  */
-export function grant(settings: Settings, root?: string) {
+export function grant(settings: Settings, root?: string): { stamp: string; source: Source | undefined; privateRoot?: string } {
   const current = readPolicy(settings)
   const tenant = current.tenants.find(t => t.id === settings.principal)
   if (!tenant) throw new AccessDenied()

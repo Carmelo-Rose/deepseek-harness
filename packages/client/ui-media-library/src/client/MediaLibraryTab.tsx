@@ -14,7 +14,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MediaAssetRecord, MediaLibraryView } from '@deepseek-ai/dsh-media-library/types'
 import { AssetCard } from './AssetCard.tsx'
-import type { MediaLibraryMessageKey } from './locales/index.ts'
+import type { MediaLibraryMessageKey } from './locales.ts'
 import css from './MediaLibrary.module.css'
 
 /** Pure props for `MediaLibraryTab`. */
@@ -103,10 +103,8 @@ export function MediaLibraryTab(props: MediaLibraryTabProps): React.ReactElement
       </div>
 
       <div className={css.compactGridWrap}>
-        {props.loading && items.length === 0 ? (
-          <div className={css.empty}>{t('mediaLibrary.loading')}</div>
-        ) : items.length === 0 ? (
-          <div className={css.empty}>{t('mediaLibrary.empty')}</div>
+        {items.length === 0 ? (
+          <div className={css.empty}>{props.loading ? t('mediaLibrary.loading') : t('mediaLibrary.empty')}</div>
         ) : (
           <div className={css.gridCompact}>
             {items.map(asset => (

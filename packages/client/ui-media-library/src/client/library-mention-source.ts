@@ -10,6 +10,7 @@ import type { InputTriggerCandidate, InputTriggerSource, PickOutcome } from '@de
 import type { MediaAssetId, MediaAssetRecord } from '@deepseek-ai/dsh-media-library/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { formatMediaDuration } from './AssetCard.tsx'
+import { createAssetRefCodec, encodeAssetRef } from './asset-ref-codec.ts'
 import { mediaAssetContentUrl } from './upload.ts'
 
 /** Trigger source id for cross-session media library `@` mentions. */
@@ -43,25 +44,6 @@ export interface LibraryMentionSourceDeps {
   loadingError(): string
   /** Error message when the referenced asset no longer exists. */
   missingError(): string
-}
-
-function encodeRef(sessionId: SessionId, assetId: MediaAssetId): string {
-  return JSON.stringify({ sessionId, assetId })
-}
-
-function decodeRef(ref: string): { readonly sessionId: SessionId; readonly assetId: MediaAssetId } | undefined {
-  try {
-    const parsed = JSON.parse(ref) as { readonly sessionId?: unknown; readonly assetId?: unknown }
-    if (typeof parsed.sessionId !== 'string' || typeof parsed.assetId !== 'string') return undefined
-    return {
-      sessionId: parsed.sessionId as SessionId,
-      assetId: parsed.assetId as MediaAssetId,
-    }
-  } catch (error: unknown) {
-    // Reject malformed opaque reference strings without throwing in clipboard/serialize paths.
-    void error
-    return undefined
-  }
 }
 
 function matchesQuery(asset: MediaAssetRecord, query: string): boolean {
@@ -156,7 +138,7 @@ export function createLibraryMentionSource(deps: LibraryMentionSourceDeps): Inpu
         return {
           insert: {
             source: MEDIA_LIBRARY_MENTION_SOURCE,
-            ref: encodeRef(session.sessionId, asset.id),
+            ref: encodeAssetRef(session.sessionId, asset.id),
             label: asset.name,
             ...asset.kind === 'image'
               ? { thumbnailUrl: mediaAssetContentUrl(asset, 'thumb') }
@@ -169,21 +151,11 @@ export function createLibraryMentionSource(deps: LibraryMentionSourceDeps): Inpu
       // In ordinary chat and non-mention modes, attach directly to the rail and strip the `@token`.
       return { text: '' }
     },
-    codec: {
-      clipboardText: (ref) => {
-        const decoded = decodeRef(ref)
-        const asset = decoded === undefined ? undefined : findById(decoded.assetId)
-        return asset === undefined ? '@' : `@${asset.name}`
-      },
-      serialize: async (ref) => {
-        const decoded = decodeRef(ref)
-        if (decoded === undefined) throw new Error(deps.missingError())
-        const wasPending = await deps.waitIfPendingAttach(decoded.sessionId, decoded.assetId)
-        if (wasPending) throw new Error(deps.loadingError())
-        const asset = findById(decoded.assetId)
-        if (asset === undefined) throw new Error(deps.missingError())
-        return `@${asset.name}`
-      },
-    },
+    codec: createAssetRefCodec({
+      findById,
+      waitIfPendingAttach: (sessionId, assetId) => deps.waitIfPendingAttach(sessionId, assetId),
+      missingError: () => deps.missingError(),
+      loadingError: () => deps.loadingError(),
+    }),
   }
 }

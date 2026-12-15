@@ -18,7 +18,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Config, resolveMediaLibraryConfig, type MediaLibraryConfig, type ResolvedMediaLibraryConfig } from './config.ts'
 import { handleContentRequest, handleUploadRequest, handleZipRequest } from './http-routes.ts'
 import { applyAutoIndexBatch, extractMediaFromSessionEvent, type IndexableSessionEvent } from './indexer.ts'
-import { PersonalLibrarySource, type MediaLibraryCutoverDomainHandle, type MediaLibraryDomainHandle } from './personal-source.ts'
+import { PersonalLibrarySource, type MediaLibraryCutoverDomainHandle, type MediaLibraryDomainHandle, type UpsertPersonalAssetInput } from './personal-source.ts'
 import { ReadonlyDirSource } from './readonly-dir-source.ts'
 import { kindFromMediaType, type MediaLibrarySource } from './source.ts'
 import { CURRENT_BACKFILL_VERSION, mediaLibraryDomainSpec } from './spec.ts'
@@ -29,6 +29,7 @@ import { MediaPageReader } from './page-reader.ts'
 import {
   PERSONAL_SOURCE_ID,
   type ImportFromSourceRequest,
+  type MediaAssetOrigin,
   type MediaAssetRecord,
   type MediaBatchUpdateRequest,
   type MediaBrowseRequest,
@@ -51,16 +52,9 @@ import {
   type SaveFromAttachmentRequest,
 } from './types.ts'
 
-export { Config, resolveMediaLibraryConfig } from './config.ts'
 export type { MediaLibraryConfig, ResolvedMediaLibraryConfig, ResolvedSharedRoot, SharedRootConfig } from './config.ts'
-export { mediaLibraryDomainSpec, CURRENT_BACKFILL_VERSION } from './spec.ts'
 export type { MediaLibrarySource, MediaContentStreamTarget } from './source.ts'
-export { MEDIA_LIBRARY_EXTENSIONS } from './source.ts'
-export { PersonalLibrarySource } from './personal-source.ts'
-export { ReadonlyDirSource } from './readonly-dir-source.ts'
-export { MediaThumbCache } from './thumb-cache.ts'
-export { extractMediaFromSessionEvent, applyAutoIndexBatch } from './indexer.ts'
-export * from './types.ts'
+export type * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -86,9 +80,49 @@ const SUPPORTED_IMAGE_MIMES: ReadonlySet<string> = new Set([
   'image/gif',
 ])
 
+function attachmentUpsertInput(req: SaveFromAttachmentRequest, origin: MediaAssetOrigin): UpsertPersonalAssetInput {
+  const storage = req.storage
+  const common = {
+    ...req.favorite === undefined ? {} : { favorite: req.favorite },
+    ...req.tags === undefined ? {} : { tags: req.tags },
+    ...req.collectionIds === undefined ? {} : { collectionIds: req.collectionIds },
+    ...req.note === undefined ? {} : { note: req.note },
+    ...req.originMeta === undefined ? {} : { originMeta: req.originMeta },
+  }
+  return storage.kind === 'image-attachment'
+    ? {
+      kind: 'image',
+      role: req.role ?? 'general',
+      origin,
+      name: req.name ?? storage.ref.name ?? `image-${storage.ref.attachmentId.slice(0, 8)}`,
+      mediaType: storage.ref.mediaType,
+      bytes: storage.ref.bytes,
+      width: storage.ref.width,
+      height: storage.ref.height,
+      contentKey: `img:${storage.ref.attachmentId}`,
+      version: storage.ref.attachmentId,
+      storage,
+      ...req.pinnedSubject === undefined ? {} : { pinnedSubject: req.pinnedSubject },
+      ...common,
+    }
+    : {
+      kind: kindFromMediaType(storage.mediaType),
+      role: req.role ?? 'general',
+      origin,
+      name: req.name ?? storage.ref.name,
+      mediaType: storage.mediaType,
+      bytes: storage.ref.bytes,
+      contentKey: `file:${storage.ref.attachmentId}`,
+      version: storage.ref.attachmentId,
+      storage,
+      pinnedSubject: false,
+      ...common,
+    }
+}
+
 /** Host service and Typert Remote for the unified media library. */
 export class MediaLibraryService extends TypertRemoteService {
-  static inject = ['attachments', 'storage', 'storageDomain'] as const
+  static inject = ['attachments', 'storage', 'storageDomain']
   static Config = Config
 
   // A list can reuse posters only within this tenant service's lifetime.
@@ -357,14 +391,21 @@ export class MediaLibraryService extends TypertRemoteService {
     }
   }
 
-  /** List all registered media library sources. */
+  /**
+   * List all registered media library sources.
+   * @returns info for the personal library and every registered source.
+   */
   @Remote
   async sources(): Promise<readonly MediaSourceInfo[]> {
     await this.ready
     return [...this.sourcesMap.values()].map(src => src.info())
   }
 
-  /** Query indexed media assets with filtering, sorting, and cursor pagination. */
+  /**
+   * Query indexed media assets with filtering, sorting, and cursor pagination.
+   * @param query - filters, sort, and page request; defaults to the personal library's first page.
+   * @returns the matching page together with navigation counts.
+   */
   @Remote
   async list(query?: MediaListQuery): Promise<MediaListResult> {
     await this.ready
@@ -401,7 +442,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return list(q)
   }
 
-  /** Browse directories and media files in a readonly shared directory source. */
+  /**
+   * Browse directories and media files in a readonly shared directory source.
+   * @param request - source, relative directory, filter, and optional cursor.
+   * @returns folders and media items for the directory, marking expired cursors.
+   */
   @Remote
   async browse(request: MediaBrowseRequest): Promise<MediaBrowseResult> {
     await this.ready
@@ -434,14 +479,21 @@ export class MediaLibraryService extends TypertRemoteService {
     }
   }
 
-  /** Fetch one asset record by source and ID. */
+  /**
+   * Fetch one asset record by source and ID.
+   * @param request - source identifier and asset identifier.
+   * @returns the asset record, or undefined when the source or asset is unknown.
+   */
   @Remote
   async get(request: MediaGetRequest): Promise<MediaAssetRecord | undefined> {
     await this.ready
     return this.sourcesMap.get(request.sourceId)?.get(request.id)
   }
 
-  /** List all user collections in the personal library. */
+  /**
+   * List all user collections in the personal library.
+   * @returns collection records ordered by creation time.
+   */
   @Remote
   async listCollections(): Promise<readonly MediaCollectionRecord[]> {
     await this.ready
@@ -456,89 +508,23 @@ export class MediaLibraryService extends TypertRemoteService {
    */
   async autoIndexAttachment(req: SaveFromAttachmentRequest): Promise<void> {
     await this.ready
-    const storage = req.storage
-    const common = {
-      ...req.favorite === undefined ? {} : { favorite: req.favorite },
-      ...req.tags === undefined ? {} : { tags: req.tags },
-      ...req.collectionIds === undefined ? {} : { collectionIds: req.collectionIds },
-      ...req.note === undefined ? {} : { note: req.note },
-      ...req.originMeta === undefined ? {} : { originMeta: req.originMeta },
-    }
-    const result = storage.kind === 'image-attachment'
-      ? await this.personal.upsert({
-        kind: 'image',
-        role: req.role ?? 'general',
-        origin: req.origin ?? 'chat-upload',
-        name: req.name ?? storage.ref.name ?? `image-${storage.ref.attachmentId.slice(0, 8)}`,
-        mediaType: storage.ref.mediaType,
-        bytes: storage.ref.bytes,
-        width: storage.ref.width,
-        height: storage.ref.height,
-        contentKey: `img:${storage.ref.attachmentId}`,
-        version: storage.ref.attachmentId,
-        storage,
-        ...req.pinnedSubject === undefined ? {} : { pinnedSubject: req.pinnedSubject },
-        ...common,
-      }, 'auto')
-      : await this.personal.upsert({
-        kind: kindFromMediaType(storage.mediaType),
-        role: req.role ?? 'general',
-        origin: req.origin ?? 'chat-upload',
-        name: req.name ?? storage.ref.name,
-        mediaType: storage.mediaType,
-        bytes: storage.ref.bytes,
-        contentKey: `file:${storage.ref.attachmentId}`,
-        version: storage.ref.attachmentId,
-        storage,
-        pinnedSubject: false,
-        ...common,
-      }, 'auto')
+    const result = await this.personal.upsert(
+      attachmentUpsertInput(req, req.origin ?? 'chat-upload'), 'auto')
     if (result !== undefined && !result.deduplicated) {
       this.emitChanged('upsert')
     }
   }
 
-  /** Save or deduplicate an existing attachment reference into the personal library. */
+  /**
+   * Save or deduplicate an existing attachment reference into the personal library.
+   * @param req - attachment descriptor, semantic role, origin, and organization fields.
+   * @returns the saved or existing record together with its deduplication flag.
+   */
   @Remote
   async saveFromAttachment(req: SaveFromAttachmentRequest): Promise<SaveAssetResult> {
     await this.ready
-    const storage = req.storage
-    const common = {
-      ...req.favorite === undefined ? {} : { favorite: req.favorite },
-      ...req.tags === undefined ? {} : { tags: req.tags },
-      ...req.collectionIds === undefined ? {} : { collectionIds: req.collectionIds },
-      ...req.note === undefined ? {} : { note: req.note },
-      ...req.originMeta === undefined ? {} : { originMeta: req.originMeta },
-    }
-    const result = storage.kind === 'image-attachment'
-      ? await this.personal.upsert({
-        kind: 'image',
-        role: req.role ?? 'general',
-        origin: req.origin ?? 'manual-upload',
-        name: req.name ?? storage.ref.name ?? `image-${storage.ref.attachmentId.slice(0, 8)}`,
-        mediaType: storage.ref.mediaType,
-        bytes: storage.ref.bytes,
-        width: storage.ref.width,
-        height: storage.ref.height,
-        contentKey: `img:${storage.ref.attachmentId}`,
-        version: storage.ref.attachmentId,
-        storage,
-        ...req.pinnedSubject === undefined ? {} : { pinnedSubject: req.pinnedSubject },
-        ...common,
-      }, 'explicit')
-      : await this.personal.upsert({
-        kind: kindFromMediaType(storage.mediaType),
-        role: req.role ?? 'general',
-        origin: req.origin ?? 'manual-upload',
-        name: req.name ?? storage.ref.name,
-        mediaType: storage.mediaType,
-        bytes: storage.ref.bytes,
-        contentKey: `file:${storage.ref.attachmentId}`,
-        version: storage.ref.attachmentId,
-        storage,
-        pinnedSubject: false,
-        ...common,
-      }, 'explicit')
+    const result = await this.personal.upsert(
+      attachmentUpsertInput(req, req.origin ?? 'manual-upload'), 'explicit')
 
     if (result === undefined) {
       throw new Error('media-library: failed to save attachment')
@@ -547,7 +533,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return result
   }
 
-  /** Copy one readonly source asset into the personal library. */
+  /**
+   * Copy one readonly source asset into the personal library.
+   * @param req - source and asset identifiers plus optional role, favorite, pinned, and collection overrides.
+   * @returns the personal library record created for the imported content.
+   */
   @Remote
   async importFromSource(req: ImportFromSourceRequest): Promise<SaveAssetResult> {
     await this.ready
@@ -599,7 +589,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return result
   }
 
-  /** Update mutable metadata on one personal library asset. */
+  /**
+   * Update mutable metadata on one personal library asset.
+   * @param req - target asset id plus the fields to overwrite.
+   * @returns the updated record, or undefined when the id is not indexed.
+   */
   @Remote
   async update(req: MediaUpdateRequest): Promise<MediaAssetRecord | undefined> {
     await this.ready
@@ -608,7 +602,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return updated
   }
 
-  /** Batch-update multiple personal library assets. */
+  /**
+   * Batch-update multiple personal library assets.
+   * @param req - target asset ids plus shared flag, tag, and collection changes.
+   * @returns the updated records, omitting ids that are not indexed.
+   */
   @Remote
   async batchUpdate(req: MediaBatchUpdateRequest): Promise<readonly MediaAssetRecord[]> {
     await this.ready
@@ -620,6 +618,8 @@ export class MediaLibraryService extends TypertRemoteService {
   /**
    * Remove assets from the personal library index (non-destructive).
    * The client remote namespace reserves `remove` for unmounting a method.
+   * @param req - identifiers of the assets to remove and dismiss from auto-backfill.
+   * @returns how many records were removed.
    */
   @Remote
   async removeAssets(req: MediaRemoveRequest): Promise<MediaRemoveResult> {
@@ -629,7 +629,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return { removed }
   }
 
-  /** Toggle favorite state by content key. */
+  /**
+   * Toggle favorite state by content key.
+   * @param req - deduplication content key and desired favorite state; omitted state flips the current value.
+   * @returns whether a matching asset exists and, when found, its updated record.
+   */
   @Remote
   async toggleFavoriteByKey(req: MediaToggleFavoriteByKeyRequest): Promise<MediaToggleFavoriteByKeyResult> {
     await this.ready
@@ -639,7 +643,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return { found: true, item }
   }
 
-  /** Create a new collection. */
+  /**
+   * Create a new collection.
+   * @param req - display name, trimmed, truncated to 80 characters, and non-blank.
+   * @returns the persisted collection record.
+   */
   @Remote
   async createCollection(req: { readonly name: string }): Promise<MediaCollectionRecord> {
     await this.ready
@@ -648,7 +656,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return created
   }
 
-  /** Rename an existing collection. */
+  /**
+   * Rename an existing collection.
+   * @param req - target collection id and new display name.
+   * @returns the updated record, or undefined when the id is unknown.
+   */
   @Remote
   async renameCollection(req: { readonly id: MediaCollectionId; readonly name: string }): Promise<MediaCollectionRecord | undefined> {
     await this.ready
@@ -657,7 +669,11 @@ export class MediaLibraryService extends TypertRemoteService {
     return updated
   }
 
-  /** Delete a collection. */
+  /**
+   * Delete a collection and unlink it from all assets.
+   * @param req - identifier of the collection to delete.
+   * @returns whether the collection existed and was deleted.
+   */
   @Remote
   async deleteCollection(req: { readonly id: MediaCollectionId }): Promise<{ readonly deleted: boolean }> {
     await this.ready
@@ -666,7 +682,10 @@ export class MediaLibraryService extends TypertRemoteService {
     return { deleted }
   }
 
-  /** Run an idempotent backfill pass over recent sessions. */
+  /**
+   * Run an idempotent backfill pass over recent sessions.
+   * @returns counts of newly indexed assets and scanned sessions.
+   */
   @Remote
   async syncNow(): Promise<MediaSyncResult> {
     await this.ready

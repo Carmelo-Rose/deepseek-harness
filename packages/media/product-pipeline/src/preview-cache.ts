@@ -157,7 +157,7 @@ export class PreviewRenditionCache {
    * @param key - Source path, identity, change time and requested size hashed together.
    * @returns The last response headers for that source version, if known.
    */
-  originalValidator(key: string) {
+  originalValidator(key: string): { etag: string; type: string } | undefined {
     return this.originalValidators.get(key)
   }
 

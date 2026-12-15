@@ -21,7 +21,7 @@ import type {
   MediaLibraryView,
 } from '@deepseek-ai/dsh-media-library/types'
 import { AssetCard } from './AssetCard.tsx'
-import type { MediaLibraryMessageKey } from './locales/index.ts'
+import type { MediaLibraryMessageKey } from './locales.ts'
 import css from './MediaLibrary.module.css'
 import { mediaAssetContentUrl } from './upload.ts'
 
@@ -306,10 +306,8 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
       )}
 
       <div className={css.pickerGridWrap}>
-        {props.loading && items.length === 0 ? (
-          <div className={css.empty}>{t('mediaLibrary.loading')}</div>
-        ) : items.length === 0 ? (
-          <div className={css.empty}>{t('mediaLibrary.empty')}</div>
+        {items.length === 0 ? (
+          <div className={css.empty}>{props.loading ? t('mediaLibrary.loading') : t('mediaLibrary.empty')}</div>
         ) : (
           <div className={css.pickerGrid}>
             {items.map(asset => (

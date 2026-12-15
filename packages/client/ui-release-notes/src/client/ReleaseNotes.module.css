@@ -254,7 +254,7 @@
   pointer-events: auto;
   padding: 12px 16px 16px;
   background: var(--dsw-alias-bg-layer-2);
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0;
   border-radius: var(--dsw-radius-panel);
   box-shadow: var(--dsw-elevation-prominent);
 }

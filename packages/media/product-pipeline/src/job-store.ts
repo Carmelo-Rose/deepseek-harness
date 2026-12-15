@@ -35,7 +35,11 @@ export interface ProductJobsSqliteStore extends ProductJobsStore {
 
 function compareKey(left: string, right: string): number { return left < right ? -1 : left > right ? 1 : 0 }
 
-/** Adapt the previous storage-domain owner without changing its default path. */
+/**
+ * Adapt the previous storage-domain owner without changing its default path.
+ * @param domain - Legacy product jobs domain to wrap.
+ * @returns A product-jobs store backed by that domain.
+ */
 export function domainProductJobsStore(domain: Domain<typeof productJobsDomain>): ProductJobsStore {
   const jobs = domain.table('jobs')
   const classifications = domain.table('classifications')
@@ -94,7 +98,12 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
     this.classifications = this.classificationTable()
   }
 
-  /** Open the tenant's isolated jobs database and verify its monotonic schema stamp. */
+  /**
+   * Open the tenant's isolated jobs database and verify its monotonic schema stamp.
+   * @param filePath - Path to the jobs SQLite database file.
+   * @param create - Whether to create the parent directory and database when absent.
+   * @returns An opened SQLite-backed product-jobs store.
+   */
   static async open(filePath: string, create = true): Promise<SqliteProductJobsStore> {
     const absolute = resolve(filePath)
     if (create) await mkdir(dirname(absolute), { recursive: true, mode: 0o700 })

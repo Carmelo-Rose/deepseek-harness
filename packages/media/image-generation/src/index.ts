@@ -20,10 +20,6 @@ import {
 } from './nano-native.ts'
 import { composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT } from './nano-layer-prompt.ts'
 
-export {
-  composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT, NANO_LAYER_OUTPUT_CONSTRAINTS,
-} from './nano-layer-prompt.ts'
-
 /** Aspect ratios the vendor accepts, in UI display order. */
 export const ASPECT_RATIOS = ['1:1', '3:4', '9:16', '4:3', '16:9'] as const
 

@@ -557,6 +557,22 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state.',
   },
   {
+    key: 'unifiedStorage',
+    pkg: 'unified-storage',
+    title: 'Unified tenant storage gateway',
+    mode: 'service',
+    consumers: ['media-library'],
+    note: 'Serves indexed tenant catalog queries, dataset migration commands, shared previews, and authorized original-file manifests over the storage hub.',
+  },
+  {
+    key: 'mediaLibrary',
+    pkg: 'media-library',
+    title: 'Unified media library Host Remote',
+    mode: 'core',
+    consumers: ['client-ui-media-library'],
+    note: 'Owns personal media indexing, collections, metadata, and authorized content, upload, and zip routes over attachments and domain storage.',
+  },
+  {
     key: 'messageFeedback',
     pkg: 'message-feedback',
     title: 'Lifecycle-bound message feedback',

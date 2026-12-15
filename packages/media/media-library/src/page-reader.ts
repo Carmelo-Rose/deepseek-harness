@@ -40,7 +40,12 @@ export class MediaPageReader {
     return thread
   }
 
-  /** @param revision - Committed revision. @param query - Page filters. @returns The selected snapshot or undefined if superseded. */
+  /**
+   * Read one consistent page snapshot from the bounded worker.
+   * @param revision - committed revision the caller authorized.
+   * @param query - page filters, sort, and cursor.
+   * @returns the selected snapshot, or undefined when the writer has advanced past the revision.
+   */
   async read(revision: string, query: MediaListQuery): Promise<MediaListResult | undefined> {
     if (this.closed || this.requests.size >= 64) throw new Error('Media search busy. Retry the request.')
     const thread = this.worker ??= this.start()
@@ -51,7 +56,10 @@ export class MediaPageReader {
     })
   }
 
-  /** @returns Settlement after pending reads stop and the SQLite connection closes. */
+  /**
+   * Stop the reader worker and reject pending reads.
+   * @returns settlement after pending reads stop and the SQLite connection closes.
+   */
   async close(): Promise<void> {
     this.closed = true
     await this.worker?.terminate()

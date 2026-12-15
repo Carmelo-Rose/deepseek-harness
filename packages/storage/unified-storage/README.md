@@ -24,7 +24,13 @@ The public profile publishes immutable SQLite catalogs and owns the Redis connec
 The gateway supplies one account incarnation per tenant process. Configure shared and private roots in the service policy. A missing grant, unavailable policy or mismatched source kind rejects the read. An explicitly private root returns `undefined` from catalog methods so its business plugin can use local files. A failed public lookup never requests that fallback.
 
 ```ts
-const page = await ctx.get('unifiedStorage')?.products(config.sourceRoot, { query: '23', limit: 80 })
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-unified-storage'
+
+async function firstPage(ctx: Context, sourceRoot: string): Promise<void> {
+  const page = await ctx.get('unifiedStorage')?.products(sourceRoot, { query: '23', limit: 80 })
+  void page
+}
 ```
 
 Pass an opaque cursor back with the same filters. Restart from the first page after an access change or a new generation. A record path does not authorize file access. A consumer must check the configured root, path containment, actual file and current business permissions before serving content or executing a job.

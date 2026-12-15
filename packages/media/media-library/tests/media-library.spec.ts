@@ -18,19 +18,15 @@ import type { UnifiedStorage } from '@deepseek-ai/dsh-unified-storage'
 import StorageHub from '@deepseek-ai/dsh-storage'
 import * as storageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as storageJson from '@deepseek-ai/dsh-storage-json'
-import {
-  PersonalLibrarySource,
-  ReadonlyDirSource,
-  MediaThumbCache,
-  applyAutoIndexBatch,
-  extractMediaFromSessionEvent,
-  mediaLibraryDomainSpec,
-  resolveMediaLibraryConfig,
-  type MediaSourceId,
-} from '../src/index.ts'
+import { resolveMediaLibraryConfig } from '../src/config.ts'
+import { applyAutoIndexBatch, extractMediaFromSessionEvent } from '../src/indexer.ts'
+import { mediaLibraryDomainSpec } from '../src/spec.ts'
+import { PersonalLibrarySource } from '../src/personal-source.ts'
+import { ReadonlyDirSource } from '../src/readonly-dir-source.ts'
+import { MediaThumbCache } from '../src/thumb-cache.ts'
 import { mediaLibraryCutoverDomainSpec } from '../src/cutover-spec.ts'
 import { MediaLibrarySqliteStore } from '../src/sqlite-store.ts'
-import type { MediaAssetId, MediaAssetRecord } from '../src/types.ts'
+import type { MediaAssetId, MediaAssetRecord, MediaSourceId } from '../src/types.ts'
 import { handleContentRequest, handleUploadRequest, handleZipRequest } from '../src/http-routes.ts'
 
 async function migrationCutover(ctx: Context) {

@@ -416,7 +416,10 @@ export class Tenant implements UnifiedStorage {
     }
   }
 
-  /** @returns Settlement of active callbacks and worker disposal. */
+  /**
+   * Stop polling, release workers and preview writes, and settle pending callbacks.
+   * @returns Settlement of active callbacks and worker disposal.
+   */
   async close(): Promise<void> {
     clearInterval(this.timer)
     this.stop.abort()

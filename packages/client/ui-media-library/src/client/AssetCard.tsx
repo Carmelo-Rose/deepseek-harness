@@ -16,7 +16,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MediaAssetId, MediaAssetRecord } from '@deepseek-ai/dsh-media-library/types'
 import { startMediaAssetDrag } from './drag.ts'
-import type { MediaLibraryMessageKey } from './locales/index.ts'
+import type { MediaLibraryMessageKey } from './locales.ts'
 import css from './MediaLibrary.module.css'
 import { prefersReducedMotion, supportsHoverPointer } from './motion.ts'
 import { StarGlyph } from './StarGlyph.tsx'

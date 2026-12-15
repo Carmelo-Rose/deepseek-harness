@@ -23,17 +23,19 @@
       "default": "./lib/types/preview-files.js"
     },
     "./src/*": "./src/*",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
     "lib/worker.js",
-    "lib/types/preview-files.js",
+    "profile",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
-    "src",
-    "profile"
+    "src"
   ],
   "license": "MIT",
   "peerDependencies": {

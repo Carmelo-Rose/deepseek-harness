@@ -945,7 +945,7 @@ Source: [`packages/media/product-compliance/src/types.ts:417`](../packages/media
 'productPipeline/cloud-input': ProductPipelineCloudInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:489`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:505`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-end--log-only"></a>
 
@@ -956,7 +956,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:489`](../packages/media/p
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:487`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:503`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-settled--log-only"></a>
 
@@ -967,7 +967,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:487`](../packages/media/p
 'productPipeline/job-settled': ProductPipelineJobSettledEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:495`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:511`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -978,7 +978,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:495`](../packages/media/p
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:485`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:501`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinelogo-removal--log-only"></a>
 
@@ -992,7 +992,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:485`](../packages/media/p
 'productPipeline/logo-removal': LogoRemovalPublication
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:500`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:516`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinemain-plan--log-only"></a>
 
@@ -1003,7 +1003,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:500`](../packages/media/p
 'productPipeline/main-plan': ProductPipelineMainPlanEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:491`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:507`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinesku-input--log-only"></a>
 
@@ -1014,7 +1014,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:491`](../packages/media/p
 'productPipeline/sku-input': ProductPipelineSkuInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:493`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:509`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -6342,7 +6342,7 @@ Sources: [`packages/llm/llm-retry/src/types.ts:43`](../packages/llm/llm-retry/sr
 
 SHA-256: `c2b8a66402d537215bb6019823d6931f0043441d4b86c00199197e239f340a80`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:450`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:466`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6368,7 +6368,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:450`](../packages/media/
 
 SHA-256: `78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:437`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:453`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6842,7 +6842,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:23`](../packages/media/p
 
 SHA-256: `f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:390`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:406`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6864,7 +6864,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:390`](../packages/media/
 
 SHA-256: `7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:378`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:394`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6888,7 +6888,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:378`](../packages/media/
 
 SHA-256: `ab24621b97c78aac8ae430c0370ae9e8fbf8b2d2abb702ed0666b38ea4553d8c`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:466`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:482`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6911,7 +6911,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:466`](../packages/media/
 
 SHA-256: `80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:361`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:377`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6931,7 +6931,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:361`](../packages/media/
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:375`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:391`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 
@@ -6949,7 +6949,7 @@ One of:
 
 SHA-256: `53da66e0a274de316954a24f6f98c22eb27351324fbc5a0c4e59f0ea10407660`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:419`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:435`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6970,7 +6970,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:419`](../packages/media/
 
 SHA-256: `c4451a2c7ec03348c635bc272efe37f3a99b24e03a1e3aaa1c8ca3c4fffa9ba2`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:415`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:431`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 
@@ -6999,7 +6999,7 @@ Array of [`ProductPipelineMainFailure`](#persistence-type-sha256-53da66e0a274de3
 
 SHA-256: `13e452e662bfd4859dd6d5f6f03a8adff020934fe47ad5791bceabce9676150c`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:430`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:446`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7017,7 +7017,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:430`](../packages/media/
 
 SHA-256: `5d995efa2cadcb074e0cf5ae307d9648ed17888cd21a4b7640d6299d52222504`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:401`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:417`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7037,7 +7037,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:401`](../packages/media/
 
 SHA-256: `bb33437bd5d10dd3a5ba9fc92ce47fd47eaed2be090e8a39db08ad50ae6ae046`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:410`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:426`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9354,7 +9354,7 @@ Array of [`{ box, file, mediaType }`](#persistence-type-sha256-6652af3bbbafc7805
 
 SHA-256: `893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:471`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:487`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

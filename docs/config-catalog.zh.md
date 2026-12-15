@@ -2145,13 +2145,15 @@ export interface Config {
 ## `@deepseek-ai/dsh-host-frontend-static`
 
 - `inject`: `webServer` · `connection`
-- `source`: [`packages/host/frontend-static/src/index.ts:37`](../packages/host/frontend-static/src/index.ts)
+- `source`: [`packages/host/frontend-static/src/index.ts:39`](../packages/host/frontend-static/src/index.ts)
 
 ```ts config-catalog
-/** Plugin config: the dist anchor. */
+/** Plugin config: the dist anchor and optional release-media directory. */
 export interface Config {
   /** Absolute path of index.html inside the dist root. */
   distIndex: string
+  /** Optional absolute directory containing YYYY-MM-DD/feature-slug/filename media. */
+  releaseMediaDir?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-frontend-static -->
@@ -2284,7 +2286,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:155`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:156`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -3009,6 +3011,72 @@ export interface McpManagedServerEntry {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-mcp-manager -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-media-library -->
+<a id="deepseek-aidsh-media-library"></a>
+
+## `@deepseek-ai/dsh-media-library`
+
+- `inject`: `attachments` · `storage` · `storageDomain`
+- `source`: [`packages/media/media-library/src/config.ts:23`](../packages/media/media-library/src/config.ts)
+
+```ts config-catalog
+/** Validated, deployment-configurable options for the media library Host service. */
+export interface MediaLibraryConfig {
+  /** Readonly shared directory roots exposed as additional library sources; defaults to none. */
+  readonly sharedRoots?: SharedRootConfig[] | undefined
+  /** Maximum upload size in bytes; defaults to 512 MiB and requires at least 1 KiB. */
+  readonly maxUploadBytes?: number | undefined
+  /** Maximum total bytes retained by the tenant thumbnail cache; defaults to 512 MiB. */
+  readonly thumbCacheMaxBytes?: number | undefined
+  /** Maximum edge in pixels for generated thumbnails; defaults to 360 within 64–2048. */
+  readonly thumbMaxEdge?: number | undefined
+  /** Maximum concurrent video cover extractions; defaults to 2 within 1–8. */
+  readonly videoThumbConcurrency?: number | undefined
+  /** Timeout in milliseconds for one video cover extraction; defaults to 30000 within 1000–300000. */
+  readonly videoThumbTimeoutMs?: number | undefined
+  /** Executable name or path of ffmpeg used for video covers; defaults to `ffmpeg`. */
+  readonly ffmpegPath?: string | undefined
+  /** Maximum edge in pixels for display-size preview derivatives; defaults to 1600 within 256–4096. */
+  readonly displayMaxEdge?: number | undefined
+  /** Page length used when a query omits `limit`; defaults to 60 and clamps to `maxPageSize`. */
+  readonly defaultPageSize?: number | undefined
+  /** Upper bound on page length accepted from queries; defaults to 200 within 1–500. */
+  readonly maxPageSize?: number | undefined
+  /** Maximum number of tags retained on one asset; defaults to 20 within 1–100. */
+  readonly maxTagsPerAsset?: number | undefined
+  /** Maximum characters retained per tag, truncating longer input; defaults to 40 within 1–120. */
+  readonly maxTagLength?: number | undefined
+  /** Maximum characters retained in an asset note, truncating longer input; defaults to 1000 within 1–10000. */
+  readonly maxNoteLength?: number | undefined
+  /** Maximum number of items included in one zip download; defaults to 100 within 1–500. */
+  readonly maxZipItems?: number | undefined
+  /** Maximum total bytes included in one zip download; defaults to 512 MiB and requires at least 1 KiB. */
+  readonly maxZipBytes?: number | undefined
+  /** Whether startup scans recent sessions and indexes media automatically; defaults to true. */
+  readonly backfillOnStart?: boolean | undefined
+  /** Maximum number of most recent sessions scanned by a backfill pass; defaults to 200 within 0–5000. */
+  readonly backfillMaxSessions?: number | undefined
+  /** Whether chat file attachments outside image, video, and audio kinds are also indexed automatically; defaults to false. */
+  readonly autoIndexChatDocuments?: boolean | undefined
+}
+
+/** One configured readonly shared directory root. */
+export interface SharedRootConfig {
+  /** Stable source identifier matching `^[a-z0-9][a-z0-9_-]{0,47}$`; `personal` is reserved. */
+  readonly id: string
+  /** Display name shown in the UI; blank values fall back to the id. */
+  readonly label: string
+  /** Absolute filesystem path of the shared directory. */
+  readonly path: string
+  /** Asset role assigned to discovered items; defaults to `general`. */
+  readonly defaultRole?: MediaAssetRole
+}
+
+/** Semantic business role of a media asset for cross-tool slot routing. */
+export type MediaAssetRole = 'general' | 'product' | 'model' | 'logo' | 'footage' | 'reference' | 'output'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-media-library -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-media-upload -->
 <a id="deepseek-aidsh-media-upload"></a>
 
@@ -3571,7 +3639,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:154`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:164`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */
@@ -3627,6 +3695,8 @@ export interface Config {
   browseRoots?: string[]
   /** Concurrent directory operations during product discovery; defaults to 8. */
   candidateScanConcurrency?: number
+  /** Concurrent original rendition jobs per service, including foreground displays. Defaults to 4. */
+  originalPreviewConcurrency?: number
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
@@ -5915,6 +5985,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-typert-loader -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-unified-storage -->
+<a id="deepseek-aidsh-unified-storage"></a>
+
+## `@deepseek-ai/dsh-unified-storage`
+
+- `inject`: `storage`
+- `source`: [`packages/storage/unified-storage/src/index.ts:173`](../packages/storage/unified-storage/src/index.ts)
+
+```ts config-catalog
+/** The gateway supplies identity through the process environment, never through a request. */
+export interface Config {
+  /** Whether this process publishes shared catalogs or serves one tenant. */
+  role: 'public' | 'tenant'
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-unified-storage -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
 <a id="deepseek-aidsh-user-approval"></a>
 
@@ -6043,6 +6130,8 @@ export interface WebRuntimeConfig {
 ```ts config-catalog
 /** Plugin config: composed deployment settings plus per-invocation command-line values. */
 export interface Config {
+  /** Absolute directory of approved Web release media, separate from the frontend build. */
+  releaseMediaDir?: string
   /** Permit default-browser handoff after the Loader tree settles; an SSH launch suppresses it. */
   openBrowser: boolean
   /** Print the URL line on activation; a non-interactive layer can turn it off. */
@@ -6307,6 +6396,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-jobs` | — | [`packages/client/ui-jobs/src/index.ts`](../packages/client/ui-jobs/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-layout` | — | [`packages/client/ui-layout/src/index.ts`](../packages/client/ui-layout/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-media-library` | — | [`packages/client/ui-media-library/src/index.ts`](../packages/client/ui-media-library/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | — | [`packages/client/ui-message-feedback/src/index.ts`](../packages/client/ui-message-feedback/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-model-selection` | — | [`packages/client/ui-model-selection/src/index.ts`](../packages/client/ui-model-selection/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | — | [`packages/client/ui-open-in-app/src/index.ts`](../packages/client/ui-open-in-app/src/index.ts) |
@@ -6394,6 +6484,7 @@ export interface Config {
 | `@deepseek-ai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@deepseek-ai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
 | `@deepseek-ai/dsh-tool-executor-native` | `tools` | [`packages/core/tool-executor-native/src/index.ts`](../packages/core/tool-executor-native/src/index.ts) |
+| `@deepseek-ai/dsh-tool-invoice-tracking` | `tools` · `workingDirectory` · `fs` · `sandboxPolicy` · `systemPrompt` | [`packages/document/tool-invoice-tracking/src/index.ts`](../packages/document/tool-invoice-tracking/src/index.ts) |
 | `@deepseek-ai/dsh-tool-schedule` | `tools` · `systemPrompt` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
 | `@deepseek-ai/dsh-tool-script-cut` | `tools` | [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts) |
 | `@deepseek-ai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
