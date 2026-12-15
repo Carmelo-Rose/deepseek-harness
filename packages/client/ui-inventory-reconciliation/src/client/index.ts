@@ -1,4 +1,4 @@
-/** Browser entry for the local inventory reconciliation composer chip. */
+/** Browser entry that claims dropped workbooks and records each reconciliation. */
 import type { Context } from '@deepseek-ai/cordis'
 import { uiActionRecorderFrom, uiActionTarget } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
@@ -48,6 +48,9 @@ export function apply(ctx: Context): void {
     return undefined
   }
   const workbookName = (file: File): boolean => /\.xlsx$/iu.test(file.name)
+  let stagingDepth = 0
+  let reconciling = false
+  let watch = (_sessionId: SessionIdOf): void => {}
   ctx.effect(() => ctx.inputTriggers.registerSource({
     trigger: '@',
     name: INVENTORY_REFERENCE_SOURCE,
@@ -68,37 +71,43 @@ export function apply(ctx: Context): void {
     },
   }), 'ui-inventory-reconciliation: workbook reference')
   const stage = (sessionId: SessionIdOf, files: readonly File[], selection: () => TokenSpan): void => {
-    recordUiAction('inventory-reconciliation', 'reconcile')
-    const binding = ctx.sessions.binding(sessionId)
-    if (binding === undefined || files.length === 0) return
-    const input = ctx.conversation.input.for(binding.ctx)
-    if (input.state.getSnapshot().phase !== 'plain') return
-    if (files.some(file => !workbookName(file))) {
-      input.notify('error', t('error.attachments'))
-      return
+    stagingDepth += 1
+    try {
+      watch(sessionId)
+      recordUiAction('inventory-reconciliation', 'reconcile')
+      const binding = ctx.sessions.binding(sessionId)
+      if (binding === undefined || files.length === 0) return
+      const input = ctx.conversation.input.for(binding.ctx)
+      if (input.state.getSnapshot().phase !== 'plain') return
+      if (files.some(file => !workbookName(file))) {
+        input.notify('error', t('error.attachments'))
+        return
+      }
+      const current = staged.get(sessionId) ?? []
+      if (current.length + files.length > config.maxWorkbooks) {
+        input.notify('error', t('error.tooMany', { limit: config.maxWorkbooks }))
+        return
+      }
+      const added: { id: InventoryRunId; file: File }[] = []
+      for (const file of files) {
+        const id = randomUUID() as InventoryRunId
+        const inserted = input.insertReference({
+          source: INVENTORY_REFERENCE_SOURCE, ref: id, label: file.name, appearance: 'file', clipboardText: file.name,
+        }, selection())
+        if (!inserted) break
+        added.push({ id, file })
+      }
+      if (added.length !== files.length) {
+        const addedIds = new Set<string>(added.map(entry => entry.id))
+        if (addedIds.size > 0) input.removeReferences(reference => addedIds.has(reference.ref))
+        input.notify('error', t('error.selectAgain'))
+        return
+      }
+      staged.set(sessionId, [...current, ...added])
+      ctx.conversation.toolFocus.set(sessionId, INVENTORY_TOOL_ID, { hidesModelSeat: true })
+    } finally {
+      stagingDepth -= 1
     }
-    const current = staged.get(sessionId) ?? []
-    if (current.length + files.length > config.maxWorkbooks) {
-      input.notify('error', t('error.tooMany', { limit: config.maxWorkbooks }))
-      return
-    }
-    const added: { id: InventoryRunId; file: File }[] = []
-    for (const file of files) {
-      const id = randomUUID() as InventoryRunId
-      const inserted = input.insertReference({
-        source: INVENTORY_REFERENCE_SOURCE, ref: id, label: file.name, appearance: 'file', clipboardText: file.name,
-      }, selection())
-      if (!inserted) break
-      added.push({ id, file })
-    }
-    if (added.length !== files.length) {
-      const addedIds = new Set<string>(added.map(entry => entry.id))
-      if (addedIds.size > 0) input.removeReferences(reference => addedIds.has(reference.ref))
-      input.notify('error', t('error.selectAgain'))
-      return
-    }
-    staged.set(sessionId, [...current, ...added])
-    ctx.conversation.toolFocus.set(sessionId, INVENTORY_TOOL_ID, { hidesModelSeat: true })
   }
   const clear = (sessionId: SessionIdOf): void => {
     const binding = ctx.sessions.binding(sessionId)
@@ -110,6 +119,19 @@ export function apply(ctx: Context): void {
     if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === INVENTORY_TOOL_ID) {
       ctx.conversation.toolFocus.set(sessionId, null)
     }
+  }
+  const reconcile = (sessionId: SessionIdOf): void => {
+    if (stagingDepth > 0 || reconciling) return
+    const binding = ctx.sessions.binding(sessionId)
+    if (binding === undefined) return
+    const input = ctx.conversation.input.for(binding.ctx)
+    const snapshot = input.state.getSnapshot()
+    if (snapshot.phase !== 'plain') return
+    const focused = ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === INVENTORY_TOOL_ID
+    const hasWorkbook = snapshot.occurrences.some(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
+    if (focused === hasWorkbook) return
+    reconciling = true
+    try { clear(sessionId) } finally { reconciling = false }
   }
   const stopped = (sessionId: SessionIdOf, signal: AbortSignal): boolean =>
     signal.aborted || ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID
@@ -190,6 +212,63 @@ export function apply(ctx: Context): void {
     ctx.conversation.toolFocus.set(sessionId, null)
     return { kind: 'success' }
   }
+  ctx.effect(() => {
+    const watched = new Map<SessionIdOf, () => void>()
+    const queued = new Set<SessionIdOf>()
+    const scheduleReconcile = (sessionId: SessionIdOf): void => {
+      if (queued.has(sessionId)) return
+      queued.add(sessionId)
+      queueMicrotask(() => {
+        queued.delete(sessionId)
+        reconcile(sessionId)
+      })
+    }
+    watch = (sessionId) => {
+      if (watched.has(sessionId)) return
+      const binding = ctx.sessions.binding(sessionId)
+      if (binding === undefined) return
+      const input = ctx.conversation.input.for(binding.ctx)
+      const focus = ctx.conversation.toolFocus.storeFor(sessionId)
+      const stopInput = input.state.subscribe(() => { scheduleReconcile(sessionId) })
+      const stopFocus = focus.subscribe(() => { scheduleReconcile(sessionId) })
+      const stopSubmit = ctx.conversation.registerSubmitInterceptor(sessionId, submit(sessionId))
+      watched.set(sessionId, () => {
+        stopInput()
+        stopFocus()
+        stopSubmit()
+      })
+    }
+    const sync = (): void => {
+      const live = new Set(ctx.sessions.list.getSnapshot().ids)
+      for (const sessionId of live) watch(sessionId)
+      for (const [sessionId, dispose] of watched) {
+        if (!live.has(sessionId)) {
+          dispose()
+          watched.delete(sessionId)
+        }
+      }
+    }
+    const stopList = ctx.sessions.list.subscribe(sync)
+    sync()
+    const stopClaim = ctx.conversation.registerFileIntakeClaim((sessionId, files) => {
+      if (files.length === 0 || files.some(file => !workbookName(file))) return false
+      const focus = ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()
+      if (focus !== null && focus !== INVENTORY_TOOL_ID) return false
+      const binding = ctx.sessions.binding(sessionId)
+      if (binding === undefined) return false
+      const input = ctx.conversation.input.for(binding.ctx)
+      if (input.state.getSnapshot().phase !== 'plain') return false
+      stage(sessionId, files, () => input.actions.captureInsertion())
+      return true
+    })
+    return () => {
+      stopList()
+      stopClaim()
+      for (const dispose of watched.values()) dispose()
+      watched.clear()
+      watch = () => {}
+    }
+  }, 'ui-inventory-reconciliation: workbook intake')
   ctx.effect(() => activities.dispose, 'ui-inventory-reconciliation: local activities')
   ctx.effect(() => () => {
     staged.clear()
@@ -202,6 +281,7 @@ export function apply(ctx: Context): void {
     order: 48,
     locale: NS,
     label: () => t('shortcut'),
+    focusedOnly: true,
     inject: (sessionId): InventoryChipInjected => ({
       ...ctx.conversation.composerToolChip(sessionId),
       stage: (file, selection) => { stage(sessionId, file, selection) },

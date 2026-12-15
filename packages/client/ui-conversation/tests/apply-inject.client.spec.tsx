@@ -562,6 +562,53 @@ describe('Conversation inject API', () => {
     await b.runtime.dispose()
   })
 
+  it('offers a file batch to intake claims before upload', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const taken: string[] = []
+    const stopXlsx = b.runtime.ctx.conversation.registerFileIntakeClaim((_sessionId, files) => {
+      taken.push(...files.map(file => file.name))
+      return files.every(file => file.name.endsWith('.xlsx'))
+    })
+    onTestFinished(stopXlsx)
+    expect(b.composerApi(ROOT).addFiles?.([new File([Uint8Array.of(1)], 'stock.xlsx')])).toBeNull()
+    expect(taken).toEqual(['stock.xlsx'])
+    expect(b.inputApi(ROOT).state.getSnapshot().attachmentIds).toEqual([])
+    expect(b.rootUpload).not.toHaveBeenCalled()
+
+    expect(b.composerApi(ROOT).addFiles?.([
+      new File([Uint8Array.of(2)], 'draft.pdf', { type: 'application/pdf' }),
+    ])).toBeNull()
+    expect(b.inputApi(ROOT).state.getSnapshot().attachmentIds).toHaveLength(1)
+
+    const order: string[] = []
+    const stopFirst = b.runtime.ctx.conversation.registerFileIntakeClaim(() => {
+      order.push('first')
+      return true
+    })
+    const stopSecond = b.runtime.ctx.conversation.registerFileIntakeClaim(() => {
+      order.push('second')
+      return false
+    })
+    onTestFinished(stopFirst)
+    onTestFinished(stopSecond)
+    const before = [...b.inputApi(ROOT).state.getSnapshot().attachmentIds]
+    expect(b.composerApi(ROOT).addFiles?.([new File([Uint8Array.of(3)], 'notes.txt')])).toBeNull()
+    expect(order).toEqual(['second', 'first'])
+    expect(b.inputApi(ROOT).state.getSnapshot().attachmentIds).toEqual(before)
+
+    let offered = false
+    const stopDirectory = b.runtime.ctx.conversation.registerFileIntakeClaim(() => {
+      offered = true
+      throw new Error('directory batches are not offered')
+    })
+    onTestFinished(stopDirectory)
+    const folder = new File([], 'project')
+    expect(b.composerApi(ROOT).addFiles?.([folder], new Set([folder])))
+      .toBe('只有桌面端支持添加文件夹，浏览器里请添加单个文件')
+    expect(offered).toBe(false)
+  })
+
   it('cites shell-named files and folders as @ references and refuses folders without the shell bridge', async () => {
     const browser = await bench()
     const folder = new File([], 'project')

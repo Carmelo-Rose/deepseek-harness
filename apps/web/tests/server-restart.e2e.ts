@@ -287,10 +287,9 @@ it('restores an inventory command after the server restarts', async () => {
   await page.locator('[data-slot="root"]').waitFor({ state: 'attached', timeout: 20_000 })
   const notice = page.getByRole('button', { name: 'Continue', exact: true })
   if (await notice.isVisible()) await notice.click()
-  await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
-  const picker = page.waitForEvent('filechooser')
-  await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
-  await (await picker).setFiles(fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url)))
+  await page.locator('[data-composer-seat] input[type="file"]').setInputFiles(
+    fileURLToPath(new URL('./fixtures/inventory-reconciliation.xlsx', import.meta.url)),
+  )
   await page.getByRole('button', { name: 'Send message', exact: true }).click()
   const activity = page.getByRole('region', { name: 'Inventory reconciliation' })
   await activity.getByText('Reconciliation complete. Transfers: 5 · Units: 98 · No units to review.', { exact: true }).waitFor()

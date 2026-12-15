@@ -417,9 +417,8 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     order: 40,
     locale: NS,
     // Menus that do not mount this entry (overflow, and the focused chip's
-    // tool switch) read the label and the idle chip's status capsule from here.
+    // tool switch) read the label from here.
     label: () => t('chip.label'),
-    tag: () => t('chip.beta'),
     store,
     inject: (sessionId: SessionId) => ({
       ...listing,

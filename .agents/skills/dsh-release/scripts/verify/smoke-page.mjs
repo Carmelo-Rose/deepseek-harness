@@ -158,7 +158,8 @@ try {
   await page.waitForTimeout(3000)
   // Inventory reconciliation is open to members since 2026-11-06. Run the real path with a fixture workbook: the
   // calculation loads a lazy Worker chunk (client.worker-script.js) that a package `files` omission once left out of
-  // the runtime, and the chip alone still rendered. Only the result card proves the chunk is shipped and served.
+  // the runtime. The member attaches the workbook through the composer file input. Only the result card proves the
+  // chunk is shipped and served.
   const inventoryFixture = expect.inventoryFixture ?? 'C:/Users/AILAB/dsh-tmp/inventory-reconciliation.xlsx'
   if (!existsSync(inventoryFixture)) throw new Error('inventory fixture workbook is missing on this machine: ' + inventoryFixture)
   // The compliance step above leaves its prompt text in the composer draft, which survives the reload; an inventory
@@ -170,16 +171,8 @@ try {
     await page.keyboard.press('Delete')
     await page.waitForTimeout(500)
   }
-  const inventoryChip = page.locator('[data-composer-shortcuts]').getByRole('button', { name: '库存核对', exact: true })
-  const pickerOpened = page.waitForEvent('filechooser', { timeout: 20000 })
-  if (await inventoryChip.isVisible()) await inventoryChip.click({ timeout: 15000 })
-  else {
-    await page.locator('[data-composer-shortcuts] [data-tools-more]')
-      .getByRole('button', { name: '更多', exact: true }).click({ timeout: 15000 })
-    await page.getByRole('menu').getByRole('menuitem', { name: '库存核对', exact: true }).click({ timeout: 15000 })
-  }
-  await (await pickerOpened).setFiles(inventoryFixture)
   const composerSeat = page.locator('[data-composer-seat]')
+  await composerSeat.locator('input[type="file"]').setInputFiles(inventoryFixture)
   await composerSeat.getByText('inventory-reconciliation.xlsx', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
   await page.screenshot({ path: join(outDir, 'inventory-draft.png') })
   await composerSeat.getByRole('button', { name: /^(发送|Send)/ }).click({ timeout: 15000 })
