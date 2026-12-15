@@ -1152,4 +1152,3 @@ class PublicSync:
         else:
             state["files"].pop(remote_id, None)
             self._alert(state, "withdrawn", "Drive explicitly trashed or moved this file outside the public root.", path=local_path)
-
