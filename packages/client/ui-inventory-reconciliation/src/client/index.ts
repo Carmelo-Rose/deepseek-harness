@@ -258,7 +258,7 @@ export function apply(ctx: Context): void {
       if (binding === undefined) return false
       const input = ctx.conversation.input.for(binding.ctx)
       if (input.state.getSnapshot().phase !== 'plain') return false
-      stage(sessionId, files, () => input.actions.captureInsertion())
+      stage(sessionId, files, () => input.captureInsertion())
       return true
     })
     return () => {
