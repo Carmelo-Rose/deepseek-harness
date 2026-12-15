@@ -136,14 +136,14 @@ Real-API tests/demos read `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL`, and 
 - **Switch on discriminant tags.** Closed unions end in `assertNever`; merge-extensible unions fall through a documented default.
 - **Waterfall listeners MUST call `next()`** to delegate; returning without it short-circuits the chain ([semantics](docs/cordis-primer.md#cordis-waterfall-semantics)).
 - **Model-visible ⟺ logged**: anything that reaches a model request must be reconstructable from the session log; a new model-visible input requires a session event.
-- **Session projections:** follow the [projection contracts](packages/session/session-projection/README.md) when creating, extending, or reviewing one, or migrating a fold helper to one.
-- **Plugins, not loop changes**: new behavior goes on documented extension points; changing `agent-loop` requires updating docs/architecture.md.
-- **Upstream compatibility.** Prefer independent Cordis plugins and profile configuration to keep upstream DSH code unchanged. If an upstream edit is necessary, discuss why existing extension points fall short, the smallest proposed change, and its impact on future upstream merges with the user before editing. Wait for the user's agreement.
-- **A capability seam comprises Service Definition / Service Provider / Consumer roles.** It is complete, never one role; split only when roles evolve independently ([glossary](docs/glossary.md#capability-seam)).
+- **Session projections:** follow [projection contracts](packages/session/session-projection/README.md) for creation, extension, review, or fold-helper migration to projections.
+- **Plugins, not loop changes**: use documented extension points for new behavior; document `agent-loop` changes in docs/architecture.md.
+- **Upstream compatibility:** Prefer independent Cordis plugins and profile configuration. Before necessary upstream edits, explain extension-point gaps, the smallest change, and future merge impact; get user agreement.
+- **Capability seams require Service Definition, Service Provider, and Consumer roles; split only for independent role evolution** ([glossary](docs/glossary.md#capability-seam)).
 - **Prefer maintained dependencies over hand-rolling** when they genuinely delete owned code and tests ([policy](.agents/notes/implemented/process/2026-07-26-dependencies-over-hand-rolling.md)).
-- **Explicit > implicit at package boundaries**: defaulting is an explicit `resolve(request): Spec` step in the owning implementation, never a hidden `?? default` inside `run()` (the `dsh-shell` request/spec split is the template).
+- **Explicit > implicit at package boundaries**: default via the owning implementation's explicit `resolve(request): Spec`; never hide `?? default` in `run()` (template: dsh-shell request/spec split).
 - **No hardcoded tunables in plugins**: deployment-varying choices are validated `Config` fields changeable from cordis.yml; a `DEFAULT_*` constant or test hook is not configurability. Protocol constants, external specs, and security invariants stay fixed.
-- **Misconfiguration fails loud** at load when self-contained, otherwise at the earliest resolvable point; never silently skip a missing referent.
+- **Misconfiguration fails loud** at load when self-contained or at earliest resolvable point; never silently skip missing referents.
 - **Opaque cross-boundary ids are branded** (`Branded<B>` from `dsh-brand`), never bare `string`.
 - **Trust TypeScript at typed same-process boundaries.** Do not add runtime validation, fallback behavior, or hostile-input tests solely for values the static interface requires; validate at parser/config, queued, model/tool JSON, durable/file, worker, process, and wire boundaries.
 - **No new assertions to `unknown`** (`as unknown` or `<unknown>`). Preserve or reduce the exact legacy baseline; use typed values or validation for replacements ([rule](.agents/notes/implemented/process/2026-09-19-no-unknown-casts.md)).
