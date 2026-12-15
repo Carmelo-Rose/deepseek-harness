@@ -59,7 +59,7 @@ The session directory determines the file path. Neither tool accepts a path. The
 
 #### What the model sees
 
-The prompt routes receipt and invoice uploads to the corresponding tool unless the user requests another action. Both tools return the workbook path, sheet name and row number. The model must ask about unreadable required fields.
+The prompt routes receipt uploads to `register_bank_receipt` and invoice uploads to `register_supplier_invoice` unless the user requests another action. Both tools return the workbook path, sheet name and row number. The model must ask about unreadable required fields.
 
 #### Token effect
 
@@ -73,7 +73,9 @@ The declarations stay fixed while the plugin is mounted. Calls and results appen
 
 <a id="known-limitations-and-deferred-work"></a>
 
-This demo uses one workbook per directory. Anyone with file access can read the records. Extraction depends on the model and document quality. The tools do not verify tax data, reconcile payments, suppress duplicates or monitor email.
+- **Single workbook per directory** — each workspace keeps one `发票跟踪演示.xlsx`; anyone with file access can read its records.
+- **Extraction depends on the model and the document** — unrecognized or ambiguous fields require user confirmation; the tools do not measure recognition accuracy.
+- **No tax or reconciliation checks** — the tools do not verify tax data, reconcile payments, suppress duplicate entries or monitor email.
 
 <a id="dev-note"></a>
 ### Dev Note

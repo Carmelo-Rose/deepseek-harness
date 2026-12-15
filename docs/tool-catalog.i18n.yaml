@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: ab89fe0d5809fd2e
-  zh: 28e5eb8cb354cacc
+  en: e56f41fdb0d95780
+  zh: 104fff46e1824571
 /tool-schema-catalog/deepseek-ai-dsh-tool-product-compliance:
   en: 247c64d5fde7c9fc
   zh: 247c64d5fde7c9fc
@@ -111,8 +111,17 @@
   en: 27a0ac973b1b9387
   zh: 29b4dd44a3a6b1ef
 /tool-schema-catalog/deepseek-ai-dsh-tool-office/office-render:
-  en: b5e52a86c0a3c122
-  zh: 636810250e6a0aaf
+  en: 9c442998d087c6b9
+  zh: f95d140bcd001e38
+/tool-schema-catalog/deepseek-ai-dsh-tool-invoice-tracking:
+  en: fe97b12c29df3a25
+  zh: fe97b12c29df3a25
+/tool-schema-catalog/deepseek-ai-dsh-tool-invoice-tracking/register-bank-receipt:
+  en: f19ab7cfeae0b5c3
+  zh: 1da0ac3ca437c9cb
+/tool-schema-catalog/deepseek-ai-dsh-tool-invoice-tracking/register-supplier-invoice:
+  en: c6395932a2bdc1bd
+  zh: a4a417448df4c171
 /tool-schema-catalog/deepseek-ai-dsh-tool-present:
   en: f656575e6df094f6
   zh: f656575e6df094f6

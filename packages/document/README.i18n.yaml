@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/document/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-package-map-for-host-office-rendering-conversion-and-the-model-facing-office-tools-kind-package-group:
-  en: 5438baf80ea4f4bf
-  zh: 9219b100c35d0434
+  en: d9a998354c825d52
+  zh: ebfa0348be528b01
 /document-office-documents:
   en: 3e516b9627deabcd
   zh: 0f42f57278733204
@@ -15,14 +12,14 @@
   en: 34bf8811e9365492
   zh: 9a71bb7bbd57649a
 /document-office-documents/table-of-contents:
-  en: 0edfb4942f5d8002
-  zh: 5eba326cfe8d26d9
+  en: 1eb35b015a6c423f
+  zh: a8a3dceee2c9e943
 /document-office-documents/packages:
-  en: f0c016718ec117c9
-  zh: d65da8d282a45978
+  en: 615d3b92476e7978
+  zh: 7d2373a281c137b3
 /document-office-documents/related-documentation:
-  en: 6a8b9a9823e06778
-  zh: cd21c4aad45bf454
+  en: b9691c6ee2c4db99
+  zh: 133970f11bfb85ee
 /document-office-documents/dev-note:
-  en: 9887ec4396633340
-  zh: a095282b1f13f032
+  en: 5de1d6304e00c58f
+  zh: e58fc8dda0bea8d5
