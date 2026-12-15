@@ -204,13 +204,20 @@ export function createRemakeDraft(
       for (const controller of classifications.values()) controller.abort()
       classifications.clear()
     }
-    state.set({ active: true, mode, materials, pendingVideo: current.pendingVideo, pendingImages: mode === current.mode ? current.pendingImages
-      : current.pendingImages.map(item => ({ ...item, status: 'failed' })) })
+    state.set({
+      active: true,
+      mode,
+      materials,
+      pendingVideo: current.pendingVideo,
+      pendingImages: mode === current.mode
+        ? current.pendingImages
+        : current.pendingImages.map(item => ({ ...item, status: 'failed' })),
+    })
     return true
   }
   const videoPicker = fetchVideo === undefined ? undefined : createLatestVideoPicker(
     fetchVideo,
-    file => { replace('source', [file]) },
+    (file) => { replace('source', [file]) },
     (pendingVideo, failed) => {
       const current = state.getSnapshot()
       if (current.pendingVideo === pendingVideo && !failed) return

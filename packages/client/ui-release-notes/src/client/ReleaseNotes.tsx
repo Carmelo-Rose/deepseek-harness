@@ -302,7 +302,12 @@ export function ReleaseNotesOverlay({
  * @param props - shared viewing state and localized chrome.
  * @returns the changelog button.
  */
-export function ReleaseNotesRow({ actions, t }: RowProps) {
+export function ReleaseNotesRow({ actions, t, settings, closeSettings }: RowProps) {
+  useEffect(() => {
+    if (!settings) return
+    settings.close = closeSettings
+    return () => { if (settings.close === closeSettings) settings.close = undefined }
+  }, [settings, closeSettings])
   return (
     <div className={css.row}>
       <button type="button" className={css.entry} onClick={actions.openHistory}>{t('entry')}</button>

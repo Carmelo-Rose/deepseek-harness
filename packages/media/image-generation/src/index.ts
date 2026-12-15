@@ -736,7 +736,7 @@ function vendorTaskFailure(response: Response, data: Record<string, unknown> | n
   const violation = status === 'violation'
   const message = violation ? '图片生成任务未通过供应商内容审核' : '图片生成任务失败'
   const code = violation ? 'vendor-task-violation' : 'vendor-task-failed'
-  return { taskId: extractTaskId(data), error: new VendorFailure(detail ?? message, detail, code, rawVendorBody(data)) }
+  return { taskId: extractTaskId(data), error: new VendorFailure(message, detail, code, rawVendorBody(data)) }
 }
 
 /** Substrings that mark a vendor rejection as a content-safety block, matched case-insensitively. */

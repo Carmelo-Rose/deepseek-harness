@@ -1414,6 +1414,7 @@ describe('imageGeneration raw vendor failure body', () => {
     const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }).result
     expect(snapshot.slots[0]).toMatchObject({
       status: 'failed', taskId: 'failed-task', errorCode: 'vendor-task-failed',
+      error: '图片生成任务失败',
       errorDetail: 'excessive system load', errorRaw: FAILED_BODY,
     })
   })

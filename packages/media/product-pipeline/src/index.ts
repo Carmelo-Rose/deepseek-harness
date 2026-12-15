@@ -12,10 +12,12 @@
 
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { randomUUID, createHash } from 'node:crypto'
+import { realpath as realpathCallback } from 'node:fs'
 import path from 'node:path'
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
@@ -516,6 +518,17 @@ function browseRootLabel(root: string): string {
  */
 const OPERATIONS_BROWSE_FOLDER = '【商品套图-原图-运营】'
 
+const portableRealpath = promisify(realpathCallback)
+
+async function parameterRealpath(folder: string, operations: boolean): Promise<string> {
+  try {
+    return await realpath(folder)
+  } catch (error: unknown) {
+    if (!operations || process.platform !== 'win32' || !(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error
+    return await portableRealpath(folder)
+  }
+}
+
 /**
  * Product-code segment when `relativePath` names one child of the operations root.
  * @param relativePath - caller path. Anything else returns undefined.
@@ -815,6 +828,17 @@ function candidateOutputName(
   return layout === 'flat' ? flatProductOutputName(productPath, suffix) : `${folder}/${productPath}`
 }
 
+function configuredOperationsRoot(config: ResolvedConfig): string | undefined {
+  const index = config.browseRootLabels.indexOf(OPERATIONS_BROWSE_FOLDER)
+  return index < 0 ? undefined : config.browseRoots[index]
+}
+
+function operationsRoot(config: ResolvedConfig): string {
+  const root = configuredOperationsRoot(config)
+  if (root === undefined) throw new Error('product-pipeline: operations browse root is not configured')
+  return root
+}
+
 /**
  * Resolve one child of the operations browse root.
  * The child folder is the task. Its image files sit in that folder, not in `原图/`.
@@ -826,9 +850,7 @@ function resolveOperationsFolders(code: string, config: ResolvedConfig): Product
   if (code === '' || code === '.' || code === '..' || code.includes('\\') || code.includes(':')) {
     throw new Error('product-pipeline: operations product path must name one folder')
   }
-  const index = config.browseRootLabels.indexOf(OPERATIONS_BROWSE_FOLDER)
-  const root = index < 0 ? undefined : config.browseRoots[index]
-  if (root === undefined) throw new Error('product-pipeline: operations browse root is not configured')
+  const root = operationsRoot(config)
   if (config.sourceRoot === undefined || config.sourceRoot.length === 0) {
     throw new Error('product-pipeline: sourceRoot is not configured')
   }
@@ -1244,7 +1266,7 @@ export class ProductPipeline extends Service {
           methods: ['GET', 'HEAD'],
           requestBody: 'buffered',
           fetch: (request) => {
-            const operationsRoot = this.operationsRoot()
+            const operationsRoot = configuredOperationsRoot(this.resolved)
             const relativePath = new URL(request.url).searchParams.get('relativePath') ?? undefined
             const storage = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
             const authorize = () => {
@@ -1416,7 +1438,7 @@ export class ProductPipeline extends Service {
 
   /**
    * Read confirmed revisions for one product or products within a brand folder.
-   * @param request - optional product path and first-level brand folder under sourceRoot.
+   * @param request - optional product path and first-level brand folder or operations label.
    * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
    */
   @Remote('parameterHistory')
@@ -1426,8 +1448,8 @@ export class ProductPipeline extends Service {
   }
 
   private async readParameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]> {
-    const sourceRoot = await this.parameterSourceRoot()
-    const brand = request.brandFolder === undefined ? undefined
+    const { sourceRoot, operations } = await this.parameterSourceRoot(request.relativePath, request.brandFolder)
+    const brand = request.brandFolder === undefined || operations ? undefined
       : await this.parameterIdentity(sourceRoot, request.brandFolder)
     if (brand !== undefined && (brand.relativePath === '' || brand.relativePath.includes('/'))) {
       throw new Error('product-pipeline: brandFolder must name a first-level sourceRoot folder')
@@ -1437,7 +1459,7 @@ export class ProductPipeline extends Service {
     }
     const domain = await this.openParameterDomain()
     if (request.relativePath !== undefined) {
-      const identity = await this.parameterIdentity(sourceRoot, request.relativePath)
+      const identity = await this.parameterIdentity(sourceRoot, request.relativePath, operations)
       if (brand !== undefined && !identity.relativePath.startsWith(`${brand.relativePath}/`)) {
         throw new Error('product-pipeline: product is outside the selected brandFolder')
       }
@@ -1453,7 +1475,7 @@ export class ProductPipeline extends Service {
 
   /**
    * Durably save changed operator facts before the composer draft is confirmed.
-   * @param request - source-relative product folder and complete parameter snapshot.
+   * @param request - brand or operations product path and complete parameter snapshot.
    * @returns the new revision, or the latest revision when its facts are identical.
    */
   @Remote('saveParameters')
@@ -1461,9 +1483,9 @@ export class ProductPipeline extends Service {
     const { relativePath } = request
     const parameters = normalizeProductParameters(productParametersSchema.parse(request.parameters))
     return this.storageOperation(async () => {
-      const sourceRoot = await this.parameterSourceRoot()
-      const identity = await this.parameterIdentity(sourceRoot, relativePath)
-      await assertOriginalsDir(path.join(identity.folder, '原图'))
+      const { sourceRoot, operations } = await this.parameterSourceRoot(relativePath)
+      const identity = await this.parameterIdentity(sourceRoot, relativePath, operations)
+      await assertOriginalsDir(operations ? identity.folder : path.join(identity.folder, '原图'))
       return await saveProductParameters(await this.openParameterDomain(), identity.key, sourceRoot, identity.relativePath, parameters)
     })
   }
@@ -1475,19 +1497,29 @@ export class ProductPipeline extends Service {
     return pending
   }
 
-  private async parameterSourceRoot(): Promise<string> {
-    if (this.resolved.sourceRoot === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
-    const root = await realpath(this.resolved.sourceRoot)
-    return process.platform === 'win32' ? root.toLowerCase() : root
+  private async parameterSourceRoot(relativePath?: string, brandFolder?: string): Promise<{ sourceRoot: string; operations: boolean }> {
+    const operations = relativePath === undefined
+      ? brandFolder === OPERATIONS_BROWSE_FOLDER : relativePath.startsWith(`${OPERATIONS_BROWSE_FOLDER}/`)
+    if (brandFolder !== undefined && operations !== (brandFolder === OPERATIONS_BROWSE_FOLDER)) {
+      throw new Error('product-pipeline: product is outside the selected brandFolder')
+    }
+    const configured = operations ? operationsRoot(this.resolved) : this.resolved.sourceRoot
+    if (configured === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    const root = await parameterRealpath(configured, operations)
+    return { sourceRoot: process.platform === 'win32' ? root.toLowerCase() : root, operations }
   }
 
   private async parameterIdentity(
-    sourceRoot: string, relativePath: string,
+    sourceRoot: string, relativePath: string, operations = false,
   ): Promise<{ key: string; folder: string; relativePath: string }> {
-    const folder = await realpath(resolveContained(sourceRoot, relativePath, 'sourceRoot'))
+    const code = operations ? operationsProductCode(relativePath) : undefined
+    if (operations && !code) throw new Error('product-pipeline: operations product path must name one folder')
+    const folder = await parameterRealpath(code === undefined
+      ? resolveContained(sourceRoot, relativePath, 'sourceRoot') : browseChildPath(sourceRoot, code), operations)
     const canonical = process.platform === 'win32' ? folder.toLowerCase() : folder
     resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
-    return { key: productParameterKey(canonical), folder, relativePath: path.relative(sourceRoot, folder).split(path.sep).join('/') }
+    const productPath = operations ? relativePath : path.relative(sourceRoot, folder).split(path.sep).join('/')
+    return { key: productParameterKey(canonical), folder, relativePath: productPath }
   }
 
   private async openParameterDomain(): Promise<Domain<typeof productParameterDomain>> {
@@ -1676,12 +1708,6 @@ export class ProductPipeline extends Service {
       code: 'invalid-request',
       message: asError(error).message,
     })
-  }
-
-  /** Absolute operations browse root, when that label is configured. */
-  private operationsRoot(): string | undefined {
-    const index = this.resolved.browseRootLabels.indexOf(OPERATIONS_BROWSE_FOLDER)
-    return index < 0 ? undefined : this.resolved.browseRoots[index]
   }
 
   /**
@@ -2087,11 +2113,11 @@ export class ProductPipeline extends Service {
   private authorizeProductSource(relativePath?: string): void {
     const unified = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
     if (unified === undefined) return
-    const operationsRoot = relativePath === undefined || operationsProductCode(relativePath) === undefined
-      ? undefined : this.operationsRoot()
+    const operationsSourceRoot = relativePath === undefined || operationsProductCode(relativePath) === undefined
+      ? undefined : operationsRoot(this.resolved)
     const folder = relativePath === undefined ? undefined
       : this.resolved.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
-    const root = operationsRoot ?? (folder === undefined || this.resolved.sourceRoot === undefined
+    const root = operationsSourceRoot ?? (folder === undefined || this.resolved.sourceRoot === undefined
       ? this.resolved.sourceRoot : resolveContained(this.resolved.sourceRoot, folder, 'sourceRoot'))
     if (root !== undefined) unified.authorizeRoot(root)
   }

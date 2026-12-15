@@ -669,6 +669,7 @@
       "@deepseek-ai/dsh-tool-image-to-prompt": ["./packages/media/tool-image-to-prompt/src"],
       "@deepseek-ai/dsh-tool-jobs": ["./packages/jobs/tool-jobs/src"],
       "@deepseek-ai/dsh-tool-lsp": ["./packages/lsp/tool-lsp/src"],
+      "@deepseek-ai/dsh-tool-invoice-tracking": ["./packages/document/tool-invoice-tracking/src"],
       "@deepseek-ai/dsh-tool-office": ["./packages/document/tool-office/src"],
       "@deepseek-ai/dsh-tool-present": ["./packages/deliverables/tool-present/src"],
       "@deepseek-ai/dsh-tool-product-compliance": ["./packages/media/tool-product-compliance/src"],

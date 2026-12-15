@@ -124,8 +124,8 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     }))
     vi.stubGlobal('fetch', fetchThumb)
     vi.stubGlobal('IntersectionObserver', undefined)
-    const oldCreateObjectUrl = URL['createObjectURL']
-    const oldRevokeObjectUrl = URL['revokeObjectURL']
+    const oldCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const oldRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:video-poster') })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     const scopedVideo = { ...sampleVideo, posterScope: 'personal:picker-test' }
@@ -195,9 +195,9 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     if (oldCreateObjectUrl === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
-    else Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: oldCreateObjectUrl })
+    else Object.defineProperty(URL, 'createObjectURL', oldCreateObjectUrl)
     if (oldRevokeObjectUrl === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
-    else Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: oldRevokeObjectUrl })
+    else Object.defineProperty(URL, 'revokeObjectURL', oldRevokeObjectUrl)
   })
 
   it('shows a static video thumbnail and mounts one preview after a sustained hover', async () => {
@@ -210,8 +210,8 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     }))
     vi.stubGlobal('fetch', fetchThumb)
     vi.stubGlobal('IntersectionObserver', undefined)
-    const oldCreateObjectUrl = URL['createObjectURL']
-    const oldRevokeObjectUrl = URL['revokeObjectURL']
+    const oldCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, 'createObjectURL')
+    const oldRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL')
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:video-poster-hover') })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
@@ -267,9 +267,9 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     if (oldCreateObjectUrl === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
-    else Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: oldCreateObjectUrl })
+    else Object.defineProperty(URL, 'createObjectURL', oldCreateObjectUrl)
     if (oldRevokeObjectUrl === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
-    else Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: oldRevokeObjectUrl })
+    else Object.defineProperty(URL, 'revokeObjectURL', oldRevokeObjectUrl)
   })
 
   it('renders minimalist MediaLibraryPage with tabs, time groups, filter menu, batch pill, and preview modal', () => {

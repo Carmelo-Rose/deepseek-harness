@@ -455,7 +455,8 @@ export function ProductPipelinePanel({
   }, [activeFolder, allRefresh, allError, candidatesError, allLoading, candidatesLoading, hasMoreAllCandidates, hasMoreCandidates,
     onLoadMoreAllCandidates, onLoadMoreCandidates, searchNeedle, searchingAll, candidates, allCandidates])
   const brands = useMemo(() => [...new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))], [browseFolders])
-  const brandFolder = path !== null && browseFolders.some(folder => path.startsWith(`${folder}/`))
+  const brandFolder = path !== null && (path.startsWith(`${OPERATIONS_BROWSE_FOLDER}/`)
+    || browseFolders.some(folder => path.startsWith(`${folder}/`)))
     ? path.split('/')[0] : undefined
   const canEditParameters = parameterPage !== undefined && path !== null
   const currentParameters = parameterDraft?.relativePath === path ? parameterDraft.parameters : undefined

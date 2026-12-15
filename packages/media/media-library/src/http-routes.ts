@@ -477,7 +477,7 @@ export async function handleUploadRequest(request: Request, deps: MediaLibraryHt
     const hostPath = deps.attachments.fileHostPath(result.item.storage.ref)
     if (hostPath !== undefined) {
       void deps.thumbCache.prewarmVideoThumbs(hostPath, result.item.version).catch((error: unknown) => {
-        // Upload completion is independent from optional cover generation.
+        // Upload completion is independent of best-effort thumbnail extraction.
         void error
       })
     }

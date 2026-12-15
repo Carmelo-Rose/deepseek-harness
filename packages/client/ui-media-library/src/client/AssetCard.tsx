@@ -383,7 +383,7 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
                     setMeasuredDuration(e.currentTarget.duration)
                   }
                 }}
-                onPlaying={() =>{  setPreviewFrameReady(true) }}
+                onPlaying={() => { setPreviewFrameReady(true) }}
                 className={clsx(css.videoPreview, previewFrameReady && css.videoPreviewReady, shouldCover && css.thumbCover)}
               />
             )}
