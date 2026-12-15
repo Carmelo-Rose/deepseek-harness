@@ -258,7 +258,14 @@ export function apply(ctx: Context): void {
       if (binding === undefined) return false
       const input = ctx.conversation.input.for(binding.ctx)
       if (input.state.getSnapshot().phase !== 'plain') return false
-      stage(sessionId, files, () => input.captureInsertion())
+      // A focused editor paste arrives inside a Lexical update. Stage the
+      // workbook after that update settles so the token and tool focus agree.
+      queueMicrotask(() => {
+        if (ctx.sessions.binding(sessionId) === undefined) return
+        const currentFocus = ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()
+        if (currentFocus !== null && currentFocus !== INVENTORY_TOOL_ID) return
+        stage(sessionId, files, () => input.captureInsertion())
+      })
       return true
     })
     return () => {

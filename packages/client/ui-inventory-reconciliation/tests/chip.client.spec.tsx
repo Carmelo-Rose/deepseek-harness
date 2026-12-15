@@ -483,10 +483,12 @@ it('leaves inventory mode when the workbook reference is removed', async () => {
   expect(app.shell.state.getSnapshot().occurrences).toEqual([])
 })
 
-it('claims a batch only when every file is a workbook and no other tool is focused', () => {
+it('claims a batch only when every file is a workbook and no other tool is focused', async () => {
   const app = mount()
   const book = new File(['a'], '甲.xlsx')
   expect(app.claim(sid, [book])).toBe(true)
+  expect(app.shell.state.getSnapshot().draft).toBe('')
+  await Promise.resolve()
   expect(app.shell.state.getSnapshot().draft).toContain('甲.xlsx')
   expect(app.focus.storeFor(sid).getSnapshot()).toBe(INVENTORY_TOOL_ID)
   app.chip.clear()
