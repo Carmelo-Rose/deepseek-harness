@@ -142,7 +142,7 @@ export interface ProductTemplateUsage {
 
 /** Template catalog, with a card image and page-ordered sample images. */
 export type ProductPipelineListTemplatesResult =
-  | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[] }>
+  | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[]; readonly revalidate?: boolean }>
   | ProductPipelineRejected<ProductPipelineInvalidRequest>
 
 /** Start one product-set run in a live Session. */
@@ -245,8 +245,16 @@ export type ProductPipelineCancelResult =
 
 /** Request for navigation metadata or one business folder's product codes. */
 export interface ProductPipelineListCandidatesRequest {
+  /** Explicit picker refresh bypasses the short-lived output directory listing. */
+  readonly refresh?: boolean
   /** Configured brand/business folder to scan; omitted returns navigation metadata when folders are configured. */
   readonly browseFolder?: string
+  /** Optional case-insensitive substring search. */
+  readonly query?: string
+  /** Page size for an indexed public catalog; the Host default is 80. */
+  readonly limit?: number
+  /** Opaque catalog cursor returned by the previous page. */
+  readonly cursor?: string
 }
 
 /** One product folder that contains `原图/` under `sourceRoot`. */
@@ -268,6 +276,12 @@ export interface ProductPipelineListCandidatesValue {
   readonly browseRootLabels?: readonly string[]
   /** Sorted relative product folders. */
   readonly candidates: readonly ProductPipelineCandidate[]
+  /** Total rows matching an indexed public query. */
+  readonly total?: number
+  /** Version of the public directory snapshot used by this page. */
+  readonly indexVersion?: string
+  /** Cursor for the next indexed page. */
+  readonly nextCursor?: string
 }
 
 /** Result returned by the `listCandidates` Remote operation. */
@@ -298,6 +312,8 @@ export interface ProductPipelineListBrowseRootRequest {
 
 /** Immediate children of one browse-root directory. */
 export interface ProductPipelineListBrowseRootValue {
+  /** Recheck the current grant with the Host before reusing this listing. */
+  readonly revalidate?: boolean
   /** Directories first, then files, each ordered by name. */
   readonly entries: readonly ProductPipelineBrowseEntry[]
 }

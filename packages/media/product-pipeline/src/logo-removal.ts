@@ -10,7 +10,7 @@
  * @module @deepseek-ai/dsh-product-pipeline/logo-removal
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
@@ -21,6 +21,7 @@ import { SessionId, type SessionId as SessionIdBrand } from '@deepseek-ai/dsh-se
 import type { ComfyClient } from './comfyui.ts'
 import { runLogoInpaint } from './comfyui.ts'
 import { productZipDisposition, streamProductDeliverablesZip, type ProductDeliverableFile } from './download.ts'
+import { matchesIfNoneMatch, PREVIEW_REVALIDATE } from './preview-cache.ts'
 import { logoRemovalPageHtml } from './logo-page.ts'
 import { readLogoRemovalPublication } from './logo-removal-publication.ts'
 import type { LogoRemovalPublication } from './types.ts'
@@ -171,6 +172,8 @@ export class LogoRemovalService {
   private readonly writes = new Map<string, Promise<void>>()
   private readonly workers = new Set<Promise<void>>()
   private readonly imageJobs = new Set<() => Promise<void>>()
+  // Batch originals are immutable after upload. Keep only small JPEG previews in this service.
+  private readonly previews = new Map<string, Promise<{ jpeg: Buffer; etag: string }>>()
   private readonly requests = new Set<Promise<Response>>()
   private readonly mutations = new Map<string, Promise<Response>>()
   private readonly ready: Promise<void>
@@ -191,6 +194,7 @@ export class LogoRemovalService {
     this.stopping.abort()
     await this.ready
     await Promise.allSettled([...this.requests, ...this.workers])
+    this.previews.clear()
     await Promise.allSettled(this.writes.values())
     if (this.failure !== undefined) throw this.failure
     for (const batch of this.batches.values()) await this.persist(batch)
@@ -279,7 +283,7 @@ export class LogoRemovalService {
       if (request.method === 'GET' && op === 'status') return jsonOk(this.view(this.batch(requireId(url, 'batch'))))
       if (request.method === 'POST' && op === 'retry') return jsonOk(await this.retry(requireId(url, 'batch'), requireId(url, 'item')))
       if (request.method === 'GET' && op === 'file') {
-        return await this.file(requireId(url, 'batch'), requireId(url, 'item'), url.searchParams.get('kind') ?? '')
+        return await this.file(request, requireId(url, 'batch'), requireId(url, 'item'), url.searchParams.get('kind') ?? '')
       }
       if (request.method === 'GET' && op === 'zip') return this.zip(requireId(url, 'batch'), url.searchParams.get('ids') ?? '', request)
       if (request.method === 'POST' && op === 'image2') return jsonOk(await this.handToImage2(requireId(url, 'batch'), request))
@@ -441,14 +445,30 @@ export class LogoRemovalService {
     return { count: ready.length }
   }
 
-  private async file(batchId: string, itemId: string, kind: string): Promise<Response> {
+  private async file(request: Request, batchId: string, itemId: string, kind: string): Promise<Response> {
     const batch = this.committed(this.batch(batchId).id)
     const item = this.item(batch, itemId)
     if (item.ignored || item.format === null) throw new LogoRemovalError('product-pipeline: this file is not an image', 404, 'not-found')
     if (kind === 'preview') {
-      const source = await readFile(this.originalPath(batch.id, item.id))
-      const preview = await sharp(source, { autoOrient: false }).resize({ width: 360, height: 360, fit: 'inside' }).jpeg({ quality: 80 }).toBuffer()
-      return new Response(new Uint8Array(preview), { status: 200, headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' } })
+      const file = this.originalPath(batch.id, item.id)
+      const info = await stat(file, { bigint: true })
+      const key = [batch.id, item.id, info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':')
+      let pending = this.previews.get(key)
+      if (!pending) {
+        pending = this.encodePreview(file)
+        if (this.previews.size >= 32) this.previews.delete(this.previews.keys().next().value ?? '')
+      }
+      this.previews.delete(key)
+      this.previews.set(key, pending)
+      try {
+        const { jpeg, etag } = await pending
+        const headers = { 'content-type': 'image/jpeg', 'cache-control': PREVIEW_REVALIDATE, etag }
+        if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) return new Response(null, { status: 304, headers })
+        return new Response(new Uint8Array(jpeg), { headers })
+      } catch (error) {
+        if (this.previews.get(key) === pending) this.previews.delete(key)
+        throw error
+      }
     }
     if (kind !== 'original' && kind !== 'result') throw new LogoRemovalError('product-pipeline: unknown file kind', 400, 'invalid-request')
     if (kind === 'result' && item.status !== 'done' && item.status !== 'skipped') {
@@ -457,6 +477,13 @@ export class LogoRemovalService {
     const bytes = await readFile(kind === 'original' ? this.originalPath(batch.id, item.id) : this.resultPath(batch.id, item.id))
     const type = item.format === 'png' ? 'image/png' : 'image/jpeg'
     return new Response(new Uint8Array(bytes), { status: 200, headers: { 'content-type': type, 'cache-control': 'no-store' } })
+  }
+
+  private async encodePreview(file: string) {
+    const source = await readFile(file)
+    const jpeg = await sharp(source, { autoOrient: false }).resize({ width: 360, height: 360, fit: 'inside' })
+      .jpeg({ quality: 80 }).toBuffer()
+    return { jpeg, etag: '"' + createHash('sha256').update(jpeg).digest('hex') + '"' }
   }
 
   private kick(): void {

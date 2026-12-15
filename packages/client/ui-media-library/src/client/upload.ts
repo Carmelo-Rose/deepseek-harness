@@ -90,6 +90,9 @@ export function mediaAssetContentUrl(
     id: asset.id,
     variant,
     v: asset.version,
+    ...variant === 'thumb' && 'posterScope' in asset && typeof asset.posterScope === 'string'
+      ? { posterScope: asset.posterScope }
+      : {},
     ...download ? { download: '1' } : {},
   })
   return `/api/media-library/content?${params.toString()}`

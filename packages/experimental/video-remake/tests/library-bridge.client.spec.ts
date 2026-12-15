@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   createLatestVideoPicker,
+  libraryAssetKey,
   roleForLibraryAsset,
   selectStudioDualTracks,
   selectStudioWallAssets,
@@ -20,7 +21,7 @@ function asset(id: string): RemakeLibraryAsset {
 it('keeps the most recently clicked video when fetches resolve out of order', async () => {
   let resolveFirst!: (file: File) => void
   let resolveSecond!: (file: File) => void
-  const fetchFile = vi.fn((item: RemakeLibraryAsset) => new Promise<File>((resolve) => {
+  const fetchFile = vi.fn((item: RemakeLibraryAsset, _signal?: AbortSignal) => new Promise<File>((resolve) => {
     if (item.id === 'first') resolveFirst = resolve
     else resolveSecond = resolve
   }))
@@ -41,7 +42,7 @@ it('keeps the most recently clicked video when fetches resolve out of order', as
   expect(replace).toHaveBeenCalledWith(secondFile)
 })
 
-it('aborts a pending download when cleared and ignores a late response', async () => {
+it('aborts a pending video download when cleared and ignores a late response', async () => {
   let resolve!: (file: File) => void
   const fetchFile = vi.fn((_asset: RemakeLibraryAsset, _signal?: AbortSignal) =>
     new Promise<File>((done) => { resolve = done }))
@@ -59,13 +60,14 @@ it('aborts a pending download when cleared and ignores a late response', async (
 
 it('matches a selected library asset by identity, never by a manual file name', () => {
   const manual = new File(['manual'], 'same.mp4', { type: 'video/mp4' })
-  const library = tagLibraryFile(new File(['library'], 'same.mp4', { type: 'video/mp4' }), 'asset-a')
+  const library = tagLibraryFile(new File(['library'], 'same.mp4', { type: 'video/mp4' }), libraryAssetKey(asset('asset-a')))
   const materials: DraftMaterial[] = [
     { id: 'manual' as DraftAttachmentId, file: manual, role: 'source' },
     { id: 'library' as DraftAttachmentId, file: library, role: 'source' },
   ]
-  expect(roleForLibraryAsset(materials, 'asset-b')).toBeUndefined()
-  expect(roleForLibraryAsset(materials, 'asset-a')).toBe('source')
+  expect(roleForLibraryAsset(materials, libraryAssetKey(asset('asset-b')))).toBeUndefined()
+  expect(roleForLibraryAsset(materials, libraryAssetKey(asset('asset-a')))).toBe('source')
+  expect(roleForLibraryAsset(materials, libraryAssetKey({ ...asset('asset-a'), sourceId: 'other' }))).toBeUndefined()
 })
 
 it('shows only frequently used assets on the default Studio shelves', () => {
@@ -94,7 +96,7 @@ it('leaves empty default shelves empty when no assets are marked frequently used
 })
 
 it('searches the full library when a Studio query is entered', () => {
-  const assets: RemakeLibraryAsset[] = [
+  const assets = [
     { ...asset('video-frequent'), favorite: true, name: 'Featured.mp4' },
     { ...asset('video-library'), favorite: false, name: 'Library.mp4' },
   ]

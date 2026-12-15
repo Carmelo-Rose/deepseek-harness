@@ -32,13 +32,15 @@ export interface ImageLightboxThumbnail {
 
 type ImageLightboxGestures = Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
 
-function StripFrame({ src, label, current, onSelect }: {
+function StripFrame({ src, label, current, deferred, onSelect }: {
+  deferred: boolean
   src: string
   label: string
   current: boolean
   onSelect: () => void
 }) {
   const ref = useRef<HTMLButtonElement | null>(null)
+  const stripImage = useRef<HTMLImageElement | null>(null)
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
   useEffect(() => {
     const button = ref.current
@@ -50,6 +52,12 @@ function StripFrame({ src, label, current, onSelect }: {
     observer.observe(button)
     return () => { observer.disconnect() }
   }, [near])
+  useLayoutEffect(() => {
+    const image = stripImage.current
+    if (!image) return
+    if (!image.hasAttribute('src')) image.src = src
+    return () => { if (!image.complete) image.removeAttribute('src') }
+  }, [near, src, deferred])
   return (
     <button
       ref={ref}
@@ -59,26 +67,29 @@ function StripFrame({ src, label, current, onSelect }: {
       aria-current={current ? 'true' : undefined}
       onClick={onSelect}
     >
-      {near && <img src={src} alt="" />}
+      {near && !deferred && <img ref={stripImage} src={src} alt="" fetchPriority="low" />}
     </button>
   )
 }
 
-function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef, onFailure }: {
+function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef, onFailure, onLoad, previewSrc }: {
   src: string
   alt: string
   failedLabel: string
   contextMenuProps: ImageLightboxGestures | undefined
   imageRef: (node: HTMLImageElement | null) => void
   onFailure: () => void
+  onLoad: () => void
+  previewSrc: string | undefined
 }) {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   if (failed) return <p className={css.failure} role="alert">{failedLabel}</p>
   return <>
-    <img ref={imageRef} className={css.image} src={src} alt={alt} {...contextMenuProps}
-      onLoad={() => { setLoaded(true) }} onError={() => { onFailure(); setFailed(true) }} />
-    {!loaded && <span className={css.loading} aria-hidden="true"><IconLoadingOutlineRegular size={24} /></span>}
+    <img ref={imageRef} className={css.image} src={src} alt={alt} fetchPriority={previewSrc === undefined ? undefined : 'high'} {...contextMenuProps}
+      onLoad={() => { setLoaded(true); onLoad() }} onError={() => { onFailure(); setFailed(true) }} />
+    {!loaded && previewSrc !== undefined && <img className={css.preview} src={previewSrc} alt="" aria-hidden="true" />}
+    {!loaded && <span className={css.loading} data-preview={previewSrc !== undefined || undefined} aria-hidden="true"><IconLoadingOutlineRegular size={24} /></span>}
   </>
 }
 
@@ -118,6 +129,8 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * @param props.alt - the image's alt text.
  * @param props.labels - dialog and close-control strings, with optional title, failure and gallery strings.
  * @param props.contextMenuProps - optional original-image gesture bindings.
+ * @param props.previewSrc - optional low-resolution image shown while the original loads.
+ * @param props.onImageLoad - called when the current original finishes loading.
  * @param props.onClose - dismiss callback owned by the opener.
  * @param props.onPrev - go to the previous image in the owning gallery.
  * @param props.onNext - go to the next image in the owning gallery.
@@ -127,7 +140,7 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * @returns the modal preview dialog.
  */
 export function ImageLightbox({
-  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps,
+  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps, previewSrc, onImageLoad,
 }: {
   src: string
   alt: string
@@ -139,6 +152,8 @@ export function ImageLightbox({
   thumbnailIndex?: number
   onSelectThumbnail?: (index: number) => void
   contextMenuProps?: ImageLightboxGestures | undefined
+  previewSrc?: string | undefined
+  onImageLoad?: (() => void) | undefined
 }) {
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const closeRef = useRef<HTMLButtonElement | null>(null)
@@ -149,6 +164,12 @@ export function ImageLightbox({
   const galleryRef = useRef<HTMLDivElement | null>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
   const [imageNode, setImageNode] = useState<HTMLImageElement | null>(null)
+  // Do not let the temporary gallery width start a strip of network reads before the
+  // first full picture. Once released, the strip remains available while paging.
+  const [stripReady, setStripReady] = useState(false)
+  const [imageState, setImageState] = useState({ src, settled: false })
+  if (imageState.src !== src) setImageState({ src, settled: false })
+  const imageSettled = imageState.src === src && imageState.settled
   const bindImage = useCallback((node: HTMLImageElement | null) => {
     const previous = imageRef.current
     const frame = galleryRef.current
@@ -158,7 +179,17 @@ export function ImageLightbox({
     imageRef.current = node
     setImageNode(node)
   }, [])
-  const onFailure = useCallback(() => { releaseFrame(galleryRef.current) }, [])
+  useLayoutEffect(() => {
+    const current = imageRef.current
+    if (!current || previewSrc === undefined) return
+    if (!current.hasAttribute('src')) current.src = src
+    return () => { if (!current.complete) current.removeAttribute('src') }
+  }, [src, previewSrc])
+  const onFailure = useCallback(() => {
+    releaseFrame(galleryRef.current)
+    setStripReady(true)
+    setImageState({ src, settled: true })
+  }, [src])
   onPrevRef.current = onPrev
   onNextRef.current = onNext
   const gallery = thumbnails !== undefined && thumbnails.length > 1
@@ -167,9 +198,11 @@ export function ImageLightbox({
     : undefined
   const showStrip = gallery !== undefined
   const image = labels.failed === undefined
-    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} onError={onFailure} />
+    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps}
+      onError={onFailure} onLoad={onImageLoad} />
     : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps}
-      imageRef={bindImage} onFailure={onFailure} />
+      imageRef={bindImage} onFailure={onFailure} previewSrc={previewSrc}
+      onLoad={() => { setStripReady(true); setImageState({ src, settled: true }); onImageLoad?.() }} />
 
   useLayoutEffect(() => {
     const frame = galleryRef.current
@@ -185,7 +218,7 @@ export function ImageLightbox({
       if (current === null) {
         return
       }
-      if (frame.style.minHeight !== '' && !current.complete) return
+      if (labels.failed !== undefined && (!current.complete || current.naturalWidth === 0 || frame.hasAttribute('data-loading'))) return
       frame.style.minHeight = ''
       probing = true
       try {
@@ -211,7 +244,7 @@ export function ImageLightbox({
       if (probing) return
       const current = imageRef.current
       if (current === null) return
-      if (frame.style.minHeight !== '' && !current.complete) return
+      if (labels.failed !== undefined && (!current.complete || current.naturalWidth === 0 || frame.hasAttribute('data-loading'))) return
       if (!frame.hasAttribute('data-frame')) {
         probe()
         return
@@ -241,7 +274,7 @@ export function ImageLightbox({
       observer?.disconnect()
       window.removeEventListener('resize', probe)
     }
-  }, [src, showStrip, imageNode])
+  }, [src, showStrip, imageNode, imageSettled, labels.failed])
 
   useEffect(() => {
     const current = dialogRef.current?.querySelector<HTMLElement>('[aria-current="true"]')
@@ -305,7 +338,7 @@ export function ImageLightbox({
           </button>
         )}
         {gallery === undefined ? image : (
-          <div ref={galleryRef} className={css.gallery}>
+          <div ref={galleryRef} className={css.gallery} data-loading={labels.failed !== undefined && !imageSettled || undefined}>
             {image}
             <p className={css.position} aria-live="polite">{gallery.position}</p>
             <div className={css.thumbs}>
@@ -314,6 +347,7 @@ export function ImageLightbox({
                   key={frame.src}
                   src={frame.src}
                   label={frame.label}
+                  deferred={previewSrc !== undefined && labels.failed !== undefined && !stripReady && index !== thumbnailIndex}
                   current={index === thumbnailIndex}
                   onSelect={() => { gallery.select(index) }}
                 />

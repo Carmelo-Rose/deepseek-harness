@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import sharp from 'sharp'
+import { PreviewRenditionCache } from '../src/preview-cache.ts'
 import { handleProductOriginalPreviewHttp, PRODUCT_ORIGINAL_PREVIEW_PATH } from '../src/original-preview.ts'
 
 vi.mock('node:fs/promises', async importOriginal => ({ ...await importOriginal<typeof fs>() }))
@@ -275,4 +276,87 @@ it('lists direct images in an operations product folder and still reads 原图 f
   await writeFile(join(source, ...relativePath.split('/'), '原图', 'brand.jpg'), '')
   expect((await listed(await preview(relativePath, operationsRoot))).files).toEqual(['brand.jpg'])
   expect((await listed(await read())).files).toEqual(['brand.jpg'])
+})
+
+it.each(['thumb', 'display'])('revalidates a tenant %s without reading the full source again', async (mode) => {
+  const { workspace, directory, source, read } = await fixture()
+  const file = 'cover.jpg'
+  await writeFile(join(directory, file), await sharp({
+    create: { width: 1700, height: 320, channels: 3, background: '#819b78' },
+  }).jpeg().toBuffer())
+  const v = (await listed(await read())).versions[file]
+  if (!v) throw new Error('missing cover version')
+  const cache = new PreviewRenditionCache(join(workspace, 'cache'))
+  const url = new URL(PRODUCT_ORIGINAL_PREVIEW_PATH, 'http://localhost')
+  url.search = new URLSearchParams({ relativePath, file, v, ...(mode === 'thumb' ? { thumb: '1' } : { w: '1600' }) }).toString()
+  const authorize = vi.fn()
+  const get = (etag?: string) => handleProductOriginalPreviewHttp(
+    new Request(url, { headers: etag ? { 'if-none-match': etag } : {} }), source, [business],
+    { cache, cacheImmutable: false, authorize, storage: { originalFiles: async () => undefined } },
+  )
+  const first = await get()
+  expect(first.headers.get('cache-control')).toBe('private, no-cache')
+  const etag = first.headers.get('etag')
+  expect(etag).toBeTruthy()
+  const open = fs.open
+  let reads = 0
+  vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
+    const handle = await open(...args)
+    vi.spyOn(handle, 'readFile').mockImplementation(async () => { reads++; throw new Error('unexpected full read') })
+    return handle
+  })
+  const again = await get(`W/${etag ?? ''}`)
+  expect(again.status).toBe(304)
+  expect(again.body).toBeNull()
+  expect(await (await get()).arrayBuffer()).toEqual(await first.arrayBuffer())
+  expect(reads).toBe(0)
+  authorize.mockImplementationOnce(() => { throw new Error('revoked') })
+  expect((await get(etag ?? '')).status).toBe(503)
+  await rm(join(directory, file))
+  expect((await get(etag ?? '')).status).toBe(404)
+})
+
+it('invalidates the listing when an image version is stale', async () => {
+  const { directory, source } = await fixture()
+  await writeFile(join(directory, 'cover.jpg'), await sharp({
+    create: { width: 20, height: 20, channels: 3, background: '#819b78' },
+  }).jpeg().toBuffer())
+  const url = new URL(PRODUCT_ORIGINAL_PREVIEW_PATH, 'http://localhost')
+  url.search = new URLSearchParams({ relativePath, file: 'cover.jpg', thumb: '1', v: 'stale' }).toString()
+  const invalidateOriginalFiles = vi.fn()
+  const response = await handleProductOriginalPreviewHttp(new Request(url), source, [business], {
+    storage: { originalFiles: async () => undefined, invalidateOriginalFiles },
+  })
+  expect(response.status).toBe(200)
+  expect(invalidateOriginalFiles).toHaveBeenCalledWith(directory)
+})
+
+it('revalidates an original listing, forwards explicit refresh and checks access before reuse', async () => {
+  const { directory, source } = await fixture()
+  await writeFile(join(directory, 'front.jpg'), '')
+  const url = new URL(PRODUCT_ORIGINAL_PREVIEW_PATH, 'http://localhost')
+  url.search = new URLSearchParams({ relativePath }).toString()
+  const authorize = vi.fn()
+  const refreshes: boolean[] = []
+  const get = (headers: Record<string, string>) => handleProductOriginalPreviewHttp(new Request(url, { headers }),
+    source, [business], {
+      cacheImmutable: false, authorize,
+      storage: {
+        async originalFiles(root, _identity, load, refresh) {
+          expect(root).toBe(directory)
+          refreshes.push(Boolean(refresh))
+          return load()
+        },
+      },
+    })
+  const first = await get({})
+  const etag = first.headers.get('etag')
+  if (!etag) throw new Error('missing listing validator')
+  expect((await get({ 'if-none-match': etag })).status).toBe(304)
+  await writeFile(join(directory, 'back.jpg'), '')
+  const changed = await get({ 'if-none-match': etag, 'cache-control': 'no-cache' })
+  expect((await listed(changed)).files).toEqual(['back.jpg', 'front.jpg'])
+  expect(refreshes).toEqual([false, false, true])
+  authorize.mockImplementationOnce(() => { throw new Error('revoked') })
+  expect((await get({ 'if-none-match': changed.headers.get('etag') ?? '' })).status).toBe(503)
 })

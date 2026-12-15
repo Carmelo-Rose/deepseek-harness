@@ -79,6 +79,22 @@ Every mutation that changes records, collections, or the registered source set e
 
 Video `variant=thumb` responses use a 720-pixel maximum edge by default; pass `edge=720` or `edge=1080` to select either cached size. Covers preserve aspect ratio, never upscale, use Lanczos resampling, and encode as WebP quality 92. Existing personal-library video attachments and new video uploads warm both sizes in ascending order; ffmpeg must be installed or configured at `ffmpegPath`. Extraction failures return HTTP 503 so clients can fall back to the original video.
 
+The default personal index remains the existing `media_library` storage domain. Mount `@deepseek-ai/dsh-unified-storage` with the tenant role to enable indexed SQLite reads, bounded query caching, a tenant preview directory, public directory pages, and migration management. Without that service, the media library uses the existing domain and directory scanning behavior.
+
+The SQLite catalog stores tenant-owned assets, collections, collection membership, tags, dismissed content keys, and session backfill state. It keeps attachment blobs in `attachments/v1`. Indexed pages use a stable query-bound cursor, substring search including one- and two-character terms, indexed sorting and collection membership, and aggregate counts cached for the current database revision. A stale or cross-tenant cursor returns an empty page with `cursorExpired`; the client asks the user to refresh before requesting another page.
+
+Shared directory sources call `authorizeRoot()` before browsing, resolving an item, or serving its bytes. Public indexed pages supply directory and file metadata without opening each listed file; preview and download requests resolve the configured root again and validate the real path and file. Indexed entries include a revision derived from file identity and timestamps, so browsing avoids per-file stats; older entries without one use a legacy list version until refreshed. Preview requests reauthorize the root and recheck the live revision after generation or before a conditional response. If a configured root is removed from the authorization policy, the source stays unavailable instead of falling back to private directory scanning.
+
+Migration copies legacy rows in batches while the legacy domain remains authoritative. The storage manager must explicitly verify and switch. Verification reconciles added, changed, and deleted assets, collections, dismissed keys, and backfill metadata before comparing the complete snapshot. Rollback copies the latest SQLite records back, verifies them, and only then returns authority to the domain.
+
+A small separate domain records the cutover state. Removing the tenant storage plugin after cutover makes media access fail closed; restore the plugin before starting that tenant. A newly created empty SQLite file cannot be treated as proof that rollback completed.
+
+Personal pages, short-substring matching, and counts use a separate read-only SQLite worker. Each read uses a single committed revision. The Host rechecks that revision before returning a cached page. The gallery mounts interactive cards and video metadata only near the viewport, preserving offscreen geometry and keyboard focus. Additional pages contain up to 80 cards.
+
+Private shared directories keep the existing per-folder filesystem scan when the public catalog has no entry for that authorized root; they do not yet have a durable tenant directory index.
+
+Gallery cells and placeholders for every loaded page remain in the DOM to preserve scroll geometry; only offscreen card media is unmounted. Service-machine latency measurements remain unverified.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 

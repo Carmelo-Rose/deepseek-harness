@@ -33,6 +33,10 @@
     "./src/*": "./src/*",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
+    "./public-templates": {
+      "types": "./lib/types/public-templates.d.ts",
+      "default": "./lib/types/public-templates.js"
+    },
     "./parameters": {
       "types": "./lib/types/parameters.d.ts",
       "default": "./lib/types/parameters.js"
@@ -82,7 +86,11 @@
     "@deepseek-ai/dsh-session-projection": "workspace:*",
     "@deepseek-ai/dsh-agent": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*",
+    "@deepseek-ai/dsh-unified-storage": "workspace:*",
     "@deepseek-ai/dsh-credentials": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-unified-storage": { "optional": true }
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -110,6 +118,7 @@
     "@deepseek-ai/dsh-tool-jobs": "workspace:*",
     "@deepseek-ai/dsh-tool-product-pipeline": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*",
+    "@deepseek-ai/dsh-unified-storage": "workspace:*",
     "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-tool-testkit": "workspace:*"
   }

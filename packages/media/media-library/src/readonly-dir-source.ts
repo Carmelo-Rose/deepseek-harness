@@ -4,10 +4,13 @@
  * @module @deepseek-ai/dsh-media-library/src/readonly-dir-source
  */
 
+import type { Stats } from 'node:fs'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
+import type { UnifiedStorage } from '@deepseek-ai/dsh-unified-storage'
 import type { ResolvedMediaLibraryConfig, ResolvedSharedRoot } from './config.ts'
-import { mediaTypeFromFilename, type MediaContentStreamTarget, type MediaLibrarySource } from './source.ts'
+import { MEDIA_LIBRARY_EXTENSIONS, mediaTypeFromFilename, type MediaContentStreamTarget, type MediaLibrarySource } from './source.ts'
 import type {
   MediaAssetId,
   MediaAssetRecord,
@@ -16,6 +19,25 @@ import type {
   MediaFolderEntry,
   MediaSourceInfo,
 } from './types.ts'
+
+type MediaLibraryDirectoryAccess = Pick<UnifiedStorage, 'authorizeRoot' | 'browse'>
+
+function fileVersion(metadata: {
+  readonly dev: number
+  readonly ino: number
+  readonly size: number
+  readonly mtimeMs: number
+  readonly ctimeMs: number
+}): string {
+  const revision = createHash('sha256')
+    .update([metadata.dev, metadata.ino, metadata.size, metadata.mtimeMs, metadata.ctimeMs].join(':'))
+    .digest('hex')
+  return `sha256:${revision}`
+}
+
+function indexedFileVersion(fileRevision: string | undefined, mtimeMs: number, size: number): string {
+  return fileRevision === undefined ? `legacy:${Math.trunc(mtimeMs)}:${size}` : `sha256:${fileRevision}`
+}
 
 function isPathInside(rootReal: string, candidateReal: string): boolean {
   const normRoot = process.platform === 'win32' ? rootReal.toLowerCase() : rootReal
@@ -48,16 +70,25 @@ export class ReadonlyDirSource implements MediaLibrarySource {
   constructor(
     private readonly root: ResolvedSharedRoot,
     private readonly config: ResolvedMediaLibraryConfig,
+    private readonly unifiedStorage?: MediaLibraryDirectoryAccess,
   ) {}
 
   /** @inheritdoc */
   info(): MediaSourceInfo {
+    let authorized = true
+    try {
+      this.unifiedStorage?.authorizeRoot(this.root.path)
+    } catch (error: unknown) {
+      // Hide availability after access is revoked; browse and content calls still reject.
+      void error
+      authorized = false
+    }
     return {
       id: this.root.id,
       label: this.root.label,
       scope: 'shared-readonly',
       defaultRole: this.root.defaultRole,
-      available: this.available,
+      available: this.available && authorized,
       capabilities: {
         write: false,
         update: false,
@@ -75,6 +106,7 @@ export class ReadonlyDirSource implements MediaLibrarySource {
    */
   async checkAvailability(): Promise<boolean> {
     try {
+      this.unifiedStorage?.authorizeRoot(this.root.path)
       const st = await stat(this.root.path)
       this.available = st.isDirectory()
     } catch {
@@ -86,6 +118,50 @@ export class ReadonlyDirSource implements MediaLibrarySource {
   /** @inheritdoc */
   async browse(request: MediaBrowseRequest): Promise<MediaBrowseResult> {
     const rel = normalizeRelativePath(request.relativePath)
+    this.unifiedStorage?.authorizeRoot(this.root.path)
+    const limit = Math.max(1, Math.min(request.limit ?? this.config.defaultPageSize, this.config.maxPageSize))
+    const indexed = await this.unifiedStorage?.browse(this.root.path, {
+      relativePath: rel,
+      limit,
+      extensions: MEDIA_LIBRARY_EXTENSIONS,
+      ...request.query === undefined ? {} : { query: request.query },
+      ...request.cursor === undefined ? {} : { cursor: request.cursor },
+    })
+    if (indexed !== undefined) {
+      const folders = indexed.folders.flatMap((folder) => {
+        try {
+          const relativePath = normalizeRelativePath(folder.relativePath)
+          return relativePath === '' ? [] : [{ name: folder.name, relativePath }]
+        } catch (error: unknown) {
+          void error
+          return []
+        }
+      })
+      const items = indexed.items.flatMap((item) => {
+        try {
+          const relativePath = normalizeRelativePath(item.relativePath)
+          const name = path.posix.basename(relativePath)
+          const media = mediaTypeFromFilename(name)
+          if (relativePath === '' || media === undefined || item.size < 0 || !Number.isSafeInteger(item.size)) return []
+          const version = indexedFileVersion(item.fileRevision, item.mtimeMs, item.size)
+          return [this.buildRecord(relativePath, name, media.mediaType, media.kind, item.size, item.mtimeMs, version)]
+        } catch (error: unknown) {
+          void error
+          return []
+        }
+      })
+      return {
+        sourceId: this.root.id,
+        relativePath: rel,
+        available: true,
+        folders,
+        items,
+        ...indexed.cursorExpired === true ? { cursorExpired: true } : {},
+        total: indexed.total,
+        ...indexed.nextCursor === undefined ? {} : { nextCursor: indexed.nextCursor },
+      }
+    }
+
     const rootReal = await this.resolveRootReal()
     if (rootReal === undefined) {
       return {
@@ -98,8 +174,8 @@ export class ReadonlyDirSource implements MediaLibrarySource {
       }
     }
 
-    const dirFull = await this.resolveSafePath(rootReal, rel, true)
-    const entries = await readdir(dirFull, { withFileTypes: true })
+    const dir = await this.resolveSafePath(rootReal, rel, true)
+    const entries = await readdir(dir.path, { withFileTypes: true })
     const search = request.query?.trim().toLowerCase() ?? ''
     const folders: MediaFolderEntry[] = []
     const items: MediaAssetRecord[] = []
@@ -107,7 +183,7 @@ export class ReadonlyDirSource implements MediaLibrarySource {
     for (const entry of entries) {
       if (entry.isSymbolicLink()) continue
       const childRel = rel === '' ? entry.name : `${rel}/${entry.name}`
-      const childFull = path.join(dirFull, entry.name)
+      const childFull = path.join(dir.path, entry.name)
       const lst = await lstat(childFull).catch(() => undefined)
       if (lst === undefined || lst.isSymbolicLink()) continue
 
@@ -122,14 +198,13 @@ export class ReadonlyDirSource implements MediaLibrarySource {
       if (media === undefined) continue
       if (search !== '' && !entry.name.toLowerCase().includes(search)) continue
 
-      const version = `${Math.trunc(lst.mtimeMs)}:${lst.size}`
+      const version = fileVersion(lst)
       items.push(this.buildRecord(childRel, entry.name, media.mediaType, media.kind, lst.size, lst.mtimeMs, version))
     }
 
     folders.sort((a, b) => a.name.localeCompare(b.name))
     items.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name))
 
-    const limit = Math.max(1, Math.min(request.limit ?? this.config.defaultPageSize, this.config.maxPageSize))
     const offset = request.cursor !== undefined ? Math.max(0, Number.parseInt(request.cursor, 10) || 0) : 0
     const page = items.slice(offset, offset + limit)
     const nextCursor = offset + page.length < items.length ? String(offset + page.length) : undefined
@@ -147,43 +222,39 @@ export class ReadonlyDirSource implements MediaLibrarySource {
 
   /** @inheritdoc */
   async get(id: MediaAssetId): Promise<MediaAssetRecord | undefined> {
+    return (await this.getWithContent(id))?.asset
+  }
+
+  /** @inheritdoc */
+  async getWithContent(id: MediaAssetId): Promise<{
+    readonly asset: MediaAssetRecord
+    readonly content: MediaContentStreamTarget
+  } | undefined> {
+    this.unifiedStorage?.authorizeRoot(this.root.path)
     const rel = normalizeRelativePath(id)
     if (rel === '') return undefined
     const rootReal = await this.resolveRootReal()
     if (rootReal === undefined) return undefined
-    const full = await this.resolveSafePath(rootReal, rel, false).catch(() => undefined)
-    if (full === undefined) return undefined
-    const lst = await lstat(full).catch(() => undefined)
-    if (lst === undefined || !lst.isFile() || lst.isSymbolicLink()) return undefined
+    const safe = await this.resolveSafePath(rootReal, rel, false).catch(() => undefined)
+    if (safe === undefined) return undefined
+    const { stats } = safe
     const name = path.posix.basename(rel)
     const media = mediaTypeFromFilename(name)
     if (media === undefined) return undefined
-    const version = `${Math.trunc(lst.mtimeMs)}:${lst.size}`
-    return this.buildRecord(rel, name, media.mediaType, media.kind, lst.size, lst.mtimeMs, version)
+    const version = fileVersion(stats)
+    return {
+      asset: this.buildRecord(rel, name, media.mediaType, media.kind, stats.size, stats.mtimeMs, version),
+      content: { mediaType: media.mediaType, filename: name, version, hostPath: safe.path },
+    }
   }
 
   /** @inheritdoc */
   async resolveContent(id: MediaAssetId): Promise<MediaContentStreamTarget | undefined> {
-    const rel = normalizeRelativePath(id)
-    if (rel === '') return undefined
-    const rootReal = await this.resolveRootReal()
-    if (rootReal === undefined) return undefined
-    const full = await this.resolveSafePath(rootReal, rel, false).catch(() => undefined)
-    if (full === undefined) return undefined
-    const lst = await lstat(full).catch(() => undefined)
-    if (lst === undefined || !lst.isFile() || lst.isSymbolicLink()) return undefined
-    const name = path.posix.basename(rel)
-    const media = mediaTypeFromFilename(name)
-    if (media === undefined) return undefined
-    return {
-      mediaType: media.mediaType,
-      filename: name,
-      version: `${Math.trunc(lst.mtimeMs)}:${lst.size}`,
-      hostPath: full,
-    }
+    return (await this.getWithContent(id))?.content
   }
 
   private async resolveRootReal(): Promise<string | undefined> {
+    this.unifiedStorage?.authorizeRoot(this.root.path)
     try {
       const real = await realpath(this.root.path)
       const st = await stat(real)
@@ -195,7 +266,9 @@ export class ReadonlyDirSource implements MediaLibrarySource {
     }
   }
 
-  private async resolveSafePath(rootReal: string, rel: string, expectDir: boolean): Promise<string> {
+  private async resolveSafePath(
+    rootReal: string, rel: string, expectDir: boolean,
+  ): Promise<{ readonly path: string; readonly stats: Stats }> {
     const segments = rel === '' ? [] : rel.split('/')
     let current = rootReal
     for (const seg of segments) {
@@ -209,14 +282,17 @@ export class ReadonlyDirSource implements MediaLibrarySource {
     if (!isPathInside(rootReal, candidateReal)) {
       throw new Error('media-library: resolved path escapes readonly shared root')
     }
-    const st = await stat(candidateReal)
+    const st = await lstat(candidateReal)
+    if (st.isSymbolicLink()) {
+      throw new Error('media-library: symbolic links are not permitted in readonly shared roots')
+    }
     if (expectDir && !st.isDirectory()) {
       throw new Error('media-library: target path is not a directory')
     }
     if (!expectDir && !st.isFile()) {
       throw new Error('media-library: target path is not a file')
     }
-    return candidateReal
+    return { path: candidateReal, stats: st }
   }
 
   private buildRecord(

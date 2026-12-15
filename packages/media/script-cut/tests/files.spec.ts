@@ -34,3 +34,23 @@ it('refuses invalid, multiple and out-of-range byte requests', async () => {
     expect((await mediaResponse(new Request('http://local/api/script-cut', { headers: { range } }), file, 'video/mp4')).status).toBe(416)
   }
 })
+it('revalidates private media while preserving range and HEAD semantics', async () => {
+  const file = join(root, 'source.mp4')
+  await writeFile(file, '0123456789')
+  const first = await mediaResponse(new Request('http://local/api/script-cut'), file, 'video/mp4')
+  const etag = first.headers.get('etag')!
+  expect(first.headers.get('cache-control')).toBe('private, no-cache, must-revalidate')
+  await first.arrayBuffer()
+  const conditional = await mediaResponse(new Request('http://local/api/script-cut', { method: 'HEAD', headers: { 'if-none-match': etag, range: 'bytes=1-2' } }), file, 'video/mp4')
+  expect(conditional.status).toBe(304)
+  const partial = await mediaResponse(new Request('http://local/api/script-cut', { method: 'HEAD', headers: { range: 'bytes=1-2' } }), file, 'video/mp4')
+  expect(partial.status).toBe(206)
+  expect(partial.headers.get('content-range')).toBe('bytes 1-2/10')
+  const ifRange = await mediaResponse(new Request('http://local/api/script-cut', { headers: { range: 'bytes=1-2', 'if-range': etag } }), file, 'video/mp4')
+  expect(ifRange.status).toBe(200)
+  await ifRange.arrayBuffer()
+  await writeFile(file, 'changed content')
+  const changed = await mediaResponse(new Request('http://local/api/script-cut', { headers: { 'if-none-match': etag } }), file, 'video/mp4')
+  expect(changed.status).toBe(200)
+  expect(await changed.text()).toBe('changed content')
+})

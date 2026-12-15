@@ -51,6 +51,8 @@ export interface AssetCardProps {
   readonly compact?: boolean | undefined
   readonly showSubjectLabel?: boolean | undefined
   readonly previewDisabled?: boolean | undefined
+  /** Gallery cells are mounted only inside the visible or prefetched region. */
+  readonly nearViewport?: boolean | undefined
   readonly remakeMode?: 'product' | 'both' | null | undefined
   readonly t: (key: MediaLibraryMessageKey) => string
   readonly onSelect?: ((asset: MediaAssetRecord) => void) | undefined
@@ -336,7 +338,7 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
             {asset.storage.kind === 'video-remake-gateway' ? (
               <video
                 src={thumbUrl}
-                preload="metadata"
+                preload={props.nearViewport ? 'metadata' : 'none'}
                 muted
                 playsInline
                 onLoadedMetadata={(e) => {

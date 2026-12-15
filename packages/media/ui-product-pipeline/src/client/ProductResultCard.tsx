@@ -132,7 +132,7 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
       {feedback !== undefined && <p className={css.hint} role="status">{t(`result.prefill.${feedback}`)}</p>}
     </details>}
     {file !== undefined && cursor !== null && <ImageLightbox
-      src={previewHref(result.relativePath, file)} alt={file}
+      src={previewHref(result.relativePath, file) + '&display=1'} alt={file}
       labels={{
         dialog: t('result.preview'), close: t('template.preview.close'),
         ...(files.length > 1 ? {
@@ -145,7 +145,7 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
         onPrev: () => { setCursor((cursor - 1 + files.length) % files.length) },
         onNext: () => { setCursor((cursor + 1) % files.length) },
         thumbnails: files.map((entry, index) => ({
-          src: previewHref(result.relativePath, entry), label: t('template.preview.thumb', { n: index + 1 }),
+          src: `${previewHref(result.relativePath, entry)}&thumb=1`, label: t('template.preview.thumb', { n: index + 1 }),
         })),
         thumbnailIndex: cursor, onSelectThumbnail: setCursor,
       } : {})}

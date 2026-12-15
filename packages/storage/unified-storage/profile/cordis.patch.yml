@@ -1,0 +1,8 @@
+# Install this pair as profiles/storage-public in a dedicated Harness home.
+- insert:
+    - id: storage
+      name: '@deepseek-ai/dsh-storage'
+    - id: unified-storage
+      name: '@deepseek-ai/dsh-unified-storage'
+      config:
+        role: public

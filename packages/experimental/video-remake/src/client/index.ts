@@ -28,7 +28,7 @@ import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { RemakeStudioPanel, type RemakeStudioSessionFace } from './RemakeStudioPanel.tsx'
 import { createRemakeDraft, remakeTool, type RemakeRole } from './draft.ts'
-import { createRemakeLibraryBridge, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
+import { createRemakeLibraryBridge, libraryAssetKey, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
 
 /** Global main-panel identifier for the full-viewport Video Remake Studio. */
 export const REMAKE_STUDIO_PANEL_ID = 'video-remake-studio' as MainPanelId
@@ -230,7 +230,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         .filter((item) => {
           if (item.role !== role) return false
           const taggedId = readLibraryFileId(item.file)
-          return taggedId !== undefined ? taggedId !== asset.id : item.file.name !== asset.name
+          return taggedId !== libraryAssetKey(asset)
         })
         .map(item => item.file)
       controller.replace(role, remaining)

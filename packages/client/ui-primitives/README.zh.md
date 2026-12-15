@@ -225,6 +225,8 @@ kind: "package-library"
 
 `MarkdownDelegate.getTriggerProps` 接收明确的文件、链接或原图目标并返回手势 props。文件路径与行号通过回调传递。文件引用可提供 `contextMenuProps`；`ImageLightbox.contextMenuProps` 转发原图手势。图片菜单持有焦点时负责 Escape 与 Tab，先返回预览再关闭预览。
 
+`useVideoPoster` 按可见卡片尺寸和屏幕像素密度选择封面档位。并发请求合并，内存保留不可变封面和已授权个人库实例下带版本的封面。其他封面按服务端的 HTTP 策略重新校验。
+
 <a id="model-experience"></a>
 ## 模型体验
 

@@ -1112,6 +1112,26 @@
   padding: 12px 0 8px;
 }
 
+.cursorExpiredNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 420px) {
+  .cursorExpiredNotice {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .batchDock {
   position: sticky;
   bottom: 24px;

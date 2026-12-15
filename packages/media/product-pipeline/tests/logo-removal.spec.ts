@@ -578,6 +578,12 @@ describe('logo removal batch', () => {
     const ignored = items.find(item => item.name === 'broken.jpg')
     const preview = await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}&kind=preview`))
     expect(preview.headers.get('content-type')).toContain('image/jpeg')
+    expect(preview.headers.get('cache-control')).toBe('private, no-cache')
+    const recheck = await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}&kind=preview`, {
+      headers: { 'if-none-match': preview.headers.get('etag') ?? '' },
+    }))
+    expect(recheck.status).toBe(304)
+    expect(recheck.body).toBeNull()
     expect((await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}&kind=result`))).status).toBe(404)
     expect((await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${first!.id}`))).status).toBe(400)
     expect((await slow.fetch(new Request(`${PATH}?op=file&batch=${id}&item=${ignored!.id}&kind=original`))).status).toBe(404)
