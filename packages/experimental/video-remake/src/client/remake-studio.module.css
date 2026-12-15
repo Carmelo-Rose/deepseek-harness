@@ -523,6 +523,17 @@
   transition: transform 420ms var(--studio-ease-spring);
 }
 
+.wallPreview {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wallPreviewReady {
+  opacity: 1;
+}
+
 .wallCard:hover .wallMedia img,
 .wallCard:hover .wallMedia video {
   transform: scale(1.035);

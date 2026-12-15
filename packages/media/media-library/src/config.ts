@@ -21,6 +21,9 @@ export interface MediaLibraryConfig {
   readonly maxUploadBytes?: number | undefined
   readonly thumbCacheMaxBytes?: number | undefined
   readonly thumbMaxEdge?: number | undefined
+  readonly videoThumbConcurrency?: number | undefined
+  readonly videoThumbTimeoutMs?: number | undefined
+  readonly ffmpegPath?: string | undefined
   readonly displayMaxEdge?: number | undefined
   readonly defaultPageSize?: number | undefined
   readonly maxPageSize?: number | undefined
@@ -48,6 +51,9 @@ export interface ResolvedMediaLibraryConfig {
   readonly maxUploadBytes: number
   readonly thumbCacheMaxBytes: number
   readonly thumbMaxEdge: number
+  readonly videoThumbConcurrency: number
+  readonly videoThumbTimeoutMs: number
+  readonly ffmpegPath: string
   readonly displayMaxEdge: number
   readonly defaultPageSize: number
   readonly maxPageSize: number
@@ -78,6 +84,9 @@ export const Config = Schema.object({
   maxUploadBytes: Schema.natural().min(1024).default(512 * 1024 * 1024),
   thumbCacheMaxBytes: Schema.natural().min(1024 * 1024).default(512 * 1024 * 1024),
   thumbMaxEdge: Schema.natural().min(64).max(2048).default(360),
+  videoThumbConcurrency: Schema.natural().min(1).max(8).default(2),
+  videoThumbTimeoutMs: Schema.natural().min(1000).max(300_000).default(30_000),
+  ffmpegPath: Schema.string().min(1).default('ffmpeg'),
   displayMaxEdge: Schema.natural().min(256).max(4096).default(1600),
   defaultPageSize: Schema.natural().min(1).max(200).default(60),
   maxPageSize: Schema.natural().min(1).max(500).default(200),
@@ -125,6 +134,9 @@ export function resolveMediaLibraryConfig(raw: MediaLibraryConfig = {}): Resolve
     maxUploadBytes: raw.maxUploadBytes ?? 512 * 1024 * 1024,
     thumbCacheMaxBytes: raw.thumbCacheMaxBytes ?? 512 * 1024 * 1024,
     thumbMaxEdge: raw.thumbMaxEdge ?? 360,
+    videoThumbConcurrency: raw.videoThumbConcurrency ?? 2,
+    videoThumbTimeoutMs: raw.videoThumbTimeoutMs ?? 30_000,
+    ffmpegPath: raw.ffmpegPath ?? 'ffmpeg',
     displayMaxEdge: raw.displayMaxEdge ?? 1600,
     defaultPageSize,
     maxPageSize,

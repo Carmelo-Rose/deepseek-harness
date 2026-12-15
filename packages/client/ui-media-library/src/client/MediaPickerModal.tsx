@@ -332,8 +332,10 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
               {selectedThumbs.length > 0 && (
                 <div className={css.pickerMiniStack} aria-hidden="true">
                   {selectedThumbs.map((asset) => {
-                    const thumbUrl = mediaAssetContentUrl(asset, asset.kind === 'image' ? 'thumb' : 'original')
-                    return asset.kind === 'video' ? (
+                    const baseThumbUrl = mediaAssetContentUrl(asset, 'thumb')
+                    const thumbUrl = asset.kind === 'video' && asset.storage.kind !== 'video-remake-gateway'
+                      ? baseThumbUrl + '&edge=720&pv=2' : baseThumbUrl
+                    return asset.storage.kind === 'video-remake-gateway' ? (
                       <video key={asset.id} src={thumbUrl} muted playsInline preload="none" />
                     ) : (
                       <img key={asset.id} src={thumbUrl} alt="" draggable={false} />

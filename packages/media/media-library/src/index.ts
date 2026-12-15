@@ -100,12 +100,19 @@ export class MediaLibraryService extends TypertRemoteService {
 
     const home = process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh')
     const cacheDir = path.join(home, 'cache', 'media-library')
-    this.thumbCache = new MediaThumbCache(cacheDir, this.resolvedConfig.thumbCacheMaxBytes)
+    this.thumbCache = new MediaThumbCache(
+      cacheDir,
+      this.resolvedConfig.thumbCacheMaxBytes,
+      this.resolvedConfig.ffmpegPath,
+      this.resolvedConfig.videoThumbConcurrency,
+      this.resolvedConfig.videoThumbTimeoutMs,
+    )
 
     this.ready = this.initialize()
 
     this.ctx.effect(() => () => {
       this.lifecycle.abort()
+      this.thumbCache.dispose()
     }, 'media-library: lifecycle')
 
     this.ctx.inject(['connection'], (scope) => {
@@ -166,6 +173,11 @@ export class MediaLibraryService extends TypertRemoteService {
       this.sourcesMap.set(root.id, src)
     }
 
+    void this.prewarmExistingVideoThumbs().catch((error) => {
+      // Startup warming is optional and must not become an unhandled rejection.
+      if (!this.lifecycle.signal.aborted) void error
+    })
+
     if (this.resolvedConfig.backfillOnStart) {
       const globalState = this.domain.global.get()
       if (globalState.backfillVersion < CURRENT_BACKFILL_VERSION) {
@@ -177,6 +189,26 @@ export class MediaLibraryService extends TypertRemoteService {
   private emitChanged(reason: MediaLibraryChangedEvent['reason']): void {
     this.revision++
     this.ctx.emit('media-library/changed', { revision: this.revision, reason })
+  }
+
+  private async prewarmExistingVideoThumbs(): Promise<void> {
+    let cursor: string | undefined
+    do {
+      if (this.lifecycle.signal.aborted) return
+      const page = await this.personal.list({
+        kinds: ['video'],
+        limit: this.resolvedConfig.maxPageSize,
+        ...cursor === undefined ? {} : { cursor },
+      })
+      const next = page.nextCursor
+      await Promise.all(page.items.map(async (item) => {
+        if (this.lifecycle.signal.aborted || item.storage.kind !== 'file-attachment') return
+        const hostPath = this.ctx.attachments.fileHostPath(item.storage.ref)
+        if (hostPath === undefined) return
+        await this.thumbCache.prewarmVideoThumbs(hostPath, item.version)
+      }))
+      cursor = next
+    } while (cursor !== undefined)
   }
 
   private async handleSessionEvent(

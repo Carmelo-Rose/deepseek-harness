@@ -6,6 +6,7 @@ import type { ComposerSubmitRequest, DraftAttachmentId, DraftSnapshot, SubmitOut
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { RemakeMode } from '../record.ts'
+import { createLatestVideoPicker, type RemakeLibraryAsset, type RemakeLibraryBridge } from './library-bridge.ts'
 import { submitRemake, type RemakeSubmission } from './submit.ts'
 
 /** Focused composer entry that owns remake material and Send. */
@@ -33,6 +34,7 @@ export type MaterialProblem = 'videoType' | 'imageType' | 'tooManyFiles' | 'oneV
 
 /** Changes shown in the mode chip and in the composer attachment row. */
 export interface RemakeDraft {
+  readonly pendingVideo?: RemakeLibraryAsset | undefined
   readonly active: boolean
   readonly mode: RemakeMode | null
   readonly materials: readonly DraftMaterial[]
@@ -90,6 +92,7 @@ interface ParkedDraft {
 }
 
 interface RemakeDraftController {
+  readonly pickVideo: (asset: RemakeLibraryAsset) => Promise<void>
   readonly state: ObservableSnapshot<RemakeDraft>
   readonly select: (mode: RemakeMode, onReturn?: () => void) => boolean
   readonly replace: (role: RemakeRole, files: readonly File[]) => boolean
@@ -114,6 +117,8 @@ interface RemakeDraftController {
  * @param ctx - client scope with conversation intake and submit services.
  * @param binding - the Session generation that owns its browser files.
  * @param t - locale for the composer Send outcome.
+ * @param onSubmittedMaterials - archive accepted uploads in the media library.
+ * @param fetchVideo - download a selected library video with cancellation support.
  * @returns the observable draft, its edit actions, and their scope disposer.
  */
 export function createRemakeDraft(
@@ -121,6 +126,7 @@ export function createRemakeDraft(
   binding: SessionBinding,
   t: TranslateNS<'videoRemake'>,
   onSubmittedMaterials?: (materials: readonly DraftMaterial[]) => void,
+  fetchVideo?: RemakeLibraryBridge['fetchFile'],
 ): RemakeDraftController {
   const { sessionId, session } = binding
   const conversation = ctx.conversation
@@ -198,9 +204,23 @@ export function createRemakeDraft(
       for (const controller of classifications.values()) controller.abort()
       classifications.clear()
     }
-    state.set({ active: true, mode, materials, pendingImages: mode === current.mode ? current.pendingImages
+    state.set({ active: true, mode, materials, pendingVideo: current.pendingVideo, pendingImages: mode === current.mode ? current.pendingImages
       : current.pendingImages.map(item => ({ ...item, status: 'failed' })) })
     return true
+  }
+  const videoPicker = fetchVideo === undefined ? undefined : createLatestVideoPicker(
+    fetchVideo,
+    file => { replace('source', [file]) },
+    (pendingVideo, failed) => {
+      const current = state.getSnapshot()
+      if (current.pendingVideo === pendingVideo && !failed) return
+      const { submitError: _previous, ...base } = current
+      state.set({ ...base, pendingVideo, ...(failed ? { submitError: t('studioVideoFailed') } : {}) })
+    },
+  )
+  const pickVideo = async (asset: RemakeLibraryAsset): Promise<void> => {
+    const current = state.getSnapshot()
+    if (current.active && !current.submitting) await videoPicker?.pick(asset)
   }
   const replace = (role: RemakeRole, files: readonly File[]): boolean => {
     const current = state.getSnapshot()
@@ -217,11 +237,13 @@ export function createRemakeDraft(
       conversation.releaseDraftAttachments(added)
       return false
     }
+    if (role === 'source') videoPicker?.cancel()
     remove(current.materials.filter(item => item.role === role))
     attempt = undefined
     state.set({
       active: true,
       mode: current.mode,
+      pendingVideo: role === 'source' ? undefined : current.pendingVideo,
       materials: [...retained, ...added.map(item => ({ id: item.id, file: item.file, role }))],
       pendingImages: current.pendingImages,
     })
@@ -287,6 +309,7 @@ export function createRemakeDraft(
     const added: PendingImage[] = files.map(file => ({ id: randomUUID(), file, status: 'failed' }))
     state.set({
       active: current.active,
+      pendingVideo: current.pendingVideo,
       mode: current.mode,
       materials: current.materials,
       pendingImages: [...current.pendingImages, ...added],
@@ -306,6 +329,7 @@ export function createRemakeDraft(
     attempt = undefined
     state.set({
       active: current.active,
+      pendingVideo: current.pendingVideo,
       mode: current.mode,
       pendingImages: current.pendingImages,
       materials: current.materials.map(material => material.id === id ? { ...material, role: target } : material),
@@ -318,6 +342,7 @@ export function createRemakeDraft(
     attempt = undefined
     state.set({
       active: current.active,
+      pendingVideo: current.pendingVideo,
       mode: current.mode,
       pendingImages: current.pendingImages,
       materials: current.materials.map((material) => {
@@ -332,6 +357,7 @@ export function createRemakeDraft(
     if (!current.active || !isEditable() || current.submitting) return
     for (const controller of classifications.values()) controller.abort()
     classifications.clear()
+    videoPicker?.cancel()
     remove(current.materials)
     attempt = undefined
     state.set({
@@ -352,7 +378,8 @@ export function createRemakeDraft(
     signal: AbortSignal,
   ): Promise<SubmitOutcome> => {
     if (focus.getSnapshot() !== remakeTool || !isCurrent()) return { kind: 'error', text: t('notAvailable') }
-    const { mode, materials, pendingImages } = state.getSnapshot()
+    const { mode, materials, pendingImages, pendingVideo } = state.getSnapshot()
+    if (pendingVideo !== undefined) return { kind: 'error', text: t('studioVideoLoading') }
     if (mode === null) return { kind: 'error', text: t('selectMode') }
     if (pendingImages.length > 0) return { kind: 'error', text: t('chooseImageRole') }
     if (attachmentIds.some(id => !materials.some(item => item.id === id))) {
@@ -409,6 +436,7 @@ export function createRemakeDraft(
   const unregister = conversation.registerSubmitInterceptor(sessionId, dispatch)
   const stopFocus = focus.subscribe(() => {
     if (focus.getSnapshot() === remakeTool) return
+    videoPicker?.cancel()
     for (const controller of classifications.values()) controller.abort()
     classifications.clear()
     const current = state.getSnapshot()
@@ -425,6 +453,7 @@ export function createRemakeDraft(
     queueMicrotask(restoreGeneration)
   })
   const dispose = (): void => {
+    videoPicker?.cancel()
     submitController?.abort()
     submitController = undefined
     for (const controller of classifications.values()) controller.abort()
@@ -439,6 +468,6 @@ export function createRemakeDraft(
     generationDraft = undefined
     remakeDraft = undefined
   }
-  return { state, select, openRemake, replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
+  return { state, select, openRemake, pickVideo, replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
     swapImages, clearAll, getNotes, setNotes, submit, backToGeneration, exit, setPlaceholder, dispose }
 }

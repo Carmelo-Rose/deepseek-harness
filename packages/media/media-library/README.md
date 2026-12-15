@@ -55,7 +55,10 @@ Set `sharedRoots` in configuration to expose a readonly directory tree, and `bac
 | `sharedRoots` | `[]` | Readonly shared directory sources (`{ id, label, path, defaultRole? }`). |
 | `maxUploadBytes` | `536870912` | Maximum upload byte length (512 MiB). |
 | `thumbCacheMaxBytes` | `536870912` | Maximum tenant-local thumbnail cache size (512 MiB). |
-| `thumbMaxEdge` | `360` | Maximum pixel edge for grid thumbnails. |
+| `thumbMaxEdge` | `360` | Maximum pixel edge for image grid thumbnails. |
+| `videoThumbConcurrency` | `2` | Maximum video covers extracted concurrently, shared by foreground requests and background warming. |
+| `videoThumbTimeoutMs` | `30000` | Maximum time for one ffmpeg video-cover extraction. |
+| `ffmpegPath` | `ffmpeg` | ffmpeg executable name or absolute path. |
 | `displayMaxEdge` | `1600` | Maximum pixel edge for display previews. |
 | `defaultPageSize` | `60` | Default pagination size for `list` and `browse`. |
 | `maxPageSize` | `200` | Maximum pagination size for `list` and `browse`. |
@@ -73,6 +76,8 @@ Set `sharedRoots` in configuration to expose a readonly directory tree, and `bac
 Every mutation that changes records, collections, or the registered source set emits `media-library/changed` with `MediaLibraryChangedEvent`: a monotonic `revision` and a `reason` of `upsert`, `update`, `remove`, `collection`, `backfill`, or `sources`. Consumers refresh from the Remote rather than trusting the payload, so a dropped event costs one stale page, not a lost record.
 
 -----
+
+Video `variant=thumb` responses use a 720-pixel maximum edge by default; pass `edge=720` or `edge=1080` to select either cached size. Covers preserve aspect ratio, never upscale, use Lanczos resampling, and encode as WebP quality 92. Existing personal-library video attachments and new video uploads warm both sizes in ascending order; ffmpeg must be installed or configured at `ffmpegPath`. Extraction failures return HTTP 503 so clients can fall back to the original video.
 
 <a id="further-exploration"></a>
 ## Further Exploration

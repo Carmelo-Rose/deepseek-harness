@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { useCallback, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
@@ -111,7 +111,7 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     expect(onUse).toHaveBeenCalledWith(asset, 'person')
   })
 
-  it('keeps multi-select work local and closes without loading or seeking idle video thumbnails', () => {
+  it('keeps multi-select work local and closes without loading or seeking idle video thumbnails', async () => {
     const pickerItems: readonly MediaAssetRecord[] = [sampleImage, sampleVideo]
     const tSpy = vi.fn((key: MediaLibraryMessageKey): string => t(key))
 
@@ -147,37 +147,97 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     render(<MultiSelectPickerFixture />)
     const selectionLabel = t('mediaLibrary.selectItem')
     const labelReads = (): number => tSpy.mock.calls.filter(([key]) => key === 'mediaLibrary.selectItem').length
-    const bothCards = labelReads()
-    expect(bothCards).toBeGreaterThan(0)
+    // Each updated card translates the select label for its tooltip and accessible name.
+    await act(async () => { await Promise.resolve() })
     tSpy.mockClear()
     fireEvent.click(screen.getAllByRole('button', { name: selectionLabel })[0]!)
-    expect(labelReads()).toBe(bothCards / 2)
+    expect(labelReads()).toBe(2)
     tSpy.mockClear()
     fireEvent.click(screen.getAllByRole('button', { name: selectionLabel })[1]!)
-    expect(labelReads()).toBe(bothCards / 2)
+    expect(labelReads()).toBe(2)
+    const selectedThumbs = [...document.querySelectorAll<HTMLImageElement>('[class*=pickerMiniStack] img')]
+    expect(selectedThumbs).toHaveLength(2)
+    expect(selectedThumbs.some((image) => image.src.includes('edge=720&pv=2'))).toBe(true)
 
     const videos = document.querySelectorAll('video')
-    expect(videos).toHaveLength(2)
-    expect(videos[1]?.preload).toBe('none')
+    expect(videos).toHaveLength(0)
     const mask = document.querySelector('[role="presentation"] > div')
     expect(mask).not.toBeNull()
     if (!(mask instanceof HTMLElement)) throw new Error('Expected the modal mask')
     expect(mask.style.backdropFilter).toBe('none')
 
-    const idleVideo = videos[0]
-    if (idleVideo === undefined) throw new Error('Expected a video card thumbnail')
-    const pause = vi.fn()
-    const seek = vi.fn()
-    Object.defineProperty(idleVideo, 'pause', { configurable: true, value: pause })
-    Object.defineProperty(idleVideo, 'currentTime', {
-      configurable: true,
-      get: () => 0,
-      set: seek,
-    })
     fireEvent.click(screen.getByRole('button', { name: t('mediaLibrary.cancel') }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(pause).not.toHaveBeenCalled()
-    expect(seek).not.toHaveBeenCalled()
+    expect(document.querySelector('video')).toBeNull()
+  })
+
+  it('shows a static video thumbnail and mounts one preview after a sustained hover', async () => {
+    vi.useFakeTimers()
+    const fetchThumb = vi.fn(async (_input: RequestInfo | URL) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'image/webp', 'x-media-duration-seconds': '4' }),
+      blob: async () => new Blob(['poster'], { type: 'image/webp' }),
+    }))
+    vi.stubGlobal('fetch', fetchThumb)
+    const oldCreateObjectUrl = URL.createObjectURL
+    const oldRevokeObjectUrl = URL.revokeObjectURL
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:video-poster') })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const view = render(
+      <div>
+        <AssetCard asset={sampleVideo} fit="cover" t={t} />
+        <AssetCard asset={{ ...sampleVideo, id: 'video-2' as MediaAssetId }} fit="cover" t={t} />
+      </div>,
+    )
+    const first = document.querySelector('[data-asset-key$=":video-1"]')
+    const second = document.querySelector('[data-asset-key$=":video-2"]')
+    if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement)) throw new Error('Expected video cards')
+
+    await act(async () => {
+      for (let tick = 0; tick < 8; tick++) await Promise.resolve()
+    })
+    expect(first.querySelector('img')?.src).toBe('blob:video-poster')
+    expect(fetchThumb).toHaveBeenCalledTimes(2)
+    expect(fetchThumb.mock.calls[0]?.[0]).toContain('&edge=720&pv=2')
+    expect(first.querySelector('video')).toBeNull()
+    expect(first.textContent).toContain('0:04')
+    fireEvent.mouseEnter(first)
+    act(() => { vi.advanceTimersByTime(349) })
+    expect(first.querySelector('video')).toBeNull()
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(first.querySelector('video')).not.toBeNull()
+    expect(play).toHaveBeenCalledTimes(1)
+
+    fireEvent.mouseEnter(second)
+    act(() => { vi.advanceTimersByTime(350) })
+    expect(first.querySelector('video')).toBeNull()
+    expect(second.querySelector('video')).not.toBeNull()
+    expect(document.querySelectorAll('video')).toHaveLength(1)
+    const preview = second.querySelector('video')
+    if (!(preview instanceof HTMLVideoElement)) throw new Error('Expected the mounted preview')
+    expect(preview.className).not.toContain('videoPreviewReady')
+    fireEvent(preview, new Event('playing'))
+    expect(preview.className).toContain('videoPreviewReady')
+
+    fireEvent.scroll(window)
+    expect(second.querySelector('video')).toBeNull()
+    fireEvent.mouseLeave(second)
+    fireEvent.mouseEnter(first)
+    fireEvent.scroll(window)
+    act(() => { vi.advanceTimersByTime(400) })
+    expect(first.querySelector('video')).toBeNull()
+    view.unmount()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    if (oldCreateObjectUrl === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
+    else Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: oldCreateObjectUrl })
+    if (oldRevokeObjectUrl === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
+    else Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: oldRevokeObjectUrl })
   })
 
   it('renders minimalist MediaLibraryPage with tabs, time groups, filter menu, batch pill, and preview modal', () => {
