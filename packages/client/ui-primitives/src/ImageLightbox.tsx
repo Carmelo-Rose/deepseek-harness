@@ -185,7 +185,11 @@ export function ImageLightbox({
     if (!current.hasAttribute('src')) current.src = src
     return () => { if (!current.complete) current.removeAttribute('src') }
   }, [src, previewSrc])
-  const onFailure = useCallback(() => { releaseFrame(galleryRef.current); setStripReady(true); setImageState({ src, settled: true }) }, [src])
+  const onFailure = useCallback(() => {
+    releaseFrame(galleryRef.current)
+    setStripReady(true)
+    setImageState({ src, settled: true })
+  }, [src])
   onPrevRef.current = onPrev
   onNextRef.current = onNext
   const gallery = thumbnails !== undefined && thumbnails.length > 1
@@ -194,7 +198,8 @@ export function ImageLightbox({
     : undefined
   const showStrip = gallery !== undefined
   const image = labels.failed === undefined
-    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} onError={onFailure} onLoad={onImageLoad} />
+    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps}
+      onError={onFailure} onLoad={onImageLoad} />
     : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps}
       imageRef={bindImage} onFailure={onFailure} previewSrc={previewSrc}
       onLoad={() => { setStripReady(true); setImageState({ src, settled: true }); onImageLoad?.() }} />

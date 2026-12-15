@@ -12,9 +12,18 @@ const REFRESH = 'Catalog changed. Refresh the list.'
 function fingerprint(input: unknown): string {
   return createHash('sha256').update(JSON.stringify(input)).digest('hex')
 }
+function userVersion(db: DatabaseSync): number {
+  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
+}
+function quickCheck(db: DatabaseSync): string {
+  return (db.prepare('PRAGMA quick_check').get() as { quick_check: string }).quick_check
+}
 function pairs(value: string): string[] {
   const characters = Array.from(value)
-  return [...new Set(characters.slice(1).map((next, i) => characters[i]! + next))]
+  return [...new Set(characters.slice(1).map((next, i) => {
+    const prev = characters[i]
+    return prev === undefined ? '' : prev + next
+  }).filter(pair => pair !== ''))]
 }
 function scan(work: Extract<Work, { op: 'scan' }>) {
   if (work.incremental) {
@@ -25,7 +34,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       copyFileSync(work.incremental.from, temp)
       const clone = new DatabaseSync(temp)
       try {
-        if (work.source.kind === 'media' && clone.prepare('PRAGMA user_version').get()!.user_version === SCHEMA_VERSION) {
+        if (work.source.kind === 'media' && userVersion(clone) === SCHEMA_VERSION) {
           throw new Error('Rebuild media identities from the source')
         }
         clone.exec('BEGIN IMMEDIATE')
@@ -57,7 +66,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
     const { root, kind, productFolders } = work.source
     const real = realpathSync(root)
     if (lstatSync(root).isSymbolicLink()) throw new Error('Unexpected root link')
-    const version = db.prepare('PRAGMA user_version').get()!.user_version
+    const version = userVersion(db)
     const media = kind === 'media'
     const schema = media ? MEDIA_SCHEMA_VERSION : SCHEMA_VERSION
     if (version === 0) {
@@ -80,7 +89,8 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
         DELETE FROM entries; DELETE FROM grams; DELETE FROM pending; INSERT INTO pending VALUES('',0);
         UPDATE progress SET entries=0,done=0; PRAGMA user_version=${MEDIA_SCHEMA_VERSION}; COMMIT`)
     } else if (version !== schema) throw new Error('Unknown catalog version')
-    if (db.prepare('SELECT root FROM progress').get()!.root !== real) throw new Error('Root changed during scan')
+    const progressRoot = (db.prepare('SELECT root FROM progress').get() as { root: string }).root
+    if (progressRoot !== real) throw new Error('Root changed during scan')
     const push = db.prepare('INSERT INTO pending VALUES(?,?)')
     const insert = db.prepare(media ? 'INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?,?)' : 'INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?)')
     const gram = db.prepare('INSERT INTO grams VALUES(?,?)')
@@ -101,7 +111,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       }
       // An incremental scan may start at a brand above the configured business folders.
       const inScope = !productFolders || productFolders.some(folder => parent === folder || parent.startsWith(folder + '/'))
-      if (!inScope && parent && !productFolders?.some(folder => folder.startsWith(parent + '/'))) {
+      if (!inScope && parent && !productFolders.some(folder => folder.startsWith(parent + '/'))) {
         finish.run(parent)
         continue
       }
@@ -109,7 +119,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       const product = inScope && kind === 'products' && parent !== '' && children.some(e => e.name === '原图' && e.isDirectory())
       if (product) {
         const lower = parent.toLowerCase()
-        insert.run(parent, '', parent.split('/').at(-1)!, lower, 'product', '', 0, 0, 0)
+        insert.run(parent, '', parent.split('/').at(-1) ?? parent, lower, 'product', '', 0, 0, 0)
         for (const pair of pairs(lower)) gram.run(pair, parent)
         added++
       } else {
@@ -118,7 +128,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
           if (entry.isSymbolicLink() || /[\\\r\n]/u.test(entry.name)) continue
           const path = parent ? parent + '/' + entry.name : entry.name
           if (kind === 'products') {
-            if (!inScope && !productFolders?.some(folder => folder === path || folder.startsWith(path + '/'))) continue
+            if (!inScope && !productFolders.some(folder => folder === path || folder.startsWith(path + '/'))) continue
             if (depth < 5 && entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== '原图') push.run(path, depth + 1)
             continue
           }
@@ -137,8 +147,10 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       finish.run(parent)
     }
     db.prepare('UPDATE progress SET done=done+?, entries=entries+?').run(done, added)
-    const progress = db.prepare('SELECT done,entries FROM progress').get()!
-    const pending = Number(db.prepare('SELECT COUNT(*) AS n FROM pending').get()!.n)
+    const progress = db.prepare('SELECT done,entries FROM progress').get()
+    if (!progress) throw new Error('Missing scan progress')
+    const pendingRow = db.prepare('SELECT COUNT(*) AS n FROM pending').get()
+    const pending = Number(pendingRow?.n ?? 0)
     if (!pending) {
       if (kind === 'products') {
         const paths = db.prepare('SELECT path FROM entries').all().map(row => String(row.path))
@@ -148,7 +160,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       db.exec('CREATE INDEX IF NOT EXISTS by_page ON entries(parent,type,(-mtime),rank,path); CREATE INDEX IF NOT EXISTS by_folder ON entries(parent,type,rank,path)')
     }
     db.exec('COMMIT')
-    if (!pending && db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw new Error('Invalid snapshot')
+    if (!pending && quickCheck(db) !== 'ok') throw new Error('Invalid snapshot')
     return { count: Number(progress.entries), done: Number(progress.done), pending }
   } finally { db.close() }
 }
@@ -156,7 +168,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
 function page(work: Extract<Work, { op: 'page' }>) {
   const db = new DatabaseSync(work.file, { readOnly: true })
   try {
-    const schema = db.prepare('PRAGMA user_version').get()!.user_version
+    const schema = userVersion(db)
     if (schema !== SCHEMA_VERSION && !(schema === MEDIA_SCHEMA_VERSION && work.source.kind === 'media')) {
       throw new Error('Unknown catalog version')
     }
@@ -196,7 +208,8 @@ function page(work: Extract<Work, { op: 'page' }>) {
       where += ' AND ((-mtime),rank)>(?,?)'
       values.push(-decoded.mtime, decoded.rank)
     } else {
-      total = Number(db.prepare('SELECT count(*) AS n FROM entries WHERE ' + where).get(...values)!.n)
+      const totalRow = db.prepare('SELECT count(*) AS n FROM entries WHERE ' + where).get(...values)
+      total = Number(totalRow?.n ?? 0)
     }
     const rows = db.prepare(select + where + ' ORDER BY (-mtime),rank LIMIT ?').all(...values, filter.limit + 1)
     const items = rows.slice(0, filter.limit).map(({ rank: _rank, ...rest }) => rest)
@@ -211,7 +224,7 @@ function page(work: Extract<Work, { op: 'page' }>) {
 function decodeCursor(cursor: string, binding: string) {
   try {
     const [mac, point] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as
-      [string, { path: string, mtime: number, rank: number, total: number }]
+      [string, { path: string; mtime: number; rank: number; total: number }]
     if (typeof point.path === 'string' && Number.isSafeInteger(point.total) && point.total >= 0
       && fingerprint([binding, point]) === mac) return point
   } catch (error) {
@@ -244,7 +257,7 @@ function previews(dir: string, clear: boolean): number {
 function directory(file: string, parent: string) {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    const schema = db.prepare('PRAGMA user_version').get()!.user_version
+    const schema = userVersion(db)
     if (schema !== SCHEMA_VERSION && schema !== MEDIA_SCHEMA_VERSION) throw new Error('Unknown directory index version')
     if (parent && !db.prepare("SELECT 1 FROM entries WHERE path=? AND type='folder'").get(parent)) throw new Error('Unlisted directory')
     return db.prepare(`SELECT name, CASE WHEN type='folder' THEN 'directory' ELSE 'file' END AS kind
@@ -257,7 +270,7 @@ function reindex(file: string): boolean {
   const db = new DatabaseSync(file)
   try {
     db.exec('PRAGMA busy_timeout=500; REINDEX; PRAGMA optimize')
-    if (db.prepare('PRAGMA quick_check').get()!.quick_check !== 'ok') throw new Error('Invalid tenant database')
+    if (quickCheck(db) !== 'ok') throw new Error('Invalid tenant database')
     return true
   } finally { db.close() }
 }
@@ -265,20 +278,23 @@ function reindex(file: string): boolean {
 function templateRows(file: string): unknown[] {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    if (db.prepare('PRAGMA user_version').get()!.user_version !== SCHEMA_VERSION) throw new Error('Unknown template index version')
-    return db.prepare('SELECT body FROM templates ORDER BY position').all().map(row => JSON.parse(String(row.body)))
+    if (userVersion(db) !== SCHEMA_VERSION) throw new Error('Unknown template index version')
+    return db.prepare('SELECT body FROM templates ORDER BY position').all()
+      .map(row => JSON.parse(String(row.body)) as unknown)
   } finally { db.close() }
 }
 
-parentPort!.on('message', ({ id, work }: { id: number, work: Work }) => {
+const port = parentPort
+if (!port) throw new Error('Unified storage worker requires a parent port')
+port.on('message', ({ id, work }: { id: number; work: Work }) => {
   try {
     const result = work.op === 'reindex' ? reindex(work.file)
       : work.op === 'previews' ? previews(work.dir, work.clear)
-      : work.op === 'directory' ? directory(work.file, work.parent)
-        : work.op === 'templates' ? templateRows(work.file) : work.op === 'scan' ? scan(work) : page(work)
-    parentPort!.postMessage({ id, result })
+        : work.op === 'directory' ? directory(work.file, work.parent)
+          : work.op === 'templates' ? templateRows(work.file) : work.op === 'scan' ? scan(work) : page(work)
+    port.postMessage({ id, result })
   } catch (error) {
-    parentPort!.postMessage({ id, error: error instanceof Error && error.message === REFRESH
+    port.postMessage({ id, error: error instanceof Error && error.message === REFRESH
       ? REFRESH : 'Storage index unavailable. Check the configured source and retry.' })
   }
 })

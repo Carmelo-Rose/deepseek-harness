@@ -95,7 +95,7 @@ export function useVideoPoster(url: string | undefined) {
       }
       const longest = Math.max(node.clientWidth, node.clientHeight) * (window.devicePixelRatio || 1)
       const edge = longest * 16 / 9 > 720 ? 1080 : 720
-      setTarget(url + '&edge=' + edge + '&pv=2')
+      setTarget(`${url}&edge=${edge}&pv=2`)
     }
     // A picker scrolls inside an overlay. Viewport rootMargin alone would be clipped by it.
     let root = node.parentElement

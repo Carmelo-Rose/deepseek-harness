@@ -28,7 +28,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of req) {
-    const bytes = Buffer.from(chunk)
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
     size += bytes.length
     if (size > 1024 * 1024) throw new Conflict('Request too large')
     chunks.push(bytes)
@@ -78,7 +78,7 @@ export class Controller {
     })
     this.tick()
     this.timer = setInterval(() => {
-      try { this.tick() } catch (error) {
+      try { this.tick() } catch (_error) {
         // A missing policy or unavailable control DB must not authorize a stale request.
         console.error('Unified storage maintenance suspended. Check local policy and database access.')
       }
@@ -168,7 +168,7 @@ export class Controller {
           try {
             const parsed = pageSchema.parse(JSON.parse(hit))
             if (parsed.indexVersion === version) return parsed
-          } catch (error) {
+          } catch (_error) {
             // Ignore malformed derived data and read the verified snapshot.
           }
         }
@@ -188,10 +188,13 @@ export class Controller {
   /** @returns Settlement after dropping the listener, workers, cache connection, and control database. */
   async close(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
-    const stopped = new Promise<void>(resolve => { this.server.close(() => resolve()) })
+    const stopped = new Promise<void>((resolve) => { this.server.close(() =>{  resolve() }) })
     this.server.closeAllConnections()
     this.admin.cache.close()
-    await Promise.allSettled([stopped, this.cleaning, this.reader.close(), this.admin.closePreviews(), this.admin.publisher.close(), ...this.requests])
+    await Promise.allSettled([
+      stopped, this.cleaning, this.reader.close(), this.admin.closePreviews(), this.admin.publisher.close(),
+      ...this.requests,
+    ])
     this.admin.db.close()
   }
 }

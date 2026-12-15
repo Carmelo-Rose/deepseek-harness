@@ -53,7 +53,7 @@ export class Control {
     this.settings = settings
     const db = this.db = new DatabaseSync(join(settings.dir, 'control.sqlite'))
     try {
-      const version = db.prepare('PRAGMA user_version').get()!.user_version
+      const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
       if (version !== 0 && version !== SCHEMA_VERSION) throw new Error('Unknown management schema')
       db.exec(`
         PRAGMA journal_mode=WAL;
@@ -74,7 +74,8 @@ export class Control {
         PRAGMA user_version=${SCHEMA_VERSION};
         COMMIT;
       `)
-      const current = db.prepare('SELECT * FROM settings WHERE id=1').get()!
+      const current = db.prepare('SELECT * FROM settings WHERE id=1').get()
+      if (!current) throw new Error('Missing control settings row')
       this.config = tuning.parse(JSON.parse(String(current.config)))
       this.revision = Number(current.revision)
       this.publisher = new Publisher(db, settings, () => this.config, templates)
@@ -119,7 +120,10 @@ export class Control {
       command: task ? command.parse({ ...task, batchSize: this.config.migrationBatchSize }) : null }
   }
 
-  /** @param owner - Authenticated principal. @param id - Offered task. @param policy - Latest grants. @returns Whether this request won the claim. */
+  /**
+   * @param owner - Authenticated principal. @param id - Offered task. @param policy - Latest grants.
+   * @returns Whether this request won the claim.
+   */
   accept(owner: string, id: string, policy: Policy): boolean {
     const pending = this.db.prepare("SELECT action,dataset FROM commands WHERE owner=? AND id=? AND status='queued'").get(owner, id)
     if (!pending) return false
@@ -127,8 +131,8 @@ export class Control {
       this.db.prepare("UPDATE commands SET status='failed' WHERE id=?").run(id)
       return false
     }
-    const concurrent = this.db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM commands WHERE status='running'").get()!
-    if (Number(concurrent.n) >= this.config.concurrency) return false
+    const concurrent = this.db.prepare("SELECT COUNT(DISTINCT owner) AS n FROM commands WHERE status='running'").get()
+    if (Number(concurrent?.n ?? 0) >= this.config.concurrency) return false
     return this.db.prepare("UPDATE commands SET status='running',updated=? WHERE id=? AND owner=? AND status='queued'")
       .run(Date.now(), id, owner).changes === 1
   }
@@ -181,7 +185,7 @@ export class Control {
     try {
       const fs = statfsSync(this.settings.dir)
       freeBytes = fs.bavail * fs.bsize
-    } catch (error) {
+    } catch (_error) {
       // Capacity can be unknown while previously published catalogs remain readable.
     }
     let sqliteBytes: number | null = tenants.reduce((sum, item) => sum + item.sqliteBytes, bytes(join(this.settings.dir, 'control.sqlite')))
@@ -189,13 +193,20 @@ export class Control {
       try {
         const dir = catalogDir(this.settings, source)
         sqliteBytes += bytes(join(dir, published(dir).version + '.sqlite'))
-      } catch (error) { sqliteBytes = null; break }
+      } catch (_error) { sqliteBytes = null; break }
     }
     const overview = { status: degraded ? 'degraded' : 'online', redis: this.cache.ready ? 'online' : 'offline', sqliteBytes, freeBytes,
       hitRate: total ? cache.reduce((sum, item) => sum + item.hits, 0) / total : null, queryMs: this.lastQuery, degraded, errors }
     const operations = this.db.prepare('SELECT actor,action,target,started,task AS taskId,status FROM operations ORDER BY started DESC LIMIT 50').all()
-    return { revision: this.revision, sampledAt: new Date().toISOString(), overview, publicIndexes, tenants, cache, migrations, config: this.config,
-      operations: operations.map(row => ({ ...row, ts: new Date(Number(row.started)).toISOString(), summary: String(row.status) + ' ' + String(row.taskId) })) }
+    return {
+      revision: this.revision, sampledAt: new Date().toISOString(), overview, publicIndexes, tenants, cache,
+      migrations, config: this.config,
+      operations: operations.map(row => ({
+        ...row,
+        ts: new Date(Number(row.started)).toISOString(),
+        summary: `${String(row.status)} ${String(row.taskId)}`,
+      })),
+    }
   }
 
   private enqueue(owner: string, dataset: string, action: string, parent: string) {
@@ -269,7 +280,7 @@ export class Control {
     const oldConfig = this.config
     const oldRevision = this.revision
     this.db.exec('BEGIN IMMEDIATE')
-    let result: { taskId: string, status: string }
+    let result: { taskId: string; status: string }
     try {
       result = this.change(policy, input, randomUUID())
       this.db.prepare('INSERT INTO operations VALUES(?,?,?,?,?,?,?,?)')
@@ -289,7 +300,7 @@ export class Control {
           await this.cache.execute(scope, 0, action === 'cache.expired.clear' ? 'expired' : 'clear')
         }
         result.status = 'completed'
-      } catch (error) {
+      } catch (_error) {
         result.status = 'failed'
         throw new Conflict('Cache cleanup incomplete. Check Redis and preview storage before retrying.')
       } finally {

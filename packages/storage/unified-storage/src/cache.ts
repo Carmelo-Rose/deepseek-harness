@@ -61,7 +61,7 @@ return {used,evicted,result,redis.call('ZCARD',freq),#old}
 `
 
 /** Per-partition telemetry since this publisher started. */
-interface Sample { bytes: number | null, hits: number, misses: number, evictions: number }
+interface Sample { bytes: number | null; hits: number; misses: number; evictions: number }
 
 /** Redis failures are contained to cache operations. */
 export class Cache {
@@ -88,7 +88,7 @@ export class Cache {
   }
 
   private connection(config: Tuning) {
-    const endpoint = config.redisHost + ':' + config.redisPort
+    const endpoint = `${config.redisHost}:${config.redisPort}`
     if (this.endpoint !== endpoint) {
       this.disconnect()
       this.endpoint = endpoint
@@ -111,10 +111,13 @@ export class Cache {
       client.on('error', fail)
       void client.connect().catch(fail)
     }
-    return this.client?.isReady ? this.client : undefined
+    return this.client.isReady ? this.client : undefined
   }
 
-  /** @param scope - Authorized partition. @param quota - Current byte limit. @param op - Bounded operation. @param key - Opaque digest. @param value - Serialized page. @returns Cached text on hit. */
+  /**
+   * @param scope - Authorized partition. @param quota - Current byte limit. @param op - Bounded operation.
+   * @param key - Opaque digest. @param value - Serialized page. @returns Cached text on hit.
+   */
   async execute(scope: string, quota: number, op: 'get' | 'put' | 'clear' | 'expired', key = '', value = ''): Promise<string | null> {
     const sample = this.sample(scope)
     const config = this.getConfig()
@@ -127,15 +130,21 @@ export class Cache {
       for (;;) {
         const result = await client.withCommandOptions({ abortSignal: AbortSignal.timeout(150) }).eval(script, {
           keys: [prefix, prefix + 'sizes', prefix + 'freq', prefix + 'expiry', base + 'ledger'],
-          arguments: [op, key, value, String(config.ttlSeconds), String(quota), String(config.redisMaxBytes), String(Math.floor(Date.now() / 1000))],
+          arguments: [
+            op, key, value, String(config.ttlSeconds), String(quota), String(config.redisMaxBytes),
+            String(Math.floor(Date.now() / 1000)),
+          ],
         })
         if (!Array.isArray(result)) throw new Error('Invalid Redis response')
         this.failed = false
         sample.bytes = Number(result[0])
         sample.evictions += Number(result[1])
-        if (op === 'clear' && Number(result[3]) > 0 || op === 'expired' && Number(result[4]) === 128) continue
+        if ((op === 'clear' && Number(result[3]) > 0) || (op === 'expired' && Number(result[4]) === 128)) continue
         const hit = typeof result[2] === 'string' ? result[2] : null
-        if (op === 'get') hit === null ? sample.misses++ : sample.hits++
+        if (op === 'get') {
+          if (hit === null) sample.misses++
+          else sample.hits++
+        }
         return hit
       }
     } catch (error) {

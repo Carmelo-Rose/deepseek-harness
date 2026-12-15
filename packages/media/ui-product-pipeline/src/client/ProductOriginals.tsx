@@ -103,7 +103,7 @@ async function readOriginals(route: string, relativePath: string, signal: AbortS
  */
 export class OriginalWarmup {
   private readonly covers = new Map<string, string>()
-  private readonly pending = new Map<string, { result: Promise<OriginalManifest>, image: HTMLImageElement, controller: AbortController }>()
+  private readonly pending = new Map<string, { result: Promise<OriginalManifest>; image: HTMLImageElement; controller: AbortController }>()
   private route = ''
   private expires = 0
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -136,7 +136,7 @@ export class OriginalWarmup {
   }
 
   /** @param route - Active endpoint. @param path - Visible row. @returns A single-use, freshly requested manifest. */
-  take(route: string, path: string): { result: Promise<OriginalManifest>, cancel: () => void } | undefined {
+  take(route: string, path: string): { result: Promise<OriginalManifest>; cancel: () => void } | undefined {
     if (route !== this.route) return undefined
     if (performance.now() >= this.expires) { this.stop(); return undefined }
     const entry = this.pending.get(path)

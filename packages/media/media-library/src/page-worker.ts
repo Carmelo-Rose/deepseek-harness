@@ -8,12 +8,14 @@ const settings = z.strictObject({
   file: z.string().min(1), maximum: z.number().int().positive(), fallback: z.number().int().positive(),
 }).parse(workerData)
 const db = new MediaLibrarySqliteStore(settings.file, true)
-parentPort!.on('message', ({ id, revision, query }: { id: number, revision: string, query: MediaListQuery }) => {
+const port = parentPort
+if (!port) throw new Error('Media library page worker requires a parent port')
+port.on('message', ({ id, revision, query }: { id: number; revision: string; query: MediaListQuery }) => {
   try {
     const page = db.snapshot(revision, query, settings.maximum, settings.fallback)
-    parentPort!.postMessage({ id, page })
-  } catch (error) {
+    port.postMessage({ id, page })
+  } catch (_error) {
     // Do not expose file paths or search terms in errors forwarded to the client.
-    parentPort!.postMessage({ id, failed: true })
+    port.postMessage({ id, failed: true })
   }
 })

@@ -11,7 +11,7 @@ it('indexes only deliverables and rechecks access even when a manifest is warm',
   let enabled = true
   const index = new PublishedSetIndex({
     outputIndexPath: () => join(root, 'outputs.sqlite'),
-    authorizeOutput: path => {
+    authorizeOutput: (path) => {
       if (!enabled || relative(folder, path) !== '') throw new Error('denied')
     },
   })

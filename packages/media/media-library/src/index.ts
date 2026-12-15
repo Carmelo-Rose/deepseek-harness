@@ -126,10 +126,10 @@ export class MediaLibraryService extends TypertRemoteService {
       this.thumbCache.dispose()
       await this.ready.catch(() => undefined)
       await Promise.allSettled(this.background)
-      await this.personal?.drain()
-      await this.pageReader?.close()
-      this.sqliteStore?.close()
-      await Promise.all([this.domain?.close(), this.cutoverDomain?.close()])
+      await this.personal.drain()
+      if (this.pageReader) await this.pageReader.close()
+      if (this.sqliteStore) this.sqliteStore.close()
+      await Promise.all([this.domain?.close(), this.cutoverDomain.close()])
     }, 'media-library: storage lifetime')
 
     this.ctx.inject(['connection'], (scope) => {
@@ -256,7 +256,7 @@ export class MediaLibraryService extends TypertRemoteService {
       const src = new ReadonlyDirSource(root, this.resolvedConfig, unifiedStorage)
       this.sourcesMap.set(root.id, src)
       if (unifiedStorage) {
-        this.track(src.checkAvailability().then(available => {
+        this.track(src.checkAvailability().then((available) => {
           if (!available && !this.lifecycle.signal.aborted) this.emitChanged('sources')
         }))
       } else await src.checkAvailability()
@@ -275,7 +275,7 @@ export class MediaLibraryService extends TypertRemoteService {
   private openLegacyDomain(): Promise<MediaLibraryDomainHandle> {
     if (this.domain !== undefined) return Promise.resolve(this.domain)
     if (this.domainPromise !== undefined) return this.domainPromise
-    this.domainPromise = this.ctx.storage.domain.open(mediaLibraryDomainSpec).then(domain => {
+    this.domainPromise = this.ctx.storage.domain.open(mediaLibraryDomainSpec).then((domain) => {
       this.domain = domain
       return domain
     }, (error: unknown) => {
@@ -299,8 +299,9 @@ export class MediaLibraryService extends TypertRemoteService {
       limit: Math.min(24, this.resolvedConfig.maxPageSize),
     })
     this.authorizeTenantAccess()
-    const items = page.items.filter((item) => item.storage.kind === 'file-attachment')
+    const items = page.items.filter(item => item.storage.kind === 'file-attachment')
     for (let offset = 0; offset < items.length; offset += 2) {
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- lifecycle can abort between awaited prewarm batches.
       if (this.lifecycle.signal.aborted) return
       await Promise.all(items.slice(offset, offset + 2).map(async (item) => {
         if (item.storage.kind !== 'file-attachment') return

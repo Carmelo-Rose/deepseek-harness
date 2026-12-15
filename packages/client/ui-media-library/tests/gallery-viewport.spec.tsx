@@ -39,8 +39,8 @@ it('loads a still poster near the viewport and releases it when the card leaves'
     blob: async () => new Blob(['poster'], { type: 'image/webp' }),
   }))
   vi.stubGlobal('fetch', fetchPoster)
-  const oldCreateObjectUrl = URL.createObjectURL
-  const oldRevokeObjectUrl = URL.revokeObjectURL
+  const oldCreateObjectUrl = URL['createObjectURL']
+  const oldRevokeObjectUrl = URL['revokeObjectURL']
   const createObjectUrl = vi.fn(() => 'blob:gallery-video-poster')
   const revokeObjectUrl = vi.fn()
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectUrl })

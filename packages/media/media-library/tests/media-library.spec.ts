@@ -32,6 +32,16 @@ import { MediaLibrarySqliteStore } from '../src/sqlite-store.ts'
 import type { MediaAssetId, MediaAssetRecord } from '../src/types.ts'
 import { handleContentRequest, handleUploadRequest, handleZipRequest } from '../src/http-routes.ts'
 
+function migrationImageRef(id: string): ImageAttachmentRef {
+  return {
+    attachmentId: `sha256-${id}` as AttachmentId,
+    mediaType: 'image/png',
+    bytes: 12,
+    width: 2,
+    height: 2,
+  }
+}
+
 /** Typed route-test attachment backend; image operations are outside these file-route cases. */
 class TestAttachmentStore extends AttachmentStore {
   readonly imageLimits: ImageAttachmentLimits = {
@@ -288,13 +298,6 @@ describe('@deepseek-ai/dsh-media-library', () => {
       const domain = await ctx.storage.domain.open(mediaLibraryDomainSpec)
       const personal = new PersonalLibrarySource(domain, resolveMediaLibraryConfig())
       await personal.load()
-      const ref = (id: string): ImageAttachmentRef => ({
-        attachmentId: `sha256-${id}` as AttachmentId,
-        mediaType: 'image/png',
-        bytes: 12,
-        width: 2,
-        height: 2,
-      })
       const first = await personal.upsert({
         kind: 'image',
         role: 'general',
@@ -304,7 +307,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
         bytes: 12,
         contentKey: 'img:first',
         version: 'first',
-        storage: { kind: 'image-attachment', ref: ref('first') },
+        storage: { kind: 'image-attachment', ref: migrationImageRef('first') },
       }, 'explicit')
       const second = await personal.upsert({
         kind: 'image',
@@ -315,7 +318,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
         bytes: 12,
         contentKey: 'img:second',
         version: 'second',
-        storage: { kind: 'image-attachment', ref: ref('second') },
+        storage: { kind: 'image-attachment', ref: migrationImageRef('second') },
       }, 'explicit')
       if (first === undefined || second === undefined) throw new Error('Expected both migration fixtures')
 
@@ -362,24 +365,17 @@ describe('@deepseek-ai/dsh-media-library', () => {
     let { ctx, domain } = await openContext()
     let sqlite = new MediaLibrarySqliteStore(sqliteFile)
     try {
-      const reference = (id: string): ImageAttachmentRef => ({
-        attachmentId: `sha256-${id}` as AttachmentId,
-        mediaType: 'image/png',
-        bytes: 12,
-        width: 2,
-        height: 2,
-      })
       const collection = await new PersonalLibrarySource(domain, resolveMediaLibraryConfig()).createCollection('migration group')
       const original = new PersonalLibrarySource(domain, resolveMediaLibraryConfig())
       await original.load()
       const first = await original.upsert({
         kind: 'image', role: 'product', origin: 'manual-upload', name: 'first.png', mediaType: 'image/png', bytes: 12,
-        contentKey: 'img:migration-first', version: 'sha256-first', storage: { kind: 'image-attachment', ref: reference('first') },
+        contentKey: 'img:migration-first', version: 'sha256-first', storage: { kind: 'image-attachment', ref: migrationImageRef('first') },
         collectionIds: [collection.id],
       }, 'explicit')
       const second = await original.upsert({
         kind: 'image', role: 'general', origin: 'manual-upload', name: 'second.png', mediaType: 'image/png', bytes: 12,
-        contentKey: 'img:migration-second', version: 'sha256-second', storage: { kind: 'image-attachment', ref: reference('second') },
+        contentKey: 'img:migration-second', version: 'sha256-second', storage: { kind: 'image-attachment', ref: migrationImageRef('second') },
       }, 'explicit')
       if (first === undefined || second === undefined) throw new Error('Expected both restart fixtures')
 
@@ -387,7 +383,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       await migrating.load()
       const writeBatch = sqlite.putAssetBatch.bind(sqlite)
       let interrupted = false
-      sqlite.putAssetBatch = records => {
+      sqlite.putAssetBatch = (records) => {
         writeBatch(records)
         if (!interrupted) {
           interrupted = true
@@ -398,7 +394,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       expect(sqlite.countAssets()).toBe(1)
       expect(sqlite.migrationState()).toMatchObject({ status: 'copying', checkpoint: '', copiedCount: 0 })
 
-      await sqlite.close()
+      sqlite.close()
       await ctx.fiber.dispose()
       const resumedContext = await openContext()
       ctx = resumedContext.ctx
@@ -421,13 +417,13 @@ describe('@deepseek-ai/dsh-media-library', () => {
       await resumed.update({ id: first.item.id, note: 'latest after cutover', favorite: true })
       const duplicate = await resumed.upsert({
         kind: 'image', role: 'product', origin: 'manual-upload', name: 'same content.png', mediaType: 'image/png', bytes: 12,
-        contentKey: 'img:migration-first', version: 'sha256-first', storage: { kind: 'image-attachment', ref: reference('first') },
+        contentKey: 'img:migration-first', version: 'sha256-first', storage: { kind: 'image-attachment', ref: migrationImageRef('first') },
       }, 'explicit')
       expect(duplicate?.deduplicated).toBe(true)
       expect(sqlite.countAssets()).toBe(2)
       const added = await resumed.upsert({
         kind: 'image', role: 'general', origin: 'manual-upload', name: 'added.png', mediaType: 'image/png', bytes: 12,
-        contentKey: 'img:migration-added', version: 'sha256-added', storage: { kind: 'image-attachment', ref: reference('added') },
+        contentKey: 'img:migration-added', version: 'sha256-added', storage: { kind: 'image-attachment', ref: migrationImageRef('added') },
       }, 'explicit')
       if (added === undefined) throw new Error('Expected the post-cutover asset')
       await resumed.update({ id: added.item.id, name: 'added-updated.png' })
@@ -438,7 +434,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       await resumed.setBackfillState({ backfillVersion: 2, lastBackfillAt: 42 })
       expect(await resumed.matchesSqliteSnapshot()).toBe(false)
 
-      await sqlite.close()
+      sqlite.close()
       await ctx.fiber.dispose()
       const activeContext = await openContext()
       ctx = activeContext.ctx

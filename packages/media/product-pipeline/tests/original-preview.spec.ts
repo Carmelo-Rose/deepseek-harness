@@ -278,7 +278,7 @@ it('lists direct images in an operations product folder and still reads 原图 f
   expect((await listed(await read())).files).toEqual(['brand.jpg'])
 })
 
-it.each(['thumb', 'display'])('revalidates a tenant %s without reading the full source again', async mode => {
+it.each(['thumb', 'display'])('revalidates a tenant %s without reading the full source again', async (mode) => {
   const { workspace, directory, source, read } = await fixture()
   const file = 'cover.jpg'
   await writeFile(join(directory, file), await sharp({
@@ -305,7 +305,7 @@ it.each(['thumb', 'display'])('revalidates a tenant %s without reading the full 
     vi.spyOn(handle, 'readFile').mockImplementation(async () => { reads++; throw new Error('unexpected full read') })
     return handle
   })
-  const again = await get('W/' + etag)
+  const again = await get(`W/${etag ?? ''}`)
   expect(again.status).toBe(304)
   expect(again.body).toBeNull()
   expect(await (await get()).arrayBuffer()).toEqual(await first.arrayBuffer())

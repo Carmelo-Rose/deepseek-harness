@@ -173,7 +173,7 @@ export class LogoRemovalService {
   private readonly workers = new Set<Promise<void>>()
   private readonly imageJobs = new Set<() => Promise<void>>()
   // Batch originals are immutable after upload. Keep only small JPEG previews in this service.
-  private readonly previews = new Map<string, Promise<{ jpeg: Buffer, etag: string }>>()
+  private readonly previews = new Map<string, Promise<{ jpeg: Buffer; etag: string }>>()
   private readonly requests = new Set<Promise<Response>>()
   private readonly mutations = new Map<string, Promise<Response>>()
   private readonly ready: Promise<void>

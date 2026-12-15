@@ -30,7 +30,7 @@ it('publishes a catalog through storage-public and rejects unauthorized manageme
     reservation.listen(0, '127.0.0.1')
     await once(reservation, 'listening')
     const address = reservation.address()
-    await new Promise<void>(resolve => reservation.close(() => resolve()))
+    await new Promise<void>(resolve => reservation.close(() =>{  resolve() }))
     if (!address || typeof address === 'string') throw new Error('No loopback port')
     const port = address.port
     const launch = resolveExampleLaunch({
@@ -43,11 +43,11 @@ it('publishes a catalog through storage-public and rejects unauthorized manageme
       cwd: root, env: { ...process.env, ...launch.env }, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true,
     })
     let errors = ''
-    child.stderr!.on('data', chunk => { errors += String(chunk) })
-    const closed = new Promise<void>(resolve => child.once('close', () => resolve()))
-    child.on('error', error => { errors += error.message })
+    child.stderr.on('data', (chunk) => { errors += String(chunk) })
+    const closed = new Promise<void>(resolve => child.once('close', () =>{  resolve() }))
+    child.on('error', (error) => { errors += error.message })
     try {
-      const url = 'http://127.0.0.1:' + port + '/v1/storage'
+      const url = `http://127.0.0.1:${port}/v1/storage`
       await vi.waitFor(async () => {
         const response = await fetch(url, { headers: { authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(1000) })
         expect(await response.json(), errors).toMatchObject({

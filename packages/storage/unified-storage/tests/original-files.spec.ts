@@ -9,7 +9,7 @@ import { Tenant } from '../src/tenant.ts'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => { resolve = done })
+  const promise = new Promise<T>((done) => { resolve = done })
   return { promise, resolve }
 }
 
@@ -23,11 +23,11 @@ async function withTenant(work: (fixture: {
   const source: Source = { id: 'shared', root: join(root, 'shared'), kind: 'media' }
   const directory = join(source.root, 'sku', '原图')
   const privateDir = tenantDir(settings, settings.principal)
-  const setGrant = (allowed: boolean) => writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
+  const setGrant = (allowed: boolean) =>{  writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
     revision: 1, sources: [source], tenants: [{ id: 'a', sources: allowed ? ['shared'] : [] }],
-  }))
+  })) }
   const http = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
-    const body = JSON.parse(String(init?.body))
+    const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { op: string }
     if (body.op === 'poll') return Response.json({ command: null, diskQuotaBytes: 0 })
     throw new Error('Unexpected storage request')
   })
@@ -85,15 +85,17 @@ it('keeps an older pending load from replacing a manual refresh', async () => {
 })
 
 it('rejects an in-flight listing and later cache reads after its grant is revoked', async () => {
-  await withTenant(async ({ tenant, directory, setGrant }) => {
+  // oxlint-disable-next-line typescript/unbound-method -- withTenant is a local test helper, not an extracted method reference.
+  await withTenant(async ({ tenant, directory, setGrant: grantWriter }) => {
     const gate = deferred<OriginalFilesManifest>()
+    // oxlint-disable-next-line typescript/unbound-method -- vi.fn wraps the loader without invoking it unbound.
     const load = vi.fn(() => gate.promise)
     const pending = tenant.originalFiles(directory, 'dir:1', load)
     await Promise.resolve()
-    setGrant(false)
+    grantWriter(false)
     gate.resolve(manifest('sku.png'))
-    await expect(pending).rejects.toBeInstanceOf(AccessDenied)
-    await expect(tenant.originalFiles(directory, 'dir:1', load)).rejects.toBeInstanceOf(AccessDenied)
+    await expect(pending).rejects.toThrow(AccessDenied)
+    await expect(tenant.originalFiles(directory, 'dir:1', load)).rejects.toThrow(AccessDenied)
     expect(load).toHaveBeenCalledTimes(1)
   })
 })

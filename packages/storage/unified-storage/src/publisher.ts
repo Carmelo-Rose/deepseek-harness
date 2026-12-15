@@ -7,19 +7,29 @@ import { CatalogWorker, catalogDir, published, scanResult } from './catalog.ts'
 import { digest, readPolicy, type Settings, type Source, type Tuning } from './settings.ts'
 
 type Job = {
-  id: string, target: string, status: string, progress: number, error: string | null,
-  updated: number, signature: string,
+  id: string
+  target: string
+  status: string
+  progress: number
+  error: string | null
+  updated: number
+  signature: string
 }
 
 /** A paused job keeps its private SQLite queue. Only complete generations get a pointer. */
 export class Publisher {
-  private readonly running = new Map<string, { worker: CatalogWorker, work: Promise<void> }>()
+  private readonly running = new Map<string, { worker: CatalogWorker; work: Promise<void> }>()
   private readonly watchers = new Map<string, FSWatcher>()
   private readonly retryWatchAt = new Map<string, number>()
   private readonly dirty = new Map<string, Set<string>>()
   private closing = false
 
-  constructor(private readonly db: DatabaseSync, private readonly settings: Settings, private readonly config: () => Tuning, private readonly templates?: { build(root: string): Promise<readonly unknown[]> }) {
+  constructor(
+    private readonly db: DatabaseSync,
+    private readonly settings: Settings,
+    private readonly config: () => Tuning,
+    private readonly templates?: { build(root: string): Promise<readonly unknown[]> },
+  ) {
     db.exec(`CREATE TABLE IF NOT EXISTS scans (
       target TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, signature TEXT NOT NULL, status TEXT NOT NULL,
       progress REAL NOT NULL, error TEXT, updated INTEGER NOT NULL) STRICT;
@@ -40,7 +50,7 @@ export class Publisher {
       const active = published(catalogDir(this.settings, source))
       count = active.count
       updatedAt = active.updatedAt
-    } catch (error) {
+    } catch (_error) {
       // A missing or damaged pointer is unknown, never an empty source.
     }
     const warning = this.retryWatchAt.has(digest(source))
@@ -111,7 +121,7 @@ export class Publisher {
           })
           this.watchers.set(key, watcher)
           this.retryWatchAt.delete(key)
-        } catch (error) {
+        } catch (_error) {
           retry()
         }
       }
@@ -132,21 +142,21 @@ export class Publisher {
       const work = this.build(source, job, worker).catch(() => {
         if (!this.closing) this.db.prepare("UPDATE scans SET status='failed',error=?,updated=? WHERE id=?")
           .run('Index publication failed. Check the source and local disk.', Date.now(), job.id)
-      }).finally(async () => {
-        await worker.close()
-        this.running.delete(source.id)
+      }).finally(() => {
+        void worker.close().finally(() => { this.running.delete(source.id) })
       })
       this.running.set(source.id, { worker, work })
     }
   }
 
   private async build(source: Source, job: Job, worker: CatalogWorker): Promise<void> {
+    let aborting = this.closing
     const dir = catalogDir(this.settings, source)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const file = join(dir, job.id + '.sqlite')
     const branches = this.dirty.get(job.signature)
     this.dirty.delete(job.signature)
-    let incremental: { from: string, branches: string[] } | undefined
+    let incremental: { from: string; branches: string[] } | undefined
     if (existsSync(join(dir, 'current.json'))) {
       try {
         const previous = published(dir)
@@ -157,7 +167,7 @@ export class Publisher {
         if (branches?.size && !branches.has('') && !existsSync(file)) {
           incremental = { from: join(dir, previous.version + '.sqlite'), branches: [...branches] }
         }
-      } catch (error) {
+      } catch (_error) {
         // Damaged derived metadata requires a full scan.
       }
     }
@@ -165,12 +175,14 @@ export class Publisher {
     const full = !incremental && !existsSync(file)
     this.db.prepare("UPDATE scans SET status='running' WHERE id=?").run(job.id)
     for (;;) {
-      if (this.closing || this.job(source)?.status !== 'running') return
+      aborting ||= this.closing
+      if (aborting || this.job(source)?.status !== 'running') return
       const result = source.kind === 'templates' ? await this.buildTemplates(source, file)
         : scanResult.parse(await worker.run({ op: 'scan', file, source, batchSize: 64,
-        ...(incremental ? { incremental } : {}) }))
+          ...(incremental ? { incremental } : {}) }))
       incremental = undefined
-      if (this.closing || this.job(source)?.status !== 'running') return
+      aborting ||= this.closing
+      if (aborting || this.job(source)?.status !== 'running') return
       this.db.prepare('UPDATE scans SET progress=? WHERE id=?')
         .run(Math.floor(100 * result.done / (result.done + result.pending)), job.id)
       if (result.pending) continue
@@ -183,7 +195,7 @@ export class Publisher {
       const pointer = join(dir, 'current.json')
       let previous: string | undefined
       if (existsSync(pointer)) {
-        try { previous = published(dir).version } catch (error) {
+        try { previous = published(dir).version } catch (_error) {
           // A verified new snapshot can replace a damaged derived pointer.
         }
       }
@@ -194,8 +206,9 @@ export class Publisher {
       if (full) this.db.prepare('INSERT OR REPLACE INTO reconciliations VALUES(?,?)').run(job.signature, Date.now())
       this.db.prepare("UPDATE scans SET status='completed',progress=100,updated=? WHERE id=?").run(Date.now(), job.id)
       for (const name of readdirSync(dir)) {
-        if (name === job.id + '.sqlite' || name === previous + '.sqlite' || !/^[a-f0-9-]{36}\.sqlite$/u.test(name)) continue
-        try { unlinkSync(join(dir, name)) } catch (error) {
+        const previousFile = previous === undefined ? '' : `${previous}.sqlite`
+        if (name === `${job.id}.sqlite` || (previousFile !== '' && name === previousFile) || !/^[a-f0-9-]{36}\.sqlite$/u.test(name)) continue
+        try { unlinkSync(join(dir, name)) } catch (_error) {
           // A Windows reader may still have the old generation open. Reclaim on a later publication.
         }
       }

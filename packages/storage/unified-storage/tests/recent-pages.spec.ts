@@ -14,18 +14,18 @@ it('checks the live grant, credential, version and expiry before reusing a publi
   const source: Source = { id: 'shared', root: join(root, 'shared'), kind: 'media' }
   const dir = catalogDir(settings, source)
   const privateDir = tenantDir(settings, settings.principal)
-  const policy = (allowed: boolean) => writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
+  const policy = (allowed: boolean) =>{  writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
     revision: 1, sources: [source], tenants: [{ id: 'a', sources: allowed ? ['shared'] : [] }],
-  }))
-  const publish = () => writeFileSync(join(dir, 'current.json'), JSON.stringify({
+  })) }
+  const publish = () =>{  writeFileSync(join(dir, 'current.json'), JSON.stringify({
     version: randomUUID(), count: 1, updatedAt: new Date().toISOString(),
-  }))
+  })) }
   let tenant: Tenant | undefined
   let reads = 0
   let now = 100
   const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
   const http = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
-    const body = JSON.parse(String(init?.body))
+    const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { op: string; version: string }
     if (body.op === 'poll') return Response.json({ command: null, diskQuotaBytes: 0 })
     reads++
     return Response.json({

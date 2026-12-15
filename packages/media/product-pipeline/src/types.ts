@@ -142,7 +142,7 @@ export interface ProductTemplateUsage {
 
 /** Template catalog, with a card image and page-ordered sample images. */
 export type ProductPipelineListTemplatesResult =
-  | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[], readonly revalidate?: boolean }>
+  | ProductPipelineSuccess<{ readonly templates: readonly ProductTemplateChoice[]; readonly revalidate?: boolean }>
   | ProductPipelineRejected<ProductPipelineInvalidRequest>
 
 /** Start one product-set run in a live Session. */

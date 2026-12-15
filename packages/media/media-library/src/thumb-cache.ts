@@ -229,7 +229,7 @@ export class MediaThumbCache {
   }
 
   private promoteVideoJob(key: string): void {
-    const index = this.videoQueue.findIndex((job) => job.key === key)
+    const index = this.videoQueue.findIndex(job => job.key === key)
     if (index <= 0) return
     const [job] = this.videoQueue.splice(index, 1)
     if (job !== undefined) this.videoQueue.unshift(job)
@@ -358,7 +358,7 @@ export class MediaThumbCache {
 async function isWebp(bytes: Buffer): Promise<boolean> {
   try {
     const metadata = await sharp(bytes).metadata()
-    return metadata.format === 'webp' && (metadata.width ?? 0) > 0 && (metadata.height ?? 0) > 0
+    return metadata.format === 'webp' && metadata.width > 0 && metadata.height > 0
   } catch {
     return false
   }

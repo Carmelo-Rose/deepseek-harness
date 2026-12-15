@@ -23,7 +23,7 @@ it('repairs missed changes after restart even when the latest publication was re
     const sources = readPolicy(settings).sources
     const describe = () => publisher.describe(sources[0]!)
     publisher.tick(sources)
-    await vi.waitFor(() => expect(describe()).toMatchObject({ status: 'completed', count: 1 }), { timeout: 10000 })
+    await vi.waitFor(() =>{  expect(describe()).toMatchObject({ status: 'completed', count: 1 }) }, { timeout: 10000 })
     const first = describe().taskId
     await publisher.close()
     publisher = new Publisher(db, settings, config)
@@ -33,7 +33,7 @@ it('repairs missed changes after restart even when the latest publication was re
     // Leave scans.updated fresh, as after a successful incremental publication.
     db.exec('UPDATE reconciliations SET completed=0')
     publisher.tick(sources)
-    await vi.waitFor(() => expect(describe()).toMatchObject({ status: 'completed', count: 2 }), { timeout: 10000 })
+    await vi.waitFor(() =>{  expect(describe()).toMatchObject({ status: 'completed', count: 2 }) }, { timeout: 10000 })
     expect(describe().taskId).not.toBe(first)
   } finally {
     await publisher.close()

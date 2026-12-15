@@ -21,11 +21,11 @@ it('reuses a published directory while keeping cursors and revocation specific t
   const b = new Tenant({ ...settings, principal: 'second' })
   try {
     mkdirSync(dir, { recursive: true })
-    const policy = (allow: boolean) => writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
+    const policy = (allow: boolean) =>{  writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
       revision: 1, sources: [source], tenants: [
         { id: 'first', sources: allow ? ['styles'] : [] }, { id: 'second', sources: ['styles'] },
       ],
-    }))
+    })) }
     policy(true)
     for (const name of ['短袖23', '短袖234', '短裤']) mkdirSync(join(source.root, 'brand', name, '原图'), { recursive: true })
     const step = { op: 'scan', source, file, batchSize: 1 } as const
@@ -124,9 +124,9 @@ it('keeps product indexing and grants inside the configured business folders on 
   const worker = new CatalogWorker()
   try {
     mkdirSync(settings.dir)
-    const writePolicy = (productFolders: string[]) => writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
+    const writePolicy = (productFolders: string[]) =>{  writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
       revision: 1, sources: [{ ...source, productFolders }], tenants: [{ id: 'one', sources: ['sku'] }],
-    }))
+    })) }
     for (const name of ['brand/hats/hat1', 'brand/other/private', 'elsewhere/hidden']) {
       mkdirSync(join(source.root, name, '原图'), { recursive: true })
     }
@@ -164,9 +164,9 @@ it('isolates template callers and rechecks both publication and grant before reu
       } finally { db.close() }
       writeFileSync(join(dir, 'current.json'), JSON.stringify({ version, count: 1, updatedAt: new Date().toISOString() }))
     }
-    const grantAccess = (allowed: boolean) => writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
+    const grantAccess = (allowed: boolean) =>{  writeFileSync(join(settings.dir, 'policy.json'), JSON.stringify({
       revision: allowed ? 1 : 2, sources: [source], tenants: [{ id: 'one', sources: allowed ? ['choices'] : [] }],
-    }))
+    })) }
     grantAccess(true)
     publish('original')
     const first = await tenant.templates(source.root)

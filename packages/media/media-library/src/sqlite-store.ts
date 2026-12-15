@@ -125,7 +125,7 @@ export function canonicalMediaJson(value: unknown): string {
     const fields = Object.entries(value).sort(([left], [right]) => left.localeCompare(right))
     return `{${fields.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalMediaJson(entry)}`).join(',')}}`
   }
-  return JSON.stringify(value) ?? 'null'
+  return JSON.stringify(value)
 }
 
 /** Hash the complete legacy dataset with the same canonical keys used by SQLite verification. */
@@ -166,7 +166,7 @@ export class MediaLibrarySqliteStore {
         return
       }
       this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=500; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
-      this.transaction(() => this.initialize())
+      this.transaction(() =>{  this.initialize() })
     } catch (error) {
       this.db.close()
       throw error
@@ -254,7 +254,7 @@ export class MediaLibrarySqliteStore {
         const value = op === 'DELETE' ? 'NULL' : 'NEW.' + body
         this.db.exec(`CREATE TRIGGER IF NOT EXISTS ${table}_history_${op} AFTER ${op} ON ${table}
           WHEN (SELECT value FROM media_meta WHERE key='active')='sqlite'
-          ${table === 'media_meta' ? "AND " + row + ".key='backfill'" : ''}
+          ${table === 'media_meta' ? 'AND ' + row + ".key='backfill'" : ''}
           BEGIN INSERT INTO media_changes(relation,id,body,committed_at)
           VALUES('${table}',${row}.${id},${value},unixepoch()); END`)
       }
@@ -336,9 +336,9 @@ export class MediaLibrarySqliteStore {
     const orderSql = this.orderBy(sort)
     const pageRows = cursorExpired ? [] : this.db.prepare(
       `SELECT record_json FROM media_assets ${whereSql}${cursorSql} ORDER BY ${orderSql} LIMIT ?`,
-    ).all(...where.values, limit + 1) as Array<Record<string, SQLOutputValue>>
+    ).all(...where.values, limit + 1)
     const hasMore = pageRows.length > limit
-    const items = pageRows.slice(0, limit).map(row => {
+    const items = pageRows.slice(0, limit).map((row) => {
       const json = readString(row, 'record_json')
       if (json === undefined) throw new Error('media-library: SQLite page omitted a media record')
       return parseAsset(json)
@@ -356,7 +356,10 @@ export class MediaLibrarySqliteStore {
     const { total, counts } = aggregate
     const last = items.at(-1)
     const nextCursor = hasMore && last !== undefined
-      ? this.encodeCursor({ version, tenant: this.tenantFingerprint, fingerprint: queryFingerprint, sort, values: this.cursorValues(last, sort) })
+      ? this.encodeCursor({
+        version, tenant: this.tenantFingerprint, fingerprint: queryFingerprint, sort,
+        values: this.cursorValues(last, sort),
+      })
       : undefined
     return {
       items,
@@ -433,7 +436,11 @@ export class MediaLibrarySqliteStore {
     this.db.prepare('DELETE FROM media_grams WHERE asset_id = ?').run(record.id)
     const insertPair = this.db.prepare('INSERT OR IGNORE INTO media_grams(pair,asset_id) VALUES (?,?)')
     const characters = Array.from(searchText(record))
-    for (let i = 1; i < characters.length; i++) insertPair.run(characters[i - 1]! + characters[i]!, record.id)
+    for (let i = 1; i < characters.length; i++) {
+      const left = characters[i - 1]
+      const right = characters[i]
+      if (left !== undefined && right !== undefined) insertPair.run(left + right, record.id)
+    }
     const collectionInsert = this.db.prepare(
       'INSERT OR IGNORE INTO media_asset_collections(asset_id, collection_id) VALUES (?, ?)',
     )
@@ -494,8 +501,8 @@ export class MediaLibrarySqliteStore {
   assetBatch(afterId: string, limit: number): readonly MediaAssetRecord[] {
     const rows = this.db.prepare(
       'SELECT record_json FROM media_assets WHERE id > ? ORDER BY id ASC LIMIT ?',
-    ).all(afterId, limit) as Array<Record<string, SQLOutputValue>>
-    return rows.map(row => {
+    ).all(afterId, limit)
+    return rows.map((row) => {
       const json = readString(row, 'record_json')
       if (json === undefined) throw new Error('media-library: SQLite batch omitted a media record')
       return parseAsset(json)
@@ -504,8 +511,8 @@ export class MediaLibrarySqliteStore {
 
   /** Read every asset for a maintenance operation; normal queries never use this method. */
   allAssets(): readonly MediaAssetRecord[] {
-    const rows = this.db.prepare('SELECT record_json FROM media_assets ORDER BY id ASC').all() as Array<Record<string, SQLOutputValue>>
-    return rows.map(row => {
+    const rows = this.db.prepare('SELECT record_json FROM media_assets ORDER BY id ASC').all()
+    return rows.map((row) => {
       const json = readString(row, 'record_json')
       if (json === undefined) throw new Error('media-library: SQLite export omitted a media record')
       return parseAsset(json)
@@ -563,8 +570,8 @@ export class MediaLibrarySqliteStore {
 
   /** List the small collection catalog in its display order. */
   listCollections(): readonly MediaCollectionRecord[] {
-    const rows = this.db.prepare('SELECT record_json FROM media_collections ORDER BY created_at ASC, id ASC').all() as Array<Record<string, SQLOutputValue>>
-    return rows.map(row => {
+    const rows = this.db.prepare('SELECT record_json FROM media_collections ORDER BY created_at ASC, id ASC').all()
+    return rows.map((row) => {
       const json = readString(row, 'record_json')
       if (json === undefined) throw new Error('media-library: SQLite collection omitted its record')
       return parseCollection(json)
@@ -612,7 +619,7 @@ export class MediaLibrarySqliteStore {
     const updated: MediaAssetRecord[] = []
     this.transaction(() => {
       const ids = this.db.prepare('SELECT asset_id FROM media_asset_collections WHERE collection_id = ?')
-        .all(id) as Array<Record<string, SQLOutputValue>>
+        .all(id)
       for (const row of ids) {
         const assetId = readString(row, 'asset_id') as MediaAssetId | undefined
         if (assetId === undefined) continue
@@ -639,8 +646,8 @@ export class MediaLibrarySqliteStore {
 
   /** Read all dismissed keys for migration or rollback. */
   allDismissed(): readonly DismissedContentKeyRecord[] {
-    const rows = this.db.prepare('SELECT record_json FROM media_dismissed ORDER BY content_key ASC').all() as Array<Record<string, SQLOutputValue>>
-    return rows.map(row => {
+    const rows = this.db.prepare('SELECT record_json FROM media_dismissed ORDER BY content_key ASC').all()
+    return rows.map((row) => {
       const json = readString(row, 'record_json')
       if (json === undefined) throw new Error('media-library: SQLite export omitted a dismissed key')
       const value: unknown = JSON.parse(json)
@@ -696,7 +703,7 @@ export class MediaLibrarySqliteStore {
     const totalAssets = (this.navigationCounts ??= this.counts()).all
     if (totalAssets === 0) return false
     const threshold = Math.max(ORDERED_SEARCH_MIN_CANDIDATES, Math.ceil(totalAssets * ORDERED_SEARCH_CANDIDATE_RATIO))
-    const pair = characters[0]! + characters[1]!
+    const pair = `${characters[0]}${characters[1]}`
     const cached = this.orderedSearchCache.get(pair)
     if (cached !== undefined) return cached
 
@@ -710,7 +717,10 @@ export class MediaLibrarySqliteStore {
     return dense
   }
 
-  private buildWhere(query: MediaListQuery, includeSearchGram = true): { clauses: string[]; values: (string | number)[]; baseValueCount: number } {
+  private buildWhere(
+    query: MediaListQuery,
+    includeSearchGram = true,
+  ): { clauses: string[]; values: (string | number)[]; baseValueCount: number } {
     const clauses: string[] = []
     const values: (string | number)[] = []
     if (query.view === 'favorites') clauses.push('(favorite = 1 OR pinned_subject = 1)')
@@ -746,7 +756,7 @@ export class MediaLibrarySqliteStore {
       const chars = Array.from(needle)
       if (includeSearchGram && chars.length >= 2) {
         clauses.push('id IN (SELECT asset_id FROM media_grams WHERE pair=?)')
-        values.push(chars[0]! + chars[1]!)
+        values.push(`${chars[0]}${chars[1]}`)
       }
       clauses.push('instr(search_text, ?) > 0')
       values.push(needle)
@@ -770,12 +780,12 @@ export class MediaLibrarySqliteStore {
       FROM media_asset_collections
       INNER JOIN media_collections ON media_collections.id = media_asset_collections.collection_id
       GROUP BY collection_id
-    `).all() as Array<Record<string, SQLOutputValue>>
+    `).all()
     for (const row of collectionRows) {
       const id = readString(row, 'collection_id')
       if (id !== undefined) byCollection[id] = readInteger(row, 'count')
     }
-    const collections = this.db.prepare('SELECT id FROM media_collections').all() as Array<Record<string, SQLOutputValue>>
+    const collections = this.db.prepare('SELECT id FROM media_collections').all()
     for (const row of collections) {
       const id = readString(row, 'id')
       if (id !== undefined && byCollection[id] === undefined) byCollection[id] = 0
@@ -851,7 +861,13 @@ export class MediaLibrarySqliteStore {
     }
   }
 
-  private encodeCursor(cursor: { readonly version: number; readonly tenant: string; readonly fingerprint: string; readonly sort: MediaListSort; readonly values: readonly (string | number)[] }): string {
+  private encodeCursor(cursor: {
+    readonly version: number
+    readonly tenant: string
+    readonly fingerprint: string
+    readonly sort: MediaListSort
+    readonly values: readonly (string | number)[]
+  }): string {
     return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url')
   }
 

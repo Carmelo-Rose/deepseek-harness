@@ -2009,7 +2009,7 @@ describe('product-pipeline original images', () => {
     }))
     try {
       warmup.remember('other/code', route + '?file=other.jpg')
-      for (let i = 0; i < 16; i++) warmup.remember('brand/folder/' + i, route + '?file=' + i + '.jpg')
+      for (let i = 0; i < 16; i++) warmup.remember(`brand/folder/${i}`, `${route}?file=${i}.jpg`)
       warmup.start(route, 'brand/folder')
       expect(fetch).toHaveBeenCalledTimes(10)
       expect(warmup.take(route, 'other/code')).toBeUndefined()

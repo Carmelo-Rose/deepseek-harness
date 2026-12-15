@@ -238,6 +238,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     return this.withWriteLock(async () => {
       switch (action) {
         case 'start':
+        case 'retry':
           await this.startMigration()
           await this.copyMigrationBatch(size)
           return
@@ -246,10 +247,6 @@ export class PersonalLibrarySource implements MediaLibrarySource {
           return
         case 'pause':
           this.updateMigrationState({ ...this.requireSqlite().migrationState(), status: 'paused', error: null })
-          return
-        case 'retry':
-          await this.startMigration()
-          await this.copyMigrationBatch(size)
           return
         case 'verify':
           await this.verifyMigration()
@@ -393,7 +390,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   }
 
   /** @inheritdoc */
-  async list(query: MediaListQuery = {}): Promise<MediaListResult> {
+  list(query: MediaListQuery = {}): Promise<MediaListResult> {
     this.authorize?.()
     this.assertOperational?.()
     if (this.sqlite?.isActive === true) return this.sqlite.list(query, this.config.maxPageSize, this.config.defaultPageSize)
@@ -447,12 +444,12 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     const page = filtered.slice(offset, offset + limit)
     const nextCursor = offset + page.length < filtered.length ? String(offset + page.length) : undefined
 
-    return {
+    return Promise.resolve({
       items: page,
       ...nextCursor === undefined ? {} : { nextCursor },
       total: filtered.length,
       counts,
-    }
+    })
   }
 
   /**
@@ -747,14 +744,14 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     const keys = sqlite.copyKeys(checkpoint, batchSize)
     if (keys.length > 0) {
       const source = domain.table('assets')
-      sqlite.putAssetBatch(keys.flatMap(key => {
+      sqlite.putAssetBatch(keys.flatMap((key) => {
         const record = source.get(key)
         return record ? [record] : []
       }))
       sqlite.setMigrationState({
         ...state,
         status: 'copying',
-        checkpoint: keys.at(-1)!,
+        checkpoint: keys.at(-1) ?? '',
         copiedCount: state.copiedCount + keys.length,
         error: null,
       })
@@ -816,7 +813,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     try {
       sqlite.setActive(true, { ...state, status: 'active', checkpoint: 'active', error: null })
     } catch (error) {
-      if (!sqlite.isActive) await this.cutover?.rollback()
+      await this.cutover.rollback()
       throw error
     }
     await this.cutover?.complete()
@@ -936,7 +933,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
       this.resolvedDomain = this.domainSource
       return Promise.resolve(this.domainSource)
     }
-    this.domainPromise = this.domainSource().then(domain => {
+    this.domainPromise = this.domainSource().then((domain) => {
       this.resolvedDomain = domain
       return domain
     }, (error: unknown) => {

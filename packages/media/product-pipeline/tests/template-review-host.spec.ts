@@ -250,7 +250,7 @@ it('retains the same first and restored review job across domain-open failures u
   const storageError = new DomainError('invalid-record', 'review campaign storage unavailable')
   // Fail the review domain specifically, independent of the job store and migration marker open order.
   const openDomain = ctx.storageDomain.open.bind(ctx.storageDomain)
-  const open = vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async spec => {
+  const open = vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec) => {
     if (spec === productTemplateReviewDomain) throw storageError
     return openDomain(spec)
   })

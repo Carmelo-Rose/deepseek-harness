@@ -958,7 +958,7 @@ export class ProductPipeline extends Service {
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
-  private outputNames: { storage: UnifiedStorage, root: string, until: number, names: Promise<ReadonlySet<string>> } | undefined
+  private outputNames: { storage: UnifiedStorage; root: string; until: number; names: Promise<ReadonlySet<string>> } | undefined
   private readonly previewCache: PreviewRenditionCache
   private readonly templatePreviews: TemplatePreviewStore
   private templatePreviewInitialization: Promise<boolean> | undefined
@@ -1078,7 +1078,10 @@ export class ProductPipeline extends Service {
           try {
             this.jobProviderContext = bridgeCtx
             const jobs = await this.openProductJobs()
-            const registration = bridgeCtx.effect(() => bridgeCtx.jobs.registerExternalProvider('product-set', jobs), 'productPipeline.externalJobs')
+            const registration = bridgeCtx.effect(() => {
+              bridgeCtx.jobs.registerExternalProvider('product-set', jobs)
+            }, 'productPipeline.externalJobs')
+            // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
             this.jobProviderDisposer = registration
             this.productJobsProvider = jobs
             await jobs.reconnect()
@@ -1109,11 +1112,11 @@ export class ProductPipeline extends Service {
         void this.restoreJobStoreSelection().catch((error: unknown) => {
           this.ctx.logger('productPipeline').error('Product task storage selection could not be restored; job operations are unavailable until storage is repaired.', error)
         })
-        return async () => {
+        return () => {
           if (this.unifiedStorage === unifiedStorage) this.unifiedStorage = undefined
           if (this.publishedSets === publishedSets) this.publishedSets = undefined
-          unregister?.()
-          await publishedSets.close()
+          unregister()
+          void publishedSets.close()
         }
       }, 'productPipeline.unifiedJobDataset')
     })
@@ -1217,13 +1220,22 @@ export class ProductPipeline extends Service {
         path: PRODUCT_DOWNLOAD_PATH,
         methods: ['GET', 'HEAD'],
         requestBody: 'buffered',
-        fetch: request => handleProductDownloadHttp(request, relativePath => resolvePublishedFolder(relativePath, this.resolved), this.publishedSets),
+        fetch: request => handleProductDownloadHttp(
+          request,
+          relativePath => resolvePublishedFolder(relativePath, this.resolved),
+          this.publishedSets,
+        ),
       }), 'productPipeline.downloadRoute')
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_PREVIEW_PATH,
         methods: ['GET', 'HEAD'],
         requestBody: 'buffered',
-        fetch: request => handleProductPreviewHttp(request, relativePath => resolvePublishedFolder(relativePath, this.resolved), this.publishedSets, this.previewCache),
+        fetch: request => handleProductPreviewHttp(
+          request,
+          relativePath => resolvePublishedFolder(relativePath, this.resolved),
+          this.publishedSets,
+          this.previewCache,
+        ),
       }), 'productPipeline.previewRoute')
       const { sourceRoot, browseFolders } = this.resolved
       if (sourceRoot) {
@@ -1256,7 +1268,7 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: async (request) => {
           request.signal.throwIfAborted()
-          const authorize = () => authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
+          const authorize = () =>{  authorizeTemplateRoot(this.ctx, this.resolved.templatesDir) }
           authorize()
           if (!this.templatePreviews.initialized && !(await this.initializeTemplatePreviews())) {
             return new Response(request.method === 'HEAD' ? null : 'product-pipeline: template catalog unavailable',
@@ -2285,9 +2297,14 @@ export class ProductPipeline extends Service {
     oldRegistration?.()
     let nextRegistration: (() => void) | undefined
     try {
-      nextRegistration = context.effect(() => context.jobs.registerExternalProvider('product-set', next),
-        `productPipeline.externalJobs.${storeName}.${++this.jobProviderRevision}`)
-      this.jobProviderDisposer = nextRegistration
+      // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
+      const registered = context.effect(() => {
+        context.jobs.registerExternalProvider('product-set', next)
+      }, `productPipeline.externalJobs.${storeName}.${++this.jobProviderRevision}`)
+      // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
+      nextRegistration = registered
+      // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
+      this.jobProviderDisposer = registered
       this.productJobsProvider = next
       this.jobsReady = Promise.resolve(next)
       await next.reconnect()
@@ -2297,8 +2314,10 @@ export class ProductPipeline extends Service {
       nextRegistration?.()
       await next.detach()
       if (previous !== undefined) {
-        this.jobProviderDisposer = context.effect(() => context.jobs.registerExternalProvider('product-set', previous),
-          `productPipeline.externalJobs.restore.${++this.jobProviderRevision}`)
+        // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
+        this.jobProviderDisposer = context.effect(() => {
+          context.jobs.registerExternalProvider('product-set', previous)
+        }, `productPipeline.externalJobs.restore.${++this.jobProviderRevision}`)
         this.productJobsProvider = previous
         this.jobsReady = Promise.resolve(previous)
         await previous.reconnect()

@@ -18,7 +18,7 @@ export class LegacyJournal implements StorageBackend {
   constructor(dir: string, private readonly source: KvFacet) {
     this.db = new DatabaseSync(join(dir, 'legacy-history.sqlite'))
     try {
-      const version = this.db.prepare('PRAGMA user_version').get()!.user_version
+      const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
       if (version !== 0 && version !== SCHEMA_VERSION) throw new Error('Unknown legacy journal version')
       this.db.exec(`
         PRAGMA journal_mode=WAL;
@@ -49,13 +49,14 @@ export class LegacyJournal implements StorageBackend {
     const body = JSON.stringify(snapshot)
     const hash = digest(body)
     const last = this.db.prepare('SELECT checksum,checkpoint FROM backups WHERE unit=? ORDER BY id DESC LIMIT 1').get(descriptor.name)
-    const checkpoint = Number(this.db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM changes WHERE unit=?').get(descriptor.name)!.id)
+    const checkpointRow = this.db.prepare('SELECT COALESCE(MAX(id),0) AS id FROM changes WHERE unit=?').get(descriptor.name)
+    const checkpoint = Number(checkpointRow?.id ?? 0)
     if (last?.checksum === hash && last.checkpoint === checkpoint) return
     this.db.exec('BEGIN IMMEDIATE')
     try {
       const row = this.db.prepare('INSERT INTO backups(unit,format,created,checkpoint,checksum,body) VALUES(?,?,?,?,?,?)')
         .run(descriptor.name, descriptor.version, Date.now(), checkpoint, hash, body)
-      const saved = this.db.prepare('SELECT body FROM backups WHERE id=?').get(row.lastInsertRowid)!
+      const saved = this.db.prepare('SELECT body FROM backups WHERE id=?').get(row.lastInsertRowid) as { body: string }
       if (digest(saved.body) !== hash) throw new Error('Legacy backup did not round-trip')
       // A crash between the JSON write and receipt leaves an intent. The
       // reopened backend's actual contents supersede that uncertain result.
@@ -72,10 +73,6 @@ export class LegacyJournal implements StorageBackend {
     if (this.closing) throw new StorageError('closed', 'Legacy migration history is closed')
     if (descriptor.name !== units.media && descriptor.name !== units.jobs) throw new Error('Unsupported migration dataset')
     const unit = await this.source.open(descriptor)
-    if (this.closing) {
-      await unit.close()
-      throw new StorageError('closed', 'Legacy migration history is closing')
-    }
     let failure: StorageError | undefined
     let closed = false
     const usable = () => {
@@ -107,20 +104,23 @@ export class LegacyJournal implements StorageBackend {
       deleteRecords: (table, keys) => update({ op: 'deleteMany', table, keys }, () => unit.deleteRecords(table, keys)),
       setGlobal: value => update({ op: 'global', value }, () => unit.setGlobal(value)),
       ...(unit.backupRecord ? { backupRecord: (table: string, key: string) =>
-        update({ op: 'backup', table, key }, () => unit.backupRecord!(table, key)) } : {}),
+        update({ op: 'backup', table, key }, () => {
+          if (!unit.backupRecord) throw new Error('Backup is unavailable for this unit')
+          return unit.backupRecord(table, key)
+        }) } : {}),
       close: async () => {
         closed = true
         await unit.close()
         this.open.delete(wrapped)
       },
     }
-    const capture = (snapshot: Awaited<ReturnType<KvUnit['loadAll']>>) => this.capture(descriptor, snapshot)
+    const capture = (snapshot: Awaited<ReturnType<KvUnit['loadAll']>>) =>{  this.capture(descriptor, snapshot) }
     this.open.add(wrapped)
     return wrapped
   }
 
   /** @returns Settlement of the wrapped units before closing the migration journal. */
   close(): Promise<void> {
-    return this.closing ??= Promise.all([...this.open].map(unit => unit.close())).then(() => this.db.close())
+    return this.closing ??= Promise.all([...this.open].map(unit => unit.close())).then(() =>{  this.db.close() })
   }
 }

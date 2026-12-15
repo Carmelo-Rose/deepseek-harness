@@ -9,10 +9,11 @@ export class MediaPageReader {
   private closed = false
   private sequence = 0
   private readonly requests = new Map<number, {
-    resolve: (page: MediaListResult | undefined) => void, reject: (error: Error) => void,
+    resolve: (page: MediaListResult | undefined) => void
+    reject: (error: Error) => void
   }>()
 
-  constructor(private readonly settings: { file: string, maximum: number, fallback: number }) {}
+  constructor(private readonly settings: { file: string; maximum: number; fallback: number }) {}
 
   private start(): Worker {
     const source = import.meta.url.endsWith('.ts')
@@ -30,7 +31,7 @@ export class MediaPageReader {
     }
     thread.on('error', fail)
     thread.on('exit', fail)
-    thread.on('message', (reply: { id: number, failed?: boolean, page?: MediaListResult }) => {
+    thread.on('message', (reply: { id: number; failed?: boolean; page?: MediaListResult }) => {
       const pending = this.requests.get(reply.id)
       this.requests.delete(reply.id)
       if (reply.failed) pending?.reject(new Error('Media search failed. Check the tenant database.'))

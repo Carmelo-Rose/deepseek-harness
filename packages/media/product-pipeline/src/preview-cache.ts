@@ -118,7 +118,7 @@ export class PreviewRenditionCache {
   private diskUpperBound = Number.POSITIVE_INFINITY
   private storesUntilScan = 0
   private readonly memory = new Map<string, Buffer>()
-  private readonly originalValidators = new Map<string, { etag: string, type: string }>()
+  private readonly originalValidators = new Map<string, { etag: string; type: string }>()
   private readonly verifiedTemplates = new Map<string, true>()
 
   /**
@@ -340,7 +340,7 @@ export class PreviewRenditionCache {
  * @returns Whether the browser can reuse its stored response.
  */
 export function matchesIfNoneMatch(header: string | null, etag: string): boolean {
-  return header?.split(',').some(value => {
+  return header?.split(',').some((value) => {
     const candidate = value.trim()
     return candidate === '*' || (candidate.startsWith('W/') ? candidate.slice(2) : candidate) === etag
   }) ?? false

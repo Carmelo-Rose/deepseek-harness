@@ -16,7 +16,7 @@ export class GalleryViewport {
    */
   observe(cell: Element, update: (near: boolean) => void): () => void {
     if (typeof IntersectionObserver === 'undefined') return () => {}
-    this.observer ??= new IntersectionObserver(entries => {
+    this.observer ??= new IntersectionObserver((entries) => {
       for (const entry of entries) this.cells.get(entry.target)?.(entry.isIntersecting)
     }, { root: this.root.current, rootMargin: '480px 0px' })
     this.cells.set(cell, update)
@@ -42,7 +42,11 @@ export function GalleryCard({ viewport, ...props }: AssetCardProps & { viewport:
   const [focused, setFocused] = useState(false)
   const transfer = useRef(false)
   const activate = props.onSelect ?? props.onOpenDetail
-  useEffect(() => viewport.observe(cell.current!, setNear), [viewport])
+  useEffect(() => {
+    const node = cell.current
+    if (!node) return
+    return viewport.observe(node, setNear)
+  }, [viewport])
   useLayoutEffect(() => {
     if (!transfer.current) return
     transfer.current = false
@@ -52,8 +56,8 @@ export function GalleryCard({ viewport, ...props }: AssetCardProps & { viewport:
     <div
       ref={cell}
       style={{ minWidth: 0, width: '100%', aspectRatio: String(props.aspectRatio ?? 4 / 3) }}
-      onFocus={() => setFocused(true)}
-      onBlur={event => {
+      onFocus={() =>{  setFocused(true) }}
+      onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
       }}
     >
@@ -65,7 +69,7 @@ export function GalleryCard({ viewport, ...props }: AssetCardProps & { viewport:
           style={{ width: '100%', height: '100%' }}
           onFocus={() => { transfer.current = true }}
           onClick={() => activate?.(props.asset)}
-          onKeyDown={event => {
+          onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
               activate?.(props.asset)

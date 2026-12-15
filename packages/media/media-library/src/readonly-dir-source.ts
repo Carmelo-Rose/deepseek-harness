@@ -22,7 +22,13 @@ import type {
 
 type MediaLibraryDirectoryAccess = Pick<UnifiedStorage, 'authorizeRoot' | 'browse'>
 
-function fileVersion(metadata: { readonly dev: number, readonly ino: number, readonly size: number, readonly mtimeMs: number, readonly ctimeMs: number }): string {
+function fileVersion(metadata: {
+  readonly dev: number
+  readonly ino: number
+  readonly size: number
+  readonly mtimeMs: number
+  readonly ctimeMs: number
+}): string {
   const revision = createHash('sha256')
     .update([metadata.dev, metadata.ino, metadata.size, metadata.mtimeMs, metadata.ctimeMs].join(':'))
     .digest('hex')
@@ -122,7 +128,7 @@ export class ReadonlyDirSource implements MediaLibrarySource {
       ...request.cursor === undefined ? {} : { cursor: request.cursor },
     })
     if (indexed !== undefined) {
-      const folders = indexed.folders.flatMap(folder => {
+      const folders = indexed.folders.flatMap((folder) => {
         try {
           const relativePath = normalizeRelativePath(folder.relativePath)
           return relativePath === '' ? [] : [{ name: folder.name, relativePath }]
@@ -131,7 +137,7 @@ export class ReadonlyDirSource implements MediaLibrarySource {
           return []
         }
       })
-      const items = indexed.items.flatMap(item => {
+      const items = indexed.items.flatMap((item) => {
         try {
           const relativePath = normalizeRelativePath(item.relativePath)
           const name = path.posix.basename(relativePath)
@@ -220,7 +226,10 @@ export class ReadonlyDirSource implements MediaLibrarySource {
   }
 
   /** @inheritdoc */
-  async getWithContent(id: MediaAssetId): Promise<{ readonly asset: MediaAssetRecord, readonly content: MediaContentStreamTarget } | undefined> {
+  async getWithContent(id: MediaAssetId): Promise<{
+    readonly asset: MediaAssetRecord
+    readonly content: MediaContentStreamTarget
+  } | undefined> {
     this.unifiedStorage?.authorizeRoot(this.root.path)
     const rel = normalizeRelativePath(id)
     if (rel === '') return undefined
@@ -257,7 +266,9 @@ export class ReadonlyDirSource implements MediaLibrarySource {
     }
   }
 
-  private async resolveSafePath(rootReal: string, rel: string, expectDir: boolean): Promise<{ readonly path: string, readonly stats: Stats }> {
+  private async resolveSafePath(
+    rootReal: string, rel: string, expectDir: boolean,
+  ): Promise<{ readonly path: string; readonly stats: Stats }> {
     const segments = rel === '' ? [] : rel.split('/')
     let current = rootReal
     for (const seg of segments) {

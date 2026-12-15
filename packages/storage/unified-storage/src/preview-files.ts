@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
-interface Entry { file: string, size: number, mtimeMs: number }
+interface Entry { file: string; size: number; mtimeMs: number }
 
 function missing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -12,7 +12,7 @@ function missing(error: unknown): boolean {
 /** Each directory has one writer. External cleanup can only reduce its accounted usage. */
 export class PreviewFiles {
   private writes = Promise.resolve()
-  private inventory: { bytes: number, files: Map<string, number> } | undefined
+  private inventory: { bytes: number; files: Map<string, number> } | undefined
 
   constructor(private readonly cacheDir: string, private readonly maxBytes: number | (() => number)) {}
 
@@ -29,13 +29,16 @@ export class PreviewFiles {
       const inventory = this.inventory
       if (inventory?.files.delete(file)) inventory.files.set(file, bytes.length)
       return bytes
-    } catch (error) {
+    } catch (_error) {
       // The caller may still be able to encode from the authorized original.
       return undefined
     }
   }
 
-  /** @param key - Versioned digest. @param bytes - Encoded rendition. @param kind - Image or video duration sidecar. @returns Settlement of this best-effort write. */
+  /**
+   * @param key - Versioned digest. @param bytes - Encoded rendition. @param kind - Image or video duration sidecar.
+   * @returns Settlement of this best-effort write.
+   */
   async put(key: string, bytes: Buffer, kind: 'webp' | 'duration' = 'webp'): Promise<void> {
     const file = this.file(key, kind)
     this.writes = this.writes.then(() => this.store(file, bytes)).catch(() => {

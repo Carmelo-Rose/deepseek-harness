@@ -8,16 +8,16 @@ import { LegacyJournal } from '../src/journal.ts'
 
 it('quarantines an uncertain write and takes a new verified backup on reopen', async () => {
   const root = mkdtempSync(join(tmpdir(), 'dsh-storage-journal-'))
-  const assets: Record<string, unknown> = {}
+  const assets = new Map<string, unknown>()
   const source: KvFacet = {
     open: async () => ({
-      loadAll: async () => ({ tables: { assets: { ...assets } }, global: null }),
+      loadAll: async () => ({ tables: { assets: Object.fromEntries(assets) }, global: null }),
       putRecord: async (_table, key, value) => {
-        assets[key] = value
+        assets.set(key, value)
         throw new Error('Lost acknowledgement')
       },
-      deleteRecord: async (_table, key) => { delete assets[key] },
-      deleteRecords: async (_table, keys) => { for (const key of keys) delete assets[key] },
+      deleteRecord: async (_table, key) => { assets.delete(key) },
+      deleteRecords: async (_table, keys) => { for (const key of keys) assets.delete(key) },
       setGlobal: async () => {},
       close: async () => {},
     }),

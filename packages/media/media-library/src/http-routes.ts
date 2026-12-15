@@ -354,7 +354,7 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
       if (current?.hostPath !== target.hostPath || current.version !== target.version) {
         return new Response('Asset content unavailable', { status: 503 })
       }
-      if (notModified && etag !== undefined) {
+      if (notModified) {
         deps.authorizeTenant?.()
         return new Response(null, { status: 304, headers: securityHeaders({ 'cache-control': 'private, no-cache, must-revalidate', etag }) })
       }

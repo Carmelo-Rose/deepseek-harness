@@ -83,7 +83,7 @@ export interface Settings {
   environment: string
   port: number
   principal: string
-  policyCache?: { text: string, parsed: Policy }
+  policyCache?: { text: string; parsed: Policy }
 }
 
 /** @param settings - Deployment root. @param principal - Gateway account incarnation. @returns Private data directory. */

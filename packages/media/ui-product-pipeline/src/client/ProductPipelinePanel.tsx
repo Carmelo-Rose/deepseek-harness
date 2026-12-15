@@ -300,7 +300,7 @@ export function ProductPipelinePanel({
   const [originalRevision, setOriginalRevision] = useState(0)
   const pendingOriginalRefresh = useRef(new Set<string>())
   const [originalWarmup] = useState(() => new OriginalWarmup())
-  useEffect(() => () => originalWarmup.stop(), [originalWarmup])
+  useEffect(() => () =>{  originalWarmup.stop() }, [originalWarmup])
   const [originalGallery, setOriginalGallery] = useState<ProductOriginalGallery | null>(null)
   const closeOriginalPreview = useCallback(() => { setOriginalGallery(null) }, [])
   // Seeded with the opening folder so the dialog keeps its own initial focus.
@@ -435,7 +435,7 @@ export function ProductPipelinePanel({
         ? hasMoreAllCandidates
           ? onLoadMoreAllCandidates(searchNeedle).then((page) => {
             if (allLoaded.current !== requestKey || !page.length) return
-            setAllCandidates(current => {
+            setAllCandidates((current) => {
               const merged = new Map((current ?? []).map(candidate => [candidate.relativePath, candidate]))
               for (const candidate of page) merged.set(candidate.relativePath, candidate)
               return [...merged.values()]
@@ -616,7 +616,11 @@ export function ProductPipelinePanel({
   }
 
   /** One selectable product code; `fullPath` keeps its folders, for lists that span several. */
-  const candidateRow = ({ relativePath, hasPublishedOutput }: ProductPipelineCandidate, fullPath: boolean, warmOnReturn = false): ReactNode => {
+  const candidateRow = (
+    { relativePath, hasPublishedOutput }: ProductPipelineCandidate,
+    fullPath: boolean,
+    warmOnReturn = false,
+  ): ReactNode => {
     const code = fullPath ? relativePath : displayPath(relativePath)
     const radioId = `${groupName}-code-${encodeURIComponent(relativePath)}`
     const statusId = `${radioId}-status`
@@ -638,7 +642,8 @@ export function ProductPipelinePanel({
         {originalPreviewRoute !== null && <ProductOriginalThumbnail
           key={`${originalPreviewRoute}:${originalRevision}`}
           route={originalPreviewRoute} relativePath={relativePath} code={code} watch={watchOriginal}
-          disabled={saving || uploadBusy} pendingRefresh={pendingOriginalRefresh} warmup={originalWarmup} warmOnReturn={warmOnReturn} onOpen={setOriginalGallery} t={t}
+          disabled={saving || uploadBusy} pendingRefresh={pendingOriginalRefresh} warmup={originalWarmup}
+          warmOnReturn={warmOnReturn} onOpen={setOriginalGallery} t={t}
         />}
         <span className={css.codeText}>
           <label id={labelId} htmlFor={radioId} className={css.codePath}>{code}</label>

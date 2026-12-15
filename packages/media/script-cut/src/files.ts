@@ -38,7 +38,7 @@ export async function mediaResponse(request: Request, file: string, mime: string
   const etag = `W/"${digest}"`
   const cacheHeaders = { 'cache-control': 'private, no-cache, must-revalidate', etag }
   const condition = request.headers.get('if-none-match')
-  if (condition?.split(',').some(value => {
+  if (condition?.split(',').some((value) => {
     const candidate = value.trim()
     return candidate === '*' || candidate === etag || `W/${candidate}` === etag
   })) return new Response(null, { status: 304, headers: cacheHeaders })

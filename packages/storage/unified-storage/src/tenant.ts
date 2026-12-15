@@ -23,8 +23,8 @@ const ORIGINAL_MANIFEST_TTL_MS = 10_000
 const ORIGINAL_MANIFEST_MAX_ENTRIES = 128
 const ORIGINAL_MANIFEST_MAX_BYTES = 1024 * 1024
 
-interface OriginalManifestEntry { expires: number, json: string, bytes: number }
-interface OriginalManifestLoad { generation: object, promise: Promise<string> }
+interface OriginalManifestEntry { expires: number; json: string; bytes: number }
+interface OriginalManifestLoad { generation: object; promise: Promise<string> }
 
 /** Public and tenant readers use identical immutable snapshot paths. */
 export class Tenant implements UnifiedStorage {
@@ -36,13 +36,13 @@ export class Tenant implements UnifiedStorage {
   private readonly timer: NodeJS.Timeout
   private polling: Promise<void> | undefined
   private budget = 0
-  private completion: { id: string, success: boolean } | undefined
+  private completion: { id: string; success: boolean } | undefined
   private readonly stop = new AbortController()
   // A one-second burst buffer for validated public metadata only. Never retain private overlays.
-  private readonly recentPages = new Map<string, { expires: number, json: string, bytes: number }>()
+  private readonly recentPages = new Map<string, { expires: number; json: string; bytes: number }>()
   private recentBytes = 0
   // One immutable public snapshot per tenant. Never store private template names or counts.
-  private templateSnapshot: { key: string, json: string } | undefined
+  private templateSnapshot: { key: string; json: string } | undefined
   // Validated originals listings are on-demand, authorization-bound and bounded in memory.
   private readonly originalManifests = new Map<string, OriginalManifestEntry>()
   private readonly originalManifestLoads = new Map<string, OriginalManifestLoad>()
@@ -71,7 +71,7 @@ export class Tenant implements UnifiedStorage {
   }
 
   private async response(body: object, timeout: number, token: string): Promise<Response> {
-    const result = await fetch('http://127.0.0.1:' + this.settings.port + '/v1/tenant', {
+    const result = await fetch(`http://127.0.0.1:${this.settings.port}/v1/tenant`, {
       method: 'POST', redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ ...body, principal: this.settings.principal }),
@@ -89,7 +89,7 @@ export class Tenant implements UnifiedStorage {
       try {
         const report = await owner.report()
         reports[dataset] = { ...report, backup: report.backup && this.history?.ready(dataset) === true }
-      } catch (error) {
+      } catch (_error) {
         reports[dataset] = { count: null, status: 'failed', checkpoint: '', progress: 0, error: 'Dataset unavailable',
           verified: false, backup: false, rollbackReady: false }
       }
@@ -102,8 +102,10 @@ export class Tenant implements UnifiedStorage {
     const owner = this.owners.get(task.dataset)
     if (!owner) return
     grant(this.settings)
-    const accepted = await this.request({ op: 'accept', id: task.id }, 1500)
-    if (accepted !== true || this.stop.signal.aborted) return
+    const accepted = z.boolean().parse(await this.request({ op: 'accept', id: task.id }, 1500))
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- sync loop can abort between poll and claim.
+    if (this.stop.signal.aborted) return
+    if (!accepted) return
     try {
       if (task.action === 'switch') {
         const authority = grant(this.settings)
@@ -117,7 +119,7 @@ export class Tenant implements UnifiedStorage {
         if (!built) throw new Error('No tenant database is available to reindex')
       } else await owner.run(task.action, task.batchSize)
       this.completion = { id: task.id, success: true }
-    } catch (error) {
+    } catch (_error) {
       // The adapter owns recovery and reports its durable state on the next poll.
       this.completion = { id: task.id, success: false }
     }
@@ -294,7 +296,7 @@ export class Tenant implements UnifiedStorage {
     this.forgetOriginalManifest(key)
     while (this.originalManifests.size >= ORIGINAL_MANIFEST_MAX_ENTRIES
       || this.originalManifestBytes + bytes > ORIGINAL_MANIFEST_MAX_BYTES) {
-      const oldest = this.originalManifests.entries().next().value as [string, OriginalManifestEntry] | undefined
+      const oldest = this.originalManifests.entries().next().value
       if (!oldest) break
       this.forgetOriginalManifest(oldest[0])
     }
@@ -362,10 +364,9 @@ export class Tenant implements UnifiedStorage {
     const promise: Promise<string> = Promise.resolve().then(() => {
       if (this.stop.signal.aborted) throw new Error('Storage busy. Retry the request.')
       return load()
-    }).then(value => {
+    }).then((value) => {
       this.checkOriginalManifestGrant(root, stamp, credential)
       const json = JSON.stringify(value)
-      if (json === undefined) throw new Error('Original files loader did not return JSON')
       if (this.originalManifestLoads.get(key)?.generation === generation) this.rememberOriginalManifest(key, json)
       return json
     }).finally(() => {

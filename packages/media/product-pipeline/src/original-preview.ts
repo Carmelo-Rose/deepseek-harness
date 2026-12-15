@@ -64,7 +64,7 @@ async function originalsDirectoryIdentity(
     identities.push(fileIdentity(info))
     modified = info.mtimeMs
   }
-  return listing ? identities.join('/') + ':' + modified : identities.join('/')
+  return listing ? `${identities.join('/')}:${modified}` : identities.join('/')
 }
 
 class ChangedOriginals extends Error {}
@@ -193,13 +193,10 @@ export async function handleProductOriginalPreviewHttp(
       const refresh = /(?:^|,)\s*(?:no-cache|max-age=0)\s*(?:,|$)/iu.test(request.headers.get('cache-control') ?? '')
         || request.headers.get('pragma')?.toLowerCase() === 'no-cache'
       // A shared scan must survive cancellation of the first caller. Each waiter checks its own directory.
-      let scanned = false
-      const shared = await options?.storage?.originalFiles(directory, identity, () => {
-        scanned = true
-        return listOriginals(directory, directoryChanged)
-      }, refresh)
+      const shared = await options?.storage?.originalFiles(directory, identity, () =>
+        listOriginals(directory, directoryChanged), refresh)
       request.signal.throwIfAborted()
-      if (shared && !scanned && await directoryChanged()) return respond(NOT_FOUND, 404)
+      if (await directoryChanged()) return respond(NOT_FOUND, 404)
       const manifest = shared ?? await listOriginals(directory, directoryChanged, request.signal)
       return preview(JSON.stringify(manifest), 'application/json; charset=utf-8',
         options?.cacheImmutable === false ? PREVIEW_REVALIDATE : PREVIEW_NO_STORE)
@@ -235,7 +232,7 @@ export async function handleProductOriginalPreviewHttp(
         }
         // Network shares can report identical device and file numbers for different paths.
         const key = validatorKey
-        const load = async (signal: AbortSignal): Promise<{ bytes: Buffer, type: string }> => {
+        const load = async (signal: AbortSignal): Promise<{ bytes: Buffer; type: string }> => {
           const unchanged = async () => {
             const [current, pathInfo, changed] = await Promise.all([handle.stat(), lstat(absolute), directoryChanged()])
             return !changed && pathInfo.isFile() && fileIdentity(pathInfo) === fileIdentity(opened)
@@ -250,7 +247,7 @@ export async function handleProductOriginalPreviewHttp(
           }
           const bytes = await handle.readFile({ signal })
           if (!bytes.subarray(0, signature.length).equals(signature)) throw new InvalidOriginal()
-          let result: { bytes: Buffer, type: string }
+          let result: { bytes: Buffer; type: string }
           if (mode === 'display' && await displayFitsOriginal(bytes)) result = { bytes, type }
           else {
             try {

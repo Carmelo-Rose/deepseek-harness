@@ -24,14 +24,17 @@ export const publication = z.strictObject({
 export type Publication = z.infer<typeof publication>
 /** Queries and incremental scan batches run off the host event loop. */
 export type Work =
-  | { op: 'templates', file: string }
-  | { op: 'reindex', file: string }
-  | { op: 'directory', file: string, parent: string }
-  | { op: 'previews', dir: string, clear: boolean }
-  | { op: 'scan', source: Source, file: string, batchSize: number, incremental?: { from: string, branches: string[] } }
-  | { op: 'page', source: Source, file: string, version: string, scope: string, request: z.infer<typeof querySchema> }
+  | { op: 'templates'; file: string }
+  | { op: 'reindex'; file: string }
+  | { op: 'directory'; file: string; parent: string }
+  | { op: 'previews'; dir: string; clear: boolean }
+  | { op: 'scan'; source: Source; file: string; batchSize: number; incremental?: { from: string; branches: string[] } }
+  | { op: 'page'; source: Source; file: string; version: string; scope: string; request: z.infer<typeof querySchema> }
 
-const item = z.strictObject({ name: z.string(), relativePath: z.string(), mtimeMs: z.number(), size: z.number(), fileRevision: z.string().regex(/^[a-f0-9]{64}$/u).optional() })
+const item = z.strictObject({
+  name: z.string(), relativePath: z.string(), mtimeMs: z.number(), size: z.number(),
+  fileRevision: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
+})
 /** Validate records returning from Redis and worker messages. */
 export const pageSchema = z.strictObject({
   items: z.array(item), folders: z.array(item.pick({ name: true, relativePath: true })),
@@ -56,7 +59,7 @@ export function published(dir: string): Publication {
 /** Serial SQLite worker with a bounded queue and explicit shutdown. */
 export class CatalogWorker {
   private thread: Worker | undefined
-  private readonly queue = new Map<number, { resolve: (value: unknown) => void, reject: (error: Error) => void }>()
+  private readonly queue = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
   private serial = 0
   private closed = false
 
@@ -75,8 +78,8 @@ export class CatalogWorker {
       this.queue.clear()
     }
     thread.on('error', failed)
-    thread.on('exit', () => failed(new Error('Storage worker stopped')))
-    thread.on('message', (reply: { id: number, error?: string, result?: unknown }) => {
+    thread.on('exit', () =>{  failed(new Error('Storage worker stopped')) })
+    thread.on('message', (reply: { id: number; error?: string; result?: unknown }) => {
       const pending = this.queue.get(reply.id)
       this.queue.delete(reply.id)
       if (reply.error) pending?.reject(new Error(reply.error))

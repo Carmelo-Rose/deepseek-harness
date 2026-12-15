@@ -9,9 +9,10 @@ import type { ProductDeliverableFile } from './download.ts'
 
 const SCHEMA_VERSION = 1
 const directoryNames = ['主图', 'SKU', 'images']
-const entry = z.string().min(1).refine(value => {
+const entry = z.string().min(1).refine((value) => {
   const parts = value.split('/')
-  return (parts.length === 1 || directoryNames.includes(parts[0]!))
+  const head = parts[0]
+  return (parts.length === 1 || (head !== undefined && directoryNames.includes(head)))
     && parts.every(part => part !== '' && !part.startsWith('.') && !/[\\:\0]/u.test(part))
 })
 const manifest = z.strictObject({
@@ -54,7 +55,7 @@ export class PublishedSetIndex {
   constructor(private readonly storage: Pick<UnifiedStorage, 'outputIndexPath' | 'authorizeOutput'>) {
     this.db = new DatabaseSync(storage.outputIndexPath())
     try {
-      const version = this.db.prepare('PRAGMA user_version').get()!.user_version
+      const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
       if (version !== 0 && version !== SCHEMA_VERSION) throw new Error('Unknown product manifest version')
       this.db.exec(`CREATE TABLE IF NOT EXISTS outputs(folder TEXT PRIMARY KEY, revision TEXT, body TEXT) STRICT;
         PRAGMA user_version=${SCHEMA_VERSION}`)
@@ -89,7 +90,7 @@ export class PublishedSetIndex {
       for (const folder of previous.directories) {
         try {
           if (await stamp(path.join(root, folder.path)) !== folder.stamp) { valid = false; break }
-        } catch (error) {
+        } catch (_error) {
           valid = false
           break
         }
@@ -118,7 +119,7 @@ export class PublishedSetIndex {
       await this.loading.get(root)?.catch(() => undefined)
       this.db.prepare('DELETE FROM outputs WHERE folder=?').run(createHash('sha256').update(path.resolve(root)).digest('hex'))
       await this.list(root)
-    } catch (error) {
+    } catch (_error) {
       // Reconcile against the live tree on the next authorized read.
     }
   }

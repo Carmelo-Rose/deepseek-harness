@@ -53,12 +53,15 @@ export function domainProductJobsStore(domain: Domain<typeof productJobsDomain>)
     let end = keys.length
     while (cursor !== null && start < end) {
       const middle = Math.floor((start + end) / 2)
-      if (keys[middle]! <= cursor) start = middle + 1
+      const pivot = keys[middle]
+      if (pivot === undefined || pivot <= cursor) start = middle + 1
       else end = middle
     }
     const result: [string, unknown][] = []
     while (start < keys.length && result.length < limit) {
-      const key = keys[start++]!
+      const key = keys[start]
+      if (key === undefined) break
+      start += 1
       const value = records.get(key)
       if (value !== undefined) result.push([key, value])
     }
@@ -218,19 +221,20 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
     return (this.db.prepare('SELECT count(*) AS count FROM product_job_backup WHERE table_name = ?').get(table) as { count: number }).count
   }
 
-  async close(): Promise<void> {
-    if (this.closed) return
+  close(): Promise<void> {
+    if (this.closed) return Promise.resolve()
     this.closed = true
     this.db.close()
+    return Promise.resolve()
   }
 
   private jobTable(): KvTable<string, ProductJobRecord> {
-    const thisStore = this
+    const countJobs = () => this.count('jobs')
     return {
       get: key => this.get('jobs', key),
       entries: () => this.all('jobs')[Symbol.iterator](),
       keys: () => this.all('jobs').map(([key]) => key)[Symbol.iterator](),
-      get size() { return thisStore.count('jobs') },
+      get size() { return countJobs() },
       put: (key, value) => this.put('jobs', key, value),
       delete: key => this.delete('jobs', key),
       deleteMany: keys => this.deleteMany('jobs', keys),
@@ -239,12 +243,12 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
   }
 
   private classificationTable(): KvTable<string, CloudMainClassification> {
-    const thisStore = this
+    const countClassifications = () => this.count('classifications')
     return {
       get: key => this.get('classifications', key),
       entries: () => this.all('classifications')[Symbol.iterator](),
       keys: () => this.all('classifications').map(([key]) => key)[Symbol.iterator](),
-      get size() { return thisStore.count('classifications') },
+      get size() { return countClassifications() },
       put: (key, value) => this.put('classifications', key, value),
       delete: key => this.delete('classifications', key),
       deleteMany: keys => this.deleteMany('classifications', keys),
@@ -302,7 +306,10 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
     }))
   }
 
-  private updateClassification(key: string, fn: (current: CloudMainClassification) => CloudMainClassification): Promise<CloudMainClassification> {
+  private updateClassification(
+    key: string,
+    fn: (current: CloudMainClassification) => CloudMainClassification,
+  ): Promise<CloudMainClassification> {
     this.assertOpen()
     return Promise.resolve(this.transaction(() => {
       const current = this.get('classifications', key)

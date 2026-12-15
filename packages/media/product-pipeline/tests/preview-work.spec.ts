@@ -3,13 +3,19 @@ import { PreviewWork } from '../src/preview-work.ts'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => { resolve = done })
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+function voidDeferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
   return { promise, resolve }
 }
 
 it('shares a rendition without cancelling another waiter', async () => {
   const work = new PreviewWork()
-  const ready = deferred<void>()
+  const ready = voidDeferred()
   const result = deferred<number>()
   const first = new AbortController()
   const second = new AbortController()
@@ -34,8 +40,8 @@ it('shares a rendition without cancelling another waiter', async () => {
 
 it('limits active work, prioritizes display requests, and removes cancelled queued work', async () => {
   const work = new PreviewWork()
-  const blocked = deferred<void>()
-  const allStarted = deferred<void>()
+  const blocked = voidDeferred()
+  const allStarted = voidDeferred()
   const order: string[] = []
   let started = 0
   const signal = new AbortController().signal
@@ -57,7 +63,7 @@ it('limits active work, prioritizes display requests, and removes cancelled queu
 
 it('keeps a foreground slot while a strip still has queued thumbnails', async () => {
   const work = new PreviewWork(2)
-  const gate = deferred<void>()
+  const gate = voidDeferred()
   const signal = new AbortController().signal
   const order: string[] = []
   const first = work.run(undefined, 'first', 0, signal, async () => { await gate.promise })

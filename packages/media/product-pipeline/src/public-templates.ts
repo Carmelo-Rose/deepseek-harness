@@ -18,7 +18,9 @@ const data = z.strictObject({
   preview: z.string(), previews: z.array(z.string()), paidCount: z.number().int(), informationCount: z.number().int(),
   parameterPage: z.strictObject({
     width: z.number(), height: z.number(), alwaysPresent: z.boolean().optional(),
-    layout: z.strictObject({ left: z.number(), top: z.number(), width: z.number(), rowHeight: z.number(), fontSize: z.number() }).optional(),
+    layout: z.strictObject({
+      left: z.number(), top: z.number(), width: z.number(), rowHeight: z.number(), fontSize: z.number(),
+    }).optional(),
   }).optional(),
 })
 
@@ -68,7 +70,7 @@ export async function listIndexedTemplates(
   const rows = await storage.templates(root)
   if (rows === undefined) return listProductTemplates(root, reviewWorkflowId, imageUrl)
   if (reviewWorkflowId !== undefined) throw new Error('Template review requires a private directory')
-  return rows.map(raw => {
+  return rows.map((raw) => {
     const parsed = data.parse(raw)
     const register = (encoded: string) => {
       const ref = image.parse(JSON.parse(encoded))

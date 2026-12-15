@@ -94,8 +94,14 @@ export class ProductJobMigration {
 
   /** Read aggregate progress without exposing job records or private paths. */
   report(): {
-    count: number | null; status: string; checkpoint: string; progress: number; error: string | null
-    verified: boolean; backup: boolean; rollbackReady: boolean
+    count: number | null
+    status: string
+    checkpoint: string
+    progress: number
+    error: string | null
+    verified: boolean
+    backup: boolean
+    rollbackReady: boolean
   } {
     const state = this.state()
     return migrationReport(state, state.activeStore === 'legacy' ? this.legacy.count('jobs') : this.sqlite.count('jobs'))
@@ -250,7 +256,10 @@ export class ProductJobMigration {
         const first = left.page(name, cursor, TABLE_BATCH)
         const second = right.page(name, cursor, TABLE_BATCH)
         if (first.length !== second.length) return false
-        if (first.some(([key, value], index) => key !== second[index]?.[0] || !sameJson(value, second[index]?.[1]))) return false
+        if (first.some(([key, value], index) => {
+          const other = second[index]
+          return other === undefined || key !== other[0] || !sameJson(value, other[1])
+        })) return false
         if (first.length === 0) break
         cursor = first.at(-1)?.[0] ?? null
         if (first.length < TABLE_BATCH) break
@@ -267,7 +276,10 @@ export class ProductJobMigration {
         const expected = this.legacy.page(name, cursor, TABLE_BATCH)
         const saved = this.sqlite.pageBackup(name, cursor, TABLE_BATCH)
         if (expected.length !== saved.length) return false
-        if (expected.some(([key, value], index) => key !== saved[index]?.[0] || !sameJson(value, saved[index]?.[1]))) return false
+        if (expected.some(([key, value], index) => {
+          const other = saved[index]
+          return other === undefined || key !== other[0] || !sameJson(value, other[1])
+        })) return false
         if (expected.length === 0) break
         cursor = expected.at(-1)?.[0] ?? null
         if (expected.length < TABLE_BATCH) break

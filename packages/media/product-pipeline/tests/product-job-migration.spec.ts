@@ -58,7 +58,7 @@ async function fixture() {
   const migration = new ProductJobMigration(stateDomain, legacy, sqlite, {
     pauseWrites: async () => { paused = true },
     resumeWrites: () => { paused = false },
-    activate: async store => { activations.push(store) },
+    activate: async (store) => { activations.push(store) },
     hasActiveJobs: () => activeJobs,
   })
   return { root, ctx, legacy, sqlite, migration, get paused() { return paused }, activations,
@@ -80,7 +80,7 @@ async function reopen(root: string) {
   const migration = new ProductJobMigration(stateDomain, legacy, sqlite, {
     pauseWrites: async () => {},
     resumeWrites: () => {},
-    activate: async store => { activations.push(store) },
+    activate: async (store) => { activations.push(store) },
     hasActiveJobs: () => false,
   })
   return { ctx, legacy, sqlite, migration, activations }

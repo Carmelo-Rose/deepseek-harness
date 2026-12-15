@@ -352,7 +352,7 @@ export function ProductPipelineChip({
     for (const next of catalogs) {
       for (const candidate of next.candidates) merged.set(candidate.relativePath, candidate)
     }
-    return [...merged.values()].sort((left, right) => left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0)
+    return [...merged.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath))
   }, [])
 
   const loadMoreCandidates = useCallback(async (folder: string | null, query: string): Promise<void> => {
@@ -364,7 +364,7 @@ export function ProductPipelineChip({
     try {
       const next = await listing.current.listCandidates(false, folder ?? undefined, query, cursor)
       if (generation !== folderGeneration.current) return
-      setCatalog(previous => {
+      setCatalog((previous) => {
         if (previous !== current) return previous
         const merged = new Map((previous?.candidates ?? []).map(candidate => [candidate.relativePath, candidate]))
         for (const candidate of next.candidates) merged.set(candidate.relativePath, candidate)

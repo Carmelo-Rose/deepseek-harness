@@ -121,7 +121,9 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   const remoteOf = (): TypertRemoteNamespace<'productPipeline'> =>
     ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
 
-  const fetchRemote = async (browseFolder?: string, query?: string, cursor?: string, refresh = false): Promise<ProductPipelineListCandidatesValue> => {
+  const fetchRemote = async (
+    browseFolder?: string, query?: string, cursor?: string, refresh = false,
+  ): Promise<ProductPipelineListCandidatesValue> => {
     const remoteProductPipeline = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
     const response = await remoteProductPipeline.listCandidates({
       ...(refresh ? { refresh: true } : {}),
@@ -166,7 +168,9 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     }
   }
 
-  const listCandidates = async (force = false, browseFolder?: string, query?: string, cursor?: string): Promise<ProductPipelineListCandidatesValue> => {
+  const listCandidates = async (
+    force = false, browseFolder?: string, query?: string, cursor?: string,
+  ): Promise<ProductPipelineListCandidatesValue> => {
     if (cursor !== undefined) return await fetchRemote(browseFolder, query, cursor)
     const key = `${browseFolder ?? ''}\0${query ?? ''}`
     const previous = cached.get(key)

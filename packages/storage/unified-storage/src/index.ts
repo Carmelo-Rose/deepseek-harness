@@ -54,8 +54,8 @@ export interface BrowseRequest extends ProductRequest {
 /** Directory metadata conveys no authority to open the listed files. */
 export interface BrowsePage {
   cursorExpired?: boolean
-  folders: { name: string, relativePath: string }[]
-  items: { name: string, relativePath: string, mtimeMs: number, size: number, fileRevision?: string | undefined }[]
+  folders: { name: string; relativePath: string }[]
+  items: { name: string; relativePath: string; mtimeMs: number; size: number; fileRevision?: string | undefined }[]
   total: number
   nextCursor?: string
 }
@@ -76,8 +76,11 @@ export interface UnifiedStorage {
   products(root: string, request: ProductRequest): Promise<ProductPage | undefined>
   /** @param root - Configured root. @param request - Folder and filters. @returns Public page or undefined for a private root. */
   browse(root: string, request: BrowseRequest): Promise<BrowsePage | undefined>
-  /** @param root - Authorized browse root. @param relativePath - Checked child path. @returns Ordered directory entries, or undefined for a private source. */
-  directory(root: string, relativePath: string): Promise<{ name: string, kind: 'directory' | 'file' }[] | undefined>
+  /**
+   * @param root - Authorized browse root. @param relativePath - Checked child path.
+   * @returns Ordered directory entries, or undefined for a private source.
+   */
+  directory(root: string, relativePath: string): Promise<{ name: string; kind: 'directory' | 'file' }[] | undefined>
   /**
    * @param root - Absolute originals directory under an authorized product, media or browse source.
    * @param identity - Current directory identity/version, including the directory path and modification stamp.
@@ -86,10 +89,18 @@ export interface UnifiedStorage {
    * @returns Cached manifest, or undefined for an authorized private root without calling `load`.
    * @throws {Error} when authorization is unavailable or changes, or when `load` fails.
    */
-  originalFiles(root: string, identity: string, load: () => Promise<OriginalFilesManifest>, refresh?: boolean): Promise<OriginalFilesManifest | undefined>
+  originalFiles(
+    root: string,
+    identity: string,
+    load: () => Promise<OriginalFilesManifest>,
+    refresh?: boolean,
+  ): Promise<OriginalFilesManifest | undefined>
   /** Forget this directory's manifests after detecting a changed file. @param root - Absolute originals directory. */
   invalidateOriginalFiles?(root: string): void
-  /** @param dataset - Tenant dataset. @param version - Committed revision. @param request - JSON query. @param load - Authoritative read. @returns JSON page. */
+  /**
+   * @param dataset - Tenant dataset. @param version - Committed revision. @param request - JSON query.
+   * @param load - Authoritative read. @returns JSON page.
+   */
   cached<T>(dataset: Dataset, version: string, request: unknown, load: () => Promise<T>): Promise<T>
   /** @returns Path of the tenant's derived product-output index. */
   outputIndexPath(): string

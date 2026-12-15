@@ -32,7 +32,10 @@ export class PreviewWork {
     load: (signal: AbortSignal) => Promise<T>): Promise<T> {
     signal.throwIfAborted()
     let entries = this.scopes.get(scope)
-    if (!entries) this.scopes.set(scope, entries = new Map())
+    if (!entries) {
+      entries = new Map<string, Work<unknown>>()
+      this.scopes.set(scope, entries)
+    }
     let work = entries.get(key) as Work<T> | undefined
     if (!work || work.controller.signal.aborted) {
       const controller = new AbortController()
@@ -42,7 +45,8 @@ export class PreviewWork {
           const index = this.queue.indexOf(queued)
           if (index < 0) return
           this.queue.splice(index, 1)
-          reject(controller.signal.reason)
+          const reason: unknown = controller.signal.reason
+          reject(reason instanceof Error ? reason : new Error('Preview work aborted', { cause: reason }))
         }
         const start = () => {
           controller.signal.removeEventListener('abort', cancelQueued)
