@@ -1078,11 +1078,11 @@ export class ProductPipeline extends Service {
           try {
             this.jobProviderContext = bridgeCtx
             const jobs = await this.openProductJobs()
-            const registration = bridgeCtx.effect(() => {
-              bridgeCtx.jobs.registerExternalProvider('product-set', jobs)
-            }, 'productPipeline.externalJobs')
-            // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
-            this.jobProviderDisposer = registration
+            const registration = bridgeCtx.effect(
+              () => bridgeCtx.jobs.registerExternalProvider('product-set', jobs),
+              'productPipeline.externalJobs',
+            )
+            this.jobProviderDisposer = () => { void registration() }
             this.productJobsProvider = jobs
             await jobs.reconnect()
           } catch (error: unknown) {
@@ -2297,14 +2297,12 @@ export class ProductPipeline extends Service {
     oldRegistration?.()
     let nextRegistration: (() => void) | undefined
     try {
-      // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
-      const registered = context.effect(() => {
-        context.jobs.registerExternalProvider('product-set', next)
-      }, `productPipeline.externalJobs.${storeName}.${++this.jobProviderRevision}`)
-      // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
-      nextRegistration = registered
-      // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
-      this.jobProviderDisposer = registered
+      const registered = context.effect(
+        () => context.jobs.registerExternalProvider('product-set', next),
+        `productPipeline.externalJobs.${storeName}.${++this.jobProviderRevision}`,
+      )
+      nextRegistration = () => { void registered() }
+      this.jobProviderDisposer = nextRegistration
       this.productJobsProvider = next
       this.jobsReady = Promise.resolve(next)
       await next.reconnect()
@@ -2314,10 +2312,11 @@ export class ProductPipeline extends Service {
       nextRegistration?.()
       await next.detach()
       if (previous !== undefined) {
-        // oxlint-disable-next-line typescript/no-misused-promises -- Cordis effect identity must outlive async provider reconnect.
-        this.jobProviderDisposer = context.effect(() => {
-          context.jobs.registerExternalProvider('product-set', previous)
-        }, `productPipeline.externalJobs.restore.${++this.jobProviderRevision}`)
+        const restored = context.effect(
+          () => context.jobs.registerExternalProvider('product-set', previous),
+          `productPipeline.externalJobs.restore.${++this.jobProviderRevision}`,
+        )
+        this.jobProviderDisposer = () => { void restored() }
         this.productJobsProvider = previous
         this.jobsReady = Promise.resolve(previous)
         await previous.reconnect()

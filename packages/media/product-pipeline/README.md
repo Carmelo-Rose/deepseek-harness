@@ -199,8 +199,9 @@ Paid photograph slots marked `person: true` include the skin-texture instruction
 
 Automatically detected hat detail crops are classified by part and placed left-to-right, top-to-bottom as brim, front decoration, rear strap, and crown; the banner reuses the crown. This uses the frozen `angleVision*` endpoint, credentials, confidence threshold and timeout, plus `cloudMainSourceVisionMaxTokens` and the cloud reference image settings. Each candidate adds one logged vision request. Missing or unreliable parts fail only the detail page and require suitable originals or explicit `x_1`–`x_4` names. Named `x_N` shots keep numeric order, use the first four, and bypass part classification. When no automatic crops exist, whole-product fallback remains available.
 
-<a id="model-experience"></a>
 With indexed business folders and flat output, one directory listing supplies publication status for the page. The tenant rechecks output access and keeps publication status out of public catalog entries.
+
+<a id="model-experience"></a>
 
 ## Model Experience
 

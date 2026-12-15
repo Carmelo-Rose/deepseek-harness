@@ -7,7 +7,7 @@ kind: "package-reference"
 
 [English](README.md) | 中文
 
-## 摘要
+## 概述
 
 公共实例发布只读 SQLite 目录，统一连接 Redis。租户实例为素材库和[商品套图](../../media/product-pipeline/README.zh.md)挂载 `ctx.storage.form('query')` 和 `ctx.unifiedStorage`。两者都需显式启用。配置步骤见[部署指南](../../../docs/user/unified-storage.zh.md)。
 
@@ -17,6 +17,7 @@ kind: "package-reference"
 - [实现方式](#understand-the-implementation)
 - [模型体验](#model-experience)
 - [已知限制和后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
 
 <a id="use-this-package"></a>
 
@@ -56,10 +57,29 @@ const page = await ctx.get('unifiedStorage')?.products(config.sourceRoot, { quer
 
 ## 模型体验
 
-插件不注册工具、提示词、会话事件或模型消息。
+无模型可见效果：服务只发布目录并提供主机侧查询，不注册工具、提示词、会话事件或模型消息。
+
+#### KV 缓存影响
+
+与实时请求无关：目录发布和租户查询页留在主机侧，不会进入提供方请求前缀。
 
 <a id="known-limitations-and-deferred-work"></a>
 
 ## 已知限制和后续工作
 
-每台服务机只运行一个发布实例，每个账号只有一个可信写入进程。部署方负责文件系统隔离。缓存按估算字节记账，每条记录计入固定额外开销。概览展示最近一次公共查询的耗时和当前进程的计数。容量规划、故障恢复和生产切换仍需单独实测。
+以下限制说明本包无法代劳的职责，属于当前约束，不是待办清单。
+
+- **每个账号只运行一个发布实例** — 部署方须保证文件系统隔离，且只有一处可信写入进程。
+- **缓存按估算记账且以进程为界** — 每条记录含固定额外开销，Redis 统计不含进程内命中，概览耗时计数不是基准测试结果。
+- **切换证据不在本包内** — 容量规划、故障恢复和生产迁移需要单独的运维验证。
+
+<a id="dev-note"></a>
+
+### 开发备注
+
+<details>
+<summary>维护者工作上下文 — 点击展开</summary>
+
+无。
+
+</details>

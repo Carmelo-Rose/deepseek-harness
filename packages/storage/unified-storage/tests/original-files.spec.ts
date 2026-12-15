@@ -88,7 +88,6 @@ it('rejects an in-flight listing and later cache reads after its grant is revoke
   // oxlint-disable-next-line typescript/unbound-method -- withTenant is a local test helper, not an extracted method reference.
   await withTenant(async ({ tenant, directory, setGrant: grantWriter }) => {
     const gate = deferred<OriginalFilesManifest>()
-    // oxlint-disable-next-line typescript/unbound-method -- vi.fn wraps the loader without invoking it unbound.
     const load = vi.fn(() => gate.promise)
     const pending = tenant.originalFiles(directory, 'dir:1', load)
     await Promise.resolve()

@@ -225,8 +225,9 @@ These pages place the atoms in the client stack and the design system.
 
 `MarkdownDelegate.getTriggerProps` receives explicit file, URL, or original-image targets and returns gesture props. File paths and line numbers are carried by callbacks. File mentions can supply `contextMenuProps`; `ImageLightbox.contextMenuProps` delegates the original image gesture. An image menu owns Escape and Tab while it holds focus, returning to the preview before closing it.
 
-<a id="model-experience"></a>
 `useVideoPoster` chooses a cover size from the visible card and display density. Concurrent cards share a request. The in-memory cache keeps immutable covers and versioned personal covers scoped to the authorized library instance. Other requests follow the server’s HTTP validation policy.
+
+<a id="model-experience"></a>
 
 ## Model Experience
 

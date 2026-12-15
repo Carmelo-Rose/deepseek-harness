@@ -17,6 +17,7 @@ The public profile publishes immutable SQLite catalogs and owns the Redis connec
 - [Understand the implementation](#understand-the-implementation)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
 
 ## Use this package
 
@@ -48,10 +49,33 @@ A products source can restrict indexing to `productFolders`, a nonempty list of 
 
 Each tenant retains at most one validated public template catalog of up to 1 MiB in memory. Every lookup checks the permission revision and published generation. Labels and usage counts are added outside this cache.
 
+<a id="model-experience"></a>
+
 ## Model Experience
 
-No tools, prompts, session events or model messages are registered.
+None, as the service publishes catalogs and serves host-side queries without registering tools, prompts, session events, or model messages.
+
+#### KV Cache effect
+
+Independent of live requests: catalog publication and tenant query pages stay on the host and never enter a provider request prefix.
 
 ## Known Limitations and Deferred Work
 
-One publisher and one trusted writer process per account are required. Filesystem isolation is a deployment responsibility. The cache tracks estimated bytes including a fixed allowance for each entry. The overview reports the latest public query latency and process-local counters. These are not benchmark results. Capacity planning, crash recovery and production cutover require separate evidence.
+<a id="known-limitations-and-deferred-work"></a>
+
+These limits define what the package cannot do. They are current package constraints, not a task backlog.
+
+- **One publisher per account** — each deployment runs one trusted writer process; filesystem isolation is a deployment responsibility.
+- **Caches are estimated and process-local** — entry accounting includes a fixed allowance per row, Redis statistics exclude in-process hits, and overview latency counters are not benchmark results.
+- **Cutover evidence stays outside this package** — capacity planning, crash recovery, and production migration require separate operational validation.
+
+<a id="dev-note"></a>
+
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+None.
+
+</details>

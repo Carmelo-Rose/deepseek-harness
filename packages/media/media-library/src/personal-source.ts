@@ -393,7 +393,9 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   list(query: MediaListQuery = {}): Promise<MediaListResult> {
     this.authorize?.()
     this.assertOperational?.()
-    if (this.sqlite?.isActive === true) return this.sqlite.list(query, this.config.maxPageSize, this.config.defaultPageSize)
+    if (this.sqlite?.isActive === true) {
+      return Promise.resolve(this.sqlite.list(query, this.config.maxPageSize, this.config.defaultPageSize))
+    }
     const allItems = [...this.assets.values()]
     const counts = this.computeCounts(allItems)
     const search = query.query?.trim().toLowerCase() ?? ''
@@ -809,14 +811,16 @@ export class PersonalLibrarySource implements MediaLibrarySource {
       })
       throw new Error('media-library: media changed after verification; verify again before switching')
     }
-    await this.cutover?.begin()
+    const cutover = this.cutover
+    if (!cutover) throw new Error('media-library: cutover coordinator is unavailable')
+    await cutover.begin()
     try {
       sqlite.setActive(true, { ...state, status: 'active', checkpoint: 'active', error: null })
     } catch (error) {
-      await this.cutover.rollback()
+      await cutover.rollback()
       throw error
     }
-    await this.cutover?.complete()
+    await cutover.complete()
     await this.load()
   }
 
