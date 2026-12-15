@@ -18,6 +18,7 @@ type Draft = ReturnType<typeof createRemakeDraft>
 export interface RemakeEntryActions {
   select: Draft['select']
   backToGeneration: Draft['backToGeneration']
+  reopenStudio: () => void
   exit: Draft['exit']
   setPlaceholder: Draft['setPlaceholder']
   hooks: { remake: Draft['state'] }
@@ -72,7 +73,7 @@ export function VideoRemakeMenu({ label, expanded, onToggle, onClose, onReturn, 
  * @param props - scoped mode actions and the shared composer state.
  * @returns The focused chip for the remake draft.
  */
-export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exit, setPlaceholder, t }:
+export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exit, reopenStudio, setPlaceholder, t }:
   PropsRuntime<'conversation.input.left'> & PropsLocale<'videoRemake'> & InjectFace<RemakeEntryActions>) {
   const [open, setOpen] = useState<'mode' | 'submode' | null>(null)
   const draft = useRemake(value => value)
@@ -87,6 +88,7 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exi
       onSelect={(id) => {
         setOpen(null)
         if (id === 'generation') backToGeneration()
+        else if (id === 'remake') reopenStudio()
       }}
       anchor={<ModeChip.Segment kind="identity" label={t('title')} expanded={open === 'mode' && !busy}
         icon={<IconRefreshOutlineRegular size={14} />} disabled={busy}

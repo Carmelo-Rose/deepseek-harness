@@ -139,7 +139,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
     dispose: () => Promise<void>
     pickVideo: (asset: RemakeLibraryAsset) => Promise<void>
   }>()
-  let returningToGeneration = false
+  let returningToRemakeComposer = false
   let wasInStudio = false
 
   const closeStudio = (): void => {
@@ -172,14 +172,14 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
       wasInStudio = false
       const leftSessionId = studioSession.getSnapshot()
       studioSession.set(null)
-      if (leftSessionId !== null && !returningToGeneration) {
+      if (leftSessionId !== null && !returningToRemakeComposer) {
         const controller = drafts.get(leftSessionId)?.draft
         if (controller !== undefined && controller.state.getSnapshot().active && !controller.state.getSnapshot().submitting) {
           controller.clearAll()
           controller.exit()
         }
       }
-      returningToGeneration = false
+      returningToRemakeComposer = false
     }
     unsubLayout = layout.panelInfo.subscribe(checkPanel)
     checkPanel()
@@ -239,15 +239,12 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         .map(item => item.file)
       controller.replace(role, remaining)
     }
-    const backToGenerationFromStudio = (): void => {
-      returningToGeneration = true
+    const backToRemakeComposer = (): void => {
+      returningToRemakeComposer = true
       try {
-        controller.clearAll()
-        controller.backToGeneration()
-        if (controller.state.getSnapshot().active) controller.exit()
         closeStudio()
       } finally {
-        returningToGeneration = false
+        returningToRemakeComposer = false
       }
     }
     return {
@@ -263,7 +260,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
       getNotes: controller.getNotes,
       setNotes: controller.setNotes,
       submit: controller.submit,
-      backToGeneration: backToGenerationFromStudio,
+      backToRemakeComposer,
       exit: controller.exit,
       pickVideo,
       pickImage,
@@ -334,6 +331,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         select,
         backToGeneration,
         exit,
+        reopenStudio: () => { if (state.getSnapshot().active) openStudio(sessionId) },
         setPlaceholder,
         hooks: { remake: state },
       }

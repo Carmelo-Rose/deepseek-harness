@@ -67,7 +67,7 @@ export interface RemakeStudioSessionFace {
   readonly getNotes: () => string
   readonly setNotes: (text: string) => void
   readonly submit: (notes: string) => Promise<SubmitOutcome>
-  readonly backToGeneration: () => void
+  readonly backToRemakeComposer: () => void
   readonly exit: () => void
   readonly pickVideo: (asset: RemakeLibraryAsset) => Promise<void>
   readonly pickImage: (asset: RemakeLibraryAsset) => Promise<void>
@@ -640,7 +640,7 @@ export function RemakeStudioPanel({
             className={css.backPill}
             aria-label={t('studioBack')}
             onClick={() => {
-              if (sessionFace !== undefined) sessionFace.backToGeneration()
+              if (sessionFace !== undefined) sessionFace.backToRemakeComposer()
               else closeStudio()
             }}
           >
