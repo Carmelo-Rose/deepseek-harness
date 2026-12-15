@@ -249,7 +249,7 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
     if (previewTimerRef.current !== undefined) clearTimeout(previewTimerRef.current)
     previewTimerRef.current = setTimeout(() => {
       previewTimerRef.current = undefined
-      if (hoverBlockedRef.current || previewDisabled) return
+      if (hoverBlockedRef.current) return
       claimVideoPreview(previewOwnerRef.current, stopHoverPreview)
       previewMountedRef.current = true
       setPreviewMounted(true)
@@ -381,7 +381,7 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
                     setMeasuredDuration(e.currentTarget.duration)
                   }
                 }}
-                onPlaying={() => setPreviewFrameReady(true)}
+                onPlaying={() => { setPreviewFrameReady(true) }}
                 className={clsx(css.videoPreview, previewFrameReady && css.videoPreviewReady, shouldCover && css.thumbCover)}
               />
             )}

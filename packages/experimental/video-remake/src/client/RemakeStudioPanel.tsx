@@ -267,12 +267,18 @@ function StudioWallCard({
     if (!preview || video === null) return
     let active = true
     const reveal = (): void => { if (active) setPlaying(true) }
-    const frame = video.requestVideoFrameCallback?.(reveal)
+    const requestFrame = Reflect.get(video, 'requestVideoFrameCallback')
+    const frame = typeof requestFrame === 'function'
+      ? Reflect.apply(requestFrame, video, [reveal])
+      : undefined
     if (frame === undefined) video.addEventListener('playing', reveal, { once: true })
     void video.play().catch(() => { /* Leave the still visible if autoplay is blocked. */ })
     return () => {
       active = false
-      if (frame !== undefined) video.cancelVideoFrameCallback(frame)
+      if (frame !== undefined) {
+        const cancelFrame = Reflect.get(video, 'cancelVideoFrameCallback')
+        if (typeof cancelFrame === 'function') Reflect.apply(cancelFrame, video, [frame])
+      }
       video.removeEventListener('playing', reveal)
       video.pause()
       if (!fallback) {

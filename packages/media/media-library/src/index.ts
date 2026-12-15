@@ -173,7 +173,7 @@ export class MediaLibraryService extends TypertRemoteService {
       this.sourcesMap.set(root.id, src)
     }
 
-    void this.prewarmExistingVideoThumbs().catch((error) => {
+    void this.prewarmExistingVideoThumbs().catch((error: unknown) => {
       // Startup warming is optional and must not become an unhandled rejection.
       if (!this.lifecycle.signal.aborted) void error
     })

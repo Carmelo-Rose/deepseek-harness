@@ -184,7 +184,7 @@ export class MediaThumbCache {
   }
 
   private promoteVideoJob(key: string): void {
-    const index = this.videoQueue.findIndex((job) => job.key === key)
+    const index = this.videoQueue.findIndex(job => job.key === key)
     if (index <= 0) return
     const [job] = this.videoQueue.splice(index, 1)
     if (job !== undefined) this.videoQueue.unshift(job)
