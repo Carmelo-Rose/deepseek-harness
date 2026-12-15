@@ -28,9 +28,20 @@ import {
   resolveMediaLibraryConfig,
   type MediaSourceId,
 } from '../src/index.ts'
+import { mediaLibraryCutoverDomainSpec } from '../src/cutover-spec.ts'
 import { MediaLibrarySqliteStore } from '../src/sqlite-store.ts'
 import type { MediaAssetId, MediaAssetRecord } from '../src/types.ts'
 import { handleContentRequest, handleUploadRequest, handleZipRequest } from '../src/http-routes.ts'
+
+async function migrationCutover(ctx: Context) {
+  const control = await ctx.storage.domain.open(mediaLibraryCutoverDomainSpec)
+  return {
+    begin: async () => { await control.global.set({ mode: 'switching' }) },
+    complete: async () => { await control.global.set({ mode: 'sqlite' }) },
+    rollback: async () => { await control.global.set({ mode: 'legacy' }) },
+    mode: () => control.global.get().mode,
+  }
+}
 
 function migrationImageRef(id: string): ImageAttachmentRef {
   return {
@@ -323,7 +334,8 @@ describe('@deepseek-ai/dsh-media-library', () => {
       if (first === undefined || second === undefined) throw new Error('Expected both migration fixtures')
 
       sqlite = new MediaLibrarySqliteStore(path.join(tmpDir, 'media-migration.sqlite'))
-      const migrating = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite)
+      const cutover = await migrationCutover(ctx)
+      const migrating = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite, undefined, undefined, cutover)
       await migrating.load()
       await migrating.runMigration('start', 1)
       await migrating.update({ id: first.item.id, note: 'updated during copy' })
@@ -334,6 +346,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       await migrating.runMigration('verify', 10)
       expect(sqlite.isActive).toBe(false)
       await migrating.runMigration('switch', 10)
+      expect(cutover.mode()).toBe('sqlite')
       expect(sqlite.isActive).toBe(true)
 
       const active = await migrating.list({ query: 'updated during copy' })
@@ -341,6 +354,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       expect(active.items[0]?.note).toBe('updated during copy')
       await migrating.update({ id: first.item.id, note: 'latest value' })
       await migrating.runMigration('rollback', 10)
+      expect(cutover.mode()).toBe('legacy')
       expect(sqlite.isActive).toBe(false)
       const restored = await migrating.list({ query: 'latest value' })
       expect(restored.total).toBe(1)
@@ -379,7 +393,8 @@ describe('@deepseek-ai/dsh-media-library', () => {
       }, 'explicit')
       if (first === undefined || second === undefined) throw new Error('Expected both restart fixtures')
 
-      const migrating = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite)
+      const cutover = await migrationCutover(ctx)
+      const migrating = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite, undefined, undefined, cutover)
       await migrating.load()
       const writeBatch = sqlite.putAssetBatch.bind(sqlite)
       let interrupted = false
@@ -400,7 +415,8 @@ describe('@deepseek-ai/dsh-media-library', () => {
       ctx = resumedContext.ctx
       domain = resumedContext.domain
       sqlite = new MediaLibrarySqliteStore(sqliteFile)
-      const resumed = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite)
+      const resumedCutover = await migrationCutover(ctx)
+      const resumed = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite, undefined, undefined, resumedCutover)
       await resumed.load()
       for (let attempt = 0; attempt < 5 && sqlite.migrationState().status !== 'ready'; attempt++) {
         await resumed.runMigration('resume', 1)
@@ -411,6 +427,7 @@ describe('@deepseek-ai/dsh-media-library', () => {
       expect(await resumed.migrationReport()).toMatchObject({ status: 'verified', verified: true, backup: true })
       expect(await resumed.matchesSqliteSnapshot()).toBe(true)
       await resumed.runMigration('switch', 10)
+      expect(resumedCutover.mode()).toBe('sqlite')
       expect(sqlite.isActive).toBe(true)
       expect(await resumed.list({ query: 'changed while copying' })).toMatchObject({ total: 1 })
 
@@ -440,11 +457,14 @@ describe('@deepseek-ai/dsh-media-library', () => {
       ctx = activeContext.ctx
       domain = activeContext.domain
       sqlite = new MediaLibrarySqliteStore(sqliteFile, false, true)
-      const afterRestart = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite)
+      const activeCutover = await migrationCutover(ctx)
+      expect(activeCutover.mode()).toBe('sqlite')
+      const afterRestart = new PersonalLibrarySource(domain, resolveMediaLibraryConfig(), sqlite, undefined, undefined, activeCutover)
       await afterRestart.load()
       expect(sqlite.isActive).toBe(true)
       expect(await afterRestart.list({ query: 'latest after cutover' })).toMatchObject({ total: 1 })
       await afterRestart.runMigration('rollback', 10)
+      expect(activeCutover.mode()).toBe('legacy')
       expect(await afterRestart.migrationReport()).toMatchObject({ status: 'rolled-back', progress: 100, verified: false, rollbackReady: false })
       expect(sqlite.isActive).toBe(false)
       expect(await afterRestart.matchesSqliteSnapshot()).toBe(true)
