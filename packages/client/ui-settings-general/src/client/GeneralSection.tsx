@@ -11,10 +11,10 @@ export type GeneralSectionComponentProps =
  * @param props - composed slot props (contract/slots.ts).
  * @returns the section element tree.
  */
-export function GeneralSection({ renderSlot }: GeneralSectionComponentProps) {
+export function GeneralSection({ renderSlot, close }: GeneralSectionComponentProps) {
   return (
     <div className={css.section}>
-      {renderSlot('settings.general.item', {})}
+      {renderSlot('settings.general.item', { closeSettings: close })}
     </div>
   )
 }
