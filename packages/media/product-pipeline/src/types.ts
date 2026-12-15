@@ -47,7 +47,7 @@ export interface ProductParameterHistory {
 /** Select one product's history or list confirmations within a brand folder. */
 export interface ProductParameterHistoryRequest {
   readonly relativePath?: string
-  /** First-level folder under sourceRoot; omitted lists the current source root. */
+  /** First-level brand folder or operations root label. An unfiltered listing covers sourceRoot. */
   readonly brandFolder?: string
 }
 

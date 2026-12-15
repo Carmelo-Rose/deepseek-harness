@@ -47,6 +47,26 @@ it('retains changed confirmations across restarts, isolates products and records
   expect(await next.productPipeline.parameterHistory({})).toHaveLength(2)
 })
 
+it('reads and saves flat operations folders independently of the brand source', async () => {
+  const root = await workspace()
+  const brandFolder = '【商品套图-原图-运营】'
+  const operations = join(root, brandFolder)
+  const relativePath = `${brandFolder}/sku-1`
+  await mkdir(join(operations, 'sku-1'), { recursive: true })
+  const ctx = await bootProductStorage(root, { browseRoots: [operations] })
+  contexts.push(ctx)
+  const service = ctx.productPipeline
+  expect(await service.parameterHistory({ relativePath, brandFolder })).toEqual([])
+  await service.saveParameters({ relativePath: 'sku-1', parameters: EMPTY_PRODUCT_PARAMETERS })
+  const version = await service.saveParameters({ relativePath, parameters: { ...EMPTY_PRODUCT_PARAMETERS, code: 'OPS' } })
+  const rows = [{ relativePath, versions: [version] }]
+  expect(await service.parameterHistory({ relativePath })).toEqual(rows)
+  expect(await service.parameterHistory({ brandFolder })).toEqual(rows)
+  expect((await service.parameterHistory({})).map(row => row.relativePath)).toEqual(['sku-1'])
+  await expect(service.parameterHistory({ relativePath, brandFolder: 'sku-1' })).rejects.toThrow('outside')
+  await expect(service.saveParameters({ relativePath: `${brandFolder}/..`, parameters: EMPTY_PRODUCT_PARAMETERS })).rejects.toThrow()
+})
+
 it('serializes overlapping identical confirmations without losing a later change', async () => {
   const ctx = await boot(await workspace())
   const parameters = { ...EMPTY_PRODUCT_PARAMETERS, code: 'A' }
