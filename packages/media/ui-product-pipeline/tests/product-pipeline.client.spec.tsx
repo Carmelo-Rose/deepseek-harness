@@ -1688,6 +1688,21 @@ it('omits a disabled parameter page from the draft while saving and retaining it
   expect(screen.getByLabelText<HTMLTextAreaElement>('商品材质').value).toBe('棉')
 })
 
+it('limits parameter loading and reuse to the operations root', async () => {
+  const brandFolder = '【商品套图-原图-运营】'
+  const relativePath = `${brandFolder}/62610245围巾`
+  const catalog = { browseFolders: [], browseRootLabels: [brandFolder], candidates: [] }
+  const parameterHistory = vi.fn(async () => [])
+  renderChip({ seed: { ...parameterSeed, relativePath }, listTemplates: async () => PARAMETER_TEMPLATES,
+    getCachedCandidates: () => catalog, listCandidates: async () => catalog, parameterHistory })
+  await openParameterEditor()
+  const reuse = screen.getByRole('button', { name: '复用其他货号' })
+  await waitFor(() => { expect(reuse.hasAttribute('disabled')).toBe(false) })
+  expect(parameterHistory).toHaveBeenCalledWith({ relativePath, brandFolder })
+  fireEvent.click(reuse)
+  await waitFor(() => { expect(parameterHistory).toHaveBeenCalledWith({ brandFolder }) })
+})
+
 it('requests copy history for the selected brand and clears the selected product when browsing another brand', async () => {
   const relativePath = '型麦-得物-品牌/原图/123'
   const catalog: ProductPipelineListCandidatesValue = {
