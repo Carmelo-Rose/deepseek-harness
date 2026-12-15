@@ -12,7 +12,7 @@ import { SessionInputShell } from '../../ui-conversation/src/client/input/facade
 import { ComposerToolFocusRegistry } from '../../ui-conversation/src/client/composer/tool-focus.ts'
 import { apply } from '../src/client/index.ts'
 import { InventoryCommandCard, type InventoryActivityInjected } from '../src/client/ActivityCard.tsx'
-import { WorkbookPicker, type InventoryChipInjected } from '../src/client/Chip.tsx'
+import { InventoryChip, WorkbookPicker, type InventoryChipInjected } from '../src/client/Chip.tsx'
 import { InventoryWorkbookError, type InventoryRunResult } from '../src/client/protocol.ts'
 import { readInventoryCommand } from '../src/command.ts'
 import { INVENTORY_TOOL_ID } from '../src/client/constants.ts'
@@ -28,7 +28,8 @@ function mount() {
   const disposers: Array<() => void> = []
   const focus = new ComposerToolFocusRegistry()
   let source: InputTriggerSource | undefined
-  const entries: Array<{ name: string; inject: (id: typeof sid) => unknown }> = []
+  const entries: Array<{ name: string; focusedOnly?: true; inject: (id: typeof sid) => unknown }> = []
+  const claims: Array<(sessionId: SessionId, files: readonly File[]) => boolean> = []
   const shell = new SessionInputShell({
     actx: {} as never,
     commandAttachments: { serialize: async () => [], release: () => {}, unsupportedNotice: () => '' },
@@ -39,11 +40,15 @@ function mount() {
   }))
   const drafts = new Map<string, File>()
   const released: string[] = []
+  const list = createSnapshotStore({ ids: [sid], byId: {}, phase: 'ready' as const, projectionsBySession: {} })
   apply({
     locale: { register: () => () => {}, bind: () => makeTranslate(zh) },
     effect: (setup: () => () => void) => { disposers.push(setup()) },
     inputTriggers: { registerSource: (value: InputTriggerSource) => { source = value; return () => {} } },
-    sessions: { binding: () => ({ ctx: {} }) },
+    sessions: {
+      binding: (sessionId: SessionId) => sessionId === sid ? { ctx: {} } : undefined,
+      list,
+    },
     remote: { commands: { execute } },
     conversation: {
       toolFocus: focus,
@@ -53,6 +58,13 @@ function mount() {
         hooks: { toolFocus: focus.storeFor(sid), toolRoster: createSnapshotStore([]) },
       }),
       registerSubmitInterceptor: () => () => {},
+      registerFileIntakeClaim: (claim: (sessionId: SessionId, files: readonly File[]) => boolean) => {
+        claims.unshift(claim)
+        return () => {
+          const index = claims.indexOf(claim)
+          if (index !== -1) claims.splice(index, 1)
+        }
+      },
       resolveDraftAttachments: (ids: readonly string[]) => ids.flatMap((id) => {
         const file = drafts.get(id)
         return file === undefined ? [] : [{ kind: 'file' as const, id, file }]
@@ -65,9 +77,13 @@ function mount() {
       register: (entry: typeof entries[number]) => { entries.push(entry); return () => {} },
     },
   } as never)
-  const chip = entries.find(entry => entry.name === 'conversation.input.left')?.inject(sid) as InventoryChipInjected
-  const card = entries.find(entry => entry.name === 'conversation.chat.commandview')?.inject(sid) as InventoryActivityInjected
-  if (source?.codec === undefined || chip === undefined || card === undefined) throw new Error('Inventory entries missing')
+  const entry = entries.find(item => item.name === 'conversation.input.left')
+  const chip = entry?.inject(sid) as InventoryChipInjected
+  const card = entries.find(item => item.name === 'conversation.chat.commandview')?.inject(sid) as InventoryActivityInjected
+  const claim = claims[0]
+  if (source?.codec === undefined || chip === undefined || card === undefined || entry === undefined || claim === undefined) {
+    throw new Error('Inventory entries missing')
+  }
   const codec = source.codec
   onTestFinished(() => {
     cleanup()
@@ -87,7 +103,7 @@ function mount() {
       composerFocus: { id: 'inventory-reconciliation', direct: true },
     }
   }
-  return { chip, card, codec, shell, focus, execute, request, drafts, released }
+  return { chip, card, codec, shell, focus, execute, request, drafts, released, claim, entry }
 }
 
 it('waits for Send and records only the metadata of the browser result', async () => {
@@ -441,10 +457,52 @@ it('rolls back a selection the editor cannot insert', () => {
   expect(app.shell.state.getSnapshot().occurrences).toEqual([])
 })
 
-it('asks for a workbook when inventory mode has nothing staged', async () => {
+it('asks for a workbook when a focused send has no files', async () => {
+  const app = mount()
+  app.chip.stage([new File(['a'], '甲.xlsx')], () => app.shell.actions.captureInsertion())
+  const request = await app.request()
+  await expect(app.chip.submit({
+    ...request, references: [], attachmentIds: [], draftText: '',
+  })).resolves.toEqual({ kind: 'error', text: zh['error.selectAgain'] })
+})
+
+it('releases inventory focus that has no workbook', async () => {
   const app = mount()
   app.focus.set(sid, INVENTORY_TOOL_ID)
-  await expect(app.chip.submit(await app.request())).resolves.toEqual({ kind: 'error', text: zh['error.selectAgain'] })
+  await Promise.resolve()
+  expect(app.focus.storeFor(sid).getSnapshot()).toBeNull()
+})
+
+it('leaves inventory mode when the workbook reference is removed', async () => {
+  const app = mount()
+  app.chip.stage([new File(['a'], '甲.xlsx')], () => app.shell.actions.captureInsertion())
+  expect(app.focus.storeFor(sid).getSnapshot()).toBe(INVENTORY_TOOL_ID)
+  app.shell.removeReferences(() => true)
+  await Promise.resolve()
+  expect(app.focus.storeFor(sid).getSnapshot()).toBeNull()
+  expect(app.shell.state.getSnapshot().occurrences).toEqual([])
+})
+
+it('claims a batch only when every file is a workbook and no other tool is focused', async () => {
+  const app = mount()
+  const book = new File(['a'], '甲.xlsx')
+  expect(app.claim(sid, [book])).toBe(true)
+  expect(app.shell.state.getSnapshot().draft).toBe('')
+  await Promise.resolve()
+  expect(app.shell.state.getSnapshot().draft).toContain('甲.xlsx')
+  expect(app.focus.storeFor(sid).getSnapshot()).toBe(INVENTORY_TOOL_ID)
+  app.chip.clear()
+  expect(app.claim(sid, [new File(['a'], 'notes.txt')])).toBe(false)
+  expect(app.claim(sid, [book, new File(['b'], 'notes.txt')])).toBe(false)
+  app.focus.set(sid, 'image2')
+  expect(app.claim(sid, [book])).toBe(false)
+  expect(app.focus.storeFor(sid).getSnapshot()).toBe('image2')
+  expect(app.entry.focusedOnly).toBe(true)
+})
+
+it('draws no composer shortcut', () => {
+  render(<InventoryChip />)
+  expect(screen.queryByRole('button')).toBeNull()
 })
 
 it('rejects extra draft text and a missing attachment', async () => {

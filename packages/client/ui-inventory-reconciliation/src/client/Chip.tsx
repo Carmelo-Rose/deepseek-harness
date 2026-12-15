@@ -1,9 +1,6 @@
-/** Composer entry and dedicated native picker for a local workbook. */
-import { useCallback, useEffect, useRef, type Ref } from 'react'
-import { IconCompareSplitOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+/** Workbook picker for a result card, and the hidden inventory slot occupant. */
+import type { Ref } from 'react'
 import type { ComposerSubmitInterceptor, ComposerToolChipInjected, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 
 /** Stage workbooks in the current session's composer. */
 export interface InventoryPickerInjected {
@@ -11,7 +8,6 @@ export interface InventoryPickerInjected {
   stage: (files: readonly File[], selection: () => TokenSpan) => void
 }
 
-type Copy = PropsLocale<'inventoryReconciliation'>
 export interface InventoryChipInjected extends InventoryPickerInjected, ComposerToolChipInjected {
   /** Register the session's inventory submission handler. */
   registerSubmitInterceptor: (interceptor: ComposerSubmitInterceptor) => () => void
@@ -22,37 +18,14 @@ export interface InventoryChipInjected extends InventoryPickerInjected, Composer
 }
 
 /**
- * Open a workbook through the pinned chip or the composer's More menu.
- * @param props - Localized copy, activation registration, and workbook intake.
- * @returns The inventory shortcut and its own file input.
+ * Occupant for the focused-only inventory slot.
+ * Dropping or picking `.xlsx` files enters the mode. This entry stays mounted
+ * only while that focus is active and draws nothing of its own. The workbook
+ * names in the draft are the visible affordance; deleting them leaves the mode.
+ * @returns nothing.
  */
-export function InventoryChip({ registerActivation, inputActions, useInput, useToolFocus,
-  registerSubmitInterceptor, submit, clear, t, stage }:
-  PropsRuntime<'conversation.input.left'> & Copy & InjectFace<InventoryChipInjected>) {
-  const input = useRef<HTMLInputElement>(null)
-  const focusedId = useToolFocus(value => value)
-  const focused = focusedId === INVENTORY_TOOL_ID
-  const references = useInput(value => value.occurrences)
-  const sending = useInput(value => value.phase === 'sending')
-  const activate = useCallback(() => { input.current?.click() }, [])
-  useEffect(() => registerActivation(activate), [activate, registerActivation])
-  useEffect(() => registerSubmitInterceptor(submit), [registerSubmitInterceptor, submit])
-  useEffect(() => {
-    const hasWorkbook = references.some(reference => reference.source === INVENTORY_REFERENCE_SOURCE)
-    if (focused !== hasWorkbook) clear()
-  }, [clear, focused, references, sending])
-
-  if (focusedId !== null && !focused) return null
-
-  return <>
-    <ModeChip focused={focused}>
-      <ModeChip.Segment kind="identity" label={t('shortcut')} onClick={activate}
-        icon={<IconCompareSplitOutlineRegular size={14} />}>{t('shortcut')}</ModeChip.Segment>
-      {focused && <ModeChip.Exit label={t('exit')} onClick={clear} />}
-    </ModeChip>
-    {focused && sending && <span role="status">{t('running')}</span>}
-    <WorkbookPicker input={input} label={t('select')} onSelect={(files) => { stage(files, () => inputActions.captureInsertion()) }} />
-  </>
+export function InventoryChip(): null {
+  return null
 }
 
 /**

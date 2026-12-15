@@ -176,7 +176,7 @@ export class SessionInputShell implements SessionInput {
   /** The public provide-channel action face (one stable identity per session). */
   readonly actions: InputActions = {
     insertQuote: (text, summary) => this.insertQuote(text, summary),
-    captureInsertion: () => ({ ...this.caretSpan(), draftRev: this.rev }),
+    captureInsertion: () => this.captureInsertion(),
     insertText: (text, span) => {
       if (frozen(this.snapshot.phase) || this.disposed) return false
       if (span.draftRev !== this.rev) return false
@@ -578,6 +578,14 @@ export class SessionInputShell implements SessionInput {
     if (!applied) return false
     this.dispatchRun(({ type: 'claim', claim }))
     return true
+  }
+
+  /**
+   * Copy the current editor selection together with its draft revision.
+   * @returns the revision-guarded selection.
+   */
+  captureInsertion(): TokenSpan {
+    return { ...this.caretSpan(), draftRev: this.rev }
   }
 
   /**

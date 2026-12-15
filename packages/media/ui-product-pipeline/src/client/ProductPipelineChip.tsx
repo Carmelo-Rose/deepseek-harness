@@ -495,7 +495,6 @@ export function ProductPipelineChip({
             kind="identity"
             label={t('chip.open.aria')}
             icon={<IconFolderOpenOutlineRegular size={14} />}
-            tag={t('chip.beta')}
             onClick={activate}
           >
             {summary}
