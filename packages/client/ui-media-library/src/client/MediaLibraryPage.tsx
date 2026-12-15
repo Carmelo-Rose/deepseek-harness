@@ -37,7 +37,8 @@ import type {
   MediaListSort,
   MediaSourceInfo,
 } from '@deepseek-ai/dsh-media-library/types'
-import { AssetCard, clampAssetAspect } from './AssetCard.tsx'
+import { clampAssetAspect } from './AssetCard.tsx'
+import { GalleryCard, GalleryViewport } from './GalleryCard.tsx'
 import { LayoutGlyph } from './LayoutGlyph.tsx'
 import type { MediaLibraryMessageKey } from './locales/index.ts'
 import { MediaAssetLightbox } from './MediaAssetLightbox.tsx'
@@ -63,6 +64,7 @@ export interface MediaLibraryPageProps {
   readonly items: readonly MediaAssetRecord[]
   readonly counts: MediaLibraryCounts
   readonly loading: boolean
+  readonly cursorExpired?: boolean | undefined
   readonly uploading?: boolean | undefined
   readonly hasMore: boolean
   readonly search: string
@@ -88,6 +90,7 @@ export interface MediaLibraryPageProps {
   readonly onClearSelection?: () => void
   readonly onUploadFiles: (files: readonly File[], options?: { readonly favorite?: boolean; readonly pinnedSubject?: boolean }) => void
   readonly onLoadMore: () => void
+  readonly onRefreshExpired?: () => void
   readonly onOpenDetail: (asset: MediaAssetRecord | undefined) => void
   readonly onToggleFavorite: (asset: MediaAssetRecord) => void
   readonly onUseAsset?: (asset: MediaAssetRecord) => void
@@ -215,6 +218,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const pageRef = useRef<HTMLDivElement | null>(null)
+  const [viewport] = useState(() => new GalleryViewport(pageRef))
   const containerRef = useRef<HTMLDivElement | null>(null)
   const galleryRef = useRef<HTMLDivElement | null>(null)
   const tabsNavRef = useRef<HTMLElement | null>(null)
@@ -855,6 +859,15 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
           </div>
         )}
 
+        {props.cursorExpired === true && (
+          <div className={css.cursorExpiredNotice} role="status" aria-live="polite">
+            <span>{t('mediaLibrary.cursorExpired')}</span>
+            <button type="button" className={css.button} disabled={props.loading} onClick={props.onRefreshExpired}>
+              {t('mediaLibrary.refresh')}
+            </button>
+          </div>
+        )}
+
         {isSharedMode && props.sharedAvailable === false ? (
           <div className={css.emptyState}>
             <div className={css.emptyIcon} aria-hidden="true">
@@ -962,7 +975,8 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
                     {distributeMasonryColumns(group.items, masonryCols, measuredRatios).map((column, colIdx) => (
                       <div key={colIdx} className={css.masonryCol}>
                         {column.map(({ asset, aspect }) => (
-                          <AssetCard
+                          <GalleryCard
+                            viewport={viewport}
                             key={`${asset.sourceId}:${asset.id}`}
                             asset={asset}
                             fit={props.fit}
@@ -987,7 +1001,8 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
                 ) : (
                   <div className={css.grid}>
                     {group.items.map(asset => (
-                      <AssetCard
+                      <GalleryCard
+                        viewport={viewport}
                         key={`${asset.sourceId}:${asset.id}`}
                         asset={asset}
                         fit={props.fit}

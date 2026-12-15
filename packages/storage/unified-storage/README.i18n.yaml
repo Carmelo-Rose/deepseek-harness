@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/storage/unified-storage/README.md
+/:
+  en: f8cf92fa76360470
+  zh: a01b916f904a8ff3
+/deepseek-ai-dsh-unified-storage:
+  en: 670d482b3b67acd0
+  zh: 061d9d772ffdbe6f
+/deepseek-ai-dsh-unified-storage/summary:
+  en: 36856f55baf32bff
+  zh: 33896350d5781d2b
+/deepseek-ai-dsh-unified-storage/table-of-contents:
+  en: fe1ecb09a73d1c7a
+  zh: b0e1e38e7d13b2b1
+/deepseek-ai-dsh-unified-storage/use-this-package:
+  en: 7fb3dd3a369a7382
+  zh: d4f091a856dadd48
+/deepseek-ai-dsh-unified-storage/understand-the-implementation:
+  en: 070e22e28a2ad73f
+  zh: 0fcab103f257675f
+/deepseek-ai-dsh-unified-storage/model-experience:
+  en: cc933f9192755a51
+  zh: 123961bb6ae20e46
+/deepseek-ai-dsh-unified-storage/known-limitations-and-deferred-work:
+  en: a9e40045b45e18df
+  zh: c39f96538c94c9c9

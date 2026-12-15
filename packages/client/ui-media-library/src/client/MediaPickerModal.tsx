@@ -12,6 +12,7 @@ import {
   IconSearchOutlineRegular,
   Modal,
   Tooltip,
+  useVideoPoster,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   MediaAssetId,
@@ -26,6 +27,11 @@ import { mediaAssetContentUrl } from './upload.ts'
 
 const PICKER_VIEWS: readonly MediaLibraryView[] = ['all', 'favorites', 'uploads', 'outputs']
 const MemoizedPickerAssetCard = React.memo(AssetCard)
+
+function PickerVideoPoster({ asset }: { readonly asset: MediaAssetRecord }): React.ReactElement {
+  const poster = useVideoPoster(mediaAssetContentUrl(asset, 'thumb'))
+  return <img ref={poster.ref} src={poster.src} alt="" draggable={false} />
+}
 
 /** Pure props for `MediaPickerModal`. */
 export interface MediaPickerModalProps {
@@ -332,14 +338,13 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
               {selectedThumbs.length > 0 && (
                 <div className={css.pickerMiniStack} aria-hidden="true">
                   {selectedThumbs.map((asset) => {
-                    const baseThumbUrl = mediaAssetContentUrl(asset, 'thumb')
-                    const thumbUrl = asset.kind === 'video' && asset.storage.kind !== 'video-remake-gateway'
-                      ? baseThumbUrl + '&edge=720&pv=2' : baseThumbUrl
+                    const thumbUrl = mediaAssetContentUrl(asset, 'thumb')
+                    if (asset.kind === 'video' && asset.storage.kind !== 'video-remake-gateway') {
+                      return <PickerVideoPoster key={asset.id} asset={asset} />
+                    }
                     return asset.storage.kind === 'video-remake-gateway' ? (
                       <video key={asset.id} src={thumbUrl} muted playsInline preload="none" />
-                    ) : (
-                      <img key={asset.id} src={thumbUrl} alt="" draggable={false} />
-                    )
+                    ) : <img key={asset.id} src={thumbUrl} alt="" draggable={false} />
                   })}
                 </div>
               )}

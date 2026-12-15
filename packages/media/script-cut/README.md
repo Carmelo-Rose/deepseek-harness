@@ -38,6 +38,8 @@ New tasks default to `mode: 'pick'`, which requires a script and starts indexing
 
 The Host retains task data; tool results retain a reopenable task identifier. Selection and visual review follow the packaged skill, while Python performs calculations. The browser reads media and sentence data from persisted results.
 
+Task media responses use private ETag revalidation after task access is checked. Video requests support byte ranges; a weak validator in `If-Range` causes a full response.
+
 </details>
 
 -----

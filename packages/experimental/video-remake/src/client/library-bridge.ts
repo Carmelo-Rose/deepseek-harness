@@ -78,9 +78,18 @@ const ROLE_MATCH: Record<RemakeRole, string> = {
 const assetIdByFile = new WeakMap<File, string>()
 
 /**
- * Tag a browser `File` with the Library asset ID it originated from so slot matching never collides on filename.
+ * Identify an asset across all library sources.
+ * @param asset - source and asset identifiers.
+ * @returns an unambiguous key for the pair.
+ */
+export function libraryAssetKey(asset: Pick<RemakeLibraryAsset, 'sourceId' | 'id'>): string {
+  return JSON.stringify([asset.sourceId, asset.id])
+}
+
+/**
+ * Tag a browser `File` with its Library source and asset key.
  * @param file - browser `File` instance.
- * @param assetId - originating Library asset identifier.
+ * @param assetId - originating Library source and asset key.
  * @returns the same `File` instance for call-site chaining.
  */
 export function tagLibraryFile(file: File, assetId: string): File {
@@ -89,9 +98,9 @@ export function tagLibraryFile(file: File, assetId: string): File {
 }
 
 /**
- * Read the originating Library asset ID associated with a slot `File`, if it came from the Library.
+ * Read the originating Library key associated with a slot `File`, if it came from the Library.
  * @param file - browser `File` instance in the remake draft.
- * @returns originating asset ID or undefined for local uploads.
+ * @returns originating source and asset key or undefined for local uploads.
  */
 export function readLibraryFileId(file: File): string | undefined {
   return assetIdByFile.get(file)
@@ -136,7 +145,7 @@ export function createLatestVideoPicker(
   return { pick, cancel }
 }
 
-/** Match a library asset to its assigned slot by the originating asset ID only. */
+/** Match a library asset to its assigned slot by its source and asset key. */
 export function roleForLibraryAsset(materials: readonly DraftMaterial[], assetId: string): RemakeRole | undefined {
   for (const material of materials) {
     if (readLibraryFileId(material.file) === assetId) return material.role
@@ -226,7 +235,7 @@ export function createRemakeLibraryBridge(ctx: Context): RemakeLibraryBridge {
       if (lib?.fetchFile === undefined) {
         throw new Error('video-remake: media library service is unavailable')
       }
-      return tagLibraryFile(await lib.fetchFile(asset, signal), asset.id)
+      return tagLibraryFile(await lib.fetchFile(asset, signal), libraryAssetKey(asset))
     },
     saveSubmittedMaterials: (materials) => {
       const lib = syncBinding()
@@ -290,6 +299,9 @@ export function remakeAssetThumbUrl(asset: RemakeLibraryAsset, variant?: 'thumb'
     id: asset.id,
     variant: variant ?? (asset.kind === 'image' ? 'thumb' : 'original'),
     v: asset.version,
+    ...variant === 'thumb' && 'posterScope' in asset && typeof asset.posterScope === 'string'
+      ? { posterScope: asset.posterScope }
+      : {},
   })
   return `/api/media-library/content?${params.toString()}`
 }

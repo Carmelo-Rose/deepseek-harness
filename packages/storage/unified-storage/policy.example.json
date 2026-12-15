@@ -1,0 +1,11 @@
+{
+  "revision": 1,
+  "sources": [
+    { "id": "styles", "kind": "products", "root": "D:/Published/Styles" },
+    { "id": "shared", "kind": "media", "root": "D:/Published/Media" }
+  ],
+  "tenants": [
+    { "id": "example-principal-a", "sources": ["styles", "shared"], "privateRoots": ["D:/Private/A"] },
+    { "id": "example-principal-b", "sources": ["styles"], "privateRoots": [] }
+  ]
+}

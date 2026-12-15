@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 interface Poster {
   readonly blob: Blob
+  readonly reusable: boolean
   readonly durationSeconds: number | undefined
 }
 
@@ -35,7 +36,10 @@ async function requestPoster(url: string, signal: AbortSignal): Promise<Poster> 
   const duration = Number(response.headers.get('x-media-duration-seconds'))
   const blob = await response.blob()
   if (!blob.size) throw new Error('Empty video poster')
-  return { blob, durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : undefined }
+  const policy = response.headers.get('cache-control')?.split(',').map(value => value.trim()) ?? []
+  const scoped = new URL(url, window.location.href).searchParams.has('posterScope')
+  const reusable = !policy.includes('no-store') && (policy.includes('immutable') || (scoped && !!response.headers.get('etag')))
+  return { blob, reusable, durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : undefined }
 }
 
 function acquire(url: string): Entry {
@@ -49,8 +53,13 @@ function acquire(url: string): Entry {
   const controller = new AbortController()
   const entry: Entry = { controller, users: 1, bytes: 0, result: requestPoster(url, controller.signal) }
   cache.set(url, entry)
-  void entry.result.then(({ blob }) => {
+  void entry.result.then(({ blob, reusable }) => {
     if (cache.get(url) !== entry) return
+    // Shared and unscoped rows must revalidate before another card can display the image.
+    if (!reusable) {
+      cache.delete(url)
+      return
+    }
     entry.bytes = blob.size
     bytes += entry.bytes
     trim()

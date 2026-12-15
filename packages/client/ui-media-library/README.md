@@ -52,6 +52,8 @@ The service reads through the same Remote the full page uses, so this package st
 
 -----
 
+The gallery keeps layout placeholders for offscreen cards, mounts nearby media using one viewport observer, and retains focused controls during keyboard navigation. When an index or filter change invalidates a cursor, use the refresh action to start a new page sequence.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 

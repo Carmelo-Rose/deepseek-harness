@@ -2,6 +2,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { OriginalWarmup } from '../src/client/ProductOriginals.tsx'
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   ComposerTool, InputActions, InputState,
@@ -677,6 +678,7 @@ describe('ProductPipelineChip', () => {
     expect(await screen.findByRole('radio', { name: /brand\/B\/sku-fresh/ })).toBeTruthy()
     expect(screen.queryByRole('radio', { name: /sku-cached/ })).toBeNull()
     expect(listCandidates.mock.calls.filter(([force]) => force === true)).toEqual([
+      [true, undefined, 'sku'],
       [true, 'brand/A'],
       [true, 'brand/B'],
     ])
@@ -751,6 +753,8 @@ describe('ProductPipelineChip', () => {
     openPanel()
 
     expect(await screen.findByText(zh['picker.empty'])).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox', { name: '筛选文件夹或货号' }), { target: { value: 'no-sku' } })
+    expect(await screen.findByText('没有匹配「no-sku」的货号。')).toBeTruthy()
 
     cleanup()
     renderChip()
@@ -787,6 +791,31 @@ describe('ProductPipelineChip', () => {
     openPanel()
     fireEvent.click(radio('详情图'))
     expect(await screen.findByTitle('各登录名合计 12 次')).toHaveProperty('textContent', '12')
+  })
+
+  it('keeps an available template catalog usable while usage is pending and the range changes', async () => {
+    const listTemplates = vi.fn(async () => TEMPLATES)
+    const listTemplateUsage = vi.fn(() => new Promise<{
+      readonly counts: ReadonlyMap<string, number>
+      readonly aggregated: boolean
+    }>(() => undefined))
+    const { setDraft } = renderChip({ listTemplates, listTemplateUsage })
+    openPanel()
+
+    fireEvent.click(radio('123'))
+    fireEvent.click(radio('详情图'))
+    const template = await screen.findByRole('radio', { name: /^年轻人群25-40/u })
+    expect(listTemplateUsage).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTitle('已用 0 次')).toBeNull()
+
+    fireEvent.click(template)
+    fireEvent.click(radio('整套'))
+
+    expect(template).toHaveProperty('checked', true)
+    expect(fill()).toHaveProperty('disabled', false)
+    expect(listTemplates).toHaveBeenCalledTimes(1)
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(expect.stringContaining('workflowId=hat-closeup-ulzzang-v1'))
   })
 
   it('shows the stable template and folds beta choices until opened', async () => {
@@ -1800,6 +1829,7 @@ describe('product-pipeline upload Hosts', () => {
 
     expect(await screen.findByRole('radio', { name: /上传\/商品\/p9/ })).toBeTruthy()
     expect(listCandidates.mock.calls.slice(callsBeforeSecondSearch)).toEqual([
+      [false, undefined, 'p9'],
       [false, UPLOAD_FOLDER],
       [false, other],
     ])
@@ -1853,14 +1883,14 @@ describe('product-pipeline original images', () => {
     browseFolders: [], candidates: [{ relativePath: '123', hasPublishedOutput: false }],
   }
 
-  function interceptManifest(readManifest: (signal: AbortSignal) => Response | Promise<Response>): void {
+  function interceptManifest(readManifest: (signal: AbortSignal, init: RequestInit) => Response | Promise<Response>): void {
     const realFetch = globalThis.fetch
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input, document.baseURI)
       if (url.pathname !== `/${originalPreviewRoute}` || url.searchParams.get('relativePath') !== '123'
         || url.searchParams.has('file')) return realFetch(input, init)
       if (init?.signal == null) throw new Error('expected an abortable original preview request')
-      return readManifest(init.signal)
+      return readManifest(init.signal, init)
     })
   }
 
@@ -1936,7 +1966,10 @@ describe('product-pipeline original images', () => {
   })
 
   it('browses all originals of an unselected product without selecting it', async () => {
-    interceptManifest(() => Response.json({ files: ['front.jpg', 'side.png', 'back.jpg'] }))
+    interceptManifest(() => Response.json({
+      files: ['front.jpg', 'side.png', 'back.jpg'],
+      versions: { 'front.jpg': 'front-v1', 'side.png': 'side-v2', 'back.jpg': 'back-v3' },
+    }))
     renderChip({
       capabilities: async () => originalHost,
       listCandidates: async () => singleCodeCatalog,
@@ -1944,23 +1977,113 @@ describe('product-pipeline original images', () => {
     })
     openPanel()
     const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
-    fireEvent.load(await within(loading).findByRole('presentation'))
+    const thumbnail = await within(loading).findByRole('presentation')
+    expect(thumbnail.getAttribute('src')).toContain('v=front-v1')
+    fireEvent.load(thumbnail)
     const opener = screen.getByRole('button', { name: '查看原图：123' })
     fireEvent.click(opener)
     const preview = within(screen.getByRole('dialog', { name: '商品原图：123' }))
     const frame = (): string | null => preview.getByRole('img').getAttribute('src')
     expect(preview.getByText('原图 · 123')).toBeTruthy()
     expect(frame()).toContain('file=front.jpg')
+    expect(frame()).toContain('v=front-v1')
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     expect(frame()).toContain('file=back.jpg')
+    expect(frame()).toContain('v=back-v3')
     fireEvent.click(preview.getByRole('button', { name: '下一张' }))
     expect(frame()).toContain('file=front.jpg')
     fireEvent.click(preview.getByRole('button', { name: '第 2 张' }))
     expect(frame()).toContain('file=side.png')
+    expect(frame()).toContain('v=side-v2')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(panel()).toBeTruthy()
     expect(document.activeElement).toBe(opener)
     expect(radio('123')).toHaveProperty('checked', false)
+  })
+
+  it('warms a bounded set only for the folder being revisited and consumes each new list once', async () => {
+    const warmup = new OriginalWarmup()
+    const route = 'api/product-pipeline/original-preview'
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({
+      files: ['new.jpg'], versions: { 'new.jpg': 'v2' },
+    }))
+    try {
+      warmup.remember('other/code', route + '?file=other.jpg')
+      for (let i = 0; i < 16; i++) warmup.remember('brand/folder/' + i, route + '?file=' + i + '.jpg')
+      warmup.start(route, 'brand/folder')
+      expect(fetch).toHaveBeenCalledTimes(10)
+      expect(warmup.take(route, 'other/code')).toBeUndefined()
+      expect(warmup.take('other-route', 'brand/folder/0')).toBeUndefined()
+      expect(warmup.take(route, 'brand/folder/0')).toBeUndefined()
+      const entry = warmup.take(route, 'brand/folder/15')
+      if (entry === undefined) throw new Error('expected a warm manifest')
+      await expect(entry.result).resolves.toMatchObject({ files: ['new.jpg'] })
+      entry.cancel()
+      expect(warmup.take(route, 'brand/folder/15')).toBeUndefined()
+      warmup.stop()
+      expect(warmup.take(route, 'brand/folder/1')).toBeUndefined()
+    } finally {
+      warmup.stop()
+      fetch.mockRestore()
+    }
+  })
+
+  it('lets a row cancel a claimed warm manifest without cancelling other rows', async () => {
+    const warmup = new OriginalWarmup()
+    const route = 'api/product-pipeline/original-preview'
+    const signals: AbortSignal[] = []
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => {
+      const signal = init?.signal
+      if (signal === undefined || signal === null) throw new Error('expected an abort signal')
+      signals.push(signal)
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => { reject(new DOMException('Aborted', 'AbortError')) })
+      })
+    })
+    try {
+      warmup.remember('folder/a', route + '?file=a.jpg')
+      warmup.remember('folder/b', route + '?file=b.jpg')
+      warmup.start(route, 'folder')
+      const entry = warmup.take(route, 'folder/b')
+      if (entry === undefined) throw new Error('expected a warm manifest')
+      entry.cancel()
+      await expect(entry.result).rejects.toMatchObject({ name: 'AbortError' })
+      expect(signals[0]?.aborted).toBe(true)
+      expect(signals[1]?.aborted).toBe(false)
+      warmup.stop()
+      expect(signals[1]?.aborted).toBe(true)
+    } finally {
+      warmup.stop()
+      fetch.mockRestore()
+    }
+  })
+
+  it('uses default manifest caching until an explicit picker refresh or thumbnail retry', async () => {
+    const cacheModes: (RequestCache | undefined)[] = []
+    interceptManifest((_signal, init) => {
+      cacheModes.push(init.cache)
+      return Response.json({ files: ['front.jpg'] })
+    })
+    renderChip({
+      capabilities: async () => originalHost,
+      listCandidates: async () => singleCodeCatalog,
+      getCachedCandidates: () => singleCodeCatalog,
+    })
+    openPanel()
+
+    const loading = await screen.findByRole('button', { name: '正在加载原图：123' })
+    const thumbnail = await within(loading).findByRole('presentation')
+    expect(cacheModes).toHaveLength(1)
+    expect(cacheModes[0]).not.toBe('reload')
+    fireEvent.error(thumbnail)
+    fireEvent.click(await screen.findByRole('button', { name: '重试加载原图：123' }))
+    await screen.findByRole('button', { name: '正在加载原图：123' })
+    await waitFor(() => { expect(cacheModes.slice(1)).toEqual(['reload']) })
+
+    const pickerRefresh = screen.getByRole('button', { name: '刷新货号列表' })
+    fireEvent.click(pickerRefresh)
+    await screen.findByRole('button', { name: '正在加载原图：123' })
+    await waitFor(() => { expect(cacheModes.slice(1)).toEqual(['reload', 'reload']) })
   })
 
   it('uses the next source image for the thumbnail when the first image fails', async () => {

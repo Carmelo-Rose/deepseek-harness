@@ -14,6 +14,7 @@ import {
 } from '../src/product-jobs.ts'
 import type { ProductJobCompletion, ProductJobExecutor, ProductJobRecord } from '../src/product-jobs.ts'
 import type { ProductPipelineJobId } from '../src/types.ts'
+import { domainProductJobsStore } from '../src/job-store.ts'
 
 const owner = 'product-owner' as SessionId
 const contexts: Context[] = []
@@ -61,7 +62,7 @@ async function mount(executor: Omit<ProductJobExecutor, 'ownerArchived' | 'publi
   })
   const domain = await ctx.storageDomain.open(productJobsDomain)
   if (unit === undefined) throw new Error('fixture did not capture product_jobs unit')
-  const jobs = new ProductJobs(ctx, domain, {
+  const jobs = new ProductJobs(ctx, domainProductJobsStore(domain), {
     ownerArchived: () => false, publishedFiles: async () => [], ...executor,
   }, notifyOnSuccess)
   providers.push(jobs)

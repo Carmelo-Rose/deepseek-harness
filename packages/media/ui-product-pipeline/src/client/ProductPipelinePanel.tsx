@@ -26,7 +26,7 @@ import type {
 import { layoutProductParameters, normalizeProductParameters, PRODUCT_PARAMETER_FIELDS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
 import {
-  ProductOriginalLightbox, ProductOriginalThumbnail, useProductOriginalVisibility, type ProductOriginalGallery,
+  OriginalWarmup, ProductOriginalLightbox, ProductOriginalThumbnail, useProductOriginalVisibility, type ProductOriginalGallery,
 } from './ProductOriginals.tsx'
 import { ProductParametersForm, type ProductParametersDraft } from './ProductParametersForm.tsx'
 import { ProductUploadForm, type ProductUploadFormProps } from './ProductUploadForm.tsx'
@@ -193,13 +193,21 @@ export interface ProductPipelinePanelProps {
   candidatesLoading: boolean
   candidatesError: string | null
   onRefreshCandidates: () => void
-  /** Load navigation metadata or the selected business folder's codes. */
-  onRequestCandidates: (folder: string | null) => void
+  /** Load navigation metadata or one folder's codes, with server-side search when indexed. */
+  onRequestCandidates: (folder: string | null, query: string) => void
+  /** Whether another indexed page is available for the current folder query. */
+  hasMoreCandidates: boolean
+  /** Load the next indexed page for the current folder query. */
+  onLoadMoreCandidates: (folder: string | null, query: string) => Promise<void>
   /**
    * Load the product codes of every given business folder at once, for a search
    * typed in the folder tree. `force` re-walks the drive instead of the cache.
    */
-  onListAllCandidates: (folders: readonly string[], force: boolean) => Promise<readonly ProductPipelineCandidate[]>
+  onListAllCandidates: (folders: readonly string[], force: boolean, query: string) => Promise<readonly ProductPipelineCandidate[]>
+  /** Whether a global indexed search has another page. */
+  hasMoreAllCandidates: boolean
+  /** Load the next global indexed page. */
+  onLoadMoreAllCandidates: (query: string) => Promise<readonly ProductPipelineCandidate[]>
   /** Template catalog, owned by the chip for the same reason. */
   templates: readonly ProductTemplateChoice[] | null
   /** Start counts keyed by template id. Null until that read settles. */
@@ -256,7 +264,8 @@ export interface ProductPipelinePanelProps {
  */
 export function ProductPipelinePanel({
   selection, candidates, browseFolders, browseRootLabels, onListBrowseRoot, candidatesLoading, candidatesError, onRefreshCandidates,
-  onRequestCandidates, onListAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
+  onRequestCandidates, hasMoreCandidates, onLoadMoreCandidates, onListAllCandidates, hasMoreAllCandidates,
+  onLoadMoreAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
   releaseExample = false, recordUiAction = () => undefined,
@@ -286,9 +295,12 @@ export function ProductPipelinePanel({
   const [rootTicket, setRootTicket] = useState(0)
   const codeListRef = useRef<HTMLDivElement | null>(null)
   const configRef = useRef<HTMLDivElement | null>(null)
-  const watchOriginal = useProductOriginalVisibility(codeListRef, originalPreviewRoute !== null)
+  const watchOriginal = useProductOriginalVisibility(codeListRef, originalPreviewRoute !== null, 160)
   const watchTemplate = useProductOriginalVisibility(configRef, rangeNeedsTemplate(range))
   const [originalRevision, setOriginalRevision] = useState(0)
+  const pendingOriginalRefresh = useRef(new Set<string>())
+  const [originalWarmup] = useState(() => new OriginalWarmup())
+  useEffect(() => () => originalWarmup.stop(), [originalWarmup])
   const [originalGallery, setOriginalGallery] = useState<ProductOriginalGallery | null>(null)
   const closeOriginalPreview = useCallback(() => { setOriginalGallery(null) }, [])
   // Seeded with the opening folder so the dialog keeps its own initial focus.
@@ -335,13 +347,14 @@ export function ProductPipelinePanel({
       parameterPage.width, parameterPage.height, alwaysPresent, parameterPage.layout) : null
   const overflowField = parameterLayout !== null && !parameterLayout.ok ? parameterLayout.field : null
   const activeFolder = browsePath?.includes('/') ? browsePath : null
+  const searchNeedle = query.trim().toLowerCase()
   useEffect(() => {
-    if (browseFolders.length > 0) onRequestCandidates(activeFolder)
-  }, [activeFolder, browseFolders.length, onRequestCandidates])
+    if (browseFolders.length > 0 && activeFolder === null && searchNeedle !== '') return
+    onRequestCandidates(activeFolder, searchNeedle)
+  }, [activeFolder, browseFolders.length, onRequestCandidates, searchNeedle])
   // A query typed in the folder tree searches every business folder, not just
   // the names on screen: the codes below a folder are only scanned on demand,
   // so without this a code is findable only from inside its own folder.
-  const searchNeedle = query.trim().toLowerCase()
   const searchingAll = rootBrowse === null && browseFolders.length > 0 && activeFolder === null && searchNeedle !== ''
   const rootLocation = rootBrowse === null ? null : `${rootBrowse.label}/${rootBrowse.relativePath}`
   const previousRoot = useRef<string | null>(null)
@@ -379,17 +392,25 @@ export function ProductPipelinePanel({
   const [allError, setAllError] = useState<string | null>(null)
   const [allLoading, setAllLoading] = useState(false)
   const [allRefresh, setAllRefresh] = useState(0)
-  // Which refresh generation `allCandidates` answers; null means it is stale.
-  const allLoaded = useRef<number | null>(null)
+  // Which query and refresh generation `allCandidates` answers; null means it is stale.
+  const allLoaded = useRef<string | null>(null)
   useEffect(() => {
-    if (!searchingAll || allLoaded.current === allRefresh) return
+    const requestKey = `${allRefresh}\0${searchNeedle}`
+    if (!searchingAll) {
+      allLoaded.current = null
+      setAllLoading(false)
+      return
+    }
+    if (allLoaded.current === requestKey) return
     let cancelled = false
+    allLoaded.current = null
     setAllLoading(true)
     setAllError(null)
-    void onListAllCandidates(browseFolders, allRefresh > 0).then(
+    setAllCandidates(null)
+    void onListAllCandidates(browseFolders, allRefresh > 0, searchNeedle).then(
       (next) => {
         if (cancelled) return
-        allLoaded.current = allRefresh
+        allLoaded.current = requestKey
         setAllCandidates(next)
         setAllLoading(false)
       },
@@ -400,7 +421,39 @@ export function ProductPipelinePanel({
       },
     )
     return () => { cancelled = true }
-  }, [allRefresh, browseFolders, onListAllCandidates, searchingAll])
+  }, [allRefresh, browseFolders, onListAllCandidates, searchNeedle, searchingAll])
+  const loadMorePending = useRef(false)
+  useEffect(() => {
+    const list = codeListRef.current
+    if (list === null) return
+    const requestKey = `${allRefresh}\0${searchNeedle}`
+    const loadMore = (): void => {
+      if (loadMorePending.current || candidatesLoading || allLoading || !list.clientHeight) return
+      if (searchingAll ? allError !== null || allLoaded.current !== requestKey : candidatesError !== null) return
+      if (list.scrollHeight - list.scrollTop - list.clientHeight > 72) return
+      const pending = searchingAll
+        ? hasMoreAllCandidates
+          ? onLoadMoreAllCandidates(searchNeedle).then((page) => {
+            if (allLoaded.current !== requestKey || !page.length) return
+            setAllCandidates(current => {
+              const merged = new Map((current ?? []).map(candidate => [candidate.relativePath, candidate]))
+              for (const candidate of page) merged.set(candidate.relativePath, candidate)
+              return [...merged.values()]
+            })
+          })
+          : undefined
+        : hasMoreCandidates ? onLoadMoreCandidates(activeFolder, searchNeedle) : undefined
+      if (pending === undefined) return
+      loadMorePending.current = true
+      void pending.catch((reason: unknown) => {
+        if (searchingAll && allLoaded.current === requestKey) setAllError(reason instanceof Error ? reason.message : String(reason))
+      }).finally(() => { loadMorePending.current = false })
+    }
+    list.addEventListener('scroll', loadMore, { passive: true })
+    loadMore()
+    return () => { list.removeEventListener('scroll', loadMore) }
+  }, [activeFolder, allRefresh, allError, candidatesError, allLoading, candidatesLoading, hasMoreAllCandidates, hasMoreCandidates,
+    onLoadMoreAllCandidates, onLoadMoreCandidates, searchNeedle, searchingAll, candidates, allCandidates])
   const brands = useMemo(() => [...new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))], [browseFolders])
   const brandFolder = path !== null && browseFolders.some(folder => path.startsWith(`${folder}/`))
     ? path.split('/')[0] : undefined
@@ -512,7 +565,7 @@ export function ProductPipelinePanel({
       ? path.slice(OPERATIONS_BROWSE_FOLDER.length + 1) : ''
     const operationsSelected = operationsCode !== '' && !operationsCode.includes('/')
     const codeMissing = path === null
-      || !(operationsSelected
+      || !(selection.relativePath === path || operationsSelected
         || candidates?.some(candidate => candidate.relativePath === path) === true
         || allCandidates?.some(candidate => candidate.relativePath === path) === true)
     const templateMissing = needsTemplate && (chosen === undefined || !templateServesRange(chosen, range))
@@ -563,7 +616,7 @@ export function ProductPipelinePanel({
   }
 
   /** One selectable product code; `fullPath` keeps its folders, for lists that span several. */
-  const candidateRow = ({ relativePath, hasPublishedOutput }: ProductPipelineCandidate, fullPath: boolean): ReactNode => {
+  const candidateRow = ({ relativePath, hasPublishedOutput }: ProductPipelineCandidate, fullPath: boolean, warmOnReturn = false): ReactNode => {
     const code = fullPath ? relativePath : displayPath(relativePath)
     const radioId = `${groupName}-code-${encodeURIComponent(relativePath)}`
     const statusId = `${radioId}-status`
@@ -585,7 +638,7 @@ export function ProductPipelinePanel({
         {originalPreviewRoute !== null && <ProductOriginalThumbnail
           key={`${originalPreviewRoute}:${originalRevision}`}
           route={originalPreviewRoute} relativePath={relativePath} code={code} watch={watchOriginal}
-          disabled={saving || uploadBusy} onOpen={setOriginalGallery} t={t}
+          disabled={saving || uploadBusy} pendingRefresh={pendingOriginalRefresh} warmup={originalWarmup} warmOnReturn={warmOnReturn} onOpen={setOriginalGallery} t={t}
         />}
         <span className={css.codeText}>
           <label id={labelId} htmlFor={radioId} className={css.codePath}>{code}</label>
@@ -684,6 +737,7 @@ export function ProductPipelinePanel({
             return
           }
           if (path !== null && !path.startsWith(`${folder.path.split('/')[0]}/`)) setPath(null)
+          if (originalPreviewRoute && browseFolders.includes(folder.path)) originalWarmup.start(originalPreviewRoute, folder.path)
           setBrowsePath(folder.path)
           setQuery('')
         }}>
@@ -713,24 +767,29 @@ export function ProductPipelinePanel({
         ) : visible.length === 0 && (
           <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
         )}
-        {hits !== null && allLoading && <p className={css.note}>{t('picker.searchAll.loading')}</p>}
+        {hits !== null && (allLoading || (candidatesLoading && hasMoreAllCandidates))
+          && <p className={css.note} role="status">{t('picker.searchAll.loading')}</p>}
       </>
     }
     if (candidates === null) return <p className={css.note}>{t('picker.loading')}</p>
     const scopedCount = activeFolder === null ? candidates.length
       : candidates.filter(candidate => candidate.relativePath.startsWith(`${activeFolder}/`)).length
-    if (scopedCount === 0) return <p className={css.note}>{t('picker.empty')}</p>
+    if (scopedCount === 0 && query.trim() === '') return <p className={css.note}>{t('picker.empty')}</p>
     if (filtered !== null && filtered.length === 0) {
       // Inside one business folder a miss may only mean the code lives in
       // another; going back up with the query kept turns it into a global search.
       return browseFolders.length > 0 && activeFolder !== null ? (
         <div className={css.failure}>
           <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
-          <Button size="sm" variant="outline" onClick={() => { setBrowsePath(null) }}>{t('picker.searchAll.action')}</Button>
+          <Button size="sm" variant="outline" onClick={() => { originalWarmup.stop(); setBrowsePath(null) }}>{t('picker.searchAll.action')}</Button>
         </div>
       ) : <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
     }
-    return (filtered ?? []).map(candidate => candidateRow(candidate, activeFolder === null))
+    return <>
+      {(filtered ?? []).map((candidate, position) => candidateRow(candidate, activeFolder === null,
+        activeFolder !== null && searchNeedle === '' && position < 10))}
+      {candidatesLoading && hasMoreCandidates && <p className={css.note} role="status">{t('picker.loading')}</p>}
+    </>
   })()
 
   const templateRows = ((): ReactNode => {
@@ -860,6 +919,7 @@ export function ProductPipelinePanel({
                     }
                     return
                   }
+                  originalWarmup.stop()
                   setBrowsePath(browsePath !== null && browsePath.includes('/') ? browsePath.split('/')[0] ?? null : null)
                   setQuery('')
                 }}>
@@ -876,7 +936,7 @@ export function ProductPipelinePanel({
                 placeholder={t('picker.search.placeholder')}
                 aria-label={t('picker.search.aria')}
                 autoComplete="off"
-                onChange={(event) => { setQuery(event.target.value) }}
+                onChange={(event) => { originalWarmup.stop(); setQuery(event.target.value) }}
               />
               <button
                 type="button"
@@ -884,6 +944,11 @@ export function ProductPipelinePanel({
                 aria-label={t(rootBrowse !== null ? 'picker.directory.refresh' : 'picker.refresh')}
                 disabled={rootBrowse !== null ? rootLoading : searchingAll ? allLoading : candidatesLoading}
                 onClick={() => {
+                  const paths = selectingOperations
+                    ? rootEntries?.filter(entry => entry.kind === 'directory').map(entry => `${OPERATIONS_BROWSE_FOLDER}/${entry.name}`)
+                    : (searchingAll ? allCandidates : filtered)?.map(candidate => candidate.relativePath)
+                  originalWarmup.stop()
+                  pendingOriginalRefresh.current = new Set(paths)
                   setOriginalRevision(current => current + 1)
                   if (rootBrowse !== null) setRootTicket(current => current + 1)
                   else if (searchingAll) setAllRefresh(current => current + 1)
@@ -908,6 +973,7 @@ export function ProductPipelinePanel({
                   // The merged search list predates this product.
                   allLoaded.current = null
                   setAllCandidates(null)
+                  pendingOriginalRefresh.current = new Set([relativePath])
                   setOriginalRevision(current => current + 1)
                   onRefreshCandidates()
                   setPath(relativePath)

@@ -24,6 +24,12 @@ export interface MediaContentStreamTarget {
   readonly readBytes?: (signal?: AbortSignal) => Promise<Uint8Array>
 }
 
+/** Asset metadata and byte target resolved from one source observation. */
+export interface MediaAssetWithContent {
+  readonly asset: MediaAssetRecord
+  readonly content: MediaContentStreamTarget
+}
+
 /** Provider interface for any registered media library source (personal, readonly dir, future team/plugin). */
 export interface MediaLibrarySource {
   /** Public descriptor and live availability of this source. */
@@ -34,6 +40,13 @@ export interface MediaLibrarySource {
   browse?(request: MediaBrowseRequest): Promise<MediaBrowseResult>
   /** Fetch a single asset record by ID. */
   get(id: MediaAssetId): Promise<MediaAssetRecord | undefined>
+  /**
+   * Fetch the asset record and content target from one source observation.
+   * Filesystem-backed sources use this to keep their version and target aligned.
+   * @param id - source asset ID.
+   * @returns asset metadata and content target from one observation, or undefined when the source cannot resolve the asset.
+   */
+  getWithContent?(id: MediaAssetId): Promise<MediaAssetWithContent | undefined>
   /** Resolve a host file path or byte reader for HTTP streaming or import. */
   resolveContent?(id: MediaAssetId): Promise<MediaContentStreamTarget | undefined>
 }
@@ -60,6 +73,13 @@ const AUDIO_EXTENSIONS: Readonly<Record<string, string>> = {
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
 }
+
+/** Filename extensions accepted by media-library directory indexes. */
+export const MEDIA_LIBRARY_EXTENSIONS: readonly string[] = Object.freeze([
+  ...Object.keys(IMAGE_EXTENSIONS),
+  ...Object.keys(VIDEO_EXTENSIONS),
+  ...Object.keys(AUDIO_EXTENSIONS),
+])
 
 /**
  * Infer MIME type and coarse media kind from a filename extension.

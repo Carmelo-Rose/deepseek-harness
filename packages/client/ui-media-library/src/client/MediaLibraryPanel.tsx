@@ -143,6 +143,7 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
   const [collections, setCollections] = useState<readonly MediaCollectionRecord[]>([])
   const [counts, setCounts] = useState<MediaLibraryCounts>(EMPTY_COUNTS)
   const [cursor, setCursor] = useState<string | undefined>(undefined)
+  const [cursorExpired, setCursorExpired] = useState(false)
   const [sharedAvailable, setSharedAvailable] = useState(true)
   const [loading, setLoading] = useState(true)
   const requestId = useRef(0)
@@ -157,10 +158,11 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
   const reload = async (append: boolean): Promise<void> => {
     const token = ++requestId.current
     setLoading(true)
+    if (!append) setCursorExpired(false)
     try {
       const pageCursor = append ? cursorRef.current : undefined
       const queryText = debouncedSearch.trim()
-      const listed = props.list({
+      const listed = sharedSourceId !== undefined && append ? Promise.resolve(undefined) : props.list({
         view,
         ...collectionId === undefined ? {} : { collectionId },
         ...queryText.length === 0 ? {} : { query: queryText },
@@ -197,9 +199,19 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
         setFolders([])
         setSharedAvailable(true)
       }
+      if (page?.cursorExpired === true) {
+        setCursorExpired(true)
+        setCursor(undefined)
+        return
+      }
       if (page !== undefined) {
         setItems(current => append ? [...current, ...page.items] : page.items)
         setCursor(page.nextCursor)
+      } else if (sharedSourceId !== undefined) {
+        setItems([])
+        setFolders([])
+        setCursor(undefined)
+        setSharedAvailable(false)
       }
     } finally {
       if (token === requestId.current) setLoading(false)
@@ -243,6 +255,7 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
       items={items}
       counts={counts}
       loading={loading}
+      cursorExpired={cursorExpired}
       uploading={uploading}
       hasMore={cursor !== undefined}
       search={search}
@@ -303,6 +316,7 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
         })
       }}
       onLoadMore={() => { void reload(true) }}
+      onRefreshExpired={() => { void reload(false) }}
       onOpenDetail={setDetail}
       onToggleFavorite={(asset) => {
         void props.toggleFavorite(asset)

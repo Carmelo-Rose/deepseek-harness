@@ -4,11 +4,13 @@
  * @module @deepseek-ai/dsh-media-library
  */
 
+import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-app-boot'
+import type {} from '@deepseek-ai/dsh-unified-storage'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-storage-domain'
@@ -16,11 +18,14 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Config, resolveMediaLibraryConfig, type MediaLibraryConfig, type ResolvedMediaLibraryConfig } from './config.ts'
 import { handleContentRequest, handleUploadRequest, handleZipRequest } from './http-routes.ts'
 import { applyAutoIndexBatch, extractMediaFromSessionEvent, type IndexableSessionEvent } from './indexer.ts'
-import { PersonalLibrarySource, type MediaLibraryDomainHandle } from './personal-source.ts'
+import { PersonalLibrarySource, type MediaLibraryCutoverDomainHandle, type MediaLibraryDomainHandle } from './personal-source.ts'
 import { ReadonlyDirSource } from './readonly-dir-source.ts'
 import { kindFromMediaType, type MediaLibrarySource } from './source.ts'
 import { CURRENT_BACKFILL_VERSION, mediaLibraryDomainSpec } from './spec.ts'
+import { mediaLibraryCutoverDomainSpec } from './cutover-spec.ts'
+import { MediaLibrarySqliteStore } from './sqlite-store.ts'
 import { MediaThumbCache } from './thumb-cache.ts'
+import { MediaPageReader } from './page-reader.ts'
 import {
   PERSONAL_SOURCE_ID,
   type ImportFromSourceRequest,
@@ -50,6 +55,7 @@ export { Config, resolveMediaLibraryConfig } from './config.ts'
 export type { MediaLibraryConfig, ResolvedMediaLibraryConfig, ResolvedSharedRoot, SharedRootConfig } from './config.ts'
 export { mediaLibraryDomainSpec, CURRENT_BACKFILL_VERSION } from './spec.ts'
 export type { MediaLibrarySource, MediaContentStreamTarget } from './source.ts'
+export { MEDIA_LIBRARY_EXTENSIONS } from './source.ts'
 export { PersonalLibrarySource } from './personal-source.ts'
 export { ReadonlyDirSource } from './readonly-dir-source.ts'
 export { MediaThumbCache } from './thumb-cache.ts'
@@ -85,11 +91,18 @@ export class MediaLibraryService extends TypertRemoteService {
   static inject = ['attachments', 'storage', 'storageDomain'] as const
   static Config = Config
 
+  // A list can reuse posters only within this tenant service's lifetime.
+  private readonly posterScope = randomUUID()
   private readonly resolvedConfig: ResolvedMediaLibraryConfig
   private readonly sourcesMap = new Map<MediaSourceId, MediaLibrarySource>()
   private readonly lifecycle = new AbortController()
   private personal!: PersonalLibrarySource
-  private domain!: MediaLibraryDomainHandle
+  private domain: MediaLibraryDomainHandle | undefined
+  private domainPromise: Promise<MediaLibraryDomainHandle> | undefined
+  private cutoverDomain!: MediaLibraryCutoverDomainHandle
+  private sqliteStore: MediaLibrarySqliteStore | undefined
+  private pageReader: MediaPageReader | undefined
+  private readonly background = new Set<Promise<void>>()
   private thumbCache!: MediaThumbCache
   private revision = 0
   private ready!: Promise<void>
@@ -99,21 +112,25 @@ export class MediaLibraryService extends TypertRemoteService {
     this.resolvedConfig = resolveMediaLibraryConfig(config)
 
     const home = process.env.DSH_HOME ?? path.join(os.homedir(), '.dsh')
-    const cacheDir = path.join(home, 'cache', 'media-library')
-    this.thumbCache = new MediaThumbCache(
-      cacheDir,
-      this.resolvedConfig.thumbCacheMaxBytes,
-      this.resolvedConfig.ffmpegPath,
-      this.resolvedConfig.videoThumbConcurrency,
-      this.resolvedConfig.videoThumbTimeoutMs,
-    )
+    this.thumbCache = new MediaThumbCache(path.join(home, 'cache', 'media-library'),
+      this.resolvedConfig.thumbCacheMaxBytes, this.ctx.get('unifiedStorage'), this.resolvedConfig.ffmpegPath,
+      this.resolvedConfig.videoThumbConcurrency, this.resolvedConfig.videoThumbTimeoutMs)
 
     this.ready = this.initialize()
+    void this.ready.catch(() => {
+      if (!this.lifecycle.signal.aborted) this.ctx.logger('mediaLibrary').error('Media library unavailable. Check the storage selection and backup before restarting.')
+    })
 
-    this.ctx.effect(() => () => {
+    this.ctx.effect(() => async () => {
       this.lifecycle.abort()
       this.thumbCache.dispose()
-    }, 'media-library: lifecycle')
+      await this.ready.catch(() => undefined)
+      await Promise.allSettled(this.background)
+      await this.personal?.drain()
+      await this.pageReader?.close()
+      this.sqliteStore?.close()
+      await Promise.all([this.domain?.close(), this.cutoverDomain?.close()])
+    }, 'media-library: storage lifetime')
 
     this.ctx.inject(['connection'], (scope) => {
       const connection = Reflect.get(scope, 'connection') as ConnectionFetchRegistration | undefined
@@ -126,13 +143,20 @@ export class MediaLibraryService extends TypertRemoteService {
         getSource: (id: MediaSourceId) => this.sourcesMap.get(id),
         notifyChanged: (reason: MediaLibraryChangedEvent['reason']) => { this.emitChanged(reason) },
       }
+      const httpDeps = () => ({
+        ...deps,
+        personal: this.personal,
+        ...this.ctx.get('unifiedStorage') === undefined
+          ? {}
+          : { authorizeTenant: () => { this.authorizeTenantAccess() } },
+      })
       scope.effect(() => connection.fetch.register({
         path: '/api/media-library/content',
         methods: ['GET', 'HEAD'],
         requestBody: 'buffered',
         fetch: async (request) => {
           await this.ready
-          return handleContentRequest(request, { ...deps, personal: this.personal })
+          return handleContentRequest(request, httpDeps())
         },
       }), 'media-library: content route')
       scope.effect(() => connection.fetch.register({
@@ -141,7 +165,7 @@ export class MediaLibraryService extends TypertRemoteService {
         requestBody: 'streaming',
         fetch: async (request) => {
           await this.ready
-          return handleUploadRequest(request, { ...deps, personal: this.personal })
+          return handleUploadRequest(request, httpDeps())
         },
       }), 'media-library: upload route')
       scope.effect(() => connection.fetch.register({
@@ -150,65 +174,157 @@ export class MediaLibraryService extends TypertRemoteService {
         requestBody: 'buffered',
         fetch: async (request) => {
           await this.ready
-          return handleZipRequest(request, { ...deps, personal: this.personal })
+          return handleZipRequest(request, httpDeps())
         },
       }), 'media-library: zip route')
     })
 
     // Real-time session event indexing.
     this.ctx.on('session/event', (session, event) => {
-      void this.handleSessionEvent(session.id, event)
+      this.track(this.handleSessionEvent(session.id, event))
     })
   }
 
+  private track(task: Promise<unknown>): void {
+    const work = task.then(() => {}, () => {
+      if (!this.lifecycle.signal.aborted) this.ctx.logger('mediaLibrary').warn('Media indexing failed. Retry library synchronization.')
+    }).finally(() => this.background.delete(work))
+    this.background.add(work)
+  }
+
   private async initialize(): Promise<void> {
-    this.domain = await this.ctx.storage.domain.open(mediaLibraryDomainSpec)
-    this.personal = new PersonalLibrarySource(this.domain, this.resolvedConfig)
+    this.cutoverDomain = await this.ctx.storage.domain.open(mediaLibraryCutoverDomainSpec)
+    const cutoverMode = this.cutoverDomain.global.get().mode
+    const unifiedStorage = this.ctx.get('unifiedStorage')
+    if (unifiedStorage === undefined && cutoverMode !== 'legacy') {
+      throw new Error('media-library: unified storage was removed after cutover; restore it before starting this tenant')
+    }
+    if (unifiedStorage !== undefined) {
+      const file = unifiedStorage.databasePath('media')
+      this.sqliteStore = new MediaLibrarySqliteStore(file, false, cutoverMode !== 'legacy')
+      this.pageReader = new MediaPageReader({
+        file, maximum: this.resolvedConfig.maxPageSize, fallback: this.resolvedConfig.defaultPageSize,
+      })
+      this.personal = new PersonalLibrarySource(
+        () => this.openLegacyDomain(),
+        this.resolvedConfig,
+        this.sqliteStore,
+        () => { unifiedStorage.authorizeTenant() },
+        () => { this.assertPersonalOperational() },
+        {
+          begin: async () => { await this.cutoverDomain.global.set({ mode: 'switching' }) },
+          complete: async () => { await this.cutoverDomain.global.set({ mode: 'sqlite' }) },
+          rollback: async () => { await this.cutoverDomain.global.set({ mode: 'legacy' }) },
+        },
+      )
+      if (this.sqliteStore.isActive && cutoverMode === 'legacy') {
+        throw new Error('media-library: SQLite is active without a durable cutover marker')
+      }
+      if (!this.sqliteStore.isActive && cutoverMode !== 'legacy') {
+        if (!await this.personal.matchesSqliteSnapshot()) {
+          throw new Error('media-library: cutover is incomplete and the legacy snapshot differs; media access is blocked')
+        }
+        await this.cutoverDomain.global.set({ mode: 'legacy' })
+      } else if (this.sqliteStore.isActive && cutoverMode === 'switching') {
+        await this.cutoverDomain.global.set({ mode: 'sqlite' })
+      }
+      this.ctx.effect(() => unifiedStorage.registerDataset('media', {
+        report: async () => {
+          await this.ready
+          return this.personal.migrationReport()
+        },
+        run: async (action, batchSize) => {
+          await this.ready
+          await this.personal.runMigration(action, batchSize)
+          if (action === 'switch' && this.sqliteStore?.isActive) {
+            const previous = this.domain
+            this.domain = undefined
+            this.domainPromise = undefined
+            await previous?.close()
+          }
+          this.emitChanged('update')
+        },
+      }), 'media-library: migration owner')
+    } else {
+      this.domain = await this.openLegacyDomain()
+      this.personal = new PersonalLibrarySource(this.domain, this.resolvedConfig)
+    }
     await this.personal.load()
     this.sourcesMap.set(PERSONAL_SOURCE_ID, this.personal)
 
     for (const root of this.resolvedConfig.sharedRoots) {
-      const src = new ReadonlyDirSource(root, this.resolvedConfig)
-      await src.checkAvailability()
+      const src = new ReadonlyDirSource(root, this.resolvedConfig, unifiedStorage)
       this.sourcesMap.set(root.id, src)
+      if (unifiedStorage) {
+        this.track(src.checkAvailability().then(available => {
+          if (!available && !this.lifecycle.signal.aborted) this.emitChanged('sources')
+        }))
+      } else await src.checkAvailability()
     }
 
-    void this.prewarmExistingVideoThumbs().catch((error) => {
-      // Startup warming is optional and must not become an unhandled rejection.
-      if (!this.lifecycle.signal.aborted) void error
-    })
+    this.track(this.prewarmExistingVideoThumbs())
 
     if (this.resolvedConfig.backfillOnStart) {
-      const globalState = this.domain.global.get()
+      const globalState = await this.personal.backfillState()
       if (globalState.backfillVersion < CURRENT_BACKFILL_VERSION) {
-        void this.runBackfill().catch(() => undefined)
+        this.track(this.runBackfill())
       }
+    }
+  }
+
+  private openLegacyDomain(): Promise<MediaLibraryDomainHandle> {
+    if (this.domain !== undefined) return Promise.resolve(this.domain)
+    if (this.domainPromise !== undefined) return this.domainPromise
+    this.domainPromise = this.ctx.storage.domain.open(mediaLibraryDomainSpec).then(domain => {
+      this.domain = domain
+      return domain
+    }, (error: unknown) => {
+      this.domainPromise = undefined
+      throw error
+    })
+    return this.domainPromise
+  }
+
+  private authorizeTenantAccess(): void {
+    this.ctx.get('unifiedStorage')?.authorizeTenant()
+    this.assertPersonalOperational()
+  }
+
+  private async prewarmExistingVideoThumbs(): Promise<void> {
+    if (this.lifecycle.signal.aborted) return
+    this.authorizeTenantAccess()
+    const page = await this.personal.list({
+      kinds: ['video'],
+      sort: 'newest',
+      limit: Math.min(24, this.resolvedConfig.maxPageSize),
+    })
+    this.authorizeTenantAccess()
+    const items = page.items.filter((item) => item.storage.kind === 'file-attachment')
+    for (let offset = 0; offset < items.length; offset += 2) {
+      if (this.lifecycle.signal.aborted) return
+      await Promise.all(items.slice(offset, offset + 2).map(async (item) => {
+        if (item.storage.kind !== 'file-attachment') return
+        this.authorizeTenantAccess()
+        const hostPath = this.ctx.attachments.fileHostPath(item.storage.ref)
+        if (hostPath === undefined) return
+        await this.thumbCache.prewarmVideoThumbs(hostPath, item.version)
+      }))
+    }
+  }
+
+  private assertPersonalOperational(): void {
+    const unifiedStorage = this.ctx.get('unifiedStorage')
+    if (unifiedStorage !== undefined) unifiedStorage.authorizeTenant()
+    const mode = this.cutoverDomain.global.get().mode
+    const sqliteActive = this.sqliteStore?.isActive === true
+    if ((mode === 'legacy' && sqliteActive) || (mode !== 'legacy' && !sqliteActive)) {
+      throw new Error('media-library: cutover state is changing; refresh after storage recovery')
     }
   }
 
   private emitChanged(reason: MediaLibraryChangedEvent['reason']): void {
     this.revision++
     this.ctx.emit('media-library/changed', { revision: this.revision, reason })
-  }
-
-  private async prewarmExistingVideoThumbs(): Promise<void> {
-    let cursor: string | undefined
-    do {
-      if (this.lifecycle.signal.aborted) return
-      const page = await this.personal.list({
-        kinds: ['video'],
-        limit: this.resolvedConfig.maxPageSize,
-        ...cursor === undefined ? {} : { cursor },
-      })
-      const next = page.nextCursor
-      await Promise.all(page.items.map(async (item) => {
-        if (this.lifecycle.signal.aborted || item.storage.kind !== 'file-attachment') return
-        const hostPath = this.ctx.attachments.fileHostPath(item.storage.ref)
-        if (hostPath === undefined) return
-        await this.thumbCache.prewarmVideoThumbs(hostPath, item.version)
-      }))
-      cursor = next
-    } while (cursor !== undefined)
   }
 
   private async handleSessionEvent(
@@ -254,14 +370,34 @@ export class MediaLibraryService extends TypertRemoteService {
     const q = query ?? {}
     const sourceId = q.sourceId ?? PERSONAL_SOURCE_ID
     const src = this.sourcesMap.get(sourceId)
-    if (src?.list === undefined) {
+    const list = src?.list?.bind(src)
+    if (src === undefined || list === undefined) {
       return {
         items: [],
         total: 0,
         counts: { all: 0, favorites: 0, subjects: 0, uploads: 0, outputs: 0, byCollection: {} },
       }
     }
-    return src.list(q)
+    const unifiedStorage = this.ctx.get('unifiedStorage')
+    if (src === this.personal && unifiedStorage && this.pageReader) {
+      const reader = this.pageReader
+      this.assertPersonalOperational()
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const version = this.personal.queryVersion()
+        if (version === undefined) return list(q)
+        const page = await unifiedStorage.cached('media', version, q, () => reader.read(version, q))
+        this.assertPersonalOperational()
+        if (page && version === this.personal.queryVersion()) {
+          // Attach only after permission and revision checks. Never persist the scope in Redis or SQLite.
+          const items = page.items.map(item => item.kind === 'video' && item.storage.kind === 'file-attachment'
+            ? { ...item, posterScope: this.posterScope }
+            : item)
+          return { ...page, items }
+        }
+      }
+      throw new Error('Media changed during the query. Refresh the list.')
+    }
+    return list(q)
   }
 
   /** Browse directories and media files in a readonly shared directory source. */
@@ -279,7 +415,22 @@ export class MediaLibraryService extends TypertRemoteService {
         total: 0,
       }
     }
-    return src.browse(request)
+    try {
+      return await src.browse(request)
+    } catch (error: unknown) {
+      if (request.cursor !== undefined && error instanceof Error && error.message === 'Catalog changed. Refresh the list.') {
+        return {
+          sourceId: request.sourceId,
+          relativePath: request.relativePath ?? '',
+          available: true,
+          folders: [],
+          items: [],
+          cursorExpired: true,
+          total: 0,
+        }
+      }
+      throw error
+    }
   }
 
   /** Fetch one asset record by source and ID. */
@@ -530,13 +681,13 @@ export class MediaLibraryService extends TypertRemoteService {
     } | undefined
 
     if (persistence?.list !== undefined && persistence.open !== undefined) {
-      const sessions = await persistence.list().catch(() => [])
+      const sessions = await persistence.list()
       const slice = sessions.slice(0, this.resolvedConfig.backfillMaxSessions)
       const isAborted = (): boolean => this.lifecycle.signal.aborted
       for (const entry of slice) {
         if (isAborted()) break
         scannedSessions++
-        const loaded = await persistence.open(entry.id).catch(() => undefined)
+        const loaded = await persistence.open(entry.id)
         const events = loaded?.events ?? []
         for (const event of events) {
           if (isAborted()) break
@@ -552,7 +703,8 @@ export class MediaLibraryService extends TypertRemoteService {
       }
     }
 
-    await this.domain.global.set({
+    this.lifecycle.signal.throwIfAborted()
+    await this.personal.setBackfillState({
       backfillVersion: CURRENT_BACKFILL_VERSION,
       lastBackfillAt: Date.now(),
     })

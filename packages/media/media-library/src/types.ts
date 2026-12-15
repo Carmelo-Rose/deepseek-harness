@@ -158,8 +158,11 @@ export interface MediaLibraryCounts {
 
 /** Paginated response from `mediaLibrary.list`. */
 export interface MediaListResult {
-  readonly items: readonly MediaAssetRecord[]
+  /** Optional transient cache identity for authorized personal video rows. */
+  readonly items: readonly (MediaAssetRecord & { readonly posterScope?: string })[]
   readonly nextCursor?: string
+  /** The cursor was expired or bound to another query; reload from the first page. */
+  readonly cursorExpired?: boolean
   readonly total: number
   readonly counts: MediaLibraryCounts
 }
@@ -187,6 +190,8 @@ export interface MediaBrowseResult {
   readonly folders: readonly MediaFolderEntry[]
   readonly items: readonly MediaAssetRecord[]
   readonly nextCursor?: string
+  /** The cursor was expired or bound to another directory query; reload from the first page. */
+  readonly cursorExpired?: boolean
   readonly total: number
 }
 

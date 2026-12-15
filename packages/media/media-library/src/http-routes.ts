@@ -5,6 +5,7 @@
  */
 
 import { Buffer } from 'node:buffer'
+import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -13,9 +14,10 @@ import { zipSync } from 'fflate'
 import type { AttachmentStore, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ResolvedMediaLibraryConfig } from './config.ts'
 import type { PersonalLibrarySource } from './personal-source.ts'
-import { kindFromMediaType, mediaTypeFromFilename, type MediaLibrarySource } from './source.ts'
+import { kindFromMediaType, mediaTypeFromFilename, type MediaContentStreamTarget, type MediaLibrarySource } from './source.ts'
 import {
   DEFAULT_VIDEO_THUMB_EDGE,
+  VIDEO_THUMB_CACHE_FORMAT,
   type MediaThumbCache,
   type VideoThumbEdge,
 } from './thumb-cache.ts'
@@ -46,14 +48,39 @@ function resolveVideoThumbEdge(value: string | null): VideoThumbEdge | undefined
   return undefined
 }
 
+function videoThumbEtag(sourceId: MediaSourceId, assetId: MediaAssetId, version: string, edge: VideoThumbEdge): string {
+  const digest = createHash('sha256')
+    .update([sourceId, assetId, version, VIDEO_THUMB_CACHE_FORMAT, edge].join('\0'))
+    .digest('hex')
+  return `"${digest}"`
+}
+
+function imagePreviewEtag(sourceId: MediaSourceId, assetId: MediaAssetId, version: string, hostPath: string, edge: number): string {
+  const digest = createHash('sha256')
+    .update([sourceId, assetId, version, hostPath, 'image-preview-webp82', edge].join('\0'))
+    .digest('hex')
+  return `"${digest}"`
+}
+
+function matchesIfNoneMatch(request: Request, etag: string): boolean {
+  const value = request.headers.get('if-none-match')
+  if (value === null) return false
+  return value.split(',').some((entry) => {
+    const candidate = entry.trim()
+    return candidate === '*' || candidate === etag || candidate === `W/${etag}`
+  })
+}
+
 /** Dependencies required to serve media-library HTTP endpoints. */
 export interface MediaLibraryHttpDeps {
   readonly config: ResolvedMediaLibraryConfig
   readonly attachments: AttachmentStore
   readonly personal: PersonalLibrarySource
-  readonly thumbCache: Pick<MediaThumbCache, 'getOrCreate' | 'getVideoOrCreate' | 'prewarmVideoThumbs'>
+  readonly thumbCache: MediaThumbCache
   readonly getSource: (id: MediaSourceId) => MediaLibrarySource | undefined
   readonly notifyChanged: (reason: 'upsert') => void
+  /** Recheck the tenant authorization immediately before reading or writing private media. */
+  readonly authorizeTenant?: () => void
 }
 
 function contentDisposition(filename: string): string {
@@ -133,6 +160,7 @@ async function streamFileWithRange(
  * @returns HTTP response with bytes, 206 range, or error status.
  */
 export async function handleContentRequest(request: Request, deps: MediaLibraryHttpDeps): Promise<Response> {
+  deps.authorizeTenant?.()
   const url = new URL(request.url)
   const sourceId = (url.searchParams.get('source') ?? PERSONAL_SOURCE_ID) as MediaSourceId
   const assetId = url.searchParams.get('id') as MediaAssetId | null
@@ -149,12 +177,21 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
     return new Response('Unknown source', { status: 404 })
   }
 
-  const asset = await source.get(assetId)
+  let asset: MediaAssetRecord | undefined
+  let resolvedContent: MediaContentStreamTarget | undefined
+  if (source.getWithContent !== undefined) {
+    const resolved = await source.getWithContent(assetId)
+    asset = resolved?.asset
+    resolvedContent = resolved?.content
+  } else {
+    asset = await source.get(assetId)
+  }
   if (asset === undefined) {
     return new Response('Asset not found', { status: 404 })
   }
+  deps.authorizeTenant?.()
 
-  const immutable = versionParam !== null && versionParam === asset.version
+  const immutable = deps.authorizeTenant === undefined && versionParam !== null && versionParam === asset.version
 
   if (asset.kind === 'video' && variant === 'thumb') {
     const edge = resolveVideoThumbEdge(url.searchParams.get('edge'))
@@ -165,30 +202,59 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
       hostPath = deps.attachments.fileHostPath(asset.storage.ref)
     } else if (asset.storage.kind === 'readonly-path' && source.resolveContent !== undefined) {
       try {
-        const target = await source.resolveContent(assetId)
+        const target = resolvedContent ?? await source.resolveContent(assetId)
         hostPath = target?.hostPath
         sourceVersion = target?.version ?? asset.version
       } catch (error) {
-        // A stale or unavailable shared file should take the client fallback path.
+        // A stale or inaccessible shared file must fall back to the original media path.
         void error
         return new Response('Video thumbnail unavailable', { status: 503 })
       }
     }
     if (hostPath === undefined) return new Response('Video thumbnail unavailable', { status: 404 })
     try {
+      deps.authorizeTenant?.()
+      const etag = deps.authorizeTenant !== undefined && versionParam !== null && versionParam === sourceVersion
+        ? videoThumbEtag(sourceId, assetId, sourceVersion, edge)
+        : undefined
+      if (etag !== undefined && matchesIfNoneMatch(request, etag)) {
+        if (asset.storage.kind === 'readonly-path' && source.resolveContent !== undefined) {
+          const current = await source.resolveContent(assetId)
+          if (current?.hostPath !== hostPath || current.version !== sourceVersion) {
+            return new Response('Video thumbnail unavailable', { status: 503 })
+          }
+        }
+        deps.authorizeTenant?.()
+        return new Response(null, {
+          status: 304,
+          headers: securityHeaders({
+            'cache-control': 'private, no-cache, must-revalidate',
+            etag,
+          }),
+        })
+      }
       const thumbnail = await deps.thumbCache.getVideoOrCreate(hostPath, sourceVersion, edge)
+      deps.authorizeTenant?.()
+      if (asset.storage.kind === 'readonly-path' && source.resolveContent !== undefined) {
+        const current = await source.resolveContent(assetId)
+        if (current?.hostPath !== hostPath || current.version !== sourceVersion) {
+          return new Response('Video thumbnail unavailable', { status: 503 })
+        }
+      }
       const durationSeconds = thumbnail.durationSeconds ?? asset.durationSeconds
       return new Response(new Uint8Array(thumbnail.bytes), {
         status: 200,
         headers: securityHeaders({
           'content-type': 'image/webp',
           'content-length': String(thumbnail.bytes.byteLength),
-          'cache-control': immutable ? 'private, max-age=31536000, immutable' : 'no-store',
+          'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate'
+            : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
+          ...etag === undefined ? {} : { etag },
           ...durationSeconds === undefined ? {} : { 'x-media-duration-seconds': String(durationSeconds) },
         }),
       })
     } catch (error) {
-      // Thumbnail generation is optional; the original video route remains independently available.
+      // Thumbnail generation is optional; original video playback stays available.
       void error
       return new Response('Video thumbnail unavailable', { status: 503 })
     }
@@ -197,25 +263,37 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
   if (asset.storage.kind === 'image-attachment') {
     const ref = asset.storage.ref
     if (variant === 'thumb' || variant === 'display') {
+      deps.authorizeTenant?.()
       const edge = variant === 'thumb' ? deps.config.thumbMaxEdge : deps.config.displayMaxEdge
       const hostPath = deps.attachments.imageHostPath(ref)
       if (hostPath !== undefined) {
+        const etag = deps.authorizeTenant !== undefined && versionParam === asset.version
+          ? imagePreviewEtag(sourceId, assetId, asset.version, hostPath, edge) : undefined
+        if (etag !== undefined && matchesIfNoneMatch(request, etag)) {
+          deps.authorizeTenant?.()
+          return new Response(null, { status: 304, headers: securityHeaders({ 'cache-control': 'private, no-cache, must-revalidate', etag }) })
+        }
         const webp = await deps.thumbCache.getOrCreate(hostPath, asset.version, edge)
+        deps.authorizeTenant?.()
         return new Response(new Uint8Array(webp), {
           status: 200,
           headers: securityHeaders({
             'content-type': 'image/webp',
             'content-length': String(webp.byteLength),
-            'cache-control': immutable ? 'private, max-age=31536000, immutable' : 'no-store',
+            'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate' : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
+            ...etag === undefined ? {} : { etag },
           }),
         })
       }
     }
     const hostPath = deps.attachments.imageHostPath(ref)
     if (hostPath !== undefined) {
+      deps.authorizeTenant?.()
       return streamFileWithRange(request, hostPath, asset.mediaType, asset.name, immutable, download)
     }
+    deps.authorizeTenant?.()
     const stored = await deps.attachments.readImage(ref, request.signal)
+    deps.authorizeTenant?.()
     return new Response(new Uint8Array(stored.data), {
       status: 200,
       headers: securityHeaders({
@@ -231,12 +309,15 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
     const ref = asset.storage.ref
     const hostPath = deps.attachments.fileHostPath(ref)
     if (hostPath !== undefined) {
+      deps.authorizeTenant?.()
       return streamFileWithRange(request, hostPath, asset.mediaType, asset.name, immutable, download)
     }
     const chunks: Uint8Array[] = []
+    deps.authorizeTenant?.()
     for await (const chunk of deps.attachments.readFileStream(ref, request.signal)) {
       chunks.push(chunk)
     }
+    deps.authorizeTenant?.()
     const buf = Buffer.concat(chunks)
     return new Response(new Uint8Array(buf), {
       status: 200,
@@ -250,22 +331,45 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
   }
 
   if (asset.storage.kind === 'readonly-path' && source.resolveContent !== undefined) {
-    const target = await source.resolveContent(assetId)
+    const target = resolvedContent ?? await source.resolveContent(assetId)
     if (target === undefined || target.hostPath === undefined) {
       return new Response('Asset content unavailable', { status: 404 })
     }
     if (asset.kind === 'image' && (variant === 'thumb' || variant === 'display')) {
+      deps.authorizeTenant?.()
       const edge = variant === 'thumb' ? deps.config.thumbMaxEdge : deps.config.displayMaxEdge
-      const webp = await deps.thumbCache.getOrCreate(target.hostPath, target.version, edge)
+      const etag = deps.authorizeTenant !== undefined && versionParam === target.version
+        ? imagePreviewEtag(sourceId, assetId, target.version, target.hostPath, edge) : undefined
+      const notModified = etag !== undefined && matchesIfNoneMatch(request, etag)
+      const webp = notModified ? undefined : await deps.thumbCache.getOrCreate(target.hostPath, target.version, edge)
+      deps.authorizeTenant?.()
+      let current: MediaContentStreamTarget | undefined
+      try {
+        current = await source.resolveContent(assetId)
+      } catch (error: unknown) {
+        // A preview is unavailable when its authorized source path changes during generation.
+        void error
+        return new Response('Asset content unavailable', { status: 503 })
+      }
+      if (current?.hostPath !== target.hostPath || current.version !== target.version) {
+        return new Response('Asset content unavailable', { status: 503 })
+      }
+      if (notModified && etag !== undefined) {
+        deps.authorizeTenant?.()
+        return new Response(null, { status: 304, headers: securityHeaders({ 'cache-control': 'private, no-cache, must-revalidate', etag }) })
+      }
+      if (webp === undefined) throw new Error('Missing image preview')
       return new Response(new Uint8Array(webp), {
         status: 200,
         headers: securityHeaders({
           'content-type': 'image/webp',
           'content-length': String(webp.byteLength),
-          'cache-control': immutable ? 'private, max-age=31536000, immutable' : 'no-store',
+          'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate' : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
+          ...etag === undefined ? {} : { etag },
         }),
       })
     }
+    deps.authorizeTenant?.()
     return streamFileWithRange(request, target.hostPath, target.mediaType, target.filename, immutable, download)
   }
 
@@ -279,6 +383,7 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
  * @returns JSON `{ item, deduplicated }`.
  */
 export async function handleUploadRequest(request: Request, deps: MediaLibraryHttpDeps): Promise<Response> {
+  deps.authorizeTenant?.()
   const url = new URL(request.url)
   const rawName = url.searchParams.get('name') ?? 'upload'
   const name = path.basename(rawName).trim() || 'upload'
@@ -318,6 +423,7 @@ export async function handleUploadRequest(request: Request, deps: MediaLibraryHt
   }
 
   const data = Buffer.concat(chunks)
+  deps.authorizeTenant?.()
 
   let result: { readonly item: MediaAssetRecord; readonly deduplicated: boolean } | undefined
   if (SUPPORTED_IMAGE_MIMES.has(mediaType)) {
@@ -367,10 +473,11 @@ export async function handleUploadRequest(request: Request, deps: MediaLibraryHt
     return new Response('Failed to index uploaded asset', { status: 500 })
   }
   if (result.item.kind === 'video' && result.item.storage.kind === 'file-attachment') {
+    deps.authorizeTenant?.()
     const hostPath = deps.attachments.fileHostPath(result.item.storage.ref)
     if (hostPath !== undefined) {
-      void deps.thumbCache.prewarmVideoThumbs(hostPath, result.item.version).catch((error) => {
-        // Upload completion is independent of best-effort thumbnail extraction.
+      void deps.thumbCache.prewarmVideoThumbs(hostPath, result.item.version).catch((error: unknown) => {
+        // Upload completion is independent from optional cover generation.
         void error
       })
     }
@@ -408,6 +515,7 @@ function uniqueZipFilename(raw: string, used: Set<string>): string {
  * @returns ZIP archive response.
  */
 export async function handleZipRequest(request: Request, deps: MediaLibraryHttpDeps): Promise<Response> {
+  deps.authorizeTenant?.()
   const url = new URL(request.url)
   const rawIds = url.searchParams.get('ids') ?? ''
   const ids = rawIds.split(',').map(s => s.trim()).filter(Boolean) as MediaAssetId[]
@@ -423,23 +531,33 @@ export async function handleZipRequest(request: Request, deps: MediaLibraryHttpD
   let totalBytes = 0
 
   for (const id of ids) {
+    deps.authorizeTenant?.()
     const asset = await deps.personal.get(id)
     if (asset === undefined) continue
+    deps.authorizeTenant?.()
     let bytes: Uint8Array | undefined
     if (asset.storage.kind === 'image-attachment') {
       const hostPath = deps.attachments.imageHostPath(asset.storage.ref)
-      bytes = hostPath !== undefined
-        ? new Uint8Array(await readFile(hostPath))
-        : new Uint8Array((await deps.attachments.readImage(asset.storage.ref, request.signal)).data)
+      if (hostPath !== undefined) {
+        deps.authorizeTenant?.()
+        bytes = new Uint8Array(await readFile(hostPath))
+      } else {
+        deps.authorizeTenant?.()
+        bytes = new Uint8Array((await deps.attachments.readImage(asset.storage.ref, request.signal)).data)
+      }
+      deps.authorizeTenant?.()
     } else if (asset.storage.kind === 'file-attachment') {
       const hostPath = deps.attachments.fileHostPath(asset.storage.ref)
       if (hostPath !== undefined) {
+        deps.authorizeTenant?.()
         bytes = new Uint8Array(await readFile(hostPath))
       } else {
         const chunks: Uint8Array[] = []
+        deps.authorizeTenant?.()
         for await (const chunk of deps.attachments.readFileStream(asset.storage.ref, request.signal)) {
           chunks.push(chunk)
         }
+        deps.authorizeTenant?.()
         bytes = new Uint8Array(Buffer.concat(chunks))
       }
     }

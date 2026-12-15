@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for 2026-12-13-unified-storage-v1.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/architecture/2026-12-13-unified-storage-v1.md
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library:
+  en: 339560a3690ffbee
+  zh: dde27bc67e2905eb
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/problem:
+  en: 2db77d53d1843e6b
+  zh: 46911c6bdb61b7d7
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/proposal:
+  en: aebc5455bd3d4f75
+  zh: 714a4c8133e6ac1e
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/data-ownership-and-access:
+  en: a1c3c75ce6b583ab
+  zh: ea4a67b6de517006
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/components-and-data-flow:
+  en: 19f486c78e65e966
+  zh: e65cdd6098f8fb45
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/components-and-data-flow/product-image-sets:
+  en: 68f5b345de8c8e8f
+  zh: f5457045f98b8733
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/components-and-data-flow/personal-and-shared-library:
+  en: 0804582ba385d1a4
+  zh: ea3575113c79d8b8
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/storage-caching-and-recovery:
+  en: 6095caf3d54a0ccf
+  zh: 2afc7aff95f31855
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/migration-and-rollback:
+  en: 46324bd0b78c79e9
+  zh: 8cd1e08c2f42e1c1
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/baoluo-console-and-gateway:
+  en: f3f8a1db4a8d9c13
+  zh: 8a1b06aa98ef3231
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/delivery-sequence:
+  en: 038b9b369b327466
+  zh: 8a3a5a19c826b80f
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/alternatives-considered:
+  en: cab4a1ff46301b5b
+  zh: c9f2b59396406c84
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/acceptance-criteria:
+  en: ef5644cd82d5b953
+  zh: f3eed71a166f0cf5
+/agent-note-unified-storage-v1-for-product-image-sets-and-the-media-library/risks:
+  en: 31450b7020ec4416
+  zh: 5a17143b34a3c092

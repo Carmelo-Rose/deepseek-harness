@@ -38,7 +38,7 @@ import type { RemakeMode } from '../record.ts'
 import { remakeRoles, type DraftMaterial, type RemakeDraft, type RemakeRole } from './draft.ts'
 import {
   formatTrayDuration,
-  roleForLibraryAsset,
+  libraryAssetKey, roleForLibraryAsset,
   remakeAssetThumbUrl,
   selectStudioDualTracks,
   type RemakeLibraryAsset,
@@ -385,9 +385,10 @@ function StudioWallCard({
 }
 
 function PendingVideoThumb({ asset }: { readonly asset: RemakeLibraryAsset }): ReactElement {
-  const [failed, setFailed] = useState(false)
-  if (failed || asset.storage.kind === 'video-remake-gateway') return <IconVideoPromptOutlineRegular size={14} />
-  return <img src={remakeAssetThumbUrl(asset, 'thumb') + '&edge=720&pv=2'} alt="" draggable={false} onError={() => { setFailed(true) }} />
+  const gateway = asset.storage.kind === 'video-remake-gateway'
+  const poster = useVideoPoster(gateway ? undefined : remakeAssetThumbUrl(asset, 'thumb'))
+  if (gateway || poster.failed) return <IconVideoPromptOutlineRegular size={14} />
+  return <img ref={poster.ref} src={poster.src} alt="" draggable={false} />
 }
 
 function SlimSlotChip({
@@ -412,7 +413,7 @@ function SlimSlotChip({
   const selected = files[0]?.file
   const filled = pendingVideo !== undefined || selected !== undefined
   const tooltip = pendingVideo?.name ?? files.map(item => item.file.name).join(', ')
-  const fileSig = pendingVideo?.id ?? files.map(item => item.id).join(',')
+  const fileSig = pendingVideo === undefined ? files.map(item => item.id).join(',') : libraryAssetKey(pendingVideo)
   const prevSigRef = useRef(fileSig)
 
   useEffect(() => {
@@ -461,7 +462,7 @@ function SlimSlotChip({
       >
         <span className={css.slimSlotThumb} aria-hidden="true">
           {pendingVideo !== undefined
-            ? <PendingVideoThumb key={pendingVideo.id} asset={pendingVideo} />
+            ? <PendingVideoThumb key={libraryAssetKey(pendingVideo)} asset={pendingVideo} />
             : selected === undefined
               ? <Icon size={14} />
               : role === 'source'
@@ -574,18 +575,18 @@ export function RemakeStudioPanel({
       void sessionFace.pickVideo(asset)
       return
     }
-    if (loadingAssetIds.has(asset.id)) return
+    if (loadingAssetIds.has(libraryAssetKey(asset))) return
     setLoadingAssetIds((prev) => {
       const next = new Set(prev)
-      next.add(asset.id)
+      next.add(libraryAssetKey(asset))
       return next
     })
     const action = sessionFace.pickImage(asset)
     void action.finally(() => {
       setLoadingAssetIds((prev) => {
-        if (!prev.has(asset.id)) return prev
+        if (!prev.has(libraryAssetKey(asset))) return prev
         const next = new Set(prev)
-        next.delete(asset.id)
+        next.delete(libraryAssetKey(asset))
         return next
       })
     })
@@ -828,15 +829,15 @@ export function RemakeStudioPanel({
                   <div className={css.trackVideoStrip}>
                     {dualTracks.videos.map((asset) => {
                       const assignedRole = draft.pendingVideo === undefined
-                        ? roleForLibraryAsset(draft.materials, asset.id)
-                        : draft.pendingVideo.id === asset.id ? 'source' : undefined
+                        ? roleForLibraryAsset(draft.materials, libraryAssetKey(asset))
+                        : libraryAssetKey(draft.pendingVideo) === libraryAssetKey(asset) ? 'source' : undefined
                       return (
                         <StudioWallCard
-                          key={asset.id}
+                          key={libraryAssetKey(asset)}
                           asset={asset}
                           assignedRole={assignedRole}
                           aspect="video"
-                          busy={loadingAssetIds.has(asset.id)}
+                          busy={loadingAssetIds.has(libraryAssetKey(asset))}
                           disabled={submitting}
                           t={t}
                           onTogglePick={handleTogglePick}
@@ -883,14 +884,14 @@ export function RemakeStudioPanel({
                 ) : (
                   <div className={css.trackImageGrid}>
                     {dualTracks.images.map((asset) => {
-                      const assignedRole = roleForLibraryAsset(draft.materials, asset.id)
+                      const assignedRole = roleForLibraryAsset(draft.materials, libraryAssetKey(asset))
                       return (
                         <StudioWallCard
-                          key={asset.id}
+                          key={libraryAssetKey(asset)}
                           asset={asset}
                           assignedRole={assignedRole}
                           aspect="portrait"
-                          busy={loadingAssetIds.has(asset.id)}
+                          busy={loadingAssetIds.has(libraryAssetKey(asset))}
                           disabled={submitting}
                           t={t}
                           onTogglePick={handleTogglePick}

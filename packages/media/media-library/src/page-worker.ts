@@ -1,0 +1,19 @@
+/** A tenant's read-only SQLite connection lives on this worker for the lifetime of the library. */
+import { parentPort, workerData } from 'node:worker_threads'
+import { z } from 'zod'
+import { MediaLibrarySqliteStore } from './sqlite-store.ts'
+import type { MediaListQuery } from './types.ts'
+
+const settings = z.strictObject({
+  file: z.string().min(1), maximum: z.number().int().positive(), fallback: z.number().int().positive(),
+}).parse(workerData)
+const db = new MediaLibrarySqliteStore(settings.file, true)
+parentPort!.on('message', ({ id, revision, query }: { id: number, revision: string, query: MediaListQuery }) => {
+  try {
+    const page = db.snapshot(revision, query, settings.maximum, settings.fallback)
+    parentPort!.postMessage({ id, page })
+  } catch (error) {
+    // Do not expose file paths or search terms in errors forwarded to the client.
+    parentPort!.postMessage({ id, failed: true })
+  }
+})

@@ -111,8 +111,25 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     expect(onUse).toHaveBeenCalledWith(asset, 'person')
   })
 
-  it('keeps multi-select work local and closes without loading or seeking idle video thumbnails', async () => {
-    const pickerItems: readonly MediaAssetRecord[] = [sampleImage, sampleVideo]
+  it('reuses the static video poster in multi-select without mounting idle video thumbnails', async () => {
+    const fetchThumb = vi.fn(async (_input: RequestInfo | URL) => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({
+        'content-type': 'image/webp',
+        'x-media-duration-seconds': '4',
+        'etag': '"poster-test"',
+      }),
+      blob: async () => new Blob(['poster'], { type: 'image/webp' }),
+    }))
+    vi.stubGlobal('fetch', fetchThumb)
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const oldCreateObjectUrl = URL.createObjectURL
+    const oldRevokeObjectUrl = URL.revokeObjectURL
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:video-poster') })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    const scopedVideo = { ...sampleVideo, posterScope: 'personal:picker-test' }
+    const pickerItems: readonly MediaAssetRecord[] = [sampleImage, scopedVideo]
     const tSpy = vi.fn((key: MediaLibraryMessageKey): string => t(key))
 
     function MultiSelectPickerFixture(): React.ReactElement {
@@ -145,19 +162,25 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     }
 
     render(<MultiSelectPickerFixture />)
+    await act(async () => { for (let tick = 0; tick < 8; tick++) await Promise.resolve() })
     const selectionLabel = t('mediaLibrary.selectItem')
     const labelReads = (): number => tSpy.mock.calls.filter(([key]) => key === 'mediaLibrary.selectItem').length
-    // Each updated card translates the select label for its tooltip and accessible name.
-    await act(async () => { await Promise.resolve() })
-    tSpy.mockClear()
+    let settledReads = labelReads()
+    expect(settledReads).toBeGreaterThan(0)
     fireEvent.click(screen.getAllByRole('button', { name: selectionLabel })[0]!)
-    expect(labelReads()).toBe(2)
-    tSpy.mockClear()
+    await act(async () => { for (let tick = 0; tick < 8; tick++) await Promise.resolve() })
+    let nextSettledReads = labelReads()
+    expect(nextSettledReads - settledReads).toBe(2)
+    settledReads = nextSettledReads
     fireEvent.click(screen.getAllByRole('button', { name: selectionLabel })[1]!)
-    expect(labelReads()).toBe(2)
+    await act(async () => { for (let tick = 0; tick < 8; tick++) await Promise.resolve() })
+    nextSettledReads = labelReads()
+    expect(nextSettledReads - settledReads).toBe(2)
     const selectedThumbs = [...document.querySelectorAll<HTMLImageElement>('[class*=pickerMiniStack] img')]
     expect(selectedThumbs).toHaveLength(2)
-    expect(selectedThumbs.some((image) => image.src.includes('edge=720&pv=2'))).toBe(true)
+    expect(selectedThumbs.some(image => image.src === 'blob:video-poster')).toBe(true)
+    expect(fetchThumb).toHaveBeenCalledTimes(1)
+    expect(fetchThumb.mock.calls[0]?.[0]).toContain('&edge=720&pv=2')
 
     const videos = document.querySelectorAll('video')
     expect(videos).toHaveLength(0)
@@ -169,6 +192,12 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     fireEvent.click(screen.getByRole('button', { name: t('mediaLibrary.cancel') }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('video')).toBeNull()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    if (oldCreateObjectUrl === undefined) Reflect.deleteProperty(URL, 'createObjectURL')
+    else Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: oldCreateObjectUrl })
+    if (oldRevokeObjectUrl === undefined) Reflect.deleteProperty(URL, 'revokeObjectURL')
+    else Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: oldRevokeObjectUrl })
   })
 
   it('shows a static video thumbnail and mounts one preview after a sustained hover', async () => {
@@ -180,27 +209,30 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
       blob: async () => new Blob(['poster'], { type: 'image/webp' }),
     }))
     vi.stubGlobal('fetch', fetchThumb)
+    vi.stubGlobal('IntersectionObserver', undefined)
     const oldCreateObjectUrl = URL.createObjectURL
     const oldRevokeObjectUrl = URL.revokeObjectURL
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:video-poster') })
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:video-poster-hover') })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    const videoOne = { ...sampleVideo, id: 'poster-video-one' as MediaAssetId, version: 'poster-one' }
+    const videoTwo = { ...sampleVideo, id: 'poster-video-two' as MediaAssetId, version: 'poster-two' }
     const view = render(
       <div>
-        <AssetCard asset={sampleVideo} fit="cover" t={t} />
-        <AssetCard asset={{ ...sampleVideo, id: 'video-2' as MediaAssetId }} fit="cover" t={t} />
+        <AssetCard asset={videoOne} fit="cover" t={t} />
+        <AssetCard asset={videoTwo} fit="cover" t={t} />
       </div>,
     )
-    const first = document.querySelector('[data-asset-key$=":video-1"]')
-    const second = document.querySelector('[data-asset-key$=":video-2"]')
+    const first = document.querySelector('[data-asset-key$=":poster-video-one"]')
+    const second = document.querySelector('[data-asset-key$=":poster-video-two"]')
     if (!(first instanceof HTMLElement) || !(second instanceof HTMLElement)) throw new Error('Expected video cards')
 
     await act(async () => {
       for (let tick = 0; tick < 8; tick++) await Promise.resolve()
     })
-    expect(first.querySelector('img')?.src).toBe('blob:video-poster')
+    expect(first.querySelector('img')?.src).toBe('blob:video-poster-hover')
     expect(fetchThumb).toHaveBeenCalledTimes(2)
     expect(fetchThumb.mock.calls[0]?.[0]).toContain('&edge=720&pv=2')
     expect(first.querySelector('video')).toBeNull()
@@ -246,6 +278,7 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     const onToggleSelectId = vi.fn()
     const onDownloadZip = vi.fn()
     const onOpenDetail = vi.fn()
+    const onRefreshExpired = vi.fn()
     const todayAsset: MediaAssetRecord = {
       ...sampleImage,
       id: 'asset-today' as MediaAssetId,
@@ -262,6 +295,7 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
         items={[todayAsset, sampleImage]}
         counts={{ all: 2, favorites: 0, subjects: 1, uploads: 2, outputs: 0, byCollection: {} }}
         loading={false}
+        cursorExpired
         hasMore={false}
         search=""
         kindFilter="all"
@@ -285,6 +319,7 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
         onToggleSelectId={onToggleSelectId}
         onUploadFiles={() => {}}
         onLoadMore={() => {}}
+        onRefreshExpired={onRefreshExpired}
         onOpenDetail={onOpenDetail}
         onToggleFavorite={() => {}}
         onImportAsset={() => {}}
@@ -297,6 +332,8 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     expect(screen.getByRole('heading', { name: '库' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: '今天' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: '更早的' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
+    expect(onRefreshExpired).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: '上传' }))
     expect(onViewChange).toHaveBeenCalledWith('uploads')
@@ -383,6 +420,7 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
         onToggleSelectId={() => {}}
         onUploadFiles={() => {}}
         onLoadMore={() => {}}
+        onRefreshExpired={() => {}}
         onOpenDetail={() => {}}
         onToggleFavorite={onToggleFavorite}
         onImportAsset={() => {}}

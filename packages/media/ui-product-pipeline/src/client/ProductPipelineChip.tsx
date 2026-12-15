@@ -39,7 +39,7 @@ export interface ProductPipelineCandidateListing {
    * Return the cached catalog when present and `force` is false; otherwise fetch.
    * @param force - when true, bypass the cache and replace it.
    */
-  listCandidates: (force?: boolean, browseFolder?: string) => Promise<ProductPipelineListCandidatesValue>
+  listCandidates: (force?: boolean, browseFolder?: string, query?: string, cursor?: string) => Promise<ProductPipelineListCandidatesValue>
   /**
    * List one directory level under a configured absolute browse root.
    * @param label - last path segment of that root.
@@ -83,6 +83,10 @@ function failureMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason)
 }
 
+type AllCandidatePageState =
+  | { readonly query: string; readonly kind: 'root'; readonly cursor: string | null }
+  | { readonly query: string; readonly kind: 'folders'; readonly cursors: Readonly<Record<string, string | null>> }
+
 /**
  * The product-set composer tool chip.
  *
@@ -118,6 +122,11 @@ export function ProductPipelineChip({
   const [catalog, setCatalog] = useState<ProductPipelineListCandidatesValue | null>(
     () => getCachedCandidates(),
   )
+  const catalogRef = useRef(catalog)
+  catalogRef.current = catalog
+  const searchGeneration = useRef(0)
+  const folderGeneration = useRef(0)
+  const [allCandidatePage, setAllCandidatePage] = useState<AllCandidatePageState | null>(null)
   const [candidatesLoading, setCandidatesLoading] = useState(false)
   const [browseFolders, setBrowseFolders] = useState<readonly string[]>(() => getCachedCandidates()?.browseFolders ?? [])
   const [browseRootLabels, setBrowseRootLabels] = useState<readonly string[]>(() => getCachedCandidates()?.browseRootLabels ?? [])
@@ -130,7 +139,7 @@ export function ProductPipelineChip({
   // Fetch requests are counters, 0 meaning "never asked": a request runs its
   // fetch once, so re-renders never re-issue a call, and the refresh controls
   // re-issue one by bumping the counter.
-  const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string }>({ seq: 0, force: false })
+  const [codeRequest, setCodeRequest] = useState<{ seq: number; force: boolean; folder?: string; query?: string }>({ seq: 0, force: false })
   const [templateRequest, setTemplateRequest] = useState(0)
   // Older Hosts keep the basic code picker until a capability is advertised.
   const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
@@ -172,7 +181,11 @@ export function ProductPipelineChip({
   // Opening the panel is what asks for the catalogs, so the product-code list
   // is not refetched on every render of the composer row.
   useEffect(() => {
-    if (!panelOpen) return
+    if (!panelOpen) {
+      setTemplateRequest(0)
+      setTemplates(null)
+      return
+    }
     setCodeRequest(current => current.seq === 0 ? { seq: 1, force: false } : current)
   }, [panelOpen])
 
@@ -188,12 +201,15 @@ export function ProductPipelineChip({
 
   useEffect(() => {
     if (codeRequest.seq === 0) return
+    folderGeneration.current++
     let cancelled = false
     setCandidatesLoading(true)
     setCandidatesError(null)
-    const pending = codeRequest.folder === undefined
-      ? listing.current.listCandidates(codeRequest.force)
-      : listing.current.listCandidates(codeRequest.force, codeRequest.folder)
+    const pending = codeRequest.query !== undefined
+      ? listing.current.listCandidates(codeRequest.force, codeRequest.folder, codeRequest.query)
+      : codeRequest.folder === undefined
+        ? listing.current.listCandidates(codeRequest.force)
+        : listing.current.listCandidates(codeRequest.force, codeRequest.folder)
     void pending.then(
       (next) => {
         if (cancelled) return
@@ -221,14 +237,25 @@ export function ProductPipelineChip({
     setTemplatesLoading(true)
     setTemplatesError(null)
     const pending = templateRequest === 1 ? listing.current.listTemplates() : listing.current.listTemplates(true)
-    const usesPending = listing.current.listTemplateUsage().catch((_reason: unknown) => null)
-    void Promise.all([pending, usesPending]).then(
-      ([next, uses]) => {
+    setTemplateUses(null)
+    setTemplateUsesAggregated(false)
+    void pending.then(
+      (next) => {
         if (cancelled) return
         setTemplates(next)
-        setTemplateUses(uses?.counts ?? null)
-        setTemplateUsesAggregated(uses?.aggregated ?? false)
         setTemplatesLoading(false)
+        // The verified template catalog is usable immediately. Usage is
+        // secondary information and must not hold the picker behind a slow
+        // tenant aggregation query.
+        void listing.current.listTemplateUsage().then((uses) => {
+          if (cancelled) return
+          setTemplateUses(uses.counts)
+          setTemplateUsesAggregated(uses.aggregated)
+        }, (_reason: unknown) => {
+          if (cancelled) return
+          setTemplateUses(null)
+          setTemplateUsesAggregated(false)
+        })
       },
       (reason: unknown) => {
         if (cancelled) return
@@ -289,28 +316,93 @@ export function ProductPipelineChip({
   const refreshCandidates = useCallback((): void => {
     setCodeRequest(current => ({ ...current, seq: current.seq + 1, force: true }))
   }, [])
-  const requestCandidates = useCallback((folder: string | null): void => {
+  const requestCandidates = useCallback((folder: string | null, query: string): void => {
     const cached = listing.current.getCachedCandidates(folder ?? undefined)
-    setCatalog(cached)
+    const previous = query !== '' && catalogRef.current?.indexVersion === undefined ? catalogRef.current : null
+    setCatalog(cached ?? previous)
     setCandidatesError(null)
-    setCodeRequest(current => ({ seq: current.seq + 1, force: false, ...(folder === null ? {} : { folder }) }))
+    setCodeRequest(current => ({ seq: current.seq + 1, force: false,
+      ...(folder === null ? {} : { folder }), ...(query === '' ? {} : { query }) }))
   }, [])
 
-  // A search from the folder tree needs every business folder's codes, not
-  // only the open one. Each folder keeps its own cache entry, so a repeated
-  // search reuses the scans and `force` is the only way to re-walk the drive.
+  // Indexed sources search all admitted folders in one request. Private roots retain folder-local scans.
   const listRoot = useCallback((label: string, relativePath: string, force = false) =>
     listing.current.listBrowseRoot(label, relativePath, force), [])
   const listAllCandidates = useCallback(async (
-    folders: readonly string[], force: boolean,
+    folders: readonly string[], force: boolean, query: string,
   ): Promise<readonly ProductPipelineCandidate[]> => {
+    const generation = ++searchGeneration.current
+    setAllCandidatePage(null)
+    const root = await listing.current.listCandidates(force, undefined, query)
+    if (generation !== searchGeneration.current) return []
+    if (root.indexVersion !== undefined) {
+      setAllCandidatePage({ query, kind: 'root', cursor: root.nextCursor ?? null })
+      return root.candidates
+    }
     const catalogs = await Promise.all(folders.map(folder => listing.current.listCandidates(force, folder)))
+    if (generation !== searchGeneration.current) return []
+    const cursors: Record<string, string | null> = {}
+    catalogs.forEach((catalog, index) => {
+      const folder = folders[index]
+      if (folder !== undefined) cursors[folder] = catalog.nextCursor ?? null
+    })
+    setAllCandidatePage(Object.values(cursors).some(cursor => cursor !== null)
+      ? { query, kind: 'folders', cursors } : null)
     const merged = new Map<string, ProductPipelineCandidate>()
     for (const next of catalogs) {
       for (const candidate of next.candidates) merged.set(candidate.relativePath, candidate)
     }
-    return [...merged.values()].sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+    return [...merged.values()].sort((left, right) => left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0)
   }, [])
+
+  const loadMoreCandidates = useCallback(async (folder: string | null, query: string): Promise<void> => {
+    const current = catalog
+    const cursor = current?.nextCursor
+    const generation = folderGeneration.current
+    if (cursor === undefined || candidatesLoading) return
+    setCandidatesLoading(true)
+    try {
+      const next = await listing.current.listCandidates(false, folder ?? undefined, query, cursor)
+      if (generation !== folderGeneration.current) return
+      setCatalog(previous => {
+        if (previous !== current) return previous
+        const merged = new Map((previous?.candidates ?? []).map(candidate => [candidate.relativePath, candidate]))
+        for (const candidate of next.candidates) merged.set(candidate.relativePath, candidate)
+        return { ...next, candidates: [...merged.values()] }
+      })
+      setCandidatesError(null)
+    } catch (reason: unknown) {
+      if (generation === folderGeneration.current) setCandidatesError(failureMessage(reason))
+    } finally {
+      if (generation === folderGeneration.current) setCandidatesLoading(false)
+    }
+  }, [candidatesLoading, catalog])
+
+  const loadMoreAllCandidates = useCallback(async (query: string): Promise<readonly ProductPipelineCandidate[]> => {
+    const state = allCandidatePage
+    const generation = searchGeneration.current
+    if (state === null || state.query !== query || candidatesLoading) return []
+    if (state.kind === 'root') {
+      if (state.cursor === null) return []
+      const page = await listing.current.listCandidates(false, undefined, query, state.cursor)
+      if (generation !== searchGeneration.current) return []
+      setAllCandidatePage({ ...state, cursor: page.nextCursor ?? null })
+      return page.candidates
+    }
+    const pending = Object.entries(state.cursors).filter(([, cursor]) => cursor !== null)
+    const pages = await Promise.all(pending.map(async ([folder, cursor]) => [folder,
+      await listing.current.listCandidates(false, folder, query, cursor ?? undefined)] as const))
+    const cursors = { ...state.cursors }
+    const merged = new Map<string, ProductPipelineCandidate>()
+    for (const [folder, page] of pages) {
+      cursors[folder] = page.nextCursor ?? null
+      for (const candidate of page.candidates) merged.set(candidate.relativePath, candidate)
+    }
+    if (generation !== searchGeneration.current) return []
+    setAllCandidatePage({ ...state, cursors })
+    return [...merged.values()].sort((left, right) => left.relativePath < right.relativePath ? -1
+      : left.relativePath > right.relativePath ? 1 : 0)
+  }, [allCandidatePage, candidatesLoading])
 
   const readParameterHistory = useCallback((request: ProductParameterHistoryRequest) => listing.current.parameterHistory(request), [])
   const upload = useCallback<ProductUploadFormProps['onUpload']>(
@@ -434,7 +526,12 @@ export function ProductPipelineChip({
           candidatesError={candidatesError}
           onRefreshCandidates={refreshCandidates}
           onRequestCandidates={requestCandidates}
+          hasMoreCandidates={catalog?.nextCursor !== undefined}
+          onLoadMoreCandidates={loadMoreCandidates}
           onListAllCandidates={listAllCandidates}
+          hasMoreAllCandidates={allCandidatePage !== null && (allCandidatePage.kind === 'root'
+            ? allCandidatePage.cursor !== null : Object.values(allCandidatePage.cursors).some(cursor => cursor !== null))}
+          onLoadMoreAllCandidates={loadMoreAllCandidates}
           templates={templates}
           templateUses={templateUses}
           templateUsesAggregated={templateUsesAggregated}
