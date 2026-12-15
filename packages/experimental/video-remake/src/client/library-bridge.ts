@@ -99,20 +99,41 @@ export function readLibraryFileId(file: File): string | undefined {
 
 /** Create a picker that only applies the most recently requested video. */
 export function createLatestVideoPicker(
-  fetchFile: (asset: RemakeLibraryAsset) => Promise<File>,
+  fetchFile: RemakeLibraryBridge['fetchFile'],
   replace: (file: File) => void,
-): (asset: RemakeLibraryAsset) => Promise<void> {
-  let request = 0
-  return async (asset) => {
-    const currentRequest = ++request
+  onPending: (asset: RemakeLibraryAsset | undefined, failed?: boolean) => void,
+) {
+  let active: AbortController | undefined
+  const cancel = (): void => {
+    if (active === undefined) return
+    active.abort()
+    active = undefined
+    onPending(undefined)
+  }
+  const pick = async (asset: RemakeLibraryAsset): Promise<void> => {
+    active?.abort()
+    const request = new AbortController()
+    active = request
+    onPending(asset)
+    let file: File
     try {
-      const file = await fetchFile(asset)
-      if (currentRequest === request) replace(file)
-    } catch (error: unknown) {
-      // Keep the draft unchanged when a library fetch fails.
-      void error
+      file = await fetchFile(asset, request.signal)
+    } catch {
+      if (active === request) {
+        active = undefined
+        onPending(undefined, true)
+      }
+      return
+    }
+    if (active !== request) return
+    active = undefined
+    try {
+      replace(file)
+    } finally {
+      onPending(undefined)
     }
   }
+  return { pick, cancel }
 }
 
 /** Match a library asset to its assigned slot by the originating asset ID only. */
@@ -257,16 +278,17 @@ export function createRemakeLibraryBridge(ctx: Context): RemakeLibraryBridge {
 /**
  * Resolve preview URL for one library asset (images use `thumb`; videos stream `original` / delivery preview).
  * @param asset - library asset record.
+ * @param variant - request a still poster instead of the video stream.
  * @returns relative URL usable inside `<img>` or `<video>`.
  */
-export function remakeAssetThumbUrl(asset: RemakeLibraryAsset): string {
+export function remakeAssetThumbUrl(asset: RemakeLibraryAsset, variant?: 'thumb'): string {
   if (asset.storage.kind === 'video-remake-gateway' && asset.storage.jobId !== undefined) {
     return `/api/video-remake/jobs/${encodeURIComponent(asset.storage.jobId)}/preview`
   }
   const params = new URLSearchParams({
     source: asset.sourceId,
     id: asset.id,
-    variant: asset.kind === 'image' ? 'thumb' : 'original',
+    variant: variant ?? (asset.kind === 'image' ? 'thumb' : 'original'),
     v: asset.version,
   })
   return `/api/media-library/content?${params.toString()}`

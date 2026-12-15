@@ -12,6 +12,7 @@ import {
   IconMicrophoneOutlineRegular,
   IconPlayOutlineRegular,
   Tooltip,
+  useVideoPoster,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MediaAssetId, MediaAssetRecord } from '@deepseek-ai/dsh-media-library/types'
 import { startMediaAssetDrag } from './drag.ts'
@@ -26,6 +27,18 @@ const MAX_ASPECT = 2.2
 const AUDIO_WAVE_HEIGHTS = [18, 30, 44, 24, 52, 36, 58, 28, 48, 62, 32, 46, 26, 40, 22, 34]
 
 type WaveBarStyle = React.CSSProperties & { readonly '--bar-i': number }
+
+let activeVideoPreview: { readonly owner: symbol; readonly stop: () => void } | undefined
+
+function claimVideoPreview(owner: symbol, stop: () => void): void {
+  if (activeVideoPreview?.owner === owner) return
+  activeVideoPreview?.stop()
+  activeVideoPreview = { owner, stop }
+}
+
+function releaseVideoPreview(owner: symbol): void {
+  if (activeVideoPreview?.owner === owner) activeVideoPreview = undefined
+}
 
 /** Props for {@link AssetCard}. */
 export interface AssetCardProps {
@@ -99,9 +112,17 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
     remakeMode,
     t,
   } = props
-  const thumbUrl = mediaAssetContentUrl(asset, asset.kind === 'image' ? 'thumb' : 'original')
+  const thumbUrl = mediaAssetContentUrl(asset, asset.kind === 'image' || asset.kind === 'video' ? 'thumb' : 'original')
+  const videoPoster = useVideoPoster(
+    asset.kind === 'video' && asset.storage.kind !== 'video-remake-gateway' ? thumbUrl : undefined,
+  )
   const cleanupDragRef = useRef<(() => void) | undefined>(undefined)
   const popTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const previewOwnerRef = useRef(Symbol('asset-card-preview'))
+  const previewMountedRef = useRef(false)
+  const hoverBlockedRef = useRef(false)
+  const scrollListenerRef = useRef<(() => void) | undefined>(undefined)
   const imgRef = useRef<HTMLImageElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const videoProgressFillRef = useRef<HTMLDivElement | null>(null)
@@ -111,14 +132,20 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
 
   const [starPopping, setStarPopping] = useState(false)
   const [imgLoaded, setImgLoaded] = useState(false)
+  const [previewMounted, setPreviewMounted] = useState(false)
   const [previewing, setPreviewing] = useState(false)
+  const [previewFrameReady, setPreviewFrameReady] = useState(false)
   const [measuredDuration, setMeasuredDuration] = useState<number | undefined>(undefined)
 
   const showCompactBody = compact || (remakeMode !== null && remakeMode !== undefined)
   const isMasonryGallery = layoutMode === 'masonry' && !showCompactBody
   const shouldCover = isMasonryGallery || fit === 'cover'
   const showSelectCheck = props.onToggleSelect !== undefined
-  const durationLabel = formatMediaDuration(asset.durationSeconds ?? measuredDuration)
+  const durationLabel = formatMediaDuration(asset.durationSeconds ?? videoPoster.durationSeconds ?? measuredDuration)
+  const timingRef = useRef({ durationSeconds: asset.durationSeconds, measuredDuration })
+  timingRef.current = { durationSeconds: asset.durationSeconds, measuredDuration }
+  const durationLabelRef = useRef(durationLabel)
+  durationLabelRef.current = durationLabel
   const isStarred = asset.favorite || asset.pinnedSubject
   const favLabel = isStarred ? t('mediaLibrary.unfavorite') : t('mediaLibrary.favorite')
 
@@ -129,30 +156,33 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
   }, [thumbUrl, asset.kind])
 
   const stopHoverPreview = useCallback((): void => {
-    if (!previewingRef.current) return
+    if (previewTimerRef.current !== undefined) {
+      clearTimeout(previewTimerRef.current)
+      previewTimerRef.current = undefined
+    }
+    const scrollListener = scrollListenerRef.current
+    if (scrollListener !== undefined) {
+      window.removeEventListener('scroll', scrollListener, true)
+      scrollListenerRef.current = undefined
+    }
+    releaseVideoPreview(previewOwnerRef.current)
+    if (!previewingRef.current && !previewMountedRef.current) return
     if (previewRafRef.current !== undefined) {
       cancelAnimationFrame(previewRafRef.current)
       previewRafRef.current = undefined
     }
     previewingRef.current = false
     setPreviewing(false)
+    setPreviewFrameReady(false)
+    previewMountedRef.current = false
+    setPreviewMounted(false)
     if (videoProgressFillRef.current !== null) {
       videoProgressFillRef.current.style.width = '0%'
     }
     if (videoTimeRef.current !== null) {
-      videoTimeRef.current.textContent = durationLabel ?? ''
+      videoTimeRef.current.textContent = durationLabelRef.current ?? ''
     }
-    const video = videoRef.current
-    if (video !== null) {
-      try {
-        video.pause()
-        video.currentTime = 0
-      } catch (error: unknown) {
-        // Ignore media reset errors when element is already torn down or unloaded.
-        void error
-      }
-    }
-  }, [durationLabel])
+  }, [])
 
   useEffect(() => {
     if (previewDisabled) stopHoverPreview()
@@ -163,12 +193,10 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
     stopHoverPreview()
   }, [stopHoverPreview])
 
-  const startHoverPreview = (): void => {
-    if (asset.kind !== 'video' || showCompactBody || previewDisabled) return
-    if (prefersReducedMotion() || !supportsHoverPointer()) return
+  useEffect(() => {
+    if (!previewMounted) return
     const video = videoRef.current
     if (video === null) return
-
     previewingRef.current = true
     setPreviewing(true)
     void video.play().catch((error: unknown) => {
@@ -181,17 +209,56 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
       const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0
       const dur = Number.isFinite(video.duration) && video.duration > 0
         ? video.duration
-        : (asset.durationSeconds ?? measuredDuration ?? 0)
+        : (timingRef.current.durationSeconds ?? timingRef.current.measuredDuration ?? 0)
       if (videoProgressFillRef.current !== null && dur > 0) {
         const pct = Math.min(100, Math.max(0, (cur / dur) * 100))
         videoProgressFillRef.current.style.width = `${pct.toFixed(1)}%`
       }
-      if (videoTimeRef.current !== null) {
-        videoTimeRef.current.textContent = formatElapsedDuration(cur)
-      }
+      if (videoTimeRef.current !== null) videoTimeRef.current.textContent = formatElapsedDuration(cur)
       previewRafRef.current = requestAnimationFrame(tick)
     }
     previewRafRef.current = requestAnimationFrame(tick)
+    return () => {
+      if (previewRafRef.current !== undefined) {
+        cancelAnimationFrame(previewRafRef.current)
+        previewRafRef.current = undefined
+      }
+      try {
+        video.pause()
+        video.removeAttribute('src')
+        video.load()
+      } catch (error: unknown) {
+        // Ignore media reset errors when the browser has already unloaded the preview.
+        void error
+      }
+    }
+  }, [previewMounted])
+
+  const startHoverPreview = (): void => {
+    hoverBlockedRef.current = false
+    if (asset.kind !== 'video' || showCompactBody || previewDisabled) return
+    if (prefersReducedMotion() || !supportsHoverPointer()) return
+    const blockWhileScrolling = (): void => {
+      hoverBlockedRef.current = true
+      stopHoverPreview()
+    }
+    const previousListener = scrollListenerRef.current
+    if (previousListener !== undefined) window.removeEventListener('scroll', previousListener, true)
+    scrollListenerRef.current = blockWhileScrolling
+    window.addEventListener('scroll', blockWhileScrolling, true)
+    if (previewTimerRef.current !== undefined) clearTimeout(previewTimerRef.current)
+    previewTimerRef.current = setTimeout(() => {
+      previewTimerRef.current = undefined
+      if (hoverBlockedRef.current) return
+      claimVideoPreview(previewOwnerRef.current, stopHoverPreview)
+      previewMountedRef.current = true
+      setPreviewMounted(true)
+    }, 350)
+  }
+
+  const handleCardLeave = (): void => {
+    hoverBlockedRef.current = false
+    stopHoverPreview()
   }
 
   const handleDragStart = (event: React.DragEvent): void => {
@@ -229,11 +296,12 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
       data-asset-key={`${asset.sourceId}:${asset.id}`}
       draggable
       onMouseEnter={startHoverPreview}
-      onMouseLeave={stopHoverPreview}
+      onMouseLeave={handleCardLeave}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
       <div
+        ref={videoPoster.ref}
         className={css.thumbBox}
         style={isMasonryGallery && aspectRatio !== undefined ? { aspectRatio: String(aspectRatio) } : undefined}
         role="button"
@@ -265,25 +333,58 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
           />
         ) : asset.kind === 'video' ? (
           <>
-            <video
-              ref={videoRef}
-              src={thumbUrl}
-              preload="metadata"
-              muted
-              loop
-              playsInline
-              onLoadedMetadata={(e) => {
-                reportMeasuredDimensions(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
-                if (
-                  asset.durationSeconds === undefined
-                  && Number.isFinite(e.currentTarget.duration)
-                  && e.currentTarget.duration > 0
-                ) {
-                  setMeasuredDuration(e.currentTarget.duration)
-                }
-              }}
-              className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
-            />
+            {asset.storage.kind === 'video-remake-gateway' ? (
+              <video
+                src={thumbUrl}
+                preload="metadata"
+                muted
+                playsInline
+                onLoadedMetadata={(e) => {
+                  if (asset.durationSeconds === undefined && Number.isFinite(e.currentTarget.duration)) {
+                    setMeasuredDuration(e.currentTarget.duration)
+                  }
+                }}
+                className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
+              />
+            ) : videoPoster.failed || videoPoster.src === undefined ? (
+              <div className={css.videoPosterFallback} aria-hidden="true">
+                <IconPlayOutlineRegular size={24} />
+              </div>
+            ) : (
+              <img
+                src={videoPoster.src}
+                onLoad={(event) => {
+                  reportMeasuredDimensions(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+                }}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
+              />
+            )}
+            {previewMounted && (
+              <video
+                ref={videoRef}
+                poster={videoPoster.src}
+                src={mediaAssetContentUrl(asset, 'original')}
+                preload="none"
+                muted
+                loop
+                playsInline
+                onLoadedMetadata={(e) => {
+                  reportMeasuredDimensions(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
+                  if (
+                    asset.durationSeconds === undefined
+                    && Number.isFinite(e.currentTarget.duration)
+                    && e.currentTarget.duration > 0
+                  ) {
+                    setMeasuredDuration(e.currentTarget.duration)
+                  }
+                }}
+                onPlaying={() => { setPreviewFrameReady(true) }}
+                className={clsx(css.videoPreview, previewFrameReady && css.videoPreviewReady, shouldCover && css.thumbCover)}
+              />
+            )}
             <span className={css.videoBadge} aria-hidden="true">
               {!showCompactBody && <span className={css.videoLiveDot} aria-hidden="true" />}
               <IconPlayOutlineRegular size={11} />

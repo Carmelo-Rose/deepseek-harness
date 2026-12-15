@@ -14,7 +14,11 @@ import type { AttachmentStore, ImageMediaType } from '@deepseek-ai/dsh-attachmen
 import type { ResolvedMediaLibraryConfig } from './config.ts'
 import type { PersonalLibrarySource } from './personal-source.ts'
 import { kindFromMediaType, mediaTypeFromFilename, type MediaLibrarySource } from './source.ts'
-import type { MediaThumbCache } from './thumb-cache.ts'
+import {
+  DEFAULT_VIDEO_THUMB_EDGE,
+  type MediaThumbCache,
+  type VideoThumbEdge,
+} from './thumb-cache.ts'
 import {
   PERSONAL_SOURCE_ID,
   type MediaAssetId,
@@ -35,12 +39,19 @@ const VALID_ROLES: ReadonlySet<string> = new Set([
   'general', 'product', 'model', 'logo', 'footage', 'reference', 'output',
 ])
 
+function resolveVideoThumbEdge(value: string | null): VideoThumbEdge | undefined {
+  if (value === null) return DEFAULT_VIDEO_THUMB_EDGE
+  if (value === '720') return 720
+  if (value === '1080') return 1080
+  return undefined
+}
+
 /** Dependencies required to serve media-library HTTP endpoints. */
 export interface MediaLibraryHttpDeps {
   readonly config: ResolvedMediaLibraryConfig
   readonly attachments: AttachmentStore
   readonly personal: PersonalLibrarySource
-  readonly thumbCache: MediaThumbCache
+  readonly thumbCache: Pick<MediaThumbCache, 'getOrCreate' | 'getVideoOrCreate' | 'prewarmVideoThumbs'>
   readonly getSource: (id: MediaSourceId) => MediaLibrarySource | undefined
   readonly notifyChanged: (reason: 'upsert') => void
 }
@@ -144,6 +155,44 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
   }
 
   const immutable = versionParam !== null && versionParam === asset.version
+
+  if (asset.kind === 'video' && variant === 'thumb') {
+    const edge = resolveVideoThumbEdge(url.searchParams.get('edge'))
+    if (edge === undefined) return new Response('Invalid video thumbnail edge', { status: 400 })
+    let hostPath: string | undefined
+    let sourceVersion = asset.version
+    if (asset.storage.kind === 'file-attachment') {
+      hostPath = deps.attachments.fileHostPath(asset.storage.ref)
+    } else if (asset.storage.kind === 'readonly-path' && source.resolveContent !== undefined) {
+      try {
+        const target = await source.resolveContent(assetId)
+        hostPath = target?.hostPath
+        sourceVersion = target?.version ?? asset.version
+      } catch (error) {
+        // A stale or unavailable shared file should take the client fallback path.
+        void error
+        return new Response('Video thumbnail unavailable', { status: 503 })
+      }
+    }
+    if (hostPath === undefined) return new Response('Video thumbnail unavailable', { status: 404 })
+    try {
+      const thumbnail = await deps.thumbCache.getVideoOrCreate(hostPath, sourceVersion, edge)
+      const durationSeconds = thumbnail.durationSeconds ?? asset.durationSeconds
+      return new Response(new Uint8Array(thumbnail.bytes), {
+        status: 200,
+        headers: securityHeaders({
+          'content-type': 'image/webp',
+          'content-length': String(thumbnail.bytes.byteLength),
+          'cache-control': immutable ? 'private, max-age=31536000, immutable' : 'no-store',
+          ...durationSeconds === undefined ? {} : { 'x-media-duration-seconds': String(durationSeconds) },
+        }),
+      })
+    } catch (error) {
+      // Thumbnail generation is optional; the original video route remains independently available.
+      void error
+      return new Response('Video thumbnail unavailable', { status: 503 })
+    }
+  }
 
   if (asset.storage.kind === 'image-attachment') {
     const ref = asset.storage.ref
@@ -316,6 +365,15 @@ export async function handleUploadRequest(request: Request, deps: MediaLibraryHt
 
   if (result === undefined) {
     return new Response('Failed to index uploaded asset', { status: 500 })
+  }
+  if (result.item.kind === 'video' && result.item.storage.kind === 'file-attachment') {
+    const hostPath = deps.attachments.fileHostPath(result.item.storage.ref)
+    if (hostPath !== undefined) {
+      void deps.thumbCache.prewarmVideoThumbs(hostPath, result.item.version).catch((error: unknown) => {
+        // Upload completion is independent of best-effort thumbnail extraction.
+        void error
+      })
+    }
   }
   deps.notifyChanged('upsert')
   return new Response(JSON.stringify(result), {
