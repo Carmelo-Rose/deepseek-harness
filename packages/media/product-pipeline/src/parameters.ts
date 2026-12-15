@@ -37,6 +37,30 @@ export interface ProductParameterRow {
   readonly field: typeof PRODUCT_PARAMETER_FIELDS[number]
   readonly lines: readonly string[]
   readonly baseline: number
+  readonly fontSize?: number
+}
+
+/** Keep a two-line material value inside its original artwork row. */
+function wrapFixedMaterial(text: string, layout: ProductParameterLayout) {
+  const fontSize = Math.min(layout.fontSize, 18, Math.floor((layout.rowHeight - 6) / 2))
+  if (fontSize < 16) return undefined
+  const advance = (char: string) => /[\x20-\x7e]/u.test(char) ? 0.7 : 1.1
+  const fits = (line: string) => [...line].reduce((width, char) => width + advance(char), 0) * fontSize <= layout.width
+  const paragraphs = text.split('\n').map(line => line.trim())
+  if (paragraphs.length === 2 && paragraphs.every(line => line !== '' && fits(line))) return { lines: paragraphs, fontSize }
+  if (paragraphs.length !== 1) return undefined
+  const chars = [...text]
+  if (chars.reduce((width, char) => width + advance(char), 0) * fontSize > 2 * layout.width + fontSize) return undefined
+  // Prefer splitting between ingredients over splitting a percentage or fiber name.
+  for (const betweenWords of [true, false]) {
+    for (let index = chars.length - 1; index > 0; index--) {
+      if (betweenWords && !/\s/u.test(chars[index] ?? '')) continue
+      const left = chars.slice(0, index).join('').trimEnd()
+      const right = chars.slice(index).join('').trimStart()
+      if (left !== '' && right !== '' && fits(left) && fits(right)) return { lines: [left, right], fontSize }
+    }
+  }
+  return undefined
 }
 
 /**
@@ -45,7 +69,7 @@ export interface ProductParameterRow {
  * @param width - template page width.
  * @param height - template page height.
  * @param keepEmptyRows - reserve all five rows, including blank values.
- * @param fixed - fixed value column; each field must fit its original single row.
+ * @param fixed - fixed value column; material can use two lines within its original row.
  * @returns rows, or the first field that cannot fit; no text is truncated.
  */
 export function layoutProductParameters(
@@ -61,8 +85,14 @@ export function layoutProductParameters(
     if (fixed !== undefined) {
       let units = 0
       for (const char of text) units += /[\x20-\x7e]/u.test(char) ? 0.55 : 1
-      if (text.includes('\n') || units * fixed.fontSize > fixed.width) return { ok: false, field }
-      rows.push({ field, lines: [text], baseline: fixed.top + fixed.fontSize + index * fixed.rowHeight })
+      const baseline = fixed.top + fixed.fontSize + index * fixed.rowHeight
+      if (text.includes('\n') || units * fixed.fontSize > fixed.width) {
+        const material = field === 'material' ? wrapFixedMaterial(text, fixed) : undefined
+        if (material === undefined) return { ok: false, field }
+        rows.push({ field, ...material, baseline })
+      } else {
+        rows.push({ field, lines: [text], baseline })
+      }
       continue
     }
     if (text === '' && !keepEmptyRows) continue

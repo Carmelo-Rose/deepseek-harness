@@ -12,12 +12,15 @@ import type { ProductParameterLayout, ProductParameters } from './types.ts'
 const labels = { code: '商品编码', brand: '商品品牌', name: '商品名称', material: '商品材质', size: '商品尺寸' }
 const escapeXml = (value: string): string => value.replace(/[&<>"']/gu, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char] ?? char)
 
-async function fixedValueImage(text: string, field: string, layout: ProductParameterLayout, scale: number): Promise<Buffer> {
-  const width = Math.max(layout.width, text.length * layout.fontSize * 2 + 16)
+async function fixedValueImage(
+  lines: readonly string[], field: string, layout: ProductParameterLayout, scale: number, fontSize: number,
+): Promise<Buffer> {
+  const width = Math.max(layout.width, ...lines.map(line => line.length * fontSize * 2 + 16))
   // Regular, not Bold: at this size Bold exceeds the fixed 240px column for codes such as MINISO-62512034.
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${layout.rowHeight}">`
-    + `<text x="0" y="${layout.fontSize}" fill="#000" font-family="${PRODUCT_FONT_STACK}" font-weight="400" `
-    + `font-size="${layout.fontSize}" xml:space="preserve">${escapeXml(text)}</text></svg>`
+    + lines.map((line, index) => `<text x="0" y="${fontSize + index * (fontSize + 1)}" fill="#000" `
+      + `font-family="${PRODUCT_FONT_STACK}" font-weight="400" font-size="${fontSize}" xml:space="preserve">${escapeXml(line)}</text>`).join('')
+    + '</svg>'
   const image = await renderProductSvg(svg)
   const { info } = await sharp(image).trim().png().toBuffer({ resolveWithObject: true })
   const right = info.width + Math.abs(info.trimOffsetLeft ?? 0)
@@ -65,10 +68,10 @@ export async function renderParameterPage(
     const areas = parameterValueAreas(artwork.layout, width)
     assertImageAreas(areas, width, height, 'parameter value')
     if (artwork.layout.fontSize + 4 > artwork.layout.rowHeight) throw new Error('product-pipeline: parameter value area exceeds page capacity')
-    const values = await Promise.all(layout.rows.flatMap(row => row.lines.filter(line => line.trim() !== '').map(async line => ({
-      input: await fixedValueImage(line, row.field, artwork.layout, scale),
+    const values = await Promise.all(layout.rows.filter(row => row.lines.some(line => line.trim() !== '')).map(async row => ({
+      input: await fixedValueImage(row.lines, row.field, artwork.layout, scale, row.fontSize ?? artwork.layout.fontSize),
       left: Math.round(artwork.layout.left * scale), top: Math.round((row.baseline - artwork.layout.fontSize) * scale),
-    }))))
+    })))
     const image = sharp(artwork.background).composite(values)
     const bytes = outputFormat === 'png'
       ? await image.png().toBuffer() : await image.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer()
