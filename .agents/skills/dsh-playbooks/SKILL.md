@@ -5,7 +5,7 @@ description: Use at the start of any DeepSeek Harness development task, from any
 
 # DSH Playbooks
 
-Classify the task, follow its playbook, and read the linked skill at the step that uses it. This skill adds no checks of its own: [AGENTS.md](../../../AGENTS.md) owns repository rules, [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects the relevant evidence to run, and [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md) owns everything after a PR opens. Run that evidence for the task. Use [dsh-check](../dsh-check/SKILL.md) when the user explicitly requests that command.
+Classify the task, follow its playbook, and read the linked skill at the step that uses it. This skill adds no checks of its own: [AGENTS.md](../../../AGENTS.md) owns repository rules, and [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) selects the relevant evidence to run. Run that evidence for the task. Use [dsh-check](../dsh-check/SKILL.md) when the user explicitly requests that command.
 
 Write host-neutral steps. Where a playbook says "independent reviewer", use the current host's agent-selection flow; do not assume a particular subagent syntax, model name, or slash command.
 
@@ -26,9 +26,9 @@ Open a task list from the matched playbook before task-specific items. Skip a st
 
 - **Evidence over assertion.** Read the real artifact: run the feature, read the actual value, inspect the diff. A self-report, a cached result, or a passing compile does not establish behavior. When a check fails, suspect the observation method before the system. A script that reruns the same comparison is the strongest evidence; keep its output where a reviewer can find it.
 - **Label claims.** State each result as measured, inferred, or guessed. Never fabricate links, citations, or command output; report only commands that ran.
-- **Smallest change.** Prefer deleting to adding and the smallest diff that solves the problem ([dsh-find-simplifications](../dsh-find-simplifications/SKILL.md)). Public APIs are pre-stable, so migrate every consumer in the same change and delete the old path ([AGENTS.md](../../../AGENTS.md#pre-stable-apis-and-released-session-data)).
+- **Smallest change.** Prefer the smallest change that removes the obligation at hand. Public APIs are pre-stable, so migrate every consumer in the same change and delete the old path ([AGENTS.md](../../../AGENTS.md#pre-stable-apis-and-released-session-data)).
 - **Ask only for product or preference decisions.** If running something would answer the question, run it. Reversible local work proceeds without asking. Stop and ask before force-pushing a shared branch, deploying, deleting data, sending messages to other people, or touching a production environment; no playbook relaxes a stricter rule from the repository or the operator.
-- **Prose and breaking changes.** Follow [dsh-prose-standard](../dsh-prose-standard/SKILL.md) for every comment, doc, and message. Record an externally perceptible break with [dsh-create-upgrade-guide](../dsh-create-upgrade-guide/SKILL.md).
+- **Prose and breaking changes.** Follow [dsh-prose-standard](../dsh-prose-standard/SKILL.md) for every comment, doc, and message. For externally perceptible breaks to CLI commands, profiles, configuration or settings, persisted data, SDK or wire APIs, or published package entry points, add or update the paired guide under `docs/upgrade-guide/v<root-version>/<item>/` from the [upgrade-guide template](../dsh-doc-writing/templates/upgrade-guide.md); keep released version directories frozen.
 
 ## Investigation
 
@@ -45,7 +45,7 @@ Deliverable: a fix, a regression check that failed before it, and the root cause
 
 1. **Reproduce** on the surface the user saw (CLI, Web, desktop, test). Record the failing observation.
 2. **Find the root cause and its reach.** Trace both sides of the interface, apply [defensive-patterns](../../../docs/defensive-patterns/README.md) for lifecycle, callback, and disposal bugs, and apply [Blast radius](#blast-radius) to the intended fix. Do not fix a symptom with a guard.
-3. **Write the narrowest failing check first** when a cheap local test path exists, and confirm it fails for the intended reason. Otherwise use the closest executable check (targeted script, snapshot comparison, log assertion, browser reproduction) and say why. Prefer no new test to one that relies on mocks, encodes the implementation, or depends on timing ([dsh-ci-test-reliability](../dsh-ci-test-reliability/SKILL.md)). Never weaken an existing assertion to fit the fix.
+3. **Write the narrowest failing check first** when a cheap local test path exists, and confirm it fails for the intended reason. Otherwise use the closest executable check (targeted script, snapshot comparison, log assertion, browser reproduction) and say why. Prefer observable behavior assertions over tests that mirror implementation details or depend on timing. Tests that own shared state, processes, ports, or asynchronous work must restore acquired resources on every exit and wait for started work to quiesce before teardown completes; see [testing policy](../../../docs/testing.md#how-specs-execute). Never weaken an existing assertion to fit the fix.
 4. **Fix** with the smallest production change, rerun the check, and read the real output.
 5. **Report** the failing-before output, the passing-after output, and nearby behavior left unverified; then continue with [Opening a pull request](#opening-a-pull-request).
 
@@ -54,7 +54,7 @@ Deliverable: a fix, a regression check that failed before it, and the root cause
 Deliverable: the behavior, reachable through its shipped entry point.
 
 1. Name the data shape or public surface first and write one usage example. A change that crosses a function or package boundary gets a type and signature sketch before bodies; if implementation keeps forcing workarounds of the same shape, discard the sketch and redesign instead of patching.
-2. Place the code on a documented extension point ([AGENTS.md conventions](../../../AGENTS.md#conventions)). Use [dsh-add-tool-plugin](../dsh-add-tool-plugin/SKILL.md) for a new `tool-*` package and [dsh-client-ui-ux](../dsh-client-ui-ux/SKILL.md) for user-visible GUI.
+2. Place the code on a documented extension point ([AGENTS.md conventions](../../../AGENTS.md#conventions)). For a new `tool-*` package, copy the [tool plugin scaffold](../../templates/dsh-tool-plugin/README.md) and follow [adding a tool](../../../docs/cookbook/adding-a-tool.md); use [dsh-client-ui-ux](../dsh-client-ui-ux/SKILL.md) for user-visible GUI.
 3. Apply [Blast radius](#blast-radius) when the change touches a shared type, registry, wire format, or persisted data.
 4. Add behavior tests, not implementation tests, at the tier [docs/testing.md](../../../docs/testing.md) requires. Exercise the shipped Loader, bin, or profile, not a hand-mounted plugin.
 5. Run the feature and look at the real output.
@@ -65,7 +65,7 @@ Deliverable: the behavior, reachable through its shipped entry point.
 Deliverable: the same behavior with less maintained surface.
 
 1. Pin current behavior with existing or added tests before moving code. If behavior is not covered, add the coverage first as its own step.
-2. Start from [dsh-find-simplifications](../dsh-find-simplifications/SKILL.md): what obligation does this change remove?
+2. Identify the maintenance obligation this change removes.
 3. Move all consumers and delete the old path in the same change; no compatibility layer for internal callers.
 4. Show that the pinned tests pass unchanged. A test edited to fit the refactor needs a stated reason.
 5. [Opening a pull request](#opening-a-pull-request).
@@ -74,7 +74,7 @@ Deliverable: the same behavior with less maintained surface.
 
 Deliverable: a measured before and after.
 
-1. Follow [dsh-speed-up-perf](../dsh-speed-up-perf/SKILL.md). Record a baseline with a stated sample count and run order before changing code.
+1. Record a baseline before changing code, including the sample count, run order, environment, and input. Follow the [performance evidence rules](../../../docs/defensive-patterns/general.md#changes-carry-performance-evidence) and [benchmark instructions](../../../benchmarks/AGENTS.md).
 2. Change one thing at a time, keep the change behavior-preserving, and report both numbers with the method.
 3. Explain the number: name the mechanism that produced the difference, not only the delta.
 
@@ -108,4 +108,4 @@ Use before changing a shared type, wire format, persisted shape, registry, or pu
 
 1. Follow [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md) and run the evidence it selects for this change. Report the commands that ran and any evidence left unverified.
 2. Write the description for the next maintainer: what changed, why, the evidence, and what is unverified.
-3. Hand off to [dsh-pr-delivery](../dsh-pr-delivery/SKILL.md). For dependent PRs see [dsh-merging-stacked-prs](../dsh-merging-stacked-prs/SKILL.md).
+3. Keep dependent PR bases and merge order aligned with their dependency order.

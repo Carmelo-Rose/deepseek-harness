@@ -71,7 +71,9 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
   const panelPins = createPanelPins()
   const entryActions = {
-    getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
+    // The built-in plugin discovery footer alone should not expose More or unpin controls.
+    getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions')
+      .some(({ options }) => options.id !== 'entry-customization'),
     subscribe: (listener: () => void) => ctx.slots.subscribe('sidebar.panellist.actions', listener),
   }
 
@@ -80,7 +82,10 @@ export function apply(ctx: ClientContext): void {
     // (current Session Workspace, then recent Workspace).
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
-    selectPanel: (id) => { ctx.layout.selectPanel(id) },
+    selectPanel: (id) => {
+      if (ctx.bail('sidebar/panel-activate', id) === true) return
+      ctx.layout.selectPanel(id)
+    },
     setPinned: panelPins.setPinned,
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
     hooks: { panels, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions },

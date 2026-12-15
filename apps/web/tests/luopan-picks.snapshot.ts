@@ -1,6 +1,6 @@
 // A delivered picks Session drives the real recommendation card and its test library.
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,9 +25,8 @@ const installAnchors = ['experimental/luopan-report', 'experimental/ui-luopan-re
 const title = '针织围巾'
 const sessionId = SessionId('luopan-picks-2026-11-24')
 const token = 'luopan-picks-snapshot-token'
-const pickTokens = ['picks-review-a-token', 'picks-review-b-token'] as const
 
-it('keeps a test result after reload and restores it when the product is added back after another reload', async () => {
+it('recovers a saved tenant pick after reload and allows the result to be withdrawn and reselected', async () => {
   const mode = webSnapshotMode()
   const bootstrap = !existsSync(fixture)
   if (bootstrap && mode !== 'refresh') throw new Error('Record the picks fixture with DSH_SNAPSHOT=refresh before replay')
@@ -43,11 +42,6 @@ it('keeps a test result after reload and restores it when the product is added b
   const csvPath = join(root, 'picks.csv')
   const picksDbPath = join(root, 'picks.db')
   await writeFile(tokenFile, token + '\n')
-  const pickTokenFiles = await Promise.all(pickTokens.map(async (credential, index) => {
-    const file = join(root, `picks-source-${index}`)
-    await writeFile(file, credential + '\n')
-    return file
-  }))
   await writeFile(csvPath, `商品,结论\n${title},推荐\n`)
   const { batchId } = importPicks({ csvPath, dbPath: picksDbPath, category: '围巾', now: new Date('2026-11-24T01:30:00Z') })
   await writeFile(overlay, [
@@ -62,14 +56,6 @@ it('keeps a test result after reload and restores it when the product is added b
     '      config:',
     `        tokenFile: ${JSON.stringify(tokenFile)}`,
     `        picksDbPath: ${JSON.stringify(picksDbPath)}`,
-    '        pickDeliverySources:',
-    ...pickTokenFiles.flatMap((file, index) => [
-      `          - sourceId: review-${index}`,
-      '            legId: competitor-watch',
-      '            legLabel: 竞品监测',
-      `            producerId: reviewer-${index}`,
-      `            tokenFile: ${JSON.stringify(file)}`,
-    ]),
     '',
   ].join('\n'))
   const scaffold = await launchWebScaffold({
@@ -98,83 +84,46 @@ it('keeps a test result after reload and restores it when the product is added b
   expect(response.status, responseText).toBe(200)
   const url = `/?session=${sessionId}&picks=1`
   expect(JSON.parse(responseText)).toMatchObject({ sessionId, url, duplicate: false })
-  const directTitles = ['竞品围巾甲', '竞品围巾乙']
-  for (const [index, credential] of pickTokens.entries()) {
-    const submission = await scaffold.hostFetch('/__luopan/internal/pick-deliveries', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-dsh-pick-token': credential },
-      body: JSON.stringify({
-        version: 2, idempotencyKey: 'daily-scarf', date: '2026-11-24', category: '围巾', fileName: '交件.csv',
-        csv: `日期,标题,商品页\n2026-11-24,${directTitles[index]},https://example.com/item/${index}\n`,
-      }),
-    })
-    const body = await submission.text()
-    expect(submission.status, body).toBe(200)
-    expect(JSON.parse(body)).toMatchObject({ sessionId, url, rowCount: 1, revision: 1 })
-  }
   await page.goto(new URL(url, scaffold.baseUrl).toString(), { waitUntil: 'load' })
   const card = page.locator('[data-luopan-picks="1"]')
-  await card.getByRole('button', { name: `查看 ${title} 详情` }).waitFor()
-  const competitor = card.getByRole('group', { name: '竞品监测 推荐 2' })
-  for (const name of directTitles) expect(await competitor.getByRole('link', { name }).textContent()).toBe(name)
-  const skip = page.getByRole('button', { name: '跳过', exact: true })
-  await expect.poll(() => skip.isEnabled()).toBe(true)
-  await skip.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '跳过这款？', exact: true })
-  await dialog.waitFor()
-  const current = dialog.getByRole('group', { name: '仅跳过当前款', exact: true })
-  const future = dialog.getByRole('group', { name: '同时调整后续推荐', exact: true })
-  const direct = current.getByRole('radio', { name: '直接跳过', exact: true })
-  expect(await direct.isChecked()).toBe(true)
-  expect(await current.getByRole('radio', { name: '品牌/专供跟不了', exact: true }).isVisible()).toBe(true)
-  expect(await future.getByRole('radio', { name: '品牌/专供跟不了', exact: true }).count()).toBe(0)
-  await direct.press('Escape')
-  await dialog.waitFor({ state: 'hidden' })
-  expect(await skip.evaluate(button => button.ownerDocument.activeElement === button)).toBe(true)
-
-  await page.getByRole('button', { name: '加入测款', exact: true }).click()
-  await page.getByText(`已将「${title}」加入测款库`, { exact: true }).waitFor()
-  await page.getByRole('button', { name: '查看测款库', exact: true }).click()
-  const pending = card.getByRole('button', { name: `回填结果 · ${title}` })
-  const filled = card.getByRole('button', { name: `查看结果 · ${title}` })
-  await pending.waitFor()
-  expect(await pending.getAttribute('aria-current')).toBe('true')
+  const detail = card.getByRole('button', { name: `查看 ${title} 详情` })
+  await detail.waitFor()
+  await card.getByRole('heading', { name: '推荐选品', exact: true }).waitFor()
+  await card.getByText('1 款商品', { exact: true }).waitFor()
+  const capture = async (name: string): Promise<void> => {
+    const directory = process.env.DSH_LUOPAN_PICKS_SCREENSHOTS
+    if (!directory) return
+    await mkdir(directory, { recursive: true })
+    await page.screenshot({ path: join(directory, name), animations: 'disabled' })
+  }
+  await capture('recommendations.png')
+  await card.getByRole('button', { name: '加入测款', exact: true }).click()
+  await card.getByRole('button', { name: '已加入测款', exact: true }).waitFor()
+  await page.reload({ waitUntil: 'load' })
+  await card.getByRole('button', { name: '已加入测款', exact: true }).waitFor()
+  const openSaved = async (): Promise<void> => {
+    await card.getByRole('button', { name: '我的待测 · 1', exact: true }).click()
+    await detail.click()
+  }
+  await openSaved()
+  await page.getByRole('radio', { name: '起量出单' }).waitFor()
+  await capture('saved-details.png')
   const orders = page.getByRole('radio', { name: '起量出单' })
   const clicks = page.getByRole('radio', { name: '有点击没转化' })
   const save = page.getByRole('button', { name: '保存结果', exact: true })
   expect(await save.isDisabled()).toBe(true)
   await orders.press('Space')
   expect(await orders.isChecked()).toBe(true)
-  expect(await pending.isVisible()).toBe(true)
   await save.click()
-  await filled.waitFor()
+  await card.getByText(/起量出单/).waitFor()
+  await page.reload({ waitUntil: 'load' })
+  await openSaved()
   await page.getByRole('button', { name: '撤回结果', exact: true }).click()
-  await pending.waitFor()
-  expect(await pending.getAttribute('aria-current')).toBe('true')
+  await orders.waitFor()
   expect(await orders.isChecked()).toBe(false)
   await clicks.check()
   await save.click()
-  await filled.waitFor()
-  await card.getByText('有点击没转化', { exact: true }).waitFor()
-
-  await page.reload({ waitUntil: 'load' })
-  await card.getByRole('button', { name: '测款库 · 1', exact: true }).click()
-  await filled.waitFor()
-  await card.getByText('有点击没转化', { exact: true }).waitFor()
-  const remove = page.getByRole('button', { name: '从测款库移除', exact: true })
-  expect(await remove.getAttribute('aria-describedby')).toBeTruthy()
-  await remove.click()
-  await page.getByRole('status').getByText(`已将「${title}」移出测款库`, { exact: true }).waitFor()
-  await filled.waitFor({ state: 'hidden' })
-  await page.reload({ waitUntil: 'load' })
-  await card.getByRole('button', { name: '测款库', exact: true }).click()
-  await card.getByText('还没有加入测款的商品。', { exact: true }).waitFor()
-  await card.getByRole('button', { name: '返回选品', exact: true }).click()
-  await card.getByRole('button', { name: '查看 ' + title + ' 详情' }).press('Enter')
-  await page.getByRole('button', { name: '加入测款', exact: true }).click()
-  await page.getByRole('button', { name: '查看测款库', exact: true }).click()
-  await filled.waitFor()
-  await card.getByText('有点击没转化', { exact: true }).waitFor()
+  await card.getByText(/有点击没转化/).waitFor()
 
   const session = scaffold.ctx.sessions.get(sessionId)
   if (session === undefined) throw new Error('The delivered picks Session is missing')

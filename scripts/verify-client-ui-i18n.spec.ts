@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { clientSourceRoot, findUiI18nViolations } from './verify-client-ui-i18n.ts'
+import { clientSourceRoot, findUiI18nViolations, packageLocaleKeys } from './verify-client-ui-i18n.ts'
+
+const OPERATOR_CARD = 'packages/experimental/video-remake/src/client/OperatorCard.tsx'
 
 function messages(source: string): string[] {
   return findUiI18nViolations('packages/client/ui-example/src/client/View.tsx', source)
@@ -77,5 +79,29 @@ describe('Client UI i18n source check', () => {
       'Target version',
       'Finished',
     ])
+  })
+
+  it('reads dictionary keys from TypeScript and JSON locale files of a package', () => {
+    const operator = packageLocaleKeys('packages/experimental/video-remake')
+    expect(operator.has('repairBaseVideo')).toBe(true)
+    expect(operator.has('openFolderLabel')).toBe(true)
+    expect(packageLocaleKeys('packages/client/connection').has('meta.title')).toBe(true)
+    expect(packageLocaleKeys('packages/does-not-exist').size).toBe(0)
+  })
+
+  it('accepts a declared dictionary key held in a copy-named property', () => {
+    const keys = packageLocaleKeys('packages/experimental/video-remake')
+    expect(findUiI18nViolations(OPERATOR_CARD,
+      'const rows = tasks.map(task => ({ label: task.repair ? \'repairBaseVideo\' as const : task.name }))', keys)).toEqual([])
+  })
+
+  it('rejects copy-shaped and undeclared identifier values in a copy-named property', () => {
+    const keys = packageLocaleKeys('packages/experimental/video-remake')
+    expect(findUiI18nViolations(OPERATOR_CARD,
+      'const rows = tasks.map(task => ({ label: \'Repair base video\' }))', keys).map(row => row.text))
+      .toEqual(['Repair base video'])
+    expect(findUiI18nViolations(OPERATOR_CARD,
+      'const rows = tasks.map(task => ({ label: \'unlistedKeyName\' }))', keys).map(row => row.text))
+      .toEqual(['unlistedKeyName'])
   })
 })

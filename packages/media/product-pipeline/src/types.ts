@@ -47,7 +47,7 @@ export interface ProductParameterHistory {
 /** Select one product's history or list confirmations within a brand folder. */
 export interface ProductParameterHistoryRequest {
   readonly relativePath?: string
-  /** First-level folder under sourceRoot; omitted lists the current source root. */
+  /** First-level brand folder or operations root label. An unfiltered listing covers sourceRoot. */
   readonly brandFolder?: string
 }
 
@@ -281,6 +281,11 @@ export interface ProductPipelineBrowseEntry {
   readonly name: string
   /** `directory` can be opened; `file` is a leaf of this listing. */
   readonly kind: 'directory' | 'file'
+  /**
+   * True when this product's mapped publish folder already exists.
+   * Present only on a directory listed directly under `【商品套图-原图-运营】`.
+   */
+  readonly hasPublishedOutput?: boolean
 }
 
 /** Request for one directory level under a configured absolute browse root. */

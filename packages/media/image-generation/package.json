@@ -42,7 +42,9 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "google-auth-library": "^10.7.0",
+    "sharp": "^0.35.3"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-attachment": "workspace:*",

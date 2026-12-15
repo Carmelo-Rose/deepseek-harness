@@ -176,7 +176,6 @@ flowchart TD
     pkg_client_ui_directory_picker_native["client-ui-directory-picker-native"]
     pkg_client_ui_dockkit["client-ui-dockkit"]
     pkg_client_ui_entry_customization["client-ui-entry-customization"]
-    pkg_client_ui_feature_request["client-ui-feature-request"]
     pkg_client_ui_file_actions["client-ui-file-actions"]
     pkg_client_ui_file_drag["client-ui-file-drag"]
     pkg_client_ui_gateway_account["client-ui-gateway-account"]
@@ -187,6 +186,7 @@ flowchart TD
     pkg_client_ui_inventory_reconciliation["client-ui-inventory-reconciliation"]
     pkg_client_ui_jobs["client-ui-jobs"]
     pkg_client_ui_layout["client-ui-layout"]
+    pkg_client_ui_media_library["client-ui-media-library"]
     pkg_client_ui_message_feedback["client-ui-message-feedback"]
     pkg_client_ui_model_selection["client-ui-model-selection"]
     pkg_client_ui_open_in_app["client-ui-open-in-app"]
@@ -396,6 +396,7 @@ flowchart TD
     pkg_grsai_model_status["grsai-model-status"]
     pkg_image_generation["image-generation"]
     pkg_image2_mode["image2-mode"]
+    pkg_media_library["media-library"]
     pkg_media_upload["media-upload"]
     pkg_media_upload_tos["media-upload-tos"]
     pkg_product_compliance["product-compliance"]
@@ -597,6 +598,12 @@ flowchart TD
   pkg_lsp --> pkg_brand
   pkg_lsp --> pkg_llm
   pkg_image_generation --> pkg_attachment
+  pkg_media_library --> pkg_app_boot
+  pkg_media_library --> pkg_attachment
+  pkg_media_library --> pkg_brand
+  pkg_media_library --> pkg_session
+  pkg_media_library --> pkg_storage_domain
+  pkg_media_library --> pkg_typert_protocol
   pkg_sandbox --> pkg_error
   pkg_sandbox --> pkg_llm
   pkg_sandbox --> pkg_session
@@ -1784,7 +1791,6 @@ flowchart TD
 | [`client-ui-directory-picker-native`](../packages/client/ui-directory-picker-native) | `client` | — |
 | [`client-ui-dockkit`](../packages/client/ui-dockkit) | `client` | — |
 | [`client-ui-entry-customization`](../packages/client/ui-entry-customization) | `client` | — |
-| [`client-ui-feature-request`](../packages/client/ui-feature-request) | `client` | — |
 | [`client-ui-file-actions`](../packages/client/ui-file-actions) | `client` | — |
 | [`client-ui-file-drag`](../packages/client/ui-file-drag) | `client` | — |
 | [`client-ui-gateway-account`](../packages/client/ui-gateway-account) | `client` | — |
@@ -1795,6 +1801,7 @@ flowchart TD
 | [`client-ui-inventory-reconciliation`](../packages/client/ui-inventory-reconciliation) | `client` | — |
 | [`client-ui-jobs`](../packages/client/ui-jobs) | `client` | — |
 | [`client-ui-layout`](../packages/client/ui-layout) | `client` | — |
+| [`client-ui-media-library`](../packages/client/ui-media-library) | `client` | — |
 | [`client-ui-message-feedback`](../packages/client/ui-message-feedback) | `client` | — |
 | [`client-ui-model-selection`](../packages/client/ui-model-selection) | `client` | — |
 | [`client-ui-open-in-app`](../packages/client/ui-open-in-app) | `client` | — |
@@ -1931,6 +1938,7 @@ flowchart TD
 | [`host-frontend-static`](../packages/host/frontend-static) | `host` | [`client-connection`](../packages/client/connection), [`host-webserver`](../packages/host/webserver) |
 | [`lsp`](../packages/lsp/lsp) | `lsp` | [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm) |
 | [`image-generation`](../packages/media/image-generation) | `media` | [`attachment`](../packages/attachment/attachment) |
+| [`media-library`](../packages/media/media-library) | `media` | [`app-boot`](../packages/boot/app-boot), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`sandbox`](../packages/sandbox/sandbox) | `sandbox` | [`error`](../packages/util/error), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`session-format-catalog`](../packages/session/session-format-catalog) | `session` | [`session`](../packages/core/session) |
 | [`session-log-deepseek`](../packages/session/session-log-deepseek) | `session` | [`deepseek-llm-api-extensions`](../packages/llm/deepseek-llm-api-extensions), [`session`](../packages/core/session) |

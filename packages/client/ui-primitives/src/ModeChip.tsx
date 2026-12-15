@@ -76,6 +76,7 @@ export interface ModeChipExitProps {
 
 function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disabled, tag }: ModeChipSegmentProps) {
   const menu = expanded !== undefined
+  const isStatic = onClick === undefined && disabled !== true
   return (
     <button
       type="button"
@@ -83,6 +84,7 @@ function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disab
       aria-label={label}
       aria-haspopup={menu ? 'menu' : undefined}
       aria-expanded={menu ? expanded : undefined}
+      data-static={isStatic ? 'true' : undefined}
       disabled={disabled === true || onClick === undefined}
       onClick={onClick}
     >

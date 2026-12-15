@@ -15,9 +15,9 @@ import type Schema from '@deepseek-ai/schemastery'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { latestUserImageRefs } from '@deepseek-ai/dsh-llm/content'
-import { ASPECT_RATIOS, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
+import { ASPECT_RATIOS, IMAGE_SIZES, VARIANT_COUNTS } from '@deepseek-ai/dsh-image-generation'
 import { imageReferenceClarifyText, resolveImageReferenceDispatch } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
-import type { AspectRatio, SlotCount, VariantCount } from '@deepseek-ai/dsh-image-generation'
+import type { AspectRatio, ImageSize, SlotCount, VariantCount } from '@deepseek-ai/dsh-image-generation'
 import { imageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { ImageGenerationSlotFailure } from '@deepseek-ai/dsh-image-generation/slot-result'
 import type { EntitlementCharge, EntitlementDenial } from '@deepseek-ai/dsh-entitlement-policy'
@@ -91,14 +91,16 @@ type ResolvedConfig = {
   timeoutMs: number
 }
 
+const GENERATE_IMAGE_MODELS = ['nano-banana-2.1', 'nano-banana-3'] as const
+
 /** `generate_image` tool arguments. */
 export interface GenerateImageArgs {
   /** Generation prompt. */
   prompt: string
   /** Optional vendor model; omission uses the kernel's configured default. */
-  model?: 'nano-banana-2.1'
-  /** Optional HD resolution; Nano Banana 2.1 defaults to 2K, other models to the vendor default. */
-  imageSize?: '2K' | '4K'
+  model?: (typeof GENERATE_IMAGE_MODELS)[number]
+  /** Optional resolution. Nano Banana 2.1 defaults to 2K. */
+  imageSize?: ImageSize
   /** Target aspect ratio; defaults to `1:1`. */
   aspectRatio?: AspectRatio
   /** Parallel result count; defaults to 1. */
@@ -344,7 +346,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.register(defineTool({
     name: 'generate_image',
     description: '调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；'
-      + 'model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；'
+      + 'model 可选（nano-banana-2.1 / nano-banana-3，省略使用配置的默认模型）；imageSize 可选（1K/2K/4K，选 nano-banana-2.1 时默认 2K）；'
       + 'variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
       + '用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。'
       + '对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。'
@@ -352,8 +354,8 @@ export function apply(ctx: Context, config: Config): void {
       + '一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。',
     parameters: {
       prompt: { type: 'string', required: true, description: 'Generation prompt; Chinese or English.' },
-      model: { type: 'string', enum: ['nano-banana-2.1'], description: 'Optional image model. Omit to use the configured default model.' },
-      imageSize: { type: 'string', enum: ['2K', '4K'], description: 'Optional HD resolution. Nano Banana 2.1 defaults to 2K.' },
+      model: { type: 'string', enum: [...GENERATE_IMAGE_MODELS], description: 'Optional image model. Omit to use the configured default model.' },
+      imageSize: { type: 'string', enum: [...IMAGE_SIZES], description: 'Optional resolution. Nano Banana 2.1 defaults to 2K.' },
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '9:16', '4:3', '16:9'], description: 'Target aspect ratio. Defaults to 1:1.' },
       variants: { type: 'number', enum: [1, 2, 4, 6, 8], description: 'Total images for a joint reference. Defaults to 1. An ordinary edit of several sources ignores it and makes one image per source.' },
       referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.' },

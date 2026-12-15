@@ -1,0 +1,26 @@
+{
+  "mode": "backup",
+  "state_dir": "D:\\DSH-Data\\ops\\drive-state",
+  "drive": {
+    "client_secrets_file": "D:\\DSH-Data\\secrets\\google-oauth-client.json",
+    "token_file": "D:\\DSH-Data\\secrets\\google-drive-token.enc",
+    "token_key_env": "DSH_DRIVE_TOKEN_KEY",
+    "scopes": ["https://www.googleapis.com/auth/drive.file"],
+    "app_name": "DSH Drive operations",
+    "chunk_size": 8388608,
+    "max_retries": 3,
+    "timeout": 60
+  },
+  "archive": {
+    "root_id": "",
+    "folder_name": "DSH service backup",
+    "key_env": "DSH_ARCHIVE_KEY",
+    "tenants_root": "D:\\DSH-Data\\tenants",
+    "unified_storage_root": "D:\\DSH-Storage\\data\\production",
+    "developer_roots": [],
+    "batch_size": 100,
+    "retry_limit": 3,
+    "chunk_size": 1048576,
+    "interval_seconds": 60
+  }
+}

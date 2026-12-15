@@ -1,4 +1,4 @@
-/** Script-cut composer, persistent tool cards, closing-reply review entry and right-sidebar review. */
+/** Script-cut tool cards, closing-reply review entry and right-sidebar review. */
 import type { Context } from '@deepseek-ai/cordis'
 import { uiActionRecorderFrom, uiActionTarget } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -10,7 +10,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-api-job-controller/client'
 import type { JobId } from '@deepseek-ai/dsh-jobs/brand'
-import { Intake } from './Intake.tsx'
 import { Review } from './Review.tsx'
 import { Card } from './Card.tsx'
 import { Title } from './Title.tsx'
@@ -72,13 +71,6 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
   })
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-    name: 'conversation.input.left', id: 'script-cut', order: 52, locale: 'scriptCut', label: () => t('label.trim'),
-    inject: (sessionId: SessionId) => {
-      const { focusInput } = callbacks(sessionId)
-      return { ...ctx.conversation.composerToolChip(sessionId), focusInput }
-    },
-  }, Intake))
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: 'script_cut', locale: 'scriptCut',
     inject: (sessionId: SessionId) => {
       const { openReview, read, send, pollIntervalMs } = callbacks(sessionId)

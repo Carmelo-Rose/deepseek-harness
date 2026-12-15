@@ -131,6 +131,7 @@ interface BenchOptions {
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
+  requiresImage?: boolean
   toolPlaceholder?: string | null
 }
 
@@ -247,6 +248,7 @@ function bench(over?: BenchOptions) {
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(menuLauncher),
+    useAttachmentPresentation: bindSnapshotSelector(createSnapshotStore({ kind: 'rail' as const, requiresImage: over?.requiresImage ?? false })),
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(
       over?.toolPlaceholder === undefined ? null : over.toolPlaceholder,
     )),
@@ -1630,6 +1632,13 @@ describe('running and lock semantics', () => {
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(placeholderOf(view.container)).toBe('会话不可用')
     expect((view.getByLabelText('添加') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps Send disabled for text alone when the active tool requires an image', () => {
+    const { button, sink } = bench({ draft: 'text alone', requiresImage: true })
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(sink).not.toHaveBeenCalled()
   })
 
   it('idle primary sends and disables on empty draft', () => {

@@ -12,6 +12,7 @@ import type {
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import { EMPTY_PRODUCT_PARAMETERS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import { PRODUCT_PIPELINE_TOOL_ID } from './constants.ts'
+import type { ProductPipelineReleaseRequest } from './release-experience.ts'
 import { productSetUserMessage } from './prompt.ts'
 import {
   ProductPipelinePanel, type ProductPipelineSelection,
@@ -58,6 +59,8 @@ export interface ProductPipelineCandidateListing {
 export interface ProductPipelineChipInjected extends ProductPipelineCandidateListing {
   /** Take or release the composer tool focus for this entry. */
   setFocus: (id: string | null) => void
+  /** Register the release announcement action for this Session. */
+  registerReleaseHandler: (handler: (request: ProductPipelineReleaseRequest) => void) => () => void
   /** Local click log. */
   recordUiAction?: UiActionRecorder
   hooks: {
@@ -97,7 +100,7 @@ export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
   listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, listTemplateUsage,
   parameterHistory, saveParameters, capabilities, uploadOriginals,
-  setFocus, registerActivation, recordUiAction = () => undefined, t,
+  setFocus, registerReleaseHandler, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
   const active = focusedId === PRODUCT_PIPELINE_TOOL_ID
@@ -110,6 +113,7 @@ export function ProductPipelineChip({
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
 
   const [panelOpen, setPanelOpen] = useState(false)
+  const [releaseRequest, setReleaseRequest] = useState<ProductPipelineReleaseRequest | null>(null)
   const [parameterPageEnabled, setParameterPageEnabled] = useState<boolean | undefined>()
   const [catalog, setCatalog] = useState<ProductPipelineListCandidatesValue | null>(
     () => getCachedCandidates(),
@@ -131,11 +135,19 @@ export function ProductPipelineChip({
   // Older Hosts keep the basic code picker until a capability is advertised.
   const [hostCapabilities, setHostCapabilities] = useState<ProductPipelineCapabilities | null>(null)
   const activate = useCallback(() => {
+    setReleaseRequest(null)
+    setPanelOpen(true)
+    setFocus(PRODUCT_PIPELINE_TOOL_ID)
+  }, [setFocus])
+
+  const openReleaseRequest = useCallback((request: ProductPipelineReleaseRequest) => {
+    setReleaseRequest(request.kind === 'open' ? null : request)
     setPanelOpen(true)
     setFocus(PRODUCT_PIPELINE_TOOL_ID)
   }, [setFocus])
 
   useEffect(() => registerActivation(activate), [activate, registerActivation])
+  useEffect(() => registerReleaseHandler(openReleaseRequest), [openReleaseRequest, registerReleaseHandler])
 
   const chipRef = useRef<HTMLSpanElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -241,6 +253,7 @@ export function ProductPipelineChip({
     if (!wasActive.current) return
     wasActive.current = false
     setPanelOpen(false)
+    setReleaseRequest(null)
   }, [active])
 
   // Closing the panel hands the keyboard back to the chip entry; an outside
@@ -261,6 +274,7 @@ export function ProductPipelineChip({
 
   const dismiss = (handBack: boolean): void => {
     restoreFocus.current = handBack
+    setReleaseRequest(null)
     setPanelOpen(false)
   }
 
@@ -348,7 +362,10 @@ export function ProductPipelineChip({
   const selectionText = selectedPath === null
     ? t('chip.summary.unset')
     : t('chip.summary.selection', { code: selectedCode, range: rangeLabel })
-  const toggle = (): void => { setPanelOpen(current => !current) }
+  const toggle = (): void => {
+    if (panelOpen) setReleaseRequest(null)
+    setPanelOpen(current => !current)
+  }
 
   return (
     <span ref={chipRef} className={css.anchor}>
@@ -359,7 +376,7 @@ export function ProductPipelineChip({
           <ModeChip.Segment
             kind="identity"
             label={t('chip.edit.aria')}
-            icon={<IconFolderOpenOutlineRegular />}
+            icon={<IconFolderOpenOutlineRegular size={14} />}
             onClick={toggle}
           >
             {t('chip.label')}
@@ -385,7 +402,7 @@ export function ProductPipelineChip({
           <ModeChip.Segment
             kind="identity"
             label={t('chip.open.aria')}
-            icon={<IconFolderOpenOutlineRegular />}
+            icon={<IconFolderOpenOutlineRegular size={14} />}
             tag={t('chip.beta')}
             onClick={activate}
           >
@@ -395,13 +412,20 @@ export function ProductPipelineChip({
       )}
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
+          key={releaseRequest && releaseRequest.kind !== 'open' ? releaseRequest.templateId : undefined}
           readParameterHistory={readParameterHistory}
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
           downloadRoute={hostCapabilities?.downloadRoute ?? null}
           originalPreviewRoute={hostCapabilities?.originalPreviewRoute ?? null}
           recordUiAction={recordUiAction}
-          selection={{ relativePath: selectedPath, range, workflowId, parameterPageEnabled }}
+          selection={{
+            relativePath: selectedPath,
+            range: releaseRequest?.kind === 'template' || releaseRequest?.kind === 'example' ? releaseRequest.range : range,
+            workflowId: releaseRequest?.kind === 'template' || releaseRequest?.kind === 'example'
+              ? releaseRequest.templateId : workflowId,
+            parameterPageEnabled,
+          }}
           candidates={catalog?.candidates ?? null}
           browseFolders={browseFolders}
           browseRootLabels={browseRootLabels}
@@ -420,6 +444,7 @@ export function ProductPipelineChip({
           onRefreshTemplates={refreshTemplates}
           draft={draft}
           lastFilled={lastFilled.current}
+          releaseExample={releaseRequest?.kind === 'example'}
           onConfirm={confirm}
           onDismiss={dismiss}
           panelRef={panelRef}

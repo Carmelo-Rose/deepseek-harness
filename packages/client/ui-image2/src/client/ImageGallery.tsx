@@ -5,8 +5,9 @@ import {
 import { createPortal } from 'react-dom'
 import { zipSync } from 'fflate/browser'
 import {
-  IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
-  IconRefreshOutlineRegular, Menu, useNearViewport, type MenuEntry,
+  Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular,
+  IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular, IconRefreshOutlineRegular, Menu,
+  useNearViewport, type MenuEntry, Modal,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
@@ -25,8 +26,9 @@ import {
 } from './gallery-selection.ts'
 import type { GeneratedImage, GenerateImageGallery } from './meta.ts'
 import { useImage2SplitFlow, type Image2SplitVerbs } from './Image2SplitFlow.tsx'
-import { image2RatioShape } from './constants.ts'
-import { image2ModelLabel, image2SelectModel } from './models.ts'
+import type { SplitImage2Layers } from './Image2Layers.tsx'
+import { IMAGE2_DEFAULT_MODEL, image2RatioShape } from './constants.ts'
+import { image2ModelLabel } from './models.ts'
 import { logUiAction, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type { GenerateImageFace } from './slots.ts'
 import css from './GenerateImageRow.module.css'
@@ -125,7 +127,7 @@ interface LightboxFrame {
 /** One committed tile: image-first; direct actions on hover/focus or touch. */
 function GalleryImage({
   image, index, sourceIndex, loadImage, t, onUseAsReference, onSplit, onRegenerate, allowLongForm = false,
-  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge,
+  preserveImageRatio = false, selected = false, selectionActive = false, onSelectedChange, onOpen, onDownload, modelBadge, onSplitLayers,
 }: {
   image: GeneratedImage
   /** Position used to open this tile in the lightbox. */
@@ -141,6 +143,8 @@ function GalleryImage({
   onUseAsReference?: (image: GeneratedImage) => void
   /** Open the panel-split confirmation for this image; absent hides the action. */
   onSplit?: (image: GeneratedImage) => void
+  /** Open the layer split for this committed image. */
+  onSplitLayers?: ((image: GeneratedImage) => void) | undefined
   /** Re-run this slot in place on the same prompt; absent hides the action. */
   onRegenerate?: () => void
   /** Long-form results use a scrollable preview. */
@@ -163,6 +167,9 @@ function GalleryImage({
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [layerConfirmOpen, setLayerConfirmOpen] = useState(false)
+  const [layerOriginal, setLayerOriginal] = useState<string | null>(null)
+  const [layerPreviewFailed, setLayerPreviewFailed] = useState(false)
   const { attach, reached } = useNearViewport(PRELOAD_MARGIN)
 
   useEffect(() => {
@@ -175,6 +182,23 @@ function GalleryImage({
       .catch(() => { if (live) setError(true) })
     return () => { live = false }
   }, [attempt, image, loadImage, reached])
+
+  useEffect(() => {
+    if (!layerConfirmOpen) {
+      setLayerOriginal(null)
+      setLayerPreviewFailed(false)
+      return
+    }
+    let live = true
+    setLayerOriginal(null)
+    setLayerPreviewFailed(false)
+    void loadImage(image, 'original').then((url) => {
+      if (live) setLayerOriginal(url)
+    }, () => {
+      if (live) setLayerPreviewFailed(true)
+    })
+    return () => { live = false }
+  }, [image, layerConfirmOpen, loadImage])
 
   const named = sourceIndex ?? index
   const name = image.name ?? (sourceIndex === undefined
@@ -270,7 +294,7 @@ function GalleryImage({
                   className={css.tileImage}
                   src={src}
                   alt={name}
-                  draggable={false}
+                  draggable
                   decoding="async"
                   onError={() => { setError(true) }}
                 />
@@ -321,6 +345,13 @@ function GalleryImage({
                 <IconPanelLeftOutlineRegular size={14} />
               </button>
             )}
+            {onSplitLayers !== undefined && (
+              <button type="button" className={css.tileAction}
+                title={t('layers.action')} aria-label={t('layers.actionNamed', { name })}
+                onClick={() => { setLayerConfirmOpen(true) }}>
+                <IconLayersOutlineRegular size={14} />
+              </button>
+            )}
             <button
               type="button"
               className={css.tileAction}
@@ -333,6 +364,49 @@ function GalleryImage({
           </div>
         </>
       )}
+      <Modal
+        open={layerConfirmOpen}
+        onClose={() => { setLayerConfirmOpen(false) }}
+        title={t('layers.confirm.title')}
+        description={t('layers.confirm.description')}
+        closeLabel={t('layers.confirm.close')}
+        className={css.layerConfirmDialog}
+        footer={(
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-image2-layer-cancel
+              onClick={() => { setLayerConfirmOpen(false) }}
+            >
+              {t('layers.confirm.cancel')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              data-image2-layer-confirm
+              disabled={layerOriginal === null}
+              onClick={() => {
+                if (layerOriginal === null || onSplitLayers === undefined) return
+                onSplitLayers(image)
+                setLayerConfirmOpen(false)
+              }}
+            >
+              {t('layers.confirm.submit')}
+            </Button>
+          </>
+        )}
+      >
+        <div className={css.layerConfirmBody} aria-busy={layerOriginal === null && !layerPreviewFailed || undefined}>
+          {layerOriginal !== null
+            ? <img className={css.layerConfirmImage} src={layerOriginal} alt={t('layers.original')} />
+            : <span className={css.layerConfirmStatus} role={layerPreviewFailed ? 'alert' : 'status'}>
+              {layerPreviewFailed ? t('layers.previewFailed') : t('layers.loading')}
+            </span>}
+        </div>
+      </Modal>
     </div>
   )
 }
@@ -696,6 +770,7 @@ function FailedTile({ slot, onRetry, t }: {
   t: TranslateNS<'image2'>
 }) {
   const [requested, setRequested] = useState(false)
+  const query = slot.taskId !== undefined && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'
   return (
     <div className={css.tileFailed}>
       <span className={css.tileFailedSlot}>{t('failure.slot', { index: slot.index + 1 })}</span>
@@ -708,50 +783,31 @@ function FailedTile({ slot, onRetry, t }: {
           type="button"
           className={css.tileRetry}
           disabled={requested}
-          aria-label={t('tile.retryNamed', { index: slot.index + 1 })}
+          aria-label={t(query ? 'tile.checkResultNamed' : 'tile.retryNamed', { index: slot.index + 1 })}
           onClick={() => {
             setRequested(true)
             onRetry(slot.index)
           }}
         >
           <IconRefreshOutlineRegular />
-          {t('tile.retry')}
+          {t(query ? 'tile.checkResult' : 'tile.retry')}
         </button>
       )}
     </div>
   )
 }
 
-/**
- * Vendor models unstable enough that a batch failure there should offer a
- * downgrade, rather than only the ordinary per-slot retry.
- */
-const UNSTABLE_MODELS: ReadonlySet<string> = new Set(['gpt-image-2.5-sunburst'])
-
-/** Downgrade targets offered when an unstable model's batch has failures — standard-quality only. */
-const DOWNGRADE_TARGETS = ['gpt-image-2.5'] as const
-
-/**
- * Offered when the job's own model is in {@link UNSTABLE_MODELS} and at least
- * one slot has failed: names the two steadier fallback models and, on
- * selection, hands every currently-failed index off to `onDowngrade` for an
- * in-place re-run — same prompt, references, and ratio, just a different model.
- */
-function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
-  jobModel: Image2ModelSelection
+/** Retry the failed slots of a retired Sunburst job with the standard model. */
+function DowngradeBanner({ failedIndices, onDowngrade, t }: {
   failedIndices: readonly number[]
   onDowngrade: (indices: readonly number[], selection: Image2ModelSelection) => void
   t: TranslateNS<'image2'>
 }) {
   const [open, setOpen] = useState(false)
-  const candidates = useMemo(
-    () => DOWNGRADE_TARGETS.map(model => image2SelectModel(jobModel, model)),
-    [jobModel],
-  )
-  const items: MenuEntry[] = candidates.map(candidate => ({
-    id: candidate.model,
-    label: image2ModelLabel(candidate, t),
-  }))
+  const items: MenuEntry[] = [{
+    id: IMAGE2_DEFAULT_MODEL.model,
+    label: image2ModelLabel(IMAGE2_DEFAULT_MODEL, t),
+  }]
   return (
     <div className={css.downgradeBanner}>
       <span className={css.downgradeBannerText}>{t('downgrade.banner', { count: failedIndices.length })}</span>
@@ -760,10 +816,9 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
         portal
         compact
         items={items}
-        onSelect={(id) => {
+        onSelect={() => {
           setOpen(false)
-          const selection = candidates.find(candidate => candidate.model === id)
-          if (selection !== undefined) onDowngrade(failedIndices, selection)
+          onDowngrade(failedIndices, IMAGE2_DEFAULT_MODEL)
         }}
         onClose={() => { setOpen(false) }}
         anchor={(
@@ -789,7 +844,7 @@ function DowngradeBanner({ jobModel, failedIndices, onDowngrade, t }: {
  */
 export function Image2SlotGallery({
   slots, aspectRatio, loadImage, onRetry, onRegenerate, onUseAsReference, split, selectionScope,
-  preserveImageRatio = false, jobModel, onDowngrade, recordUiAction = () => undefined, t,
+  preserveImageRatio = false, jobModel, onDowngrade, splitLayers, recordUiAction = () => undefined, t,
 }: {
   slots: readonly Image2JobSlot[]
   aspectRatio: string
@@ -806,6 +861,8 @@ export function Image2SlotGallery({
   onUseAsReference: (images: readonly GeneratedImage[]) => void
   /** Host verbs behind the panel split, offered on every committed tile. */
   split: Image2SplitVerbs
+  /** Decompose one committed image into aligned raster layers. */
+  splitLayers?: SplitImage2Layers | undefined
   /** Stable id for this job card in the feed-wide selection map. */
   selectionScope: string
   /** Display each committed image at its own ratio. */
@@ -874,17 +931,19 @@ export function Image2SlotGallery({
     return selection === undefined ? undefined : image2ModelLabel(selection, t)
   }
   const failedIndices = useMemo(
-    () => slots.filter(slot => slot.status === 'failed').map(slot => slot.index),
+    () => slots.filter(slot => slot.status === 'failed' && slot.errorCode !== 'submission-outcome-unknown'
+      && slot.error?.includes('接单结果未知') !== true
+      && (slot.taskId === undefined || slot.errorCode === 'vendor-task-failed' || slot.errorCode === 'vendor-task-violation')).map(slot => slot.index),
     [slots],
   )
-  const showDowngrade = jobModel !== undefined && onDowngrade !== undefined
-    && UNSTABLE_MODELS.has(jobModel.model) && failedIndices.length > 0
+  const showDowngrade = jobModel?.model === 'gpt-image-2.5-sunburst' && jobModel.background !== 'transparent'
+    && onDowngrade !== undefined && failedIndices.length > 0
 
   return (
     <div className={css.body}>
       {dock}
       {showDowngrade && (
-        <DowngradeBanner jobModel={jobModel} failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
+        <DowngradeBanner failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
       )}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
         {slots.map(slot => slot.image !== undefined
@@ -904,6 +963,7 @@ export function Image2SlotGallery({
                 recordUiAction('image2', 'storyboard', selectionScope)
                 beginSplit(image)
               }}
+              onSplitLayers={splitLayers}
               onDownload={() => { recordUiAction('image2', 'download', selectionScope) }}
               {...onRegenerate === undefined
                 ? {}
@@ -933,19 +993,20 @@ export function Image2SlotGallery({
           : slot.status === 'failed'
             ? (
               <FailedTile
-                key={slot.index}
+                key={`${String(slot.index)}:${slot.errorCode ?? ''}:${slot.taskId ?? ''}`}
                 slot={slot}
-                onRetry={onRetry === undefined ? undefined : (index) => {
-                  recordUiAction('image2', 'retry', selectionScope)
-                  onRetry(index)
-                }}
+                onRetry={onRetry === undefined || slot.errorCode === 'submission-outcome-unknown'
+                  || slot.error?.includes('接单结果未知') === true ? undefined : (index) => {
+                    recordUiAction('image2', 'retry', selectionScope)
+                    onRetry(index)
+                  }}
                 t={t}
               />
             )
             : (
               <PendingTile
                 key={slot.index}
-                label={slot.status === 'retrying' ? t('tile.retrying') : t('tile.generating')}
+                label={slot.taskId !== undefined ? t('tile.collecting') : slot.status === 'retrying' ? t('tile.retrying') : t('tile.generating')}
               />
             ))}
       </div>

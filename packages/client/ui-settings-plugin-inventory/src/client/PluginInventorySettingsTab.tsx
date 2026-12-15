@@ -295,7 +295,7 @@ function StateTag({ kind, label }: { readonly kind: EnablementKind; readonly lab
   return kind === 'enabled' ? null : <Tag tone={TAG_TONES[kind]}>{label}</Tag>
 }
 
-/** Render the read-only plugin inventory: agent presets first, then the global plane. */
+/** Render the read-only plugin inventory: business plugins, then agent presets, then the global plane. */
 export function PluginInventorySettingsTab(
   { list, presetName, resolveText, guideOf, t, useClientSync, retryClient }: PluginInventorySettingsTabProps,
 ): ReactNode {
@@ -306,6 +306,7 @@ export function PluginInventorySettingsTab(
   const [expanded, setExpanded] = useState<string | null>(null)
   const [chosenPreset, setChosenPreset] = useState<string | null>(null)
   const [switcherOpen, setSwitcherOpen] = useState(false)
+  const [businessOpen, setBusinessOpen] = useState<boolean | null>(null)
   const [presetOpen, setPresetOpen] = useState<boolean | null>(null)
   const [globalOpen, setGlobalOpen] = useState<boolean | null>(null)
   const [state, setState] = useState<ViewState>({ status: 'loading' })
@@ -348,22 +349,34 @@ export function PluginInventorySettingsTab(
   }
 
   const sources: TextSources = { resolveText, guideOf }
+  const businessModule = (moduleName: string): boolean => guideOf(moduleName)?.kind === 'business'
   const entryMatch = (entry: PluginInventoryEntry): boolean => matches(entry, normalizedQuery, sources)
   const rowMatch = (row: AgentPresetRow): boolean => matches(row, normalizedQuery, sources)
   const filteredFailed = failedEntries.filter(entryMatch)
   const filteredRegular = regularEntries.filter(entryMatch)
-  const globalCount = filteredFailed.length + filteredRegular.length
+  const businessFailed = filteredFailed.filter(entry => businessModule(entry.moduleName))
+  const businessRegular = filteredRegular.filter(entry => businessModule(entry.moduleName))
+  const infraFailed = filteredFailed.filter(entry => !businessModule(entry.moduleName))
+  const infraRegular = filteredRegular.filter(entry => !businessModule(entry.moduleName))
   const selectedRows = selected === undefined ? [] : selected.rows.filter(rowMatch)
+  const businessRows = selectedRows.filter(row => businessModule(row.moduleName))
+  const presetRows = selectedRows.filter(row => !businessModule(row.moduleName))
+  const businessCount = businessRows.length + businessFailed.length + businessRegular.length
+  const globalCount = infraFailed.length + infraRegular.length
+  const hasBusiness = (selected?.rows.some(row => businessModule(row.moduleName)) ?? false)
+    || entries.some(entry => businessModule(entry.moduleName))
+  const hasGlobal = entries.some(entry => !businessModule(entry.moduleName))
   const otherPresetMatches = searching
     ? presets.filter(preset => preset !== selected && preset.rows.some(rowMatch))
     : []
   const otherMatchCount = otherPresetMatches
     .reduce((total, preset) => total + preset.rows.filter(rowMatch).length, 0)
 
-  // The preset group starts open and the larger global plane folded; a search opens both for as long as it lasts.
+  // Business and preset groups start open; the larger global plane stays folded until a search.
+  const businessEffectiveOpen = searching || (businessOpen ?? true)
   const presetEffectiveOpen = searching || (presetOpen ?? true)
   const globalEffectiveOpen = searching || (globalOpen ?? false)
-  const nothingMatches = searching && globalCount === 0 && selectedRows.length === 0
+  const nothingMatches = searching && businessCount === 0 && globalCount === 0 && presetRows.length === 0
     && otherPresetMatches.length === 0
 
   const retry = (): void => {
@@ -531,6 +544,42 @@ export function PluginInventorySettingsTab(
           {entries.length === 0 && presets.length === 0 ? <p className={css.status}>{t('empty')}</p> : null}
           {nothingMatches ? <p className={css.status}>{t('emptySearch')}</p> : null}
 
+          {hasBusiness ? (
+            <section className={css.group} data-plugin-scope="business">
+              <div className={css.groupTitleRow}>
+                <button
+                  type="button"
+                  className={css.groupToggle}
+                  aria-expanded={businessEffectiveOpen}
+                  aria-controls={`${sectionId}-business`}
+                  onClick={() => { setBusinessOpen(!businessEffectiveOpen) }}
+                >
+                  <IconChevronDownOutlineRegular className={css.chevron} size={12} aria-hidden="true" />
+                  <span className={css.groupTitle}>{t('businessTitle')}</span>
+                </button>
+              </div>
+              <p className={css.groupSub}>{t('businessSubtitle')}</p>
+              {businessEffectiveOpen && businessCount > 0 ? (
+                <div id={`${sectionId}-business`} className={css.groupBody}>
+                  {businessRows.length > 0 && selected !== undefined ? (
+                    <ul className={css.cards}>
+                      {businessRows.map((row, index) => presetRowCard(selected, row, index))}
+                    </ul>
+                  ) : null}
+                  {businessFailed.length + businessRegular.length > 0 ? (
+                    <ul className={css.cards}>
+                      {businessFailed.map(entry => globalRowCard(entry))}
+                      {businessRegular.map(entry => globalRowCard(
+                        entry,
+                        entry.enabled ? undefined : enabledIn.get(entry.moduleName),
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
           {selected !== undefined ? (
             <section className={css.group} data-plugin-scope="preset" data-preset-id={selected.id}>
               <div className={css.groupTitleRow}>
@@ -578,9 +627,9 @@ export function PluginInventorySettingsTab(
                   {selected.broken !== undefined ? (
                     <p className={css.brokenNote} role="alert">{selected.broken}</p>
                   ) : null}
-                  {selectedRows.length > 0 ? (
+                  {presetRows.length > 0 ? (
                     <ul className={css.cards}>
-                      {selectedRows.map((row, index) => presetRowCard(selected, row, index))}
+                      {presetRows.map((row, index) => presetRowCard(selected, row, index))}
                     </ul>
                   ) : null}
                   {otherMatchCount > 0 ? (
@@ -603,7 +652,7 @@ export function PluginInventorySettingsTab(
             </section>
           ) : null}
 
-          {entries.length > 0 ? (
+          {hasGlobal ? (
             <section className={css.group} data-plugin-scope="global">
               <div className={css.groupTitleRow}>
                 <button
@@ -620,8 +669,8 @@ export function PluginInventorySettingsTab(
               <p className={css.groupSub}>{t('globalSubtitle')}</p>
               {globalEffectiveOpen && globalCount > 0 ? (
                 <ul className={css.cards} id={`${sectionId}-global`}>
-                  {filteredFailed.map(entry => globalRowCard(entry))}
-                  {filteredRegular.map(entry => globalRowCard(
+                  {infraFailed.map(entry => globalRowCard(entry))}
+                  {infraRegular.map(entry => globalRowCard(
                     entry,
                     entry.enabled ? undefined : enabledIn.get(entry.moduleName),
                   ))}

@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, existsSync, writeFileSync, globSync } from 'no
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import { smokeReleaseMedia } from './smoke-release-media.mjs'
 
 const [link, outDir, expectFile, gatewayDir] = process.argv.slice(2)
 if (!link || !outDir || !expectFile || !gatewayDir) throw new Error('usage: smoke-page.mjs <login link> <out dir> <expect.json> <gateway dir>')
@@ -46,6 +47,12 @@ if (/__gw\/link/.test(page.url())) {
 }
 await page.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {})
 await page.waitForTimeout(8000) // tenant backend cold start + client hydration
+try {
+  await smokeReleaseMedia(page, config.harness.repoRoot, outDir)
+} catch (error) {
+  problems.push('release demos: ' + error.message.slice(0, 300))
+  await page.screenshot({ path:join(outDir, 'announcement-error.png') }).catch(() => {})
+}
 // ui-release-notes (since 2026-10-17) opens a first-open "what's new" dialog that covers the page; close it first
 for (let i = 0; i < 3; i++) {
   const dialog = page.locator('[role=dialog], div[role=presentation]').filter({ has: page.locator('h1,h2,h3,h4') }).first()
@@ -131,14 +138,8 @@ try {
   }
   await page.screenshot({ path: join(outDir, 'templates.png') })
   await panel.getByRole('button', { name: '关闭设置面板', exact: true }).click()
-  await page.getByRole('button', { name: '提需求', exact: true }).click()
-  const request = page.getByRole('dialog', { name: '提需求', exact: true })
-  await request.getByLabel('需求标题', { exact: true }).fill('发布验收：表单可用性检查（不提交）')
-  await request.getByLabel('需求描述', { exact: true }).fill('仅核对输入和提交按钮状态，关闭表单，不创建 GitHub Issue。')
-  if (await request.getByRole('button', { name: '提交需求', exact: true }).isDisabled()) throw new Error('feature request form remains unavailable')
-  await page.screenshot({ path: join(outDir, 'feature-request.png') })
-  await request.getByRole('button', { name: '关闭', exact: true }).click()
-  console.log('PASS  feature request entry and form usable; nothing submitted')
+  if (await page.getByRole('button', { name: '提需求', exact: true }).count() !== 0) throw new Error('feature request entry is still present')
+  console.log('PASS  feature request entry absent')
   // Product compliance folder intake: the real chip must offer the folder picker. No file is chosen, nothing is submitted.
   const complianceEntry = page.getByRole('button', { name: '打开商品违禁检测', exact: true })
   if (await complianceEntry.isVisible()) await complianceEntry.click({ timeout: 15000 })

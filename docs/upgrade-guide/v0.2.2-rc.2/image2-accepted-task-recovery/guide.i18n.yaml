@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.2/image2-accepted-task-recovery/guide.md
+/:
+  en: 0ab002ab4241973b
+  zh: f1f23a9c6fce4525
+/image2-collects-accepted-tasks-after-a-timeout:
+  en: 5a170cd6b8b7d8c3
+  zh: e5b50c5d2a08ec43
+/image2-collects-accepted-tasks-after-a-timeout/change:
+  en: 5287c36ddb8edde9
+  zh: 927c4469d80e6102
+/image2-collects-accepted-tasks-after-a-timeout/migration:
+  en: a8645cbd59e20e3f
+  zh: 664efcd32b6d6b1e

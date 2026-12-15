@@ -1,15 +1,16 @@
 /** Place a task once in its daily conversation and update it on replies and delivery. */
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply,
+  decideOperatorRecord, operatorRecordSchema, operatorRecordType, type OperatorRecord, type OperatorReply, type OperatorTaskRecord,
 } from '../operator-record.ts'
 
-type Ready = Exclude<OperatorRecord, { stage: 'delivered' | 'reply' }>
 type Delivered = Extract<OperatorRecord, { stage: 'delivered' }>
 /** State folded for one operator job card, including optional delivery and reply messages. */
 export type OperatorCardState = {
-  readonly task: Ready
+  readonly task: OperatorTaskRecord
   readonly delivery?: Delivered
+  readonly rejected?: true
+  readonly cancelled?: true
   readonly replies: readonly OperatorReply[]
 }
 
@@ -35,24 +36,27 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> =
   kind: 'video-remake-operator', target: 'chat',
   match(event) {
     const job = record(event)
-    return job === undefined ? null : { id: job.jobId, role: job.stage === 'delivered' || job.stage === 'reply' ? 'update' : 'start' }
+    return job === undefined ? null : { id: job.jobId, role: job.stage === 'ready' || job.stage === 'waiting' ? 'start' : 'update' }
   },
   start(_context, match) {
     const job = record(match.event)
-    if (job === undefined || job.stage === 'delivered' || job.stage === 'reply') {
+    if (job?.stage !== 'waiting' && job?.stage !== 'ready') {
       throw new Error('video-remake: missing operator task')
     }
     return { task: job, replies: [] }
   },
   update(context, match) {
     const job = record(match.event)
-    if (job?.stage === 'delivered') {
-      return { task: context.state.task, delivery: job, replies: context.state.replies }
+    if (job === undefined) return context.state
+    const state = context.state
+    if (decideOperatorRecord([state.task], job) !== 'append') return state
+    if (job.stage === 'reply') return { ...state, replies: appendReply(state.replies, job) }
+    if (state.delivery !== undefined || state.rejected === true || state.cancelled === true) return state
+    if (job.stage === 'waiting' || job.stage === 'ready') {
+      return { ...state, task: job }
     }
-    if (job?.stage === 'reply') {
-      return { ...context.state, replies: appendReply(context.state.replies, job) }
-    }
-    return job?.stage === 'ready' ? { ...context.state, task: job } : context.state
+    if (job.stage === 'delivered') return { ...state, delivery: job }
+    return job.stage === 'rejected' ? { ...state, rejected: true } : { ...state, cancelled: true }
   },
   buildViewNode(context) {
     if (context.state === undefined || context.start === undefined) return null

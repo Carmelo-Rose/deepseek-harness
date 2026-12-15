@@ -130,6 +130,7 @@ export function DewuSourcingChip({
         open={summaryOpen}
         portal
         side="top"
+        compact
         items={items.length === 0 ? [{ id: 'empty', label: t('summary.empty'), disabled: true }] : items}
         onSelect={() => undefined}
         onClose={() => { setSummaryOpen(false) }}

@@ -90,25 +90,26 @@ export function apply(ctx: Context): void {
   ctx.on('connection/reset', reloadModels)
   ctx.uiConversation.events.register(videoDefinition)
   const t = ctx.locale.bind('generateVideo')
-  ctx.effect(() => ctx.inputTriggers.registerSource(createVideoReferenceSource({
-    focused: sessionId => ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_TOOL_ID,
-    attachments: (sessionId) => {
-      const actx = ctx.sessions.scope(sessionId)
-      if (actx === undefined) return []
-      return ctx.conversation.resolveDraftAttachments(ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds)
-    },
-    attachment: id => ctx.conversation.resolveDraftAttachments([id as DraftAttachmentId])[0],
-    group: () => t('mention.group'),
-    hint: () => t('mention.hint'),
-    missing: () => t('mention.missing'),
-  })), 'ui-generate-video: @video references')
+  for (const kind of ['image', 'video'] as const) {
+    ctx.effect(() => ctx.inputTriggers.registerSource(createVideoReferenceSource({
+      focused: sessionId => ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_TOOL_ID,
+      attachments: (sessionId) => {
+        const actx = ctx.sessions.scope(sessionId)
+        if (actx === undefined) return []
+        return ctx.conversation.resolveDraftAttachments(ctx.conversation.input.for(actx).state.getSnapshot().attachmentIds)
+      },
+      attachment: id => ctx.conversation.resolveDraftAttachments([id as DraftAttachmentId])[0],
+      group: () => t(kind === 'image' ? 'mention.imageGroup' : 'mention.group'),
+      hint: () => t(kind === 'image' ? 'mention.imageHint' : 'mention.hint'),
+      missing: () => t(kind === 'image' ? 'mention.imageMissing' : 'mention.missing'),
+    }, kind)), `ui-generate-video: @${kind} references`)
+  }
   const activate = (sessionId: SessionId): void => { ctx.conversation.toolFocus.set(sessionId, VIDEO_TOOL_ID, { hidesModelSeat: true }) }
   ctx.slots.inject('conversation.input.left', () => {
     const unregister = ctx.slots.register({
       name: 'conversation.input.left', id: VIDEO_TOOL_ID, order: 45, locale: 'generateVideo', store,
       children: { 'conversation.video-generation.identity': { kind: 'chain', scope: 'session' } },
       label: () => t('chip.label'),
-      tag: () => t('composer.beta'),
       inject: (sessionId: SessionId) => ({
         ...ctx.conversation.composerToolChip(sessionId),
         setFocus: (id: string | null) => { ctx.conversation.toolFocus.set(sessionId, id, { hidesModelSeat: id === VIDEO_TOOL_ID }) },

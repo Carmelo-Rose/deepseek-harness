@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.2-rc.2/script-cut-retire-trim/guide.md
+/:
+  en: 62e28e8f3d095f44
+  zh: 96e1a99dd434dac3
+/retire-spoken-pause-trim:
+  en: 56e99b467f968f8c
+  zh: b71df75db8020bc7
+/retire-spoken-pause-trim/change:
+  en: b464e0f5390de2fc
+  zh: 513e62137e6d1a30
+/retire-spoken-pause-trim/migration:
+  en: af79ab3bfeefce22
+  zh: a1de8ff4dfac30b6

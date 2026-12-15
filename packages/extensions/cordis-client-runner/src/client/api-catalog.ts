@@ -360,9 +360,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a Session already addressable through the Session Controller.',
       },
       {
+        signature: 'startSession( workspaceId: WorkspaceId | undefined, options: StartSessionOptions & { readonly fresh: true }, ): Promise<SessionId | undefined>',
+        description: 'Start a fresh Session and wait for navigation to commit.',
+        parameters: [{ name: 'workspaceId', description: 'explicit target; absent inherits the current or most recent Workspace.' }, { name: 'options', description: 'draft content, Agent preset, and `fresh: true` to create instead of reuse.' }],
+        returns: 'the selected Session id, or undefined when another navigation supersedes this request.',
+        throws: ['when creation or draft initialization fails.'],
+      },
+      {
         signature: 'startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void',
-        description: 'Reuse the Workspace\'s first blank Session (keeping its unsent draft), or create one. Without an available Workspace, an ordinary New Session creates scratch. An implicit choice waits for pending Workspace and Session catalogs when they could supply a Workspace. A Host refusal is shown through the Workspace notice and leaves the selection as it was.',
-        parameters: [{ name: 'workspaceId', description: 'explicit target; absent inherits the current or most recent Workspace.' }, { name: 'options', description: 'initial content, the blank\'s preset, and `whenDraftExists`, which decides whether existing text or attachments are kept, replaced, or followed by the prompt.' }],
+        description: 'Start a Workspace conversation with the ordinary blank-reuse behavior.',
+        parameters: [{ name: 'workspaceId', description: 'explicit target; absent inherits the current or most recent Workspace.' }, { name: 'options', description: 'initial content and the blank\'s Agent preset. Without `fresh: true`, existing blank selection and request-sharing behavior applies.' }],
       },
       {
         signature: 'archiveSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<void>',

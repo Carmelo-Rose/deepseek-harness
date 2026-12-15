@@ -23,7 +23,7 @@ Status: implemented
 两个脚本按**性质**而不是按主题拆开：
 
 - 打包器 [packages/client/ui-image2/scripts/author-pose-master.ts](../../../../packages/client/ui-image2/scripts/author-pose-master.ts) 是确定性的，产出是提交进仓的源码。这使它成为一个生成器，而生成器就该落在它生成进去的那个包旁边，照 [product-pipeline/scripts/author-template.ts](../../../../packages/media/product-pipeline/scripts/author-template.ts) 的先例。它接门禁：[tests/author-pose-master.spec.ts](../../../../packages/client/ui-image2/tests/author-pose-master.spec.ts) 被默认 lane 的 `packages/*/*/tests/**/*.spec.{ts,tsx}` 收进去，断言补边后比例精确、原图像素零丢失、输出 JPEG 不含 EXIF/ICC/C2PA、以及生成的模块文本形状。
-- 厂商驱动 `.agents/skills/dsh-add-image2-pose-template/scripts/neutralize-master.mjs` 要 key、按次计费、每次跑出来都不一样。它身上没有任何东西可以断言，所以留在 workspace 之外、CI 之外，跟记录它的那份 skill 放在一起——先例是 [record-browser-gif](../../../skills/record-browser-gif/SKILL.md)，它的 `scripts/encode_gif.py` 出于同样的理由待在 skill 目录里。
+- 厂商驱动 `.agents/skills/dsh-add-image2-pose-template/scripts/neutralize-master.mjs` 要 key、按次计费、每次跑出来都不一样。它身上没有任何东西可以断言，所以留在 workspace 之外、CI 之外，跟记录它的那份 skill 放在一起。
 
 打包器用 `sharp`，作为 `ui-image2` 的 `devDependency` 加入——这个包此前零运行时依赖，而 devDependency 不进产物。`sharp` 替掉 `System.Drawing`，让打包路径在本仓库构建的每个平台上都能跑。
 

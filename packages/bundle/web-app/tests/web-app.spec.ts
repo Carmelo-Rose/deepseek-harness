@@ -11,7 +11,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as AppBoot from '@deepseek-ai/dsh-app-boot'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@deepseek-ai/dsh-launch-environment'
-import { bindUrlHost, type WebServer } from '@deepseek-ai/dsh-host-webserver'
+import { bindUrlHost, type WebResource, type WebServer } from '@deepseek-ai/dsh-host-webserver'
 import { apply, Config, internals } from '../src/index.ts'
 
 vi.mock('node:child_process', async importOriginal => ({
@@ -97,6 +97,35 @@ interface BashContribution {
 }
 
 describe('web-app runtime glue', () => {
+  it('serves approved release files separately from the replaceable client build', async () => {
+    const index = stageDist()
+    const releaseMediaDir = join(index, '..', '..', 'approved')
+    const folder = join(releaseMediaDir, '2026-12-14', 'product-set')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'clip.mp4'), 'abcdef')
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const { server } = fakeHttpServer()
+    const resources: WebResource[] = []
+    server.registerFallback = (fallback) => {
+      if (typeof fallback !== 'function') resources.push(fallback.resource)
+      return () => {}
+    }
+    ctx.provide('webServer', server)
+    provideConnection(ctx)
+    provideLoader(ctx)
+    apply(ctx, new Config({ releaseMediaDir, openBrowser: false, printUrl: false, surfaceContext: false }))
+    await vi.waitFor(() => { expect(resources).toHaveLength(1) })
+    const resource = resources[0]
+    if (!resource) throw new Error('Missing frontend resource')
+    const response = await resource(new Request('http://localhost/release-media/2026-12-14/product-set/clip.mp4', {
+      headers: { Range: 'bytes=2-4' },
+    }))
+    expect(response.status).toBe(206)
+    expect(response.headers.get('content-type')).toBe('video/mp4')
+    expect(await response.text()).toBe('cde')
+  })
+
   it.each([
     '127.0.0.1',
     '::ffff:127.0.0.1',

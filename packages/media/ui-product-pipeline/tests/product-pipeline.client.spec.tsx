@@ -132,6 +132,7 @@ interface ChipOverrides {
   /** Defaults to a Host that never answers, which keeps the drive-only panel. */
   capabilities?: ProductPipelineChipProps['capabilities']
   uploadOriginals?: ProductPipelineChipProps['uploadOriginals']
+  registerReleaseHandler?: ProductPipelineChipProps['registerReleaseHandler']
 }
 
 /**
@@ -158,6 +159,7 @@ function renderChip(over: ChipOverrides = {}) {
     saveParameters = vi.fn(),
     capabilities = vi.fn(() => new Promise<never>(() => undefined)),
     uploadOriginals = vi.fn(async () => { throw new Error('uploads are not enabled') }),
+    registerReleaseHandler = () => () => undefined,
   } = over
   const store = createProductPipelineStore().create(scope)
   if (seed?.relativePath !== undefined) store.actions.select(seed.relativePath)
@@ -204,6 +206,7 @@ function renderChip(over: ChipOverrides = {}) {
         setFocusedId(id)
       },
       registerActivation: () => () => undefined,
+      registerReleaseHandler,
       t: dictionary === undefined ? t : translator(dictionary),
     } satisfies ProductPipelineChipProps
     return <ProductPipelineChip {...props} />
@@ -256,6 +259,29 @@ describe('ProductPipelineChip', () => {
     expect(radio('123')).toBeTruthy()
     expect(screen.getByText('请选择货号')).toBeTruthy()
     expect(fill()).toHaveProperty('disabled', true)
+    expect(setDraft).not.toHaveBeenCalled()
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('opens a release example with its template pending and keeps the composer untouched', async () => {
+    let launch: Parameters<ProductPipelineChipProps['registerReleaseHandler']>[0] | undefined
+    const registerReleaseHandler: ProductPipelineChipProps['registerReleaseHandler'] = (handler) => {
+      launch = handler
+      return () => { launch = undefined }
+    }
+    const { setDraft, submit } = renderChip({ registerReleaseHandler })
+    if (launch === undefined) throw new Error('release action handler was not registered')
+
+    act(() => {
+      launch?.({
+        kind: 'example', templateId: 'hat-closeup-ulzzang-v1', range: 'images',
+        parameters: { code: 'DEMO-1', brand: 'Demo', name: 'Hat', material: 'Cotton', size: 'Free' },
+      })
+    })
+
+    expect(panel()).toBeTruthy()
+    expect(await screen.findByRole('radio', { name: /年轻人群25-40/u })).toHaveProperty('checked', true)
+    expect(screen.getByText('示例图片和参数已放入输入框。生成前请选择货号目录，替换示例草稿前会再次确认。')).toBeTruthy()
     expect(setDraft).not.toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()
   })
@@ -380,6 +406,121 @@ describe('ProductPipelineChip', () => {
     expect(screen.queryByRole('button', { name: '【IT-挂件】' })).toBeNull()
     fireEvent.click(radio('PD62610294'))
     expect(listBrowseRoot).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('front.jpg')).toBeNull()
+    fireEvent.click(fill())
+    expect(setDraft).toHaveBeenCalledWith(
+      '请制作商品套图：【商品套图-原图-运营】/PD62610294\n生成范围：主图＋SKU（range=main-sku）',
+    )
+    expect(store.getSnapshot().selectedPath).toBe('【商品套图-原图-运营】/PD62610294')
+  })
+
+  it('shows an operations product code with the same row as a brand product code', async () => {
+    const originalPreviewRoute = 'api/product-pipeline/original-preview'
+    const browseFolders = [
+      'IT-GZO-品牌/【IT-帽子】',
+      '马克华菲-品牌/【原片-待制作】',
+      '名创优品-待审/【原图】',
+      '皮尔卡丹-品牌/【原片-待制作】',
+      '型麦-得物-品牌/【详情页】-待审',
+    ]
+    const catalog: ProductPipelineListCandidatesValue = {
+      browseFolders,
+      browseRootLabels: ['【商品套图-原图-运营】', '其他目录'],
+      candidates: [{ relativePath: 'IT-GZO-品牌/【IT-帽子】/N4K0019', hasPublishedOutput: false }],
+    }
+    const listBrowseRoot = vi.fn(async (label: string, relativePath: string): Promise<readonly ProductPipelineBrowseEntry[]> => {
+      if (label === '其他目录') return [{ name: '子目录', kind: 'directory' }]
+      if (relativePath !== '') return [{ name: 'front.jpg', kind: 'file' }]
+      return [
+        { name: 'PD62610294', kind: 'directory', hasPublishedOutput: true },
+        { name: 'EMPTY1', kind: 'directory', hasPublishedOutput: false },
+        { name: 'readme.txt', kind: 'file' },
+      ]
+    })
+    const files: Readonly<Record<string, readonly string[]>> = {
+      '【商品套图-原图-运营】/PD62610294': ['front.jpg', 'side.png'],
+      '【商品套图-原图-运营】/EMPTY1': [],
+      'IT-GZO-品牌/【IT-帽子】/N4K0019': [],
+    }
+    const requested: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), document.baseURI)
+      const relativePath = url.searchParams.get('relativePath') ?? ''
+      if (url.pathname !== `/${originalPreviewRoute}` || url.searchParams.has('file')) {
+        return new Response(null, { status: 404 })
+      }
+      requested.push(relativePath)
+      return Response.json({ files: files[relativePath] ?? [] })
+    })
+    const { setDraft, store } = renderChip({
+      getCachedCandidates: () => catalog,
+      listCandidates: vi.fn(async () => catalog),
+      listBrowseRoot,
+      capabilities: async () => ({
+        mainBackend: 'cloud',
+        cloudMainModel: 'gpt-image-2.5',
+        upload: null,
+        downloadRoute: 'api/product-pipeline/download',
+        originalPreviewRoute,
+      }),
+    })
+    openPanel()
+    const nav = screen.getByRole('navigation', { name: '选择目录' })
+    expect([...nav.querySelectorAll('button')].map(row => row.textContent?.replaceAll(/\s+/g, ''))).toEqual([
+      'IT-GZO-品牌', '马克华菲-品牌', '名创优品-待审', '皮尔卡丹-品牌', '型麦-得物-品牌', '商品套图-原图-运营', '其他目录',
+    ])
+    expect(screen.getByRole('searchbox', { name: '筛选文件夹或货号' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'IT-GZO-品牌' }))
+    fireEvent.click(screen.getByRole('button', { name: '【IT-帽子】' }))
+    expect(await screen.findByText('无原图')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'N4K0019', description: '待生成' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '下载 N4K0019 的成品压缩包' })).toBeNull()
+    expect(requested).toEqual(['IT-GZO-品牌/【IT-帽子】/N4K0019'])
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '其他目录' }))
+    expect(await screen.findByRole('button', { name: '子目录' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^子目录/ })).toBeNull()
+    expect(requested).toEqual(['IT-GZO-品牌/【IT-帽子】/N4K0019'])
+    fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '商品套图-原图-运营' }))
+    const published = await screen.findByRole('radio', { name: 'PD62610294', description: '已有输出' })
+    expect(document.activeElement).toBe(published)
+    const loading = screen.getByRole('button', { name: '正在加载原图：PD62610294' })
+    const thumbnail = await within(loading).findByRole('presentation')
+    const thumbUrl = new URL(thumbnail.getAttribute('src') ?? '', 'http://localhost')
+    expect(thumbUrl.searchParams.get('relativePath')).toBe('【商品套图-原图-运营】/PD62610294')
+    expect(thumbUrl.searchParams.get('file')).toBe('front.jpg')
+    expect(thumbUrl.searchParams.get('thumb')).toBe('1')
+    fireEvent.load(thumbnail)
+    const opener = screen.getByRole('button', { name: '查看原图：PD62610294' })
+    expect(opener.getAttribute('aria-description')).toBe('共 2 张原图')
+    expect(within(opener).getByText('2')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'EMPTY1', description: '待生成' })).toBeTruthy()
+    expect(screen.getByText('无原图')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '下载 EMPTY1 的成品压缩包' })).toBeNull()
+    const link = screen.getByRole('link', { name: '下载 PD62610294 的成品压缩包' })
+    const downloadPath = '【商品套图-原图-运营】/PD62610294'
+    expect(link.getAttribute('href')).toBe(`api/product-pipeline/download?${new URLSearchParams({ relativePath: downloadPath }).toString()}`)
+    expect(within(link).getByText('下载成品')).toBeTruthy()
+    expect(screen.getByText('readme.txt')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /^readme/ })).toBeNull()
+    expect(requested).toEqual([
+      'IT-GZO-品牌/【IT-帽子】/N4K0019',
+      '【商品套图-原图-运营】/PD62610294',
+      '【商品套图-原图-运营】/EMPTY1',
+    ])
+    fireEvent.click(opener)
+    expect(published).toHaveProperty('checked', false)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(panel()).toBeTruthy()
+    const callsBeforeSelect = listBrowseRoot.mock.calls.length
+    fireEvent.click(published)
+    expect(listBrowseRoot).toHaveBeenCalledTimes(callsBeforeSelect)
+    expect(listBrowseRoot.mock.calls.some(call => call[1] === 'PD62610294')).toBe(false)
     expect(screen.queryByText('front.jpg')).toBeNull()
     fireEvent.click(fill())
     expect(setDraft).toHaveBeenCalledWith(
@@ -1545,6 +1686,21 @@ it('omits a disabled parameter page from the draft while saving and retaining it
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '本次生成参数页' }).checked).toBe(false)
   fireEvent.click(screen.getByRole('checkbox', { name: '本次生成参数页' }))
   expect(screen.getByLabelText<HTMLTextAreaElement>('商品材质').value).toBe('棉')
+})
+
+it('limits parameter loading and reuse to the operations root', async () => {
+  const brandFolder = '【商品套图-原图-运营】'
+  const relativePath = `${brandFolder}/62610245围巾`
+  const catalog = { browseFolders: [], browseRootLabels: [brandFolder], candidates: [] }
+  const parameterHistory = vi.fn(async () => [])
+  renderChip({ seed: { ...parameterSeed, relativePath }, listTemplates: async () => PARAMETER_TEMPLATES,
+    getCachedCandidates: () => catalog, listCandidates: async () => catalog, parameterHistory })
+  await openParameterEditor()
+  const reuse = screen.getByRole('button', { name: '复用其他货号' })
+  await waitFor(() => { expect(reuse.hasAttribute('disabled')).toBe(false) })
+  expect(parameterHistory).toHaveBeenCalledWith({ relativePath, brandFolder })
+  fireEvent.click(reuse)
+  await waitFor(() => { expect(parameterHistory).toHaveBeenCalledWith({ brandFolder }) })
 })
 
 it('requests copy history for the selected brand and clears the selected product when browsing another brand', async () => {

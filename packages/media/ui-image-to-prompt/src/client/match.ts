@@ -15,7 +15,24 @@ const NEGATION_RE = new RegExp([
   "(?:don'?t|do\\s+not|no|without)\\s+(?:reverse[-_\\s]?prompt|image[-_\\s]?to[-_\\s]?prompt|prompts?)",
 ].join('|'), 'iu')
 const SYSTEM_PROMPT_RE = /(?:系统提示词|system\s+prompt)/iu
-const VIDEO_ONLY_RE = /(?:视频反推|反推(?:这个|这段|该)?视频|video[-_\s]?to[-_\s]?prompt)/iu
+const IMAGE_MENTION_RE = /(?:图片|图像|照片|(?:这|那|该)(?:(?:一)?张|幅|个)?图|一张图|反推(?:这|该)?(?:张)?图)|\b(?:images?|photos?|pictures?)\b/iu
+const VIDEO_MENTION_RE = /视频|\bvideos?\b/iu
+const BOTH_PROMPT_RE = new RegExp([
+  '(?:(?:图片|图像|照片|图)(?:和|与|及|以及|、|跟)(?:这|那|该)?(?:段|个)?视频',
+  '|视频(?:和|与|及|以及|、|跟)(?:这|那|该)?(?:张|个)?(?:图片|图像|照片|图))(?:的|生成|写)?提示词',
+].join(''), 'iu')
+const IMAGE_TARGET_RE = /(?:图片反推|(?:反推|分析|解析)(?:这|那|该)?(?:张|个|幅)?图|(?:图片|图像|照片)(?:的|写|生成)?提示词|image[-_\s]?to[-_\s]?prompt)/iu
+const VIDEO_TARGET_RE = /(?:视频反推|(?:反推|分析|解析)(?:这|那|该)?(?:个|段)?视频|视频(?:的|写|生成)?提示词|video[-_\s]?to[-_\s]?prompt)/iu
+const IMAGE_REFERENCE_RE = new RegExp([
+  String.raw`(?:参考|参照)(?:这|那|该)?(?:张|个|幅)?(?:图片|图像|照片|图)`,
+  String.raw`\b(?:using|use)\s+(?:(?:this|the|an?)\s+)?(?:image|photo|picture)\b`,
+  String.raw`\b(?:image|photo|picture)\s+as\s+(?:a\s+)?reference\b`,
+].join('|'), 'iu')
+const BOTH_REFERENCE_RE = new RegExp([
+  String.raw`(?:参考|参照)(?:这|那|该)?(?:张|段|个)?`,
+  String.raw`(?:(?:图片|图像|照片|图)(?:\s|和|与|及|以及|、|跟|还有)+(?:这|那|该)?(?:段|个)?视频`,
+  String.raw`|视频(?:\s|和|与|及|以及|、|跟|还有)+(?:这|那|该)?(?:张|个)?(?:图片|图像|照片|图))`,
+].join(''), 'iu')
 const IMAGE_REVERSE_INTENT_RE = new RegExp([
   '(?:反推|提示词|生图词|文生图词|图生词|绘图词|出图词)',
   '\\b(?:prompts?|reverse[-_\\s]?prompt|image[-_\\s]?to[-_\\s]?prompt|img2prompt)\\b',
@@ -50,7 +67,21 @@ function stripUrls(text: string): string {
 function hasExplicitImagePromptIntent(text: string): boolean {
   const prose = stripUrls(text)
   if (prose === '') return false
-  if (NEGATION_RE.test(prose) || SYSTEM_PROMPT_RE.test(prose) || VIDEO_ONLY_RE.test(prose)) return false
+  if (NEGATION_RE.test(prose) || SYSTEM_PROMPT_RE.test(prose)) return false
+  if ((/分别/u.test(prose) || BOTH_PROMPT_RE.test(prose)) && IMAGE_MENTION_RE.test(prose) && VIDEO_MENTION_RE.test(prose)) {
+    return IMAGE_REVERSE_INTENT_RE.test(prose)
+  }
+  if (VIDEO_MENTION_RE.test(prose) && !IMAGE_MENTION_RE.test(prose)) return false
+  const videoTarget = VIDEO_TARGET_RE.exec(prose)
+  if (videoTarget !== null && !IMAGE_TARGET_RE.test(prose)) {
+    const following = prose.slice(videoTarget.index + videoTarget[0].length)
+      .replace(/(?:不要|不用|无需|不需要)(?:这|那|该)?(?:张|个)?(?:图片|图像|照片|图)/giu, ' ')
+      .replace(/(?:文生图|生图|图生词|绘图词|出图词)/giu, ' ')
+    if (!/(?:图|照片|\b(?:images?|photos?|pictures?)\b)/iu.test(following)) return false
+  }
+  if (VIDEO_TARGET_RE.test(prose) && !IMAGE_TARGET_RE.test(prose)
+    && (IMAGE_REFERENCE_RE.test(prose) || BOTH_REFERENCE_RE.test(prose))
+    && prose.match(new RegExp(IMAGE_MENTION_RE.source, 'giu'))?.length === 1) return false
   return IMAGE_REVERSE_INTENT_RE.test(prose)
 }
 

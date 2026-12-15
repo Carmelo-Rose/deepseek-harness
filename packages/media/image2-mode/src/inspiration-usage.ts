@@ -253,7 +253,7 @@ function identifyPrompt(
 ): Image2InspirationUse | undefined {
   const matches: Image2InspirationUse[] = []
   for (const builtin of IMAGE2_BUILTIN_INSPIRATION) {
-    if (builtin.prompt === prompt) matches.push({ id: builtin.id, origin: 'builtin', name: builtin.name })
+    if (builtin.prompt !== '' && builtin.prompt === prompt) matches.push({ id: builtin.id, origin: 'builtin', name: builtin.name })
   }
   for (const template of saved) {
     if (template.prompt === prompt) matches.push({ id: template.id, origin: 'saved', name: template.name })

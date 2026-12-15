@@ -27,6 +27,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-plan-mode` | `exit_plan_mode` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agents`, `ctx.userQuestions (execution time, opportunistic)` | `tool/call`, `plan/mode inactive on an approved review`, `tool/result` | - | exit_plan_mode stays in the model-facing schema while planning is inactive so transitions add no tool-catalog churn on top of the plan-policy change. Its execute path rejects calls outside plan mode; in plan mode it presents the plan over the user-questions seam (approve / keep planning with feedback), and approval logs plan mode inactive at the step boundary. |
 | `@deepseek-ai/dsh-tool-bash` | `bash` | `ctx.workingDirectory`, `ctx.tools`, `ctx.shell`, `ctx.systemPrompt`, `ctx.shellEnv`, `ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`, `tool/result` | - | The bash tool is the model-facing consumer of the bash executor seam. With a job registry composed every call registers with the generic `ctx.jobs` runtime as it starts, collected/stopped through the `job_*` tools from `@deepseek-ai/dsh-tool-jobs`; without one, or with `enableRunInBackground: false`, the tool registers a foreground-only schema without the `run_in_background` parameter. |
 | `@deepseek-ai/dsh-tool-office` | `office_convert`, `office_recalculate`, `office_render` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.agents`, `ctx.officeKit`, `ctx.attachments and ctx.llm for office_render` | `tool/call`, `tool/result with rendered image attachments`, `temporary converted files in the Office kit output store` | - | Declared to an Agent from the step after it successfully loads an Office skill, and kept while the previous request header declares an Office tool. Admitted calls fail with the Office service's unavailable error when LibreOffice Kit is not installed. |
+| `@deepseek-ai/dsh-tool-invoice-tracking` | `register_bank_receipt`, `register_supplier_invoice` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.sandboxPolicy`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `the file 发票跟踪演示.xlsx in the local session workspace` | - | - |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented after a successful final result`, `tool/result` | - | Deliveries belong to the calling Session; Web ui-deliverables supplies source-file opening and cards. |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`, `ctx.tools`, `ctx.shell`, `ctx.systemPrompt`, `ctx.shellEnv`, `ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`, `tool/result` | - | The pwsh tool is the PowerShell-dialect consumer of the bash executor seam for Windows compositions (a PowerShell executor such as `@deepseek-ai/dsh-pwsh-local` backs `ctx.shell`); it mirrors the bash tool call-for-call minus sandbox controls — `run_in_background` runs register with the generic `ctx.jobs` runtime and are collected/stopped through the `job_*` tools, and the managed `DSH_*` environment comes from `@deepseek-ai/dsh-shell-env`. Each call runs in a fresh process (no persistent PTY session), with native `C:\...` paths and `$env:NAME` variables. |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect_list`, `cordis_inspect_query` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | Creator mode provides two read-only runtime inspection tools. The Cordis host runner supplies the inspection registry; Client queries require a connected page. Author persistent changes as bundles and install them with plugin_manager. |
@@ -157,7 +158,7 @@ Starts Session-owned product-inspection batches and reads retained evidence for 
 
 ### `script_cut`
 
-为原素材选择按文案挑动作或口播去停顿模式。先加载 script-cut skill；create 默认 mode=pick、必须带文案，并启动建档计时；mode=trim 可不带文案，只导入素材。随后 probe 返回有声占比、说话段、可用粗转写、与文案重合度及 pick/trim/ask 建议。probe 只给建议；有人声但没有转写、或有声但与文案对不上时先问用户，用户明确说跳过口播文案、只剪停顿时直接选 trim。用户明确要求按文案重挑动作、给 AI 生成做参考或配音重剪时使用 pick。pick 模式按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。trim 模式用 trim 生成保留原声的停顿/重拍候选；同一版本可含留后一遍主版和留第一遍变体，界面默认只播放留后一遍主版。等待后台完成通知，再读 job_output；inspect 获取 segmentsJson 和每个变体的切点图，必须 read_image 查看后再 publish。review 写明各变体的切点画面、剪掉区间和原因。对用户的完成回复只有一两句，说明成片已好以及原片时长到成片时长，不要罗列时间点。trim 没有 EDL、beats、配音、字幕或关键词 sync 检查。keep/drop 使用逗号分隔的非负递增秒数区间；noiseDb 必须为有限数且 <=0，pauseSeconds 必须为有限正数。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有 pick 版本必须带 taskId、baseVersion、beatId，只改指定句；已发布的 pick 任务不能切到 trim。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。
+按文案从原素材逐句挑动作，裁剪拼接成参考视频。先加载 script-cut skill。create 使用默认 mode=pick，必须带完整文案，并启动建档计时。probe 返回有声占比、说话段、可用粗转写和与文案的重合度，只作参考；有人声但没有转写、或有声但与文案对不上时先问用户。口播去停顿已下线：不要传 mode=trim，不要调用 action=trim；用户只要剪停顿时说明该入口已移除，有文案则改走按文案挑动作。pick 按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。等待后台完成通知，再读一次 job_output。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有版本必须带 taskId、baseVersion、beatId，只改指定句。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。已有去停顿任务仍可用 view 读取。
 
 ```json
 {
@@ -194,11 +195,11 @@ Starts Session-owned product-inspection batches and reads retained evidence for 
     },
     "script": {
       "type": "string",
-      "description": "Complete script, required for create mode=pick; omitted for explicit mode=trim."
+      "description": "Complete script, required for create."
     },
     "mode": {
       "type": "string",
-      "description": "Initial task mode; defaults to pick. Unpublished tasks can switch to trim.",
+      "description": "Initial task mode. Only pick is accepted; mode=trim is rejected.",
       "enum": [
         "pick",
         "trim"
@@ -1080,6 +1081,91 @@ Render document pages, slides, or worksheet areas as images you can view.
 Source: [`packages/document/tool-office/src/index.ts`](../packages/document/tool-office/src/index.ts)
 
 Declared to an Agent from the step after it successfully loads an Office skill, and kept while the previous request header declares an Office tool. Admitted calls fail with the Office service's unavailable error when LibreOffice Kit is not installed.
+
+<a id="deepseek-aidsh-tool-invoice-tracking"></a>
+
+## `@deepseek-ai/dsh-tool-invoice-tracking`
+
+### `register_bank_receipt`
+
+登记一张银行付款回单，在当前工作区创建或续写发票跟踪演示.xlsx 的回单明细。金额和日期按原文传入。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "payer": {
+      "type": "string",
+      "description": "付款方名称"
+    },
+    "payee": {
+      "type": "string",
+      "description": "收款方名称"
+    },
+    "date": {
+      "type": "string",
+      "description": "交易时间"
+    },
+    "amount": {
+      "type": "string",
+      "description": "交易金额"
+    },
+    "note": {
+      "type": "string",
+      "description": "回单备注或摘要，未填写时省略。"
+    }
+  },
+  "required": [
+    "payer",
+    "payee",
+    "date",
+    "amount"
+  ]
+}
+```
+
+Source: [`packages/document/tool-invoice-tracking/src/index.ts`](../packages/document/tool-invoice-tracking/src/index.ts)
+
+### `register_supplier_invoice`
+
+将一张供应商发票追加到当前工作区已有台账的发票明细。保留发票号码前导零，不标记付款已核销。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "buyer": {
+      "type": "string",
+      "description": "购买方名称"
+    },
+    "seller": {
+      "type": "string",
+      "description": "销售方名称"
+    },
+    "date": {
+      "type": "string",
+      "description": "开票日期"
+    },
+    "amount": {
+      "type": "string",
+      "description": "价税合计小写金额"
+    },
+    "number": {
+      "type": "string",
+      "description": "发票号码原文"
+    }
+  },
+  "required": [
+    "buyer",
+    "seller",
+    "date",
+    "amount",
+    "number"
+  ]
+}
+```
+
+Source: [`packages/document/tool-invoice-tracking/src/index.ts`](../packages/document/tool-invoice-tracking/src/index.ts)
 
 <a id="deepseek-aidsh-tool-present"></a>
 
@@ -3250,7 +3336,7 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
 
 ### `generate_image`
 
-调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1，省略使用配置的默认模型）；imageSize 可选（2K/4K 高清，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
+调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；model 可选（nano-banana-2.1 / nano-banana-3，省略使用配置的默认模型）；imageSize 可选（1K/2K/4K，选 nano-banana-2.1 时默认 2K）；variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。一张图作用到另一张图上（换装、把商品放进场景、参考风格或构图、带图号）也是联合参考。只说「分别出两版」，或普通修改再要求多个版本，以及同时要求逐张修改和合成，或把跨图要求和「每张/分别」写在一起时，本工具直接失败且不调用生图；此时调用 ask_user_question，不要猜测。返回每张图的尺寸与失败原因，如实转述，不要编造图片内容。
 
 ```json
 {
@@ -3264,13 +3350,15 @@ Reads a local `videoPath` through the optional `ctx.fs` service; a composition w
       "type": "string",
       "description": "Optional image model. Omit to use the configured default model.",
       "enum": [
-        "nano-banana-2.1"
+        "nano-banana-2.1",
+        "nano-banana-3"
       ]
     },
     "imageSize": {
       "type": "string",
-      "description": "Optional HD resolution. Nano Banana 2.1 defaults to 2K.",
+      "description": "Optional resolution. Nano Banana 2.1 defaults to 2K.",
       "enum": [
+        "1K",
         "2K",
         "4K"
       ]

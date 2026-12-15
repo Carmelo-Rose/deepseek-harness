@@ -1,0 +1,5 @@
+- insert:
+    - id: product-pipeline
+      name: '@deepseek-ai/dsh-product-pipeline'
+      config:
+        logoStoreDir: !!js process.env.DSH_HOME + '/logo-removal'

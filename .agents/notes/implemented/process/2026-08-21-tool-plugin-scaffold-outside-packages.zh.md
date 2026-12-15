@@ -12,7 +12,7 @@ Status: implemented
 
 可复用的脚手架位于 `.agents/templates/dsh-tool-plugin/`，在 workspace glob 与 `tool-*` 扫描之外。可复制的包放在 `pkg/` 之下，模板根目录带一份简短说明文件 `.agents/templates/dsh-tool-plugin/README.md`，写明复制目标、替换表以及 cookbook 接线清单（`TOOL_PACKAGES`、`tsconfig.host.json`、组 README、`pnpm install`）。
 
-`dsh-add-tool-plugin` skill 驱动复制流程：把 `pkg/` 复制到 `packages/<group>/tool-<name>/`，替换 `__PKG__` / `__PLUGIN__` / `__TOOL__` 占位符，填入业务逻辑并接线进仓库。`docs/cookbook/adding-a-package.md` 与 `docs/cookbook/adding-a-tool.md` 让单一职责工具插件指向该模板，而不是从 `packages/core/tools` 复制。
+[工具插件模板](../../../templates/dsh-tool-plugin/README.md)说明复制流程：把 `pkg/` 复制到 `packages/<group>/tool-<name>/`，替换 `__PKG__` / `__PLUGIN__` / `__TOOL__` 占位符，填入业务逻辑并接线进仓库。`docs/cookbook/adding-a-package.md` 与 `docs/cookbook/adding-a-tool.md` 让单一职责工具插件指向该模板，而不是从 `packages/core/tools` 复制。
 
 脚手架保留最小插件面、空 `Config` 以及仅存在于模板中的 `execute()` 主体——它会抛出明确的错误，直到真实逻辑替换它。调用外部服务的工具从 `packages/media/tool-image-to-prompt/src/index.ts` 复制 `baseUrl` / `apiKeyEnv` / `model` / `timeoutMs` 字段（含默认值）；模板不附带伪造的默认业务字段，也没有「not implemented」断言。测试只锁定 schema 与 HMR 释放，包 README 对遵循 Model Experience 与 Known Limitations 结构。
 

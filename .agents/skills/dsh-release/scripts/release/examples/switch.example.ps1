@@ -23,7 +23,7 @@ Set-Location -LiteralPath $policy
 if ($LASTEXITCODE -ne 0) { throw 'Candidate seal does not match policy' }
 
 $before = [IO.File]::ReadAllText($configFile, [Text.Encoding]::UTF8)
-& 'C:\Users\AILAB\dsh-tmp\switch-repo-root.ps1' -To $runtime
+& 'C:\Users\AILAB\dsh-tmp\switch-repo-root.ps1' -To $runtime -Gw $policy
 $after = [IO.File]::ReadAllText($configFile, [Text.Encoding]::UTF8)
 $mask = '(?m)^(\s*repoRoot:\s*)(\S+)'
 if ([regex]::Replace($before, $mask, '$1<runtime>') -cne [regex]::Replace($after, $mask, '$1<runtime>')) { throw 'Unexpected configuration changes' }

@@ -29,8 +29,6 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 <a id="use-this-package"></a>
 ## Use this package
 
-Hosted feature requests are opt-in; see [the entry and deployment requirements](../../client/ui-feature-request/README.md).
-
 Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation. With `MONO_IMAGE_BASE_URL` configured, Web and Desktop automatically enable [Grsai maintenance monitoring](../../../docs/user/grsai-model-status.md).
 
 Select the image or video reverse-prompt mode before sending to enable only that analysis tool for the submitted Agent turn. Ordinary chat and sourcing requests receive no media model tools. Image2 and video generation use their direct services; deployments can configure feature-scoped model generation through the [media-tools overlay](../../../examples/web-cordis/media-tools.cordis.yml).
@@ -62,6 +60,7 @@ The `minimal` agent preset uses a persistent shell, the `read_image` tool, and a
 | `printUrl` | `true` | Print the `dsh web:` URL line at startup |
 | `surfaceContext` | `true` | Expose `DSH_WEB_URL` to the agent's shell commands |
 | `publicUrl` | Unset | Advertised HTTP(S) application root; otherwise announce the bind-address URL |
+| `releaseMediaDir` | Unset | Absolute path outside the build for approved [Web release demos](../../client/ui-release-notes/README.md#use-this-package). Unset leaves the media route unavailable. |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-app) lists this runtime plugin's accepted fields and their JSDoc. The shipped composition inserts the `schedule` service row and the `ui-schedule` task page row, while the clock reading and the four reminder tools belong to the `standard`, `cordis`, and `ptc` presets. The `tool-subagent` and `tool-subagent-fork` rows in those presets deny the four tools, so a delegated child's scope never lists them.
 

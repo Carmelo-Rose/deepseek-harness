@@ -69,7 +69,7 @@ interface ImageGenerationRequest {
   readonly quality?: ImageQuality
   /**
    * Background treatment. Omit for an ordinary opaque scene; `transparent`
-   * asks for an alpha background and is VIP-model only. Forwarded as-is.
+   * asks for an alpha background on a model that supports it.
    */
   readonly background?: ImageBackground
 }
@@ -78,6 +78,10 @@ interface ImageGenerationRequest {
 ```ts type-equiv
 /** Options for one run. */
 interface ImageGenerationRunOptions {
+  /** This generation runs alongside other image requests in the same job. In auto mode it uses async collection. */
+  readonly partOfBatch?: boolean
+  /** Keep querying an accepted task after a collection timeout until it settles or the caller aborts. */
+  readonly keepCollectingAccepted?: boolean
   /** Hard cancellation; aborts in-flight vendor requests and rejects `result`. */
   readonly signal?: AbortSignal
   /** Progress callback; called with a fresh snapshot after every slot change, starting with the all-`generating` view. */
@@ -88,6 +92,8 @@ interface ImageGenerationRunOptions {
    * by a fresh configured timeout. Omission uses the run budget.
    */
   readonly deadline?: number
+  /** Awaited before each vendor submission so consumers can durably record an in-flight attempt. */
+  readonly onBeforeSubmit?: (slotIndex: number, attempt: number) => Promise<void>
   /**
    * Awaited after acceptance and before polling or downloading. A rejection
    * retains taskId and stops this slot without another submission.
@@ -142,7 +148,7 @@ interface ImageGenerationRun {
 
 ## 厂商契约与槽位生命周期
 
-一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`；每次请求可以覆盖 `replyType` 与 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio` 并省略 `imageSize`。响应直链结束结果收集；已接单的任务 id 则通过 `{baseUrl}{resultPath}?id=` 收集。瞬时轮询失败按 `pollBackoffMaxMs` 限制退避，在原时限内继续轮询，不会重新提交生图请求。
+一次请求展开为 `variants` 个并行槽位。每个槽位携带提示词、参考图、模型、比例和已解析的 `replyType` 提交 `POST {baseUrl}{generatePath}`。默认策略对 4K、多槽位或 `partOfBatch` 使用 `async`，其他单张使用 `json`。单次请求可以覆盖配置的 `replyType` 或 `maxAttempts`。使用像素尺寸的模型把输出尺寸编码进 `aspectRatio`。响应直链结束收取。已接单的任务 ID 通过 `{baseUrl}{resultPath}?id=` 收取。瞬时轮询失败在时限内按上限退避。厂商确认 `failed` 或 `violation` 时立即结束收取。
 
 轮询或下载已接单任务之前，内核等待 `onTaskAccepted` 完成，消费方可先持久提交检查点。检查点失败返回 `task-checkpoint-failed` 并保留任务 id。结果收集失败同样保留 id，供 `resume` 使用；附件提交成功才清除 id。查询鉴权拒绝会继续有限轮询，原时限内未恢复时返回 `query-auth-failed`，不据此确认任务失败。异步提交无法确认接单结果时返回 `submission-outcome-unknown`，不会自动重试。[包 README](../../packages/media/image-generation/README.zh.md)负责错误详情与恢复用法。
 
@@ -199,8 +205,9 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
  * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
  * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.
- *   An ordinary edit of several images opens one job with one slot per source image, whatever `variants` says:
+ *   An ordinary edit of several images opens one slot per source image when `variants` is 1 or already equals the source count:
  *   slot `i` sends only image `i`, and the job records `eachImage`.
+ *   Any other `variants` is that many joint outputs of the same images.
  *   A prompt whose use of several images is ambiguous throws {@link IMAGE_REFERENCE_CLARIFY_USER_MESSAGE}
  *   before any job or charge.
  */
@@ -220,11 +227,11 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
 @Remote('regenerate') async regenerate(request: Image2RegenerateRequest): Promise<Image2RegenerateResult>
 
 /**
- * Re-run one slot of a job in place: same prompt, ratio, and references,
+ * Collect an unconfirmed accepted task or re-run a failed slot in place:
  * merged back into that job's own snapshot, session events, and history row,
  * so a hole in the grid fills instead of a second card appearing. Serialized
  * per job id, so two retries of one job never interleave checkpoints. An
- * optional `model` override runs this one slot on a different model+quality
+ * optional `model` override runs a new attempt on a different model+quality
  * than the job's own (a downgrade retry away from an unstable model); the
  * merged slot then carries that override so the grid can show which model
  * actually produced it.
@@ -323,6 +330,13 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
  * @returns the committed panels in box order, or `session-not-found`.
  */
 @Remote('splitPanels') async splitPanels(request: Image2SplitPanelsRequest): Promise<Image2SplitPanelsResult>
+
+/**
+ * Decompose an existing or uploaded image and commit one layer stack to the Session.
+ * @param request - owning Session and the image to split.
+ * @returns a start receipt when requested, the stack in back-to-front order, or a failure.
+ */
+@Remote('splitLayers') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>
 ```
 
 Source: [`packages/media/image2-mode/src/index.ts`](../../packages/media/image2-mode/src/index.ts)
@@ -347,8 +361,9 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * Collect one vendor task an earlier process submitted but never collected:
  * poll its result and commit the image, without ever submitting a new
  * generate. The run has one slot; a task the vendor no longer answers ends
- * failed when its collection budget runs out. An expired original deadline
- * permits one bounded result query; a pending task retains its id and fails.
+ * failed when its collection budget runs out unless continuous collection
+ * was requested. An expired original deadline permits one bounded query per
+ * collection attempt.
  * @param request - the checkpointed task id and the model it ran with.
  * @param options - hard cancellation, progress and the original deadline.
  *   An expired deadline permits one result query and an image download under
@@ -357,7 +372,38 @@ generate(request: ImageGenerationRequest, options: ImageGenerationRunOptions = {
  * @returns a handle like {@link generate}'s; `cancel()` has nothing left to stop.
  */
 resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions = {}): ImageGenerationRun
+
+/**
+ * Split one stored image into an opaque background and aligned transparent foregrounds.
+ * Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.
+ * @param source - admitted source image to send to Nano Banana 3.
+ * @param signal - optional cancellation for the request and attachment read.
+ * @returns committed layers in back-to-front order and the provider that rendered them.
+ */
+async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: 'grsai' | 'google' }>
 ```
+
+Types: [ImageAttachmentRef](attachment.zh.md)
+
+Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
+
+<a id="ctximagelogoremoval--imagelogoremoval"></a>
+
+### `ctx.imageLogoRemoval` — `ImageLogoRemoval`
+
+Optional processor for the fixed red corner logo on admitted images.
+
+```ts cordis-catalog
+/**
+ * Remove the corner logo, or reject if it cannot be removed confidently.
+ * @param input - verified attachment bytes and their media type.
+ * @param signal - cancels queued or in-flight repair.
+ * @returns encoded image bytes and their media type.
+ */
+remove(input: { readonly data: Uint8Array; readonly mediaType: ImageMediaType }, signal: AbortSignal): Promise<{ readonly data: Uint8Array readonly mediaType: 'image/png' | 'image/jpeg' }>
+```
+
+Types: [ImageMediaType](attachment.zh.md)
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
 
@@ -717,6 +763,7 @@ downloadHref(relativePath: string): string
  * A listed file is not a product-folder run. A directory under
  * `【商品套图-原图-运营】` is a product folder for {@link run}; other
  * browse-root directories are only another level to list.
+ * A directory at that operations root includes `hasPublishedOutput`.
  * @param request - root label and path below that root. An empty path lists the root.
  * @returns child names and kinds, `invalid-request` for an unknown root or an escaping path,
  * `root-unavailable` when that directory cannot be read.

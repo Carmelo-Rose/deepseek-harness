@@ -31,7 +31,7 @@ kind: "package-reference"
 | `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录以 `invalid-request` 失败；`sourceRoot`、所选目录或输出根读不到时以 `root-unavailable` 失败，`reason` 区分 `missing`／`denied`／`unavailable`，消息只说明失败种类，不带 Host 绝对路径。`browseRoots` 不在这次扫描里。 |
-| `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件不能作为一次商品目录运行。`【商品套图-原图-运营】` 下的目录是货号文件夹；其他浏览根里的目录只是再列一层。 |
+| `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件不能作为一次商品目录运行。`【商品套图-原图-运营】` 下的目录是货号文件夹；其他浏览根里的目录只是再列一层。该运营根下直接列出的目录带 `hasPublishedOutput`，对应成品目录已存在时为真。文件和其他列表都不带这个字段。 |
 | `listTemplates(request)` | 返回已校验的模板名称、简介、预览 URL、付费／信息页数量，以及每个模板包声明的品牌与品类货架和可服务的范围。每项同时返回 `previews`，即放大预览按页序排列的样图 URL；未声明 `detail.previews` 的模板包只返回卡片图这一张。需要认证的预览路由按需提供 240 像素 WebP 缩略图（`thumb=1`）、长边不超过 1600 像素的显示图（`w=1600`），或已校验的原文件。成功响应允许浏览器私有缓存，编码结果由 Host 预览缓存复用。结果按作者指定的货架顺序、再按模板内 `order`、最后按模板 id 排列。两个模板包给同一货架 id 写出不同标签或顺序时，整个列表失败。不含新版详情设计的旧模板仍可调用，但不进入选择器。配置 `templateNamesFile` 后，文件中的中文名称会替换 `name.zh`，被改名货架下的每个选项还带有 `shelfName`。 |
 | `templateUsage({})` | 返回当前配置租户的模板启动次数、首次／最近使用时间（Unix 毫秒）和目录可用状态，按次数降序排列。当前未使用的模板次数为零、时间为 null；移除模板后仍保留次数。 |
 | `capabilities({})` | 返回部署默认主图来源、云端型号、ZIP 下载路由、配置源根目录时可用的原图预览路由，以及已配置的上传控件和上限。 |
@@ -51,23 +51,25 @@ kind: "package-reference"
 
 批量去 logo 自动识别左上角固定的红色标识。红色连通域在左上 50% 内查找，只保留起点落在左上 30% 的部分。框外 6 像素为纯色时在本地修补；若更外侧 28–48 像素是另一种纯色，则用其填充浅底，并向框内羽化 8 像素。纹理背景通过 `workflows/logo-inpaint.json` 的 `LoadLaMaModel`、`LaMaInpaint`、`InpaintCrop` 和 `InpaintStitch` 处理。只写回识别框内：PNG 框外像素不变，JPEG 使用质量 95 和 4:4:4 采样。无 logo 图片按字节复制，非图片忽略。识别不确定的图片不修改，计为未完成而非修复成功。不支持去水印。
 
-输入框入口把文件夹发送到按日期命名的独立会话，不触发模型回合。Host 接受前显示上传进度，接受后显示处理进度。`logoRemovalConcurrency` 限制单个 Host 内所有批次的并发处理数，Web overlay 使用四路并发。配置 `logoOutputDir` 后，成品直接保存到 `<logoOutputDir>/<上传相对路径>`，不同上传文件夹中的同名文件互不覆盖；后一批次会覆盖前一批次的同名相对路径。导出失败会将该图片标为失败，同时保留本地成品；重试已有成品只重试导出。overlay 默认使用 `P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo`，不再随 `detailRoot` 变化，可用 `PRODUCT_LOGO_OUTPUT_DIR` 覆盖。`GET /api/product-pipeline/logo-removal?batch=` 仅查看已有批次进度；会话结果卡片提供 `GET ?op=zip&batch=&ids=` 下载已完成图片的 ZIP。该页面不提供手工框选。
+输入框入口把文件夹发送到按日期命名的独立会话，不触发模型回合。Host 接受前显示上传进度，接受后显示处理进度。`logoRemovalConcurrency` 限制同一 Host 内文件夹批次和 Image2 任务的总并发数。Web overlay 使用四路并发。配置 `logoOutputDir` 后，文件夹成品直接保存到 `<logoOutputDir>/<上传相对路径>`，不同上传文件夹中的同名文件互不覆盖；后一批次会覆盖前一批次的同名相对路径。导出失败会将该图片标为失败，同时保留本地成品；重试已有成品只重试导出。overlay 默认使用 `P:\\团队空间\\包罗\\【Agent生成导出-待审】\\去logo`，不再随 `detailRoot` 变化，可用 `PRODUCT_LOGO_OUTPUT_DIR` 覆盖。`GET /api/product-pipeline/logo-removal?batch=` 仅查看已有批次进度；会话结果卡片提供 `GET ?op=zip&batch=&ids=` 下载已完成图片的 ZIP。该页面不提供手工框选。
+
+配置去 Logo 存储后，`ctx.imageLogoRemoval` 复用同一套识别和修补处理 Image2 附件。每张附件独立判定，使用 Image2 接收并归一化后的像素。图片生成负责这些图片的结果、历史和下载。
 
 Host 带 Connection 时，内核挂载需鉴权的下载、图片预览路由及可选上传路由。`GET|HEAD /api/product-pipeline/preview?relativePath=` 返回当前成品目录和位图条目；添加 `&file=` 可读取列表中的一张 JPG/JPEG/PNG/WebP 图片。预览排除私有文件和越界链接。Windows 上同一卷的盘符、UNC 和 `\\?\` 前缀仍返回该图片。`realpath` 无法解析该卷时，仅当列出的路径是普通文件且路径中没有 junction 才返回。预览禁用缓存与内容嗅探，不启动生成。`GET|HEAD /api/product-pipeline/download?relativePath=` 把该商品已发布的 `主图/`、`SKU/`、`images/` 和顶层文件以不压缩 ZIP 流式返回；恢复记录、发布暂存和备份目录不进包，未发布的商品返回 404。配置 `uploadFolder` 时，`POST /api/product-pipeline/upload?code=&uploadId=&name=` 把单张 JPG/JPEG/PNG 流式写入隐藏批次目录 `<货号>/.upload-<uploadId>/`；超限文件以 413 截断且不留残余。路由错误只给出校验原因，不暴露 Host 路径。
 
-原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名，并附带 `versions`：每个文件名对应 `mtimeMs-size`。目录内没有支持的图片时返回空清单。`file=` 读取一张图片。`thumb=1` 返回长边不超过 240 像素、保持原比例的 WebP 缩略图。`w=1600` 返回长边不超过 1600 像素的显示图：文件大于 128KiB 或任一边超过 1600 时为 WebP，否则返回原始字节。`v` 与该文件版本一致时，浏览器可以私有缓存这次响应。文件名清单和其他响应使用 `private, no-store`。版本相符的缩略图和显示图从 Host 预览缓存复用，不再重新编码。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
+原图预览路由需要鉴权，只读取已配置源根目录下货号直属的 `原图/` 文件夹。路径 `【商品套图-原图-运营】/<货号>` 改为列出该浏览根子目录自己的 JPG、JPEG 和 PNG，不读取 `原图/`；品牌路径仍读取 `原图/`。`GET|HEAD /api/product-pipeline/original-preview?relativePath=` 按文件名数字顺序列出非隐藏的 JPG、JPEG 和 PNG 文件名，并附带 `versions`：每个文件名对应 `mtimeMs-size`。目录内没有支持的图片时返回空清单。`file=` 读取一张图片。`thumb=1` 返回长边不超过 240 像素、保持原比例的 WebP 缩略图。`w=1600` 返回长边不超过 1600 像素的显示图：文件大于 128KiB 或任一边超过 1600 时为 WebP，否则返回原始字节。`v` 与该文件版本一致时，浏览器可以私有缓存这次响应。文件名清单和其他响应使用 `private, no-store`。版本相符的缩略图和显示图从 Host 预览缓存复用，不再重新编码。文件缺失或无法读取时返回错误，消息不暴露 Host 绝对路径。
 
 主图、SKU 与详情成品右下角带低对比度、柔化边缘的「AI 生成」水印（12% 白色填充，搭配低透明度描边和阴影），`原图/` 保持无水印。水印在发布时只加一层；加不上水印的成品不会发布。
 
 云端主图先保存每张原图附件，再分类。仅完整商品照片自动生成；细节照片排除，无法确认的原图要求通过 `onlyMain` 明确选择。原图哈希与分类器身份缓存分类结果。每张符合条件原图以 `cloudMainModel`（默认 `gpt-image-2-vip`，`cloudMainImageSize` 2K 档）请求一张 1:1 图，保存为 `cloudMainOutputSize`（默认 1440×1440）PNG，并要求视觉验收阴影、logo、缝线、纹理、颜色与轮廓。生成式精修不保证像素完全一致。必读 Session 事件在调用模型前保留实际型号、提示词、原图哈希与附件；终态记录分支结果和已验证交付。
 
-商品套图不受账号模型白名单和每日图片额度限制：Host 不查询 `entitlementPolicy`，云端生成器接受的任何型号都可以配置。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。厂商自己把已接单任务报告为失败时，该原图在 `cloudMainFailedTaskRetryDelayMs` 之后最多获得 `cloudMainFailedTaskRetries` 个替换任务；每个替换任务都重复新提交的所有者检查、模型输入日志和检查点，等待会超过作业时限时不再启动替换任务。每个失败任务连同厂商消息和原始 JSON 失败体保存在检查点的 `failureLog`，最终失败会报告已重试次数。这些字段出现之前冻结的作业从不重试。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
+商品套图不受账号模型白名单和每日图片额度限制：Host 不查询 `entitlementPolicy`，云端生成器接受的任何型号都可以配置。异步任务 ID 在轮询前持久保存。接单响应丢失且无任务 ID 时标记未知，人工重试前须核查原厂商任务。厂商自己把已接单任务报告为失败时，该原图在 `cloudMainFailedTaskRetryDelayMs` 之后最多获得 `cloudMainFailedTaskRetries` 个替换任务；每个替换任务都重复新提交的所有者检查、模型输入日志和检查点，等待会超过作业时限时不再启动替换任务。内容审核拒绝会结束该任务，无替换任务。每个失败任务连同厂商消息和原始 JSON 失败体保存在检查点的 `failureLog`，最终失败会报告已重试次数。这些字段出现之前冻结的作业从不重试。ComfyUI 恢复复用已知 prompt ID；队列与历史均缺失时标记未知。时限不会重置；失败或取消后仍保留已交付文件的哈希记录。
 
 原所属会话可在重启后通过 `job_output` 再次读取终态商品结果。持久读取标记不会移除结果；完成通知在交付到 Session 后另行确认。路径交付下，成功结算不进入完成通知队列：Session 结算事件及其结果卡即交付，不产生通知或汇报轮。下载交付与非成功结果保留通知流程。
 
 模板使用数据保存在 `product_template_usage` domain，按 `gatewayWorkspaceId` 和 `workflowId` 区分；各租户须配置不同的 workspace id。包含详情页的生产任务通过校验并取得文件夹执行名额后，在生成前记录一次启动，后续失败或取消仍保留。手动重试详情页计为新的一次启动，页内自动重试不重复计数。预览、仅主图／SKU、进入执行前拒绝或取消的请求及 `testMode` 均不计数。新模板进入目录后无需额外统计配置。次数从启用此功能开始累积，不推算过去的使用量。记录和查询要求挂载 `storage-domain` 及其存储提供者；存储不可用时在生成前拒绝操作。未设置 `templateUsageTenantsDir` 时，查询只返回本工作区。设置该绝对目录后，查询把每个子目录 `storages/product_template_usage.json` 按模板相加，与 Baoluo Console「商品模板统计」的使用次数相同；记录仍只写入本工作区。目录不存在时查询失败，卡片不显示次数。
 
-产品参数由请求中的 `parameters` 五字段快照决定，不读取历史或推断商品事实。帽子 V2 模板用本地排版替换固定尺码页：空白项隐藏，全空或省略参数时跳过该页；过长文本拒绝生成，不截断。原 V1 模板保留，可按 id 调用；选择器只展示后继版本。详情恢复校验包含参数，参数变化后须生成完整详情图；完整发布会移除旧参数页。`parameterHistory` 按 `relativePath` 读取单个商品，或用 `brandFolder` 限定 sourceRoot 下第一层品牌文件夹的确认记录；该范围包含品牌下的业务文件夹，不包含其他品牌，范围外的商品路径和非第一层目录会拒绝；省略两项时列举当前 sourceRoot，`saveParameters` 保存变化后的完整快照，包括清空；历史在确认时保存，与生图是否成功无关。历史操作要求挂载 `storage-domain` 及其存储提供者，缺失时明确失败；数据沿用该存储实例的可见范围。
+产品参数由请求中的 `parameters` 五字段快照决定，不读取历史或推断商品事实。帽子 V2 模板用本地排版替换固定尺码页：空白项隐藏，全空或省略参数时跳过该页；过长文本拒绝生成，不截断。原 V1 模板保留，可按 id 调用；选择器只展示后继版本。详情恢复校验包含参数，参数变化后须生成完整详情图；完整发布会移除旧参数页。`parameterHistory` 按 `relativePath` 读取单个商品，或用 `brandFolder` 限定 sourceRoot 下第一层品牌文件夹的确认记录；该范围包含品牌下的业务文件夹，不包含其他品牌，范围外的商品路径和非第一层目录会拒绝；省略两项时列举当前 sourceRoot，`saveParameters` 保存变化后的完整快照，包括清空；历史在确认时保存，与生图是否成功无关。对于 `【商品套图-原图-运营】/<货号>`，读取和保存参数时直接使用运营根目录下的货号文件夹，无需「原图」子目录。Windows 运营目录也支持原生路径解析误报目录不存在的磁盘。将 `brandFolder` 设为运营目录名即可单独列出运营历史。历史操作要求挂载 `storage-domain` 及其存储提供者，缺失时明确失败；数据沿用该存储实例的可见范围。
 
 SVG 叠图、参数值、版式标题、说明和文字品牌标记使用包内 `fonts/` 的思源黑体 CN（Source Han Sans CN）绘制：Light 300、Regular 400、Medium 500、Bold 700。每个进程把只包含该目录的 fontconfig 文件写进私有临时目录，再在子进程初始化 fontconfig 之前用这份文件启动子进程；子进程不加载宿主机字体文件，父进程环境保持不变，空闲子进程不会拖住本进程，停止信号会删掉该目录。西文使用同一套字形。粗体用 Bold，正文用 Regular，细字用 Light，字重 500 用 Medium。缺少字体文件或临时目录不可写时，在第一次付费生图请求之前失败，并且不会重试；构图过程中的字体失败会停掉这次运行的其余页面，不再发起下一次付费请求。
 
@@ -204,7 +206,7 @@ SKU 分款通过冻结的原图视觉分类器比较整组商品原图。帽体�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **不进默认 web-app roster，走 overlay 挂载** — `dsh-base` 和 `web-app` 不插入本内核：缺少部署相关的 `sourceRoot` / `detailRoot` / `comfyUrl` / `gatewayUrl` 时首次 `run` 会响亮失败。[Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 会同时组合本内核与 `ui-product-pipeline`、`tool-product-pipeline`、`tool-video-to-prompt` 包。
-- **绝对浏览根按一层目录列出** — `browseRoots` 在已配置品牌之后为每个绝对目录加一行，名称是路径最后一段。点开该行时，`listBrowseRoot` 列出该目录的直接子项。在「商品套图-原图-运营」下，每个子目录是一次商品运行：路径是 `【商品套图-原图-运营】/<货号>`，图片是该文件夹的直接文件，这一行不能再点进去。其他浏览根仍可点开子目录列出其内容，运行不能选中它们。`listCandidates` 不扫描这些目录。成品仍写入 `detailRoot`，目录名跟随 `outputFolderLayout`。
+- **绝对浏览根按一层目录列出** — `browseRoots` 在已配置品牌之后为每个绝对目录加一行，名称是路径最后一段。点开该行时，`listBrowseRoot` 列出该目录的直接子项。在「商品套图-原图-运营」下，每个子目录是一次商品运行：路径是 `【商品套图-原图-运营】/<货号>`，图片是该文件夹的直接文件，这一行不能再点进去。这一行使用与品牌货号行相同的缩略图、张数、输出状态和下载成品。其他浏览根仍可点开子目录列出其内容，运行不能选中它们。`listCandidates` 不扫描这些目录。成品仍写入 `detailRoot`，目录名跟随 `outputFolderLayout`。
 - **用户挂载的输出盘** — Host 进程必须处于能访问该盘的 Windows 登录会话。客户端卸载后，列举或发布会失败；客户端缓存目录不能替代输出根目录。
 - **共用一个上传目录** — 上传 Host 的所有操作者都写入同一个 `uploadFolder`，上传已有货号会替换所有人看到的原图，与共享盘一致。上传的原图和已发布成品不会自动清理。
 - **GPU 独占只在本 Host 内** — 「WhiteField 先等抠图让路」的锁在本进程内。两个 Host 共用一套 ComfyUI 与抠图网关（例如局域网 Host 加经隧道的云端 Host）时互相看不见，可能在同一张 GPU 上重叠。去 logo 使用同一台 ComfyUI，只受自己的 `logoRemovalConcurrency`（默认 1）约束，不占用 WhiteField 锁。

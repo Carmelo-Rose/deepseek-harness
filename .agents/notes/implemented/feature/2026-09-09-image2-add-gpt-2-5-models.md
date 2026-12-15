@@ -38,7 +38,7 @@ The Image2 model surface is a five-model capability matrix, not a uniform grid. 
 
 ## Testing
 
-`packages/media/image2-mode/tests/image2-mode.spec.ts` covers the nine legal routes, the rejected pairs (a standard-only model at HD, an HD-only model at standard, a size a model does not offer), and a 2K HD run that echoes `imageSize: '2K'`. `packages/client/ui-image2/tests/subjects.client.spec.ts` covers the cross-model clamps; `composer.client.spec.tsx` asserts the five-name model menu and per-model quality menus. `packages/media/image-generation/tests/image-generation.spec.ts` covers the flare/sunburst pixel-dimension encoding — the requested ratio plus HD size becomes a `WIDTHxHEIGHT` `aspectRatio` with no `imageSize` body field. A product-user-visible GUI change: the PR carries a GIF recorded from its real server and model flow per [record-browser-gif](../../../skills/record-browser-gif/SKILL.md).
+`packages/media/image2-mode/tests/image2-mode.spec.ts` covers the nine legal routes, the rejected pairs (a standard-only model at HD, an HD-only model at standard, a size a model does not offer), and a 2K HD run that echoes `imageSize: '2K'`. `packages/client/ui-image2/tests/subjects.client.spec.ts` covers the cross-model clamps; `composer.client.spec.tsx` asserts the five-name model menu and per-model quality menus. `packages/media/image-generation/tests/image-generation.spec.ts` covers the flare/sunburst pixel-dimension encoding — the requested ratio plus HD size becomes a `WIDTHxHEIGHT` `aspectRatio` with no `imageSize` body field. The PR carries a GIF recorded from its real server and model flow.
 
 ## Related
 

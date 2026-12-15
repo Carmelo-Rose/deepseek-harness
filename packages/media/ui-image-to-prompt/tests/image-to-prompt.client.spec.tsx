@@ -513,6 +513,41 @@ describe('resolveImageToPromptFeature', () => {
   })
 
   it.each([
+    ['分析这段视频，生成提示词', undefined],
+    ['分析这张图片，生成提示词', 'image_to_prompt'],
+    ['分析这张图片和这段视频，生成提示词', 'image_to_prompt'],
+    ['分别给图片和视频生成提示词', 'image_to_prompt'],
+    ['图片和视频生成提示词', 'image_to_prompt'],
+    ['反推一下', 'image_to_prompt'],
+    ['图片的提示词 https://example.com/video.mp4', 'image_to_prompt'],
+    ['请参考图片，视频反推提示词', undefined],
+    ['请参考视频，图片反推提示词', 'image_to_prompt'],
+    ['反推图片和视频', 'image_to_prompt'],
+    ['反推这张图和这段视频', 'image_to_prompt'],
+    ['反推这段视频和这张图', 'image_to_prompt'],
+    ['反推图片以及视频', 'image_to_prompt'],
+    ['反推这个视频，并给图片写提示词', 'image_to_prompt'],
+    ['参考图片，视频反推，并给图片写提示词', 'image_to_prompt'],
+    ['参考视频，图片反推，并给视频写提示词', 'image_to_prompt'],
+    ['video-to-prompt using this image as reference', undefined],
+    ['image-to-prompt using this video as reference', 'image_to_prompt'],
+    ['图片和视频都上传了，只反推这个视频', undefined],
+    ['图片和视频都上传了，反推这个视频', undefined],
+    ['图片和视频都上传了，只反推这张图片', 'image_to_prompt'],
+    ['只反推视频，不要图片', undefined],
+    ['反推这个视频，生成生图提示词', undefined],
+    ['只反推这个视频，并给图片写提示词', 'image_to_prompt'],
+    ['参考图片和视频，反推这个视频', undefined],
+    ['参考图片和视频，图片反推', 'image_to_prompt'],
+    ['参考图片，分析这段视频并生成提示词', undefined],
+    ['参考视频，分析这张图并生成提示词', 'image_to_prompt'],
+    ['分析这张图片和这段视频，生成提示词', 'image_to_prompt'],
+    ['生成提示词 data:image/png;base64,AAAA', 'image_to_prompt'],
+  ])('claims the image side of a mixed-media request (%s)', (text, expected) => {
+    expect(match(text, [imageAttachment, videoAttachment])).toBe(expected)
+  })
+
+  it.each([
     ['', [imageAttachment]],
     ['看看这张图里有什么', [imageAttachment]],
     ['把背景换成海边', [imageAttachment]],

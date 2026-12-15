@@ -1,4 +1,4 @@
-/** Receive and persist ready and delivered jobs in the operator's daily Session. */
+/** Persist task progress in the operator's daily Session. */
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
@@ -6,13 +6,14 @@ import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { z } from 'zod'
-import { operatorRecordSchema, operatorRecordType, pendingOperatorJobs, type OperatorRecord } from './operator-record.ts'
+import { decideOperatorRecord, operatorRecordSchema, operatorRecordType, pendingOperatorJobs, type OperatorRecord } from './operator-record.ts'
 
 const deliveryEnvelope = z.object({
   workspaceId: z.string().min(1).max(128),
   date: z.iso.date(),
   record: operatorRecordSchema,
 })
+const workspaceProbe = deliveryEnvelope.pick({ workspaceId: true }).extend({ checkWorkspace: z.literal(true) }).strict()
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = []
@@ -33,13 +34,16 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
  */
 export async function registerOperatorCallback(ctx: Context, expected: Buffer): Promise<void> {
   const projection = await ctx.sessionProjections.register({
-    key: 'videoRemakeOperatorJobs', stateVersion: 1, stateSchema: z.array(operatorRecordSchema).readonly(),
+    key: 'videoRemakeOperatorJobs', stateVersion: 4, stateSchema: z.array(operatorRecordSchema).readonly(),
     init: (): readonly OperatorRecord[] => [],
     apply(records, event) {
       const entry = pluginRecordOf(event)
       if (entry?.type !== operatorRecordType) return records
       const parsed = operatorRecordSchema.safeParse(entry.data)
-      return parsed.success ? [...records, parsed.data] : records
+      if (!parsed.success) return records
+      const incoming = parsed.data
+      const sameJob = records.filter(record => record.jobId === incoming.jobId)
+      return decideOperatorRecord(sameJob, incoming) === 'append' ? [...records, incoming] : records
     },
     wire: { viewSchema: z.number().int().nonnegative(), view: pendingOperatorJobs },
   })
@@ -49,7 +53,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
     const unregister = ctx.webServer.register({
       kind: 'exact', path: '/api/internal/video-remake/operator-events',
       handler: async (req, res) => {
-        const reply = (status: number, body: { error: string } | { ok: true; sessionId: SessionId }): void => {
+        const reply = (status: number, body: { error: string } | { ok: true; sessionId?: SessionId }): void => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           res.end(JSON.stringify(body))
         }
@@ -62,9 +66,17 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
           reply(401, { error: 'unauthorized' }); return
         }
         try {
-          const input = deliveryEnvelope.safeParse(await readBody(req))
+          const body = await readBody(req)
+          const probe = workspaceProbe.safeParse(body)
+          if (probe.success) {
+            if (ctx.workspaceRegistry.list().some(item => item.id === probe.data.workspaceId)) reply(200, { ok: true })
+            else reply(404, { error: 'operator workspace unavailable' })
+            return
+          }
+          const input = deliveryEnvelope.safeParse(body)
           if (!input.success) { reply(400, { error: 'invalid video remake operator record' }); return }
           const { workspaceId, date, record } = input.data
+          const startsTask = record.stage === 'waiting' || record.stage === 'ready'
           const result = queue.then(async () => {
             lifetime.signal.throwIfAborted()
             const workspace = ctx.workspaceRegistry.list().find(item => item.id === workspaceId)
@@ -73,7 +85,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
             let session = ctx.sessions.get(sessionId)
             if (session === undefined) {
               if (await ctx.sessionPersistence.stat(sessionId) === undefined) {
-                if (record.stage === 'delivered' || record.stage === 'reply') { reply(409, { error: 'operator task not recorded' }); return }
+                if (!startsTask) { reply(409, { error: 'operator task not recorded' }); return }
                 await ctx.sessionController.create({ sessionId, workspaceId: workspace.id })
                 session = ctx.sessions.get(sessionId)
               } else {
@@ -89,16 +101,12 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
               await workspace.attachSession(sessionId)
             }
             const records = projection.stateOf(session).filter(job => job.jobId === record.jobId)
-            const existing = record.stage === 'reply'
-              ? records.find(job => job.stage === 'reply' && job.replyId === record.replyId)
-              : records.find(job => job.stage === record.stage)
-            if (records.some(job => job.mode !== record.mode)
-              || ((record.stage === 'delivered' || record.stage === 'reply') && records.length === 0)
-              || (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(record))) {
+            const disposition = decideOperatorRecord(records, record)
+            if (disposition === 'conflict') {
               reply(409, { error: 'operator task conflicts with recorded job' }); return
             }
-            if (existing === undefined) {
-              if (record.stage === 'waiting' || record.stage === 'ready') {
+            if (disposition === 'append') {
+              if (startsTask && records.length === 0) {
                 const titles = ctx.get('sessionTitle')
                 if (titles !== undefined && titles.get(session) === undefined) titles.rename(session, date)
                 await ctx.workspaceRegistry.unarchiveSession(sessionId)

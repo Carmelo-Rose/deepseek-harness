@@ -12,9 +12,7 @@
  * way as the report data routes: connection trust first, then the pick must
  * exist in this tenant's own Session log before `picks.db` is read. Main
  * images and product links were copied into `picks.db` at import, so the
- * sheet itself never scans the collector's `compass.db`. Algorithm rows are
- * scored from a separate read-only copy. Buyer rows come from the synced
- * handoffs or the configured CSV snapshot.
+ * sheet and daily product list are read from these frozen, published batches.
  * @module @deepseek-ai/dsh-experimental-luopan-report/picks
  */
 
@@ -26,16 +24,17 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { z as zod } from 'zod'
 import { existingSession, beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
 import { DeliveryError } from './http-util.ts'
-import { readPickDeliveries } from './pick-deliveries.ts'
-import { getPickBatch, listPickItems } from './picks-db.ts'
-import { registerPicksLibrary } from './picks-library.ts'
-import { originOfSource, type PicksSupplement } from './picks-sources.ts'
-import { PICKS_ITEMS_PATH, type PicksItemsReply } from './report-api.ts'
+import { getPickBatch, listPickItems, pickPublicationOrder } from './picks-db.ts'
+import { isFormalPickSource, originOfSource } from './picks-sources.ts'
+import { dailyPickProducts, pickKey, type PublishedSheet } from './pick-products.ts'
+import { pickLibrary } from './picks-library.ts'
+import { PICKS_ITEMS_PATH, PICKS_LIBRARY_PUT_PATH, PICKS_LIBRARY_REMOVE_PATH, PICKS_LIBRARY_RESULT_PATH, PICK_RESULTS, type PicksItemsReply } from './report-api.ts'
 import { serve } from './report-data.ts'
 import type { LuopanPicksPublished, LuopanPicksState } from './types.ts'
+import type {} from './picks-access.ts'
 
 export { PICKS_LANE } from './picks-import.ts'
-/** Daily Session title prefix of the picks lane. The card itself stays named AI选品. */
+/** Daily Session title prefix of the picks lane. */
 export const PICKS_LABEL = '推荐'
 /** Session ids the card-data route accepts. */
 const PICKS_SESSION_ID = /^luopan-picks-\d{4}-\d{2}-\d{2}$/
@@ -53,6 +52,7 @@ const picksStateSchema = zod.object({
     total: zod.number(),
     counts: zod.record(zod.string(), zod.number()),
     revision: zod.number(),
+    publishedAt: zod.string(),
   })),
 })
 
@@ -60,40 +60,37 @@ const picksStateSchema = zod.object({
 export interface PicksLane {
   /** Resolves once the projection is readable; deliveries wait on it. */
   ready: Promise<void>
-  /** Publish a batch, optionally reusing the daily card for its category. */
-  deliver: (delivery: DeliveryRequest, defaultWorkspace: string, reuseCategory?: boolean) => Promise<DeliveryReply>
+  /** Fold one validated `picks` delivery. */
+  deliver: (delivery: DeliveryRequest, defaultWorkspace: string) => Promise<DeliveryReply>
 }
 
 /**
  * Register the `luopanPicks` projection and the card-data route.
  * @param ctx - plugin context carrying the injected services.
  * @param picksDatabase - lazy read-only `picks.db` connection.
- * @param supplement - algorithm copy and buyer snapshot. Omission reports both as unconfigured.
- * @param deliverySourceIds - direct sources visible to this tenant. Empty omits direct deliveries.
- * @param requireGrant - optional role check before delivering or accessing picks.
+ * @param requireAccess - require the separately mounted tenant grant.
  * @returns the delivery half for the shared deliveries route.
  */
-export function registerPicks(
-  ctx: Context,
-  picksDatabase: () => DatabaseSync,
-  supplement?: PicksSupplement,
-  deliverySourceIds: readonly string[] = [],
-  requireGrant?: () => void,
-): PicksLane {
-  const sources = supplement ?? {
-    read: () => ({ sources: { algorithm: 'unconfigured', buyer: 'unconfigured' }, items: [] }),
+export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, requireAccess = false): PicksLane {
+  const requireGrant = (): void => {
+    if (requireAccess && ctx.get('luopanPicksAccess') === undefined) throw new DeliveryError(403, 'picks access denied')
   }
+  let library: ReturnType<typeof pickLibrary> | undefined
+  ctx.inject(['storageDomain'], (scope: Context) => {
+    library = pickLibrary(scope)
+    scope.effect(() => () => { library = undefined }, 'luopan-report: tenant watchlist')
+  })
   let handle: ProjectionHandle<LuopanPicksState> | undefined
   let registrationError: unknown
   const registration = ctx.sessionProjections.register({
     key: 'luopanPicks',
-    stateVersion: 1,
+    stateVersion: 2,
     stateSchema: picksStateSchema,
     init: () => ({ picks: [] }),
     apply: (state, event) => {
       if (event.type !== 'luopan/picks-published') return state
       if (state.picks.some(ref => ref.batchId === event.data.batchId)) return state
-      return { picks: [...state.picks, event.data] }
+      return { picks: [...state.picks, { ...event.data, publishedAt: new Date(event.time).toISOString() }] }
     },
   })
   ctx.effect(() => {
@@ -109,53 +106,89 @@ export function registerPicks(
       handle = undefined
     }
   }, 'luopan-report: picks projection reader')
-  const picksOf = (session: Session): readonly LuopanPicksPublished[] => handle?.stateOf(session).picks ?? []
-  const authorizeCard = async (body: Record<string, unknown>) => {
-    requireGrant?.()
+  const picksOf = (session: Session) => handle?.stateOf(session).picks ?? []
+  const ready = registration.then(() => undefined, () => undefined)
+  const authorized = async (body: Record<string, unknown>) => {
+    requireGrant()
     const { sessionId, pickId } = body
-    if (typeof sessionId !== 'string' || typeof pickId !== 'string') {
-      throw new DeliveryError(400, 'expected { sessionId, pickId }')
-    }
+    if (typeof sessionId !== 'string' || typeof pickId !== 'string') throw new DeliveryError(400, 'expected { sessionId, pickId }')
     if (!PICKS_SESSION_ID.test(sessionId) || !/^\d{1,9}$/.test(pickId)) throw new DeliveryError(404, 'not found')
+    await ready
+    if (!handle) throw new DeliveryError(503, 'picks projection unavailable')
     const session = await existingSession(ctx, brandString<SessionId>(sessionId))
-    const card = picksOf(session).find(entry => entry.pickId === pickId)
-    if (card === undefined) throw new DeliveryError(404, 'not found')
-    return { sessionId, card }
+    requireGrant()
+    const cards = picksOf(session).filter(entry => isFormalPickSource(entry.source))
+    const card = cards.find(entry => entry.pickId === pickId)
+    if (!card) throw new DeliveryError(404, 'not found')
+    return { sessionId, card, cards }
+  }
+  const readDay = (card: LuopanPicksState['picks'][number], cards: LuopanPicksState['picks']) => {
+    const db = picksDatabase()
+    const readSheet = (entry: LuopanPicksState['picks'][number]): PublishedSheet => ({
+      card: entry, publishedAt: entry.publishedAt, publicationOrder: pickPublicationOrder(db, entry.batchId),
+      items: listPickItems(db, entry.batchId).map(item => ({ ...item, origin: originOfSource(entry.source) })),
+    })
+    const original = readSheet(card)
+    return { original, sheets: cards.map(entry => entry === card ? original : readSheet(entry)) }
   }
 
-  ctx.effect(() => ctx.webServer.register({
-    kind: 'exact',
-    path: PICKS_ITEMS_PATH,
-    handler: (req, res) => serve(ctx, req, res, async (body): Promise<PicksItemsReply> => {
-      const { card } = await authorizeCard(body)
-      requireGrant?.()
-      const db = picksDatabase()
-      const origin = originOfSource(card.source)
-      const stored = listPickItems(db, card.batchId).map(item => ({ ...item, origin }))
-      const live = sources.read(card.date, card.category, card.source)
-      const direct = readPickDeliveries(db, card.date, card.category, deliverySourceIds)
-      const items = [...stored, ...live.items, ...direct.items]
-      return {
-        card,
-        items: supplement?.withProductImages(items) ?? items,
-        sources: live.sources,
-        ...direct.legs.length === 0 ? {} : { deliveryLegs: direct.legs },
-      }
-    }),
-  }), `luopan-report: POST ${PICKS_ITEMS_PATH}`)
-  ctx.inject(['storageDomain'], (scope: Context) => { registerPicksLibrary(scope, authorizeCard, requireGrant) })
+  const route = (path: string, read: (body: Record<string, unknown>) => Promise<object>) => {
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact', path, handler: (req, res) => serve(ctx, req, res, read),
+    }), `luopan-report: POST ${path}`)
+  }
+  route(PICKS_ITEMS_PATH, async (body): Promise<PicksItemsReply> => {
+    const { card, cards, sessionId } = await authorized(body)
+    const { original, sheets } = readDay(card, cards)
+    return {
+      card, items: original.items, latestPickId: cards.at(-1)?.pickId ?? card.pickId,
+      recommendations: dailyPickProducts(sessionId, sheets),
+      ...library ? { saved: await library.list() } : {},
+    }
+  })
 
-  const ready = registration.then(() => undefined, () => undefined)
-  const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string, reuseCategory = false): Promise<DeliveryReply> => {
-    requireGrant?.()
+  const libraryRequest = async (body: Record<string, unknown>) => {
+    const access = await authorized(body)
+    const key = body.key
+    if (typeof key !== 'string' || !key) throw new DeliveryError(400, 'expected a product key')
+    if (!library) throw new DeliveryError(503, 'tenant watchlist unavailable')
+    return { store: library, key, ...access }
+  }
+  route(PICKS_LIBRARY_PUT_PATH, async (body) => {
+    const { store, key, card, cards, sessionId } = await libraryRequest(body)
+    const { sheets, original } = readDay(card, cards)
+    if (!original.items.some(item => item.verdict === '推荐' && pickKey(card.batchId, item) === key)) {
+      throw new DeliveryError(404, 'recommendation not found in this card')
+    }
+    const product = dailyPickProducts(sessionId, sheets).find(entry => entry.key === key &&
+      entry.sources.some(source => source.pickId === card.pickId && source.item.verdict === '推荐'))
+    if (!product) throw new DeliveryError(409, 'recommendation has been revised')
+    return { product: await store.put(product) }
+  })
+  route(PICKS_LIBRARY_REMOVE_PATH, async (body) => {
+    const { store, key } = await libraryRequest(body)
+    return { removed: await store.remove(key) }
+  })
+  route(PICKS_LIBRARY_RESULT_PATH, async (body) => {
+    const { store, key } = await libraryRequest(body)
+    const result = zod.enum(PICK_RESULTS).nullable().safeParse(body.result)
+    if (!result.success) throw new DeliveryError(400, 'invalid watchlist result')
+    return { product: await store.result(key, result.data ?? undefined) }
+  })
+
+  const deliver = async (delivery: DeliveryRequest, defaultWorkspace: string): Promise<DeliveryReply> => {
+    requireGrant()
     await ready
+    requireGrant()
     if (registrationError !== undefined) throw new DeliveryError(503, 'picks projection unavailable')
     const batch = getPickBatch(picksDatabase(), delivery.batchId)
     if (batch === undefined) throw new DeliveryError(404, `batch ${delivery.batchId} not found in picks.db`)
-    const date = beijingDate(batch.beijingTime)
+    if (!isFormalPickSource(batch.source)) throw new DeliveryError(403, 'batch is not an approved recommendation source')
+    const date = batch.businessDate ?? beijingDate(batch.beijingTime)
     const { session, sessionId } = await openDailySession(ctx, defaultWorkspace, delivery, date)
+    requireGrant()
     const picks = picksOf(session)
-    const existing = picks.find(ref => ref.batchId === delivery.batchId || (reuseCategory && ref.category === batch.category && ref.source !== 'buyer'))
+    const existing = picks.find(ref => ref.batchId === delivery.batchId)
     if (existing !== undefined) {
       await ctx.sessions.flush(session)
       return { reportId: existing.pickId, sessionId, url: picksDeepLink(sessionId, existing.pickId), duplicate: true }

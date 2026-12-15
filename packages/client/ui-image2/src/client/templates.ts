@@ -1,5 +1,8 @@
 import type { EncodedImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { IMAGE2_EDGE_STYLES, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
+import {
+  IMAGE2_EDGE_STYLES, IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_MINISO_LOGO_DATA_URL, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  IMAGE2_TRANSPARENT_MODEL, IMAGE2_TRANSPARENT_TEMPLATE_ID, image2SelectionForNewRun,
+} from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2ModelSelection, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
@@ -14,11 +17,20 @@ import { SCARF_FOLD_PLAIN_POSE_KNOT } from './scarf-fold-pose-plain-knot.ts'
 import { SCARF_FOLD_PLAIN_POSE_ROLL_COLLAR } from './scarf-fold-pose-plain-roll-collar.ts'
 import { IMAGE2_THUMBNAILS } from './thumbnails.ts'
 
+/**
+ * Built-in cards the track and the chip menu draw before a stored arrangement,
+ * in this order. Reader-saved cards stay behind them.
+ */
+export const IMAGE2_LEADING_TEMPLATE_IDS = [
+  'tpl-split-layers',
+  IMAGE2_TRANSPARENT_TEMPLATE_ID,
+  IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+] as const
+
 /** Image2 template ids, matching the Workbench 组图器 set plus the scarf fold. */
 export const IMAGE2_TEMPLATE_IDS = [
-  IMAGE2_MINISO_LOGO_TEMPLATE_ID,
+  ...IMAGE2_LEADING_TEMPLATE_IDS,
   'tpl-ecommerce',
-  'tpl-transparent',
   'tpl-replace-product',
   'tpl-design-to-photo',
   'tpl-ref-gen',
@@ -54,6 +66,9 @@ export function viralHeroPrompt(): string {
 /** Structured dual-slot mode compiled only in the UI. */
 export type Image2StructuredMode = 'replace-product' | 'reference-generate' | 'design-to-photo'
 
+/** A built-in template that submits an operation instead of image generation. */
+export type Image2TemplateOperation = 'split-layers'
+
 /** Locale keys naming structured image roles. */
 export type Image2SlotKey = 'slot.product' | 'slot.scene' | 'slot.inspiration' | 'slot.design' | 'slot.photo'
 
@@ -63,7 +78,9 @@ export interface Image2Template {
   readonly titleKey: `template.${Image2TemplateId}.title`
   readonly descriptionKey: `template.${Image2TemplateId}.description`
   readonly prompt: string
-  readonly thumbnail: string
+  readonly thumbnail?: string
+  /** A direct Image2 action that replaces ordinary generation on submit. */
+  readonly operation?: Image2TemplateOperation
   readonly aspectRatio?: Image2AspectRatio
   readonly structuredMode?: Image2StructuredMode
   readonly slotKeys?: readonly [Image2SlotKey, Image2SlotKey]
@@ -103,11 +120,30 @@ const SCARF_FOLD_FRINGE_MASTERS: readonly EncodedImageAttachment[] = [
 ]
 
 /**
- * Built-in Image2 templates. Array order is the order the chip's template menu
- * and the dock rail present them in. Thumbnails are UI chrome only; templates
- * with base images prepend them to the user-attached product references.
+ * Built-in Image2 templates. Array order is the catalog order: the chip menu
+ * and the dock rail follow it when nothing is arranged, and cards a stored
+ * arrangement does not name stay in it. {@link IMAGE2_LEADING_TEMPLATE_IDS}
+ * still lead when an arrangement names other cards first. Thumbnails are UI
+ * chrome only; templates with base images prepend them to the user-attached
+ * product references.
  */
 export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
+  {
+    id: 'tpl-split-layers',
+    titleKey: 'template.tpl-split-layers.title',
+    descriptionKey: 'template.tpl-split-layers.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-split-layers'],
+    operation: 'split-layers',
+    prompt: IMAGE2_LAYER_SPLIT_INSTRUCTION,
+  },
+  {
+    id: IMAGE2_TRANSPARENT_TEMPLATE_ID,
+    titleKey: 'template.tpl-transparent.title',
+    descriptionKey: 'template.tpl-transparent.description',
+    thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
+    model: IMAGE2_TRANSPARENT_MODEL,
+    prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
+  },
   {
     id: IMAGE2_MINISO_LOGO_TEMPLATE_ID,
     titleKey: 'template.tpl-miniso-logo.title',
@@ -122,15 +158,6 @@ export const IMAGE2_TEMPLATES: readonly Image2Template[] = [
     descriptionKey: 'template.tpl-ecommerce.description',
     thumbnail: IMAGE2_THUMBNAILS['tpl-ecommerce'],
     prompt: '用这张商品图生成一张可上架的电商详情长图，从上到下分四屏：首屏主视觉、三项核心卖点、产品细节特写、使用场景，四屏各有独立标题和配图。',
-  },
-  {
-    id: 'tpl-transparent',
-    titleKey: 'template.tpl-transparent.title',
-    descriptionKey: 'template.tpl-transparent.description',
-    thumbnail: IMAGE2_THUMBNAILS['tpl-transparent'],
-    // Transparent output targets sunburst at HD 4K, which accepts `background`.
-    model: { model: 'gpt-image-2.5-sunburst', quality: 'hd', size: '4K', background: 'transparent' },
-    prompt: '将主体以商业摄影质感完整呈现，居中构图，边缘干净，背景为纯透明（alpha 通道），不要任何地面、阴影投射到背景、场景或装饰。保留主体本身的材质、颜色、logo 和关键细节，主体自带的接触阴影可保留但不落到背景上。输出适合直接叠加到海报或详情页的抠图 PNG。',
   },
   {
     id: 'tpl-replace-product',
@@ -200,10 +227,8 @@ export function image2Template(id: string | null | undefined): Image2Template | 
 }
 
 /**
- * Apply one template card to the composer mode: id, optional aspect, model,
- * and count overrides, and draft prompt. Built-in templates and the cards a
- * reader saved apply through this one path, so a saved prompt reaches the
- * composer exactly as a shipped one does.
+ * Apply the template's settings and prompt. The transparent-background card
+ * leaves an existing prompt in the editor.
  * @param template - the selected card's id, prompt, and forced settings.
  * @param write - store and draft writers.
  * @returns nothing; writers run synchronously.
@@ -222,6 +247,7 @@ export function applyImage2Template(
     setModel?: (model: Image2ModelSelection) => void
     setVariants?: (count: Image2VariantCount) => void
     setDraft?: (prompt: string) => void
+    draftHasContent?: boolean
   },
 ): void {
   write.setTemplateId(template.id)
@@ -231,5 +257,7 @@ export function applyImage2Template(
   // applies — a template naming a tier-taking model never opens without a tier.
   if (template.model !== undefined) write.setModel?.(image2WithDefaultEffort(image2SelectionForNewRun(template.model)))
   if (template.variants !== undefined) write.setVariants?.(template.variants)
-  write.setDraft?.(template.prompt)
+  if (template.id !== IMAGE2_TRANSPARENT_TEMPLATE_ID || !write.draftHasContent) {
+    write.setDraft?.(template.prompt)
+  }
 }

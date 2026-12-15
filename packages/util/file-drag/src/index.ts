@@ -7,6 +7,9 @@ export { readDroppedFolders } from './drop-folders.ts'
 /** Browser transfer token type; original bytes stay with the application owner. */
 export const FILE_DRAG_TOKEN_TYPE = 'application/x-dsh-file'
 
+/** Lightweight browser transfer token for media-library assets (avoids eager video downloads on hover). */
+export const MEDIA_ASSET_DRAG_TYPE = 'application/x-dsh-media-asset'
+
 /** Opaque preparation identity, minted and resolved only by the desktop main process. */
 export type FileDragHandle = Branded<'FileDragHandle'>
 

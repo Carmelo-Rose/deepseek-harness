@@ -605,6 +605,12 @@ describe('resolveVideoToPromptFeature', () => {
     id: 'doc-1' as DraftAttachmentId,
     file: new File([Uint8Array.of(1)], 'notes.pdf', { type: 'application/pdf' }),
   }
+  const imageAttachment: ComposerAttachment = {
+    kind: 'image',
+    id: 'img-1' as DraftAttachmentId,
+    previewUrl: 'blob:img-1',
+    file: new File([Uint8Array.of(1)], 'img-1.png', { type: 'image/png' }),
+  }
   const match = (text: string, attachments: readonly ComposerAttachment[] = []): string | undefined =>
     resolveVideoToPromptFeature({ sessionId, text, draftText: text, attachments })
 
@@ -622,6 +628,41 @@ describe('resolveVideoToPromptFeature', () => {
     'reverse prompt https://www.bilibili.com/video/BV1xx411c7mD',
   ])('matches video URL or share link with explicit intent: %s', (text) => {
     expect(match(text)).toBe('video_to_prompt')
+  })
+
+  it.each([
+    ['分析这段视频，生成提示词', 'video_to_prompt'],
+    ['分析这张图片，生成提示词', undefined],
+    ['分析这张图片和这段视频，生成提示词', 'video_to_prompt'],
+    ['分别给图片和视频生成提示词', 'video_to_prompt'],
+    ['图片和视频生成提示词', 'video_to_prompt'],
+    ['反推一下', 'video_to_prompt'],
+    ['视频的提示词 https://example.com/image.png', 'video_to_prompt'],
+    ['请参考图片，视频反推提示词', 'video_to_prompt'],
+    ['请参考视频，图片反推提示词', undefined],
+    ['反推图片和视频', 'video_to_prompt'],
+    ['反推这张图和这段视频', 'video_to_prompt'],
+    ['反推这段视频和这张图', 'video_to_prompt'],
+    ['反推图片以及视频', 'video_to_prompt'],
+    ['反推这个视频，并给图片写提示词', 'video_to_prompt'],
+    ['参考图片，视频反推，并给图片写提示词', 'video_to_prompt'],
+    ['参考视频，图片反推，并给视频写提示词', 'video_to_prompt'],
+    ['video-to-prompt using this image as reference', 'video_to_prompt'],
+    ['image-to-prompt using this video as reference', undefined],
+    ['图片和视频都上传了，只反推这个视频', 'video_to_prompt'],
+    ['图片和视频都上传了，只反推这张图片', undefined],
+    ['图片和视频都上传了，反推这张图片', undefined],
+    ['只反推图片，不要视频', undefined],
+    ['反推这张图片，提示词用于视频创作', undefined],
+    ['只反推这张图片，并给视频写提示词', 'video_to_prompt'],
+    ['参考图片和视频，反推这个视频', 'video_to_prompt'],
+    ['参考图片和视频，图片反推', undefined],
+    ['参考图片，分析这段视频并生成提示词', 'video_to_prompt'],
+    ['参考视频，分析这张图并生成提示词', undefined],
+    ['分析这张图片和这段视频，生成提示词', 'video_to_prompt'],
+    ['生成提示词 data:image/png;base64,AAAA', 'video_to_prompt'],
+  ])('claims the video side of a mixed-media request (%s)', (text, expected) => {
+    expect(match(text, [imageAttachment, videoAttachment])).toBe(expected)
   })
 
   it.each([

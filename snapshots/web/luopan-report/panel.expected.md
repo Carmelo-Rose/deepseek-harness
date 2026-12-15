@@ -25,7 +25,6 @@
 - article:
   - strong: 示例商品 3
   - strong: ¥99
-  - button "详情" [expanded]
   - term: 店铺
   - definition: 示例店铺
   - term: 支付金额

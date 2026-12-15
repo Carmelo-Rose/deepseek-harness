@@ -15,6 +15,7 @@ import { connectFreshWorkspace, expandTurnProcesses, newEnglishPage, writeCompos
 
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/media-tool-isolation/session.v4.jsonl', import.meta.url))
 const MEDIA_OVERLAY = fileURLToPath(new URL('../../../examples/web-cordis/media-tools.cordis.yml', import.meta.url))
+const VIDEO_FIXTURE = fileURLToPath(new URL('./fixtures/video-remake-preview.mp4', import.meta.url))
 const MEDIA = new Set(['generate_image', 'generate_video', 'image_to_prompt', 'video_to_prompt'])
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC', 'base64')
 
@@ -55,6 +56,20 @@ async function attachOrdinaryPng(page: Page, name = 'cat.png'): Promise<void> {
   await page.getByRole('menuitem', { name: 'Upload attachment', exact: true }).click()
   await (await chooser).setFiles({ name, mimeType: 'image/png', buffer: PNG })
   await page.locator('[data-composer-seat]').getByRole('img', { name, exact: true }).waitFor({ state: 'visible' })
+}
+
+/** Attach an image and a video without selecting a tool chip. */
+async function attachOrdinaryMedia(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: 'Upload attachment', exact: true }).click()
+  await (await chooser).setFiles([
+    { name: 'cat.png', mimeType: 'image/png', buffer: PNG },
+    { name: 'reference.mp4', mimeType: 'video/mp4', buffer: await readFile(VIDEO_FIXTURE) },
+  ])
+  const seat = page.locator('[data-composer-seat]')
+  await seat.getByRole('img', { name: 'cat.png', exact: true }).waitFor({ state: 'visible' })
+  await seat.locator('[title="reference.mp4"]').waitFor({ state: 'visible' })
 }
 
 interface MediaComposerBench {
@@ -251,6 +266,36 @@ it.skipIf(webSnapshotMode() === 'record')('auto-routes unfocused reverse-prompt 
   await writeComposerDraft(page, input, 'Reply exactly: ORDINARY_AFTER')
   await send(page, scaffold, undefined)
   await page.getByText('ORDINARY_AFTER', { exact: true }).waitFor({ state: 'visible' })
+  expect(requests).toEqual([[], ['image_to_prompt'], [], ['video_to_prompt'], []])
+  expect(received).toEqual(['image', 'video'])
+  expect(tripwire.pageErrors).toEqual([])
+})
+
+it.skipIf(webSnapshotMode() === 'record')('uses the named media target when both image and video are attached', async (test) => {
+  const cleanup = registerCleanup(test)
+  const { scaffold, page, requests, received, tripwire } = await openMediaComposerBench(cleanup, test.task.timeout)
+  const input = page.locator('[data-composer-input]').first()
+
+  await attachOrdinaryMedia(page)
+  await writeComposerDraft(page, input, '生成提示词')
+  await send(page, scaffold, undefined)
+
+  await attachOrdinaryMedia(page)
+  await writeComposerDraft(page, input, '给这张图片生成提示词')
+  await send(page, scaffold, 'image_to_prompt')
+  await page.getByRole('button', { name: 'Open reverse prompt', exact: true }).waitFor({ state: 'visible' })
+
+  await attachOrdinaryMedia(page)
+  await writeComposerDraft(page, input, '分别给图片和视频生成提示词')
+  await send(page, scaffold, undefined)
+
+  await attachOrdinaryMedia(page)
+  await writeComposerDraft(page, input, '分析这段视频，生成提示词')
+  await send(page, scaffold, 'video_to_prompt')
+  await page.getByRole('button', { name: 'Open reverse video', exact: true }).waitFor({ state: 'visible' })
+
+  await writeComposerDraft(page, input, 'Reply exactly: ORDINARY_AFTER')
+  await send(page, scaffold, undefined)
   expect(requests).toEqual([[], ['image_to_prompt'], [], ['video_to_prompt'], []])
   expect(received).toEqual(['image', 'video'])
   expect(tripwire.pageErrors).toEqual([])

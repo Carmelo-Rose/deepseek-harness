@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Serve the built Web shell to browsers from its configured distribution directory. The root and configured index path render the bootstrapped index; existing assets are served directly, while missing or non-file paths return 404, traversal returns 403, and unsupported methods return 405. Index access requires a valid process token or browser cookie, but static assets remain public. Only one instance can handle unmatched routes at a time; a second activation fails, and unloading the active instance makes unmatched requests return 404.
+Serve the built Web shell and optional release media from configured directories. The root and configured index path render the bootstrapped index; existing dist assets are served directly, while missing paths return 404 and dist traversal returns 403. Index and release-media access require the browser cookie; dist assets remain public. Release media supports video and cover-image formats with byte ranges. Unsupported methods return 405. Only one instance can handle unmatched routes at a time; a second activation fails, and unloading the active instance makes unmatched requests return 404.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ Serve the built Web shell to browsers from its configured distribution directory
 <a id="use-this-package"></a>
 ## Use this package
 
-Compose this plugin in a browser-facing host that serves the built Web shell: it claims the webserver's fallback seat and answers every request no named route matches. It needs one config value — where the built frontend's `index.html` lives.
+Compose this plugin in a browser-facing host that serves the built Web shell: it claims the webserver's fallback seat and answers every request no named route matches. Configure the built frontend's `index.html` path; an independent media directory is optional.
 
 ### Minimal configuration
 
@@ -33,9 +33,12 @@ Compose this plugin in a browser-facing host that serves the built Web shell: it
 - name: '@deepseek-ai/dsh-host-frontend-static'
   config:
     distIndex: /absolute/path/to/dist/index.html
+    releaseMediaDir: /absolute/path/to/release-media
 ```
 
 `distIndex` is an assembly fact of the composing application: [`dsh-web-app`](../../bundle/web-app/README.md) resolves it through the frontend package's exports and mounts this plugin; a deployment never hardcodes it.
+
+`releaseMediaDir` is optional and must be an absolute directory path. Place files at `<releaseMediaDir>/<YYYY-MM-DD>/<feature-slug>/<filename>`; the matching same-origin URL is `/release-media/<YYYY-MM-DD>/<feature-slug>/<filename>`. The date must be a real calendar date, the feature slug uses lowercase letters, digits, and single hyphens, and the filename uses simple ASCII letters, digits, dots, underscores, and hyphens; Windows device names are refused. The endpoint serves MP4 and WebM video plus PNG, JPG/JPEG, WebP, and GIF covers. It supports `GET`, `HEAD`, and one byte range per request. Keep the directory outside the public frontend dist. Missing files and unsupported extensions return 404 without rendering the SPA. HTTP requests require the browser authentication cookie; an in-process read uses its admitted Peer.
 
 ### What the server enforces
 
@@ -43,7 +46,7 @@ Requests are served from the dist root (the directory containing `distIndex`). T
 
 The served HTML carries one document base, `<base href="./">`, ahead of every injected resource row, so it freezes the entry directory the page was loaded from: the shell's own app-directory-relative references and the Host's plugin-resource rows both resolve under the mount that served the page. The same index therefore serves the origin root and whatever mount a prefix-stripping proxy owns; this plugin renders it only for the dist root and the configured index path.
 
-HTTP root and configured-index requests call `ctx.connection.authorizeIndex` before reading HTML. A valid process token receives a 303 redirect plus the persistent browser cookie; an existing valid cookie serves the index; every other index request receives the Connection-owned 401 response. Non-index files remain public static assets. Connection owns the token, cookie, expiry, and signing-record semantics.
+HTTP root and configured-index requests call `ctx.connection.authorizeIndex` before reading HTML. A valid process token receives a 303 redirect plus the persistent browser cookie; an existing valid cookie serves the index; every other index request receives the Connection-owned 401 response. Dist assets remain public; release-media requests use the same browser-cookie authorization. Connection owns the token, cookie, expiry, and signing-record semantics.
 
 Browsers revalidate every other served file too. Such a response carries `cache-control: no-cache` and a weak ETag built from a SHA-1 of the file's bytes, so a file whose content changes gets a new ETag even when its name stays the same; a request whose `If-None-Match` equals the current ETag receives an empty 304. The rendered index carries `cache-control: no-cache` without an ETag.
 
@@ -71,7 +74,7 @@ The package is one function plugin around `serveStatic`, which maps a Fetch `Req
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `serveStatic` and `apply`: fallback resource, traversal rejection, index authorization and rendering, revalidation, MIME table |
+| [`src/index.ts`](src/index.ts) | `serveStatic`, release-media streaming, and `apply`: fallback resource, path fences, index and media authorization, range responses, MIME tables |
 
 </details>
 

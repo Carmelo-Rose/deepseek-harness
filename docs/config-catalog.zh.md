@@ -618,43 +618,6 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-account-notifications -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
-<a id="deepseek-aidsh-client-ui-feature-request"></a>
-
-## `@deepseek-ai/dsh-client-ui-feature-request`
-
-- `inject`: `connection` · `credentials`
-- `source`: [`packages/client/ui-feature-request/src/index.ts:15`](../packages/client/ui-feature-request/src/index.ts)
-
-```ts config-catalog
-/** Deployment-owned request submission policy. */
-export interface Config {
-  /** Explicit hosted-Web opt-in; absent configuration keeps the entry hidden. */
-  enabled: boolean
-  /** Server-owned GitHub owner/repository destination, never accepted from a browser. */
-  repository: string
-  /** Existing target-repository label applied to every new Issue. */
-  issueLabel: string
-  /** Existing credential reference name; never a token value. */
-  credentialRef?: string
-  /** Title limit in UTF-16 code units. */
-  titleLimit: number
-  /** Description limit in UTF-16 code units. */
-  descriptionLimit: number
-  /** GitHub write and response deadline in milliseconds. */
-  timeoutMs: number
-  /** Global admission window for this deployment's single operator. */
-  rateWindowMs: number
-  /** Maximum new writes per admission window. */
-  maxSubmissions: number
-  /** Exact-content success deduplication window; successful ids remain reserved until unload. */
-  dedupeMs: number
-  /** Maximum retained request ids; successful and uncertain writes persist until unload. */
-  maxRecords: number
-}
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-feature-request -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-inventory-reconciliation -->
 <a id="deepseek-aidsh-client-ui-inventory-reconciliation"></a>
 
@@ -1477,7 +1440,7 @@ export interface InspectorOptions {
 ## `@deepseek-ai/dsh-experimental-luopan-report`
 
 - `inject`: `webServer` · `connection` · `sessionController` · `sessions` · `workspaceRegistry` · `sessionProjections` · `sessionPersistence`
-- `source`: [`packages/experimental/luopan-report/src/index.ts:120`](../packages/experimental/luopan-report/src/index.ts)
+- `source`: [`packages/experimental/luopan-report/src/index.ts:102`](../packages/experimental/luopan-report/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the luopan report host plugin. */
@@ -1496,74 +1459,8 @@ export interface Config {
   defaultWorkspace?: string
   /** Absolute path of the recommendation store `picks.db` the `picks` lane reads. */
   picksDbPath?: string
-  /** Require the separately mounted tenant grant for recommendation operations. */
+  /** Require the luopan-picks-access plugin for recommendation operations. */
   requirePicksAccess?: boolean
-  /** Dedicated token file for direct buyer submissions. Empty disables writes. */
-  buyerSubmissionTokenFile?: string
-  /** Sources this tenant can read. Each may register its own write credential. */
-  pickDeliverySources?: PickDeliverySourceConfig[]
-  /**
-   * Read-only copy of `compass.db` used to score algorithm picks.
-   * Empty uses `$DSH_HOME/compass.db` when that file exists, and never the collector `dbPath`.
-   */
-  recommendationDbPath?: string
-  /**
-   * Buyer handoff snapshot: one CSV file, or a directory of 押注 CSV files.
-   * Empty uses `$DSH_HOME/buyer-picks` when that directory exists.
-   */
-  buyerSnapshotPath?: string
-  /** Read-only Notion handoffs for buyer history and 1688 selections. */
-  notionHandoffs?: NotionHandoffsConfig | undefined
-  /** How many algorithm rows one card keeps, highest score first. */
-  recommendationLimit?: number
-  /** Recent snapshot rounds inspected for a rank trajectory. */
-  recommendationHistoryRounds?: number
-  /** Single-round rank climb that classifies a sharp jump. */
-  surgeDeltaThreshold?: number
-  /** Price ceiling in CNY at or below which a low-price caution is recorded. */
-  lowPriceCautionMax?: number
-  /** Price floor in CNY at or above which a high-price caution is recorded. */
-  highPriceCautionMin?: number
-  /** Price ceiling in CNY at or below which an ultra-low price loses score. */
-  ultraLowPriceMax?: number
-}
-
-/** One delivery source admitted by the tenant's private route. */
-export interface PickDeliverySourceConfig extends Omit<PickDeliverySource, 'scoreBuyerBets'> {
-  /** Omit to read this source's history without accepting new deliveries. */
-  tokenFile?: string
-  /** Omit to keep this source out of buyer bet settlement. */
-  scoreBuyerBets?: boolean
-}
-
-/** Deployment settings for an opt-in, read-only Notion integration. */
-export interface NotionHandoffsConfig {
-  /** Path to the read-only Notion integration token file. */
-  tokenFile: string
-  /** UUID of the data source for buyer handoffs. */
-  buyerDataSource: string
-  /** UUID of the data source for 1688 handoffs. */
-  sourcingDataSource: string
-  /** Earliest Beijing business date, inclusive. */
-  since?: string
-  /** Last Beijing business date imported from Notion for buyer history, inclusive. */
-  buyerThrough?: string | undefined
-  /** Milliseconds between completed sync attempts. */
-  pollMs?: number
-}
-
-/** Attribution and scoring policy resolved from an authenticated source. */
-export interface PickDeliverySource {
-  /** Stable identity of one independent selection workflow. */
-  sourceId: string
-  /** Business leg grouping the products on the recommendation card. */
-  legId: string
-  /** Operator-facing display label for the business leg. */
-  legLabel: string
-  /** Credential holder recorded on each accepted version. */
-  producerId: string
-  /** Whether this source's eligible bet files enter buyer settlement. */
-  scoreBuyerBets: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-luopan-report -->
@@ -2387,7 +2284,7 @@ export interface TlsConfig {
 ## `@deepseek-ai/dsh-image-generation`
 
 - `inject`: `attachments`
-- `source`: [`packages/media/image-generation/src/index.ts:152`](../packages/media/image-generation/src/index.ts)
+- `source`: [`packages/media/image-generation/src/index.ts:155`](../packages/media/image-generation/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the image-generation kernel. */
@@ -2412,11 +2309,11 @@ export interface Config {
   /** Vendor model used when a request omits `model`. Defaults to `gpt-image-2.5`. */
   model?: string
   /**
-   * Vendor `replyType` for the generate call: `json` (synchronous, the
-   * default) or `async` (task id + kernel-driven polling). Set `async` when a
-   * proxy read timeout is shorter than a slow render.
+   * Reply strategy. `auto` (default) polls for 4K or batched output and uses
+   * synchronous JSON for other single images. `json` and `async` pin the
+   * vendor mode unless the caller supplies a per-request override.
    */
-  replyType?: ReplyType
+  replyType?: (typeof REPLY_STRATEGIES)[number]
   /** Whole-run budget in milliseconds across every slot and attempt. Defaults to 180000. */
   timeoutMs?: number
   /** Interval between vendor result polls in milliseconds. Defaults to 3000. */
@@ -2425,10 +2322,20 @@ export interface Config {
   pollBackoffMaxMs?: number
   /** Vendor attempts per slot. Defaults to 3. */
   maxAttempts?: number
+  /** Provider selection for Nano Banana 3 transparent output. */
+  nanoAlphaProvider?: NanoNativeProvider
+  /** Provider selection for Nano Banana 3 raster layers. */
+  nanoLayersProvider?: NanoNativeProvider
+  /** Model name exposed by the Grsai Gemini-compatible endpoint. */
+  nanoGrsaiModel?: string
+  /** Google Cloud project for Nano Banana 3 on Vertex AI, using Application Default Credentials. */
+  nanoGoogleProject?: string
+  /** Optional Google Cloud Storage bucket for Vertex AI layer output. */
+  nanoGoogleOutputBucket?: string
 }
 
-/** One accepted vendor `replyType`. */
-export type ReplyType = (typeof REPLY_TYPES)[number]
+/** Nano Banana 3 routing for one native operation. */
+export type NanoNativeProvider = 'auto' | 'grsai' | 'google'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-image-generation -->
 
@@ -3664,7 +3571,7 @@ export interface ComplianceBox {
 ## `@deepseek-ai/dsh-product-pipeline`
 
 - `inject`: `imageGeneration` · `attachments` · `sessions`
-- `source`: [`packages/media/product-pipeline/src/index.ts:347`](../packages/media/product-pipeline/src/index.ts)
+- `source`: [`packages/media/product-pipeline/src/index.ts:156`](../packages/media/product-pipeline/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config for the product-pipeline kernel. */

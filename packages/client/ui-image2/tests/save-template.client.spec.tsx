@@ -253,7 +253,7 @@ describe('createImage2SavedTemplatesStore', () => {
     const store = createImage2SavedTemplatesStore().create()
     expect(store.getSnapshot()).toEqual({ items: [], order: [], loaded: false })
     store.actions.load({ items: [], order: ['tpl-ecommerce'] })
-    expect(store.getSnapshot()).toEqual({ items: [], order: ['tpl-ecommerce'], loaded: true })
+    expect(store.getSnapshot()).toEqual({ items: [], order: ['tpl-ecommerce'], logoRemovalAvailable: false, loaded: true })
   })
 })
 
@@ -330,7 +330,6 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
     useGroupAction: () => { throw new Error('unused group action') },
     loadImage: async () => 'blob:job',
     retrySlot: async () => undefined,
-    regenerate: async () => undefined,
     reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),
     useAsReference: async () => undefined,
     saveTemplate,
@@ -451,6 +450,7 @@ function renderDock(options: {
     actions: options.historyStaysOpen === true
       ? { ...store.actions, setHistoryOpen: () => undefined }
       : store.actions,
+    useInput: bindSnapshotSelector(createSnapshotStore(INPUT_STATE)),
     useToolFocus: bindSnapshotSelector(focus),
     useSubjectPanel: bindSnapshotSelector(createSnapshotStore(false)),
     useSavedTemplates: bindSnapshotSelector(createSnapshotStore({

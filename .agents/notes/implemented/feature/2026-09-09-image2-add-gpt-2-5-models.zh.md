@@ -38,7 +38,7 @@ Image2 模型表层现在是五模型能力矩阵，不是均匀网格。切换�
 
 ## 测试
 
-`packages/media/image2-mode/tests/image2-mode.spec.ts` 覆盖了九条合法路由、被拒绝配对（仅标准模型带 HD、仅高清模型带标准、模型不支持的尺寸），以及 2K HD 运行回显 `imageSize: '2K'`。`packages/client/ui-image2/tests/subjects.client.spec.ts` 覆盖了跨模型夹紧逻辑；`composer.client.spec.tsx` 断言五个模型名和按模型渲染质量菜单。`packages/media/image-generation/tests/image-generation.spec.ts` 覆盖 flare/sunburst 的像素尺寸编码——请求的比例加高清尺寸变成 `WIDTHxHEIGHT` 形式的 `aspectRatio`，不带 `imageSize` 请求体字段。产品用户可见 GUI 变化：PR 按 [record-browser-gif](../../../skills/record-browser-gif/SKILL.md) 在真实服务上录制 GIF。
+`packages/media/image2-mode/tests/image2-mode.spec.ts` 覆盖了九条合法路由、被拒绝配对（仅标准模型带 HD、仅高清模型带标准、模型不支持的尺寸），以及 2K HD 运行回显 `imageSize: '2K'`。`packages/client/ui-image2/tests/subjects.client.spec.ts` 覆盖了跨模型夹紧逻辑；`composer.client.spec.tsx` 断言五个模型名和按模型渲染质量菜单。`packages/media/image-generation/tests/image-generation.spec.ts` 覆盖 flare/sunburst 的像素尺寸编码——请求的比例加高清尺寸变成 `WIDTHxHEIGHT` 形式的 `aspectRatio`，不带 `imageSize` 请求体字段。该 PR 带有从真实服务和模型流程录制的 GIF。
 
 ## 相关
 

@@ -39,6 +39,10 @@ it('counts distinct undelivered jobs across waiting, ready, and delivered transi
   expect(pendingOperatorJobs([makeTask(job1, 'waiting'), makeTask(job1, 'ready'), makeDelivered(job1)])).toBe(0)
   expect(pendingOperatorJobs([
     makeTask(job1, 'ready'),
+    { jobId: job1, mode: 'product', stage: 'cancelled' },
+  ])).toBe(0)
+  expect(pendingOperatorJobs([
+    makeTask(job1, 'ready'),
     makeTask(job2, 'waiting'),
     makeDelivered(job1),
   ])).toBe(1)

@@ -38,10 +38,12 @@ export function isOperatorSessionId(sessionId: SessionId | undefined): sessionId
 /** Check whether a card passes the selected bottom-bar status filter.
  * @param filter - active operator filter pill.
  * @param delivered - whether the card has a settled delivery record.
+ * @param rejected - whether the operator declined the task.
+ * @param cancelled - whether the submitter cancelled the task.
  * @returns true when the card should stay visible.
  */
-export function matchesOperatorFilter(filter: OperatorFilter, delivered: boolean): boolean {
-  if (filter === 'ready') return !delivered
+export function matchesOperatorFilter(filter: OperatorFilter, delivered: boolean, rejected = false, cancelled = false): boolean {
+  if (filter === 'ready') return !delivered && !rejected && !cancelled
   if (filter === 'delivered') return delivered
   return true
 }
@@ -58,10 +60,10 @@ export function countOperatorCards(snapshot: ChatSnapshot | undefined): Operator
   for (const node of snapshot.nodes.values()) {
     if (node.kind !== 'video-remake-operator') continue
     total += 1
-    const isDelivered = typeof node.data === 'object' && node.data !== null
-      && 'delivery' in node.data && node.data.delivery !== undefined
-    if (isDelivered) delivered += 1
-    else pending += 1
+    const data = node.data
+    if (typeof data !== 'object' || data === null) continue
+    if ('delivery' in data && data.delivery !== undefined) delivered += 1
+    else if (!('rejected' in data && data.rejected === true) && !('cancelled' in data && data.cancelled === true)) pending += 1
   }
   return total === 0 ? EMPTY_COUNTS : { total, pending, delivered }
 }
@@ -118,7 +120,7 @@ export function createOperatorWorkspace(ctx: Context): OperatorWorkspace {
       const scope = Array.from(document.querySelectorAll<HTMLElement>('[data-conversation-session]'))
         .find(element => element.dataset.conversationSession === sessionId) ?? document
       const target = scope.querySelector<HTMLElement>(
-        '[data-video-remake-operator][data-stage="ready"], [data-video-remake-operator][data-stage="waiting"]',
+        '[data-video-remake-operator][data-pending]',
       )
       target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     })

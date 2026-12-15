@@ -219,6 +219,8 @@ export interface ProductPipelinePanelProps {
   draft: string
   /** The exact draft this chip last wrote; equal means the draft is still ours. */
   lastFilled: string | null
+  /** Whether this panel was opened for a release example that still needs a product folder. */
+  releaseExample?: boolean
   /** Persist the confirmed selection and write the draft. */
   onConfirm: (selection: ProductPipelineSelection) => void | Promise<void>
   /** Read Host-backed revisions within the selected product's brand folder. */
@@ -257,7 +259,7 @@ export function ProductPipelinePanel({
   onRequestCandidates, onListAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
   panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
-  recordUiAction = () => undefined,
+  releaseExample = false, recordUiAction = () => undefined,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
   // An upload in flight holds the panel open: dismissing it would hide the
@@ -346,6 +348,10 @@ export function ProductPipelinePanel({
   const openRoot = (label: string, relativePath: string): void => {
     setPath(null)
     setRootBrowse({ label, relativePath })
+    // Same update as the location. The load effect clears one commit later,
+    // and the focus effect would record this location against the previous
+    // directory's rows, then skip the rows that actually belong here.
+    setRootEntries(null)
     setRootTicket(0)
     setQuery('')
   }
@@ -396,7 +402,8 @@ export function ProductPipelinePanel({
     return () => { cancelled = true }
   }, [allRefresh, browseFolders, onListAllCandidates, searchingAll])
   const brands = useMemo(() => [...new Set(browseFolders.map(folder => folder.split('/')[0] ?? ''))], [browseFolders])
-  const brandFolder = path !== null && browseFolders.some(folder => path.startsWith(`${folder}/`))
+  const brandFolder = path !== null && (path.startsWith(`${OPERATIONS_BROWSE_FOLDER}/`)
+    || browseFolders.some(folder => path.startsWith(`${folder}/`)))
     ? path.split('/')[0] : undefined
   const canEditParameters = parameterPage !== undefined && path !== null
   const currentParameters = parameterDraft?.relativePath === path ? parameterDraft.parameters : undefined
@@ -411,6 +418,10 @@ export function ProductPipelinePanel({
   }, [canEditParameters, overflowField, saveFailed])
 
   const displayPath = (relativePath: string): string => {
+    if (relativePath.startsWith(`${OPERATIONS_BROWSE_FOLDER}/`)) {
+      const code = relativePath.slice(OPERATIONS_BROWSE_FOLDER.length + 1)
+      if (code !== '' && !code.includes('/')) return code
+    }
     const folder = browseFolders.find(entry => relativePath.startsWith(`${entry}/`))
     return folder === undefined ? relativePath : relativePath.slice(folder.length + 1)
   }
@@ -458,7 +469,7 @@ export function ProductPipelinePanel({
       previousRoot.current = null
     }
     const list = codeListRef.current
-    const first = list?.querySelector<HTMLButtonElement>('button')
+    const first = list?.querySelector<HTMLButtonElement | HTMLInputElement>('button, input')
     if (first === null || first === undefined) list?.focus()
     else first.focus()
   }, [rootEntries, rootLocation])
@@ -605,29 +616,6 @@ export function ProductPipelinePanel({
   const rootTitle = rootBrowse === null ? undefined
     : rootBrowse.relativePath === '' ? browseRootDisplayName(rootBrowse.label) : rootBrowse.relativePath.split('/').at(-1)
   const selectingOperations = rootBrowse?.label === OPERATIONS_BROWSE_FOLDER && rootBrowse.relativePath === ''
-  /** One operations product folder. Selecting it starts a run; the row does not open. */
-  const operationsCodeRow = (name: string): ReactNode => {
-    const relativePath = `${OPERATIONS_BROWSE_FOLDER}/${name}`
-    const radioId = `${groupName}-code-${encodeURIComponent(relativePath)}`
-    const labelId = `${radioId}-label`
-    return (
-      <div key={relativePath} className={css.codeRow} data-selected={relativePath === path || undefined}>
-        <input
-          id={radioId}
-          aria-labelledby={labelId}
-          className={css.radio}
-          type="radio"
-          name={`${groupName}-code`}
-          disabled={saving}
-          checked={relativePath === path}
-          onChange={() => { setPath(relativePath) }}
-        />
-        <span className={css.codeText}>
-          <label id={labelId} htmlFor={radioId} className={css.codePath}>{name}</label>
-        </span>
-      </div>
-    )
-  }
   const codeRows = ((): ReactNode => {
     if (rootBrowse !== null) {
       if (rootError !== null) {
@@ -646,21 +634,31 @@ export function ProductPipelinePanel({
           ? t('picker.directory.empty')
           : t('picker.directory.noMatch', { query: query.trim() })}</p>
       }
-      return visible.map(entry => entry.kind === 'directory' && selectingOperations
-        ? operationsCodeRow(entry.name)
-        : entry.kind === 'directory' ? (
-          <button key={`dir:${entry.name}`} type="button" className={css.folderRow} onClick={() => {
-            openRoot(rootBrowse.label, childBrowsePath(rootBrowse.relativePath, entry.name))
-          }}>
-            <IconFolderOpenOutlineRegular size={16} />
-            <span className={css.folderName}>{entry.name}</span>
-            <IconChevronRightOutlineRegular size={14} />
-          </button>
-        ) : (
+      return visible.map((entry) => {
+        // The operations product layer uses the same row as a brand product code.
+        if (entry.kind === 'directory' && selectingOperations) {
+          return candidateRow({
+            relativePath: `${OPERATIONS_BROWSE_FOLDER}/${entry.name}`,
+            hasPublishedOutput: entry.hasPublishedOutput === true,
+          }, false)
+        }
+        if (entry.kind === 'directory') {
+          return (
+            <button key={`dir:${entry.name}`} type="button" className={css.folderRow} onClick={() => {
+              openRoot(rootBrowse.label, childBrowsePath(rootBrowse.relativePath, entry.name))
+            }}>
+              <IconFolderOpenOutlineRegular size={16} />
+              <span className={css.folderName}>{entry.name}</span>
+              <IconChevronRightOutlineRegular size={14} />
+            </button>
+          )
+        }
+        return (
           <div key={`file:${entry.name}`} className={css.fileRow}>
             <span className={css.folderName}>{entry.name}</span>
           </div>
-        ))
+        )
+      })
     }
     if (candidatesError !== null && (browseFolders.length === 0 || activeFolder !== null)) {
       return (
@@ -855,6 +853,7 @@ export function ProductPipelinePanel({
                   if (rootBrowse !== null) {
                     const parent = parentBrowsePath(rootBrowse.relativePath)
                     setQuery('')
+                    setRootEntries(null)
                     if (parent === null) setRootBrowse(null)
                     else {
                       setRootBrowse({ label: rootBrowse.label, relativePath: parent })
@@ -896,6 +895,7 @@ export function ProductPipelinePanel({
               </button>
             </span>
           </div>
+          {releaseExample && <p className={css.note} role="status">{t('panel.release.example.hint')}</p>}
           <div ref={codeListRef} className={css.codeList} tabIndex={-1}
             role={!selectingOperations && (rootBrowse !== null || (browseFolders.length > 0 && activeFolder === null))
               ? 'navigation' : 'radiogroup'}

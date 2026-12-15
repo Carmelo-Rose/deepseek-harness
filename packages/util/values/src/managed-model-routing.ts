@@ -105,7 +105,7 @@ function readRoute(bytes: Buffer, slot: ManagedModelSlot): ManagedModelRoute | u
   return { provider: value.provider, model: value.model }
 }
 
-function conversationPolicy(path: string): { file: string; sha256: string; keyFile: string; planKeyFile?: string } | undefined {
+function conversationPolicy(path: string, scope: 'tenant' | 'global'): { file: string; sha256: string; keyFile: string; planKeyFile?: string } | undefined {
   const registry = parseObject(readDeploymentFile(path, 'tenant deployment registry'), 'tenant deployment registry')
   const tenant = process.env.DSH_GATEWAY_USER
   const home = process.env.DSH_HOME
@@ -114,7 +114,8 @@ function conversationPolicy(path: string): { file: string; sha256: string; keyFi
     || !isRecord(assignments) || !isRecord(policies) || !samePath(home, resolve(tenantRoot, tenant))) {
     throw new Error('tenant deployment registry does not match the running tenant')
   }
-  const assignment = own(assignments, tenant)
+  const global = isRecord(registry.defaults) ? registry.defaults.newTenants : undefined
+  const assignment = scope === 'global' ? global ?? own(assignments, tenant) : own(assignments, tenant)
   if (assignment === undefined) {
     if (process.env.DSH_MODEL_POLICY_REVISION) throw new Error('running tenant has lost its model policy assignment')
     return undefined
@@ -134,24 +135,106 @@ function samePath(left: string, right: string): boolean {
   return process.platform === 'win32' ? resolve(left).toLowerCase() === right.toLowerCase() : resolve(left) === right
 }
 
-/**
- * Capture the current published conversation route and its matching credential.
- * @returns a managed binding, or undefined when the tenant inherits its own model.
+/** Ordered choices for one Gateway account, with a default inside that list. */
+export interface ConversationChoices {
+  readonly models: readonly ManagedModelRoute[]
+  readonly defaultModel: ManagedModelRoute
+}
+
+/** Convert a Gateway route to the exact adapter identity used in Session events.
+ * @param route - authorized Gateway model.
+ * @returns the Session provider and model pair.
  */
-export function readManagedConversation(): ManagedConversationBinding | undefined {
-  const deployments = process.env.DSH_CONVERSATION_DEPLOYMENTS_FILE
-  const policy = deployments === undefined ? undefined : conversationPolicy(deployments)
-  if (policy === undefined) {
-    const route = readManagedModelRoute('conversation')
-    if (route === undefined) return undefined
-    const key = route.provider === 'qianwen-plan' ? process.env.DSH_QIANWEN_PLAN_KEY_FILE : process.env.DSH_QIANWEN_KEY_FILE
-    return key ? { route, apiKey: readManagedKey(route) } : { route }
+export function conversationSelection(route: ManagedModelRoute): { provider: string; model: string } {
+  return { provider: `baoluo-${route.provider}`, model: route.model }
+}
+
+/** Match both the provider and the model, including models sold through two providers.
+ * @param choices - current tenant permissions.
+ * @param selected - Session selection, if present.
+ * @returns the matching authorized route, or undefined when unavailable.
+ */
+export function allowedConversationRoute(
+  choices: ConversationChoices,
+  selected: { provider: string; model: string } | undefined,
+): ManagedModelRoute | undefined {
+  return choices.models.find(route => selected?.provider === `baoluo-${route.provider}` && selected.model === route.model)
+}
+
+function choiceRoute(value: unknown): ManagedModelRoute {
+  if (!isRecord(value) || (value.provider !== 'qianwen' && value.provider !== 'qianwen-plan')
+    || typeof value.model !== 'string' || !value.model.trim()) throw new Error('Invalid conversation choice')
+  return { provider: value.provider, model: value.model }
+}
+
+/**
+ * Resolve only the authenticated tenant's entry from the live Gateway file.
+ * @returns ordered choices, a locked member picker, or undefined for the original deployment behavior.
+ */
+export function readConversationChoices(): ConversationChoices | 'disabled' | undefined {
+  const path = process.env.DSH_CONVERSATION_SELECTION_FILE
+  if (!path) return undefined
+  const tenant = process.env.DSH_GATEWAY_USER
+  if (!tenant) throw new Error('Missing Gateway tenant for conversation selection')
+  const legacy = process.env.DSH_GATEWAY_ADMIN === 'true' ? undefined : 'disabled'
+  let bytes: Buffer
+  try { bytes = readFileSync(path) }
+  catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return legacy
+    throw error
   }
+  const policy = parseObject(bytes, 'conversation selection')
+  if (!isRecord(policy.tenants)) throw new Error('Invalid conversation tenants')
+  const entry = own(policy.tenants, tenant)
+  if (entry === undefined) return legacy
+  if (!isRecord(entry)) throw new Error('Invalid conversation tenant')
+  const raw = entry.models === null ? policy.global : entry.models
+  if (!Array.isArray(raw) || !raw.length) throw new Error('Missing conversation choices')
+  const models = raw.map(choiceRoute)
+  // The global default follows BC's last publish-all. A tenant-specific
+  // release can still carry a different credential for the same route.
+  const preferred = entry.defaultModel === null ? publishedConversation('global').route : choiceRoute(entry.defaultModel)
+  const matched = models.find(model => model.provider === preferred?.provider && model.model === preferred.model)
+  const fallback = models[0]
+  if (fallback === undefined) throw new Error('Missing conversation choices')
+  const defaultModel = matched ?? fallback
+  return { models, defaultModel }
+}
+
+function publishedConversation(scope: 'tenant' | 'global' = 'tenant'): {
+  route: ManagedModelRoute | undefined
+  policy?: NonNullable<ReturnType<typeof conversationPolicy>>
+} {
+  const deployments = process.env.DSH_CONVERSATION_DEPLOYMENTS_FILE
+  const policy = deployments === undefined ? undefined : conversationPolicy(deployments, scope)
+  if (policy === undefined) return { route: readManagedModelRoute('conversation') }
   const bytes = readDeploymentFile(policy.file, 'managed model policy')
   if (createHash('sha256').update(bytes).digest('hex') !== policy.sha256) throw new Error('managed model policy does not match its published digest')
-  const route = readRoute(bytes, 'conversation')
+  return { route: readRoute(bytes, 'conversation'), policy }
+}
+
+/**
+ * Read the active assignment without opening a credential file.
+ * @returns the published route, or undefined when the deployment default applies.
+ */
+export function publishedConversationRoute(): ManagedModelRoute | undefined {
+  return publishedConversation().route
+}
+
+/**
+ * Capture the published credential corresponding to the actual conversation route.
+ * @param selected - authorized Session route, omitted to use the published route.
+ * @returns a managed binding, or undefined when the tenant inherits its own model.
+ */
+export function readManagedConversation(selected?: ManagedModelRoute): ManagedConversationBinding | undefined {
+  const { route: published, policy } = publishedConversation()
+  const route = selected ?? published
   if (route === undefined) return undefined
   const tokenPlan = route.provider === 'qianwen-plan'
+  if (policy === undefined) {
+    const key = tokenPlan ? process.env.DSH_QIANWEN_PLAN_KEY_FILE : process.env.DSH_QIANWEN_KEY_FILE
+    return key || selected ? { route, apiKey: readManagedKey(route) } : { route }
+  }
   return { route, apiKey: readKeyFile(tokenPlan ? policy.planKeyFile : policy.keyFile, tokenPlan ? 'Qianwen Plan' : 'Qianwen') }
 }
 

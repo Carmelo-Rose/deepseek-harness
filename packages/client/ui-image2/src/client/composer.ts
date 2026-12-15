@@ -30,24 +30,26 @@ import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deeps
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
   Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
-  Image2ModelSelection, Image2PanelBox, Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
+  Image2LayerTask, Image2LogoOperation, Image2ModelSelection, Image2PanelBox,
+  Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
-import { Image2JobNode } from './Image2JobNode.tsx'
+import { Image2JobNode, type Image2JobInjected } from './Image2JobNode.tsx'
 import { Image2SplitNode } from './Image2SplitNode.tsx'
 import { Image2UsePrompt } from './Image2UsePrompt.tsx'
 import { StructuredAttachments } from './StructuredAttachments.tsx'
 import { image2JobDefinition } from './image2-job-definition.ts'
 import { image2SplitDefinition } from './image2-split-definition.ts'
+import { Image2LayerNode, image2LayersDefinition } from './Image2LayerNode.tsx'
 import {
   IMAGE2_MAX_IMAGES, IMAGE2_SUBJECT_HISTORY_LIMIT, IMAGE2_SUBJECT_SOURCE, IMAGE2_TOOL_ID,
 } from './constants.ts'
 import { planImage2Submission } from './prompt.ts'
 import { attachImageAsReference, attachImagesAsReferences, focusImage2Composer, useImagesAsReferences } from './reference-handoff.ts'
 import { refillImage2Composer, type Image2ReeditResult, type Image2RefillSettings } from './reedit.ts'
-import { createImage2SubjectSource } from './subject-source.ts'
+import { createImage2SubjectSource, type Image2LibrarySubject } from './subject-source.ts'
 import { createImage2Store } from './stores.ts'
 import { image2Template, type Image2EdgeMode } from './templates.ts'
 import { createImage2SavedTemplatesStore } from './saved-templates.ts'
@@ -62,6 +64,22 @@ import {
 
 const NS = 'image2'
 
+interface ExternalMediaLibraryAsset {
+  readonly id: string
+  readonly sourceId: string
+  readonly kind: string
+  readonly name: string
+  readonly version: string
+  readonly favorite?: boolean
+  readonly pinnedSubject?: boolean
+  readonly storage: { readonly kind: string; readonly ref?: ImageAttachmentRef }
+}
+
+interface ExternalMediaLibraryService {
+  readonly assets?: { readonly getSnapshot: () => readonly ExternalMediaLibraryAsset[] }
+  readonly subjects?: { readonly getSnapshot: () => readonly ExternalMediaLibraryAsset[] }
+}
+
 /** Narrow generic composer drafts to the images Image2 can submit. */
 function isImageDraft(attachment: ComposerAttachment): attachment is ComposerImageAttachment {
   return attachment.kind === 'image'
@@ -70,7 +88,7 @@ function isImageDraft(attachment: ComposerAttachment): attachment is ComposerIma
 /** Services required by the composer-mode nested plugin. */
 export const inject = [
   'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
-  'inputTriggers',
+  'inputTriggers', 'connection',
 ]
 
 /**
@@ -86,8 +104,13 @@ export function apply(ctx: Context): void {
   const savedTemplates = createImage2SavedTemplatesStore().create()
   const templateSaveNotice = createImage2TemplateSaveNotice()
   const t = ctx.locale.bind(NS)
+  const emptyConnectionState = createSnapshotStore<string | undefined>(undefined)
+  const connectionState = (ctx.get('connection') as {
+    readonly state: ObservableSnapshot<string | undefined>
+  } | undefined)?.state ?? emptyConnectionState
   ctx.uiConversation.events.register(image2JobDefinition)
   ctx.uiConversation.events.register(image2SplitDefinition)
+  ctx.uiConversation.events.register(image2LayersDefinition)
 
   // Subject ids must be unique across every live Session: the reference codec
   // is session-less, so a per-Session counter would let two Sessions mint the
@@ -206,10 +229,38 @@ export function apply(ctx: Context): void {
     reconcileSkippedDrops(sessionId, committed)
   }
 
+  const librarySubjects = (): readonly Image2LibrarySubject[] => {
+    const library = ctx.get('mediaLibrary') as ExternalMediaLibraryService | undefined
+    const assets = library?.assets?.getSnapshot() ?? library?.subjects?.getSnapshot() ?? []
+    const frequentOut: Image2LibrarySubject[] = []
+    const recentOut: Image2LibrarySubject[] = []
+    for (const asset of assets) {
+      if (asset.kind !== 'image' || asset.storage.kind !== 'image-attachment' || asset.storage.ref === undefined) continue
+      const params = new URLSearchParams({
+        source: asset.sourceId,
+        id: asset.id,
+        variant: 'thumb',
+        v: asset.version,
+      })
+      const frequent = Boolean(asset.favorite || asset.pinnedSubject)
+      const entry: Image2LibrarySubject = {
+        id: asset.id,
+        name: asset.name,
+        thumbnailUrl: `/api/media-library/content?${params.toString()}`,
+        ref: asset.storage.ref,
+        frequent,
+      }
+      if (frequent) frequentOut.push(entry)
+      else recentOut.push(entry)
+    }
+    return [...frequentOut, ...recentOut]
+  }
+
   ctx.effect(() => (ctx.get('inputTriggers') as InputTriggerServiceContract).registerSource(
     createImage2SubjectSource({
       registryOf,
       attachmentsOf,
+      librarySubjects,
       resolve: ref => resolveSubject(ref)?.subject,
       blockOf: (ref) => {
         const found = resolveSubject(ref)
@@ -347,6 +398,7 @@ export function apply(ctx: Context): void {
     savedTemplates.actions.load({
       items: result.value.value.items,
       order: result.value.value.order.ids,
+      logoRemovalAvailable: result.value.value.logoRemovalAvailable === true,
     })
   }
 
@@ -425,6 +477,7 @@ export function apply(ctx: Context): void {
         masters: Readonly<Record<Image2EdgeStyle, readonly EncodedImageAttachment[]>>
       }
       inspiration?: Image2InspirationUse
+      logoOperation?: Image2LogoOperation
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> => {
     const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
@@ -499,6 +552,7 @@ export function apply(ctx: Context): void {
       aspectRatio: request.aspectRatio,
       variants: request.variants,
       ...request.inspiration === undefined ? {} : { inspiration: request.inspiration },
+      ...request.logoOperation === undefined ? {} : { logoOperation: request.logoOperation },
       returnOnStart: true,
       ...images.length === 0 ? {} : { images },
       ...bases.length > 1 && bases.length === request.variants ? { slotMasterCount: request.variants } : {},
@@ -658,6 +712,58 @@ export function apply(ctx: Context): void {
     },
   })
 
+  // A receipt may arrive before or after the session event mounts the card.
+  const layerReveal = createSnapshotStore<Image2LayerTask['splitId'] | null>(null)
+  let revealDeadline = 0
+  const consumeLayerReveal = (id: Image2LayerTask['splitId']): boolean => {
+    if (layerReveal.getSnapshot() !== id) return false
+    layerReveal.set(null)
+    return Date.now() < revealDeadline
+  }
+  const commitLayers = async (
+    sessionId: SessionId,
+    image: Image2GenerateImage,
+    retry?: { readonly splitId: Image2LayerTask['splitId']; readonly attempt: number },
+    instruction?: string,
+  ): Promise<void> => {
+    const result = await ctx.remote.image2.splitLayers({
+      sessionId,
+      image,
+      returnOnStart: true,
+      ...retry === undefined ? {} : { retry },
+      ...instruction === undefined ? {} : { instruction },
+    })
+    if (!result.ok) throw new Error(transportFailureText(result.error))
+    if (!result.value.ok) {
+      const error = result.value.error
+      if (error.code === 'layer-split-failed' && error.recorded === true) return
+      throw new Error(error.code === 'layer-split-failed' ? error.message : jobFailureText(error.code))
+    }
+    if (!retry) {
+      revealDeadline = Date.now() + 10_000
+      layerReveal.set(result.value.value.splitId)
+    }
+  }
+  const splitLayerDraft = (sessionId: SessionId) => async (
+    id: DraftAttachmentId,
+    instruction: string,
+  ): Promise<{ ok: true } | { ok: false; message: string }> => {
+    try {
+      const serialized = await ctx.conversation.serializeDraftAttachments([id])
+      const attachment = serialized.attachments[0]
+      if (attachment?.type !== 'image') return { ok: false, message: t('submit.error.imagesOnly') }
+      const { type: _type, ...image } = attachment
+      await commitLayers(sessionId, image, undefined, instruction)
+      return { ok: true }
+    } catch (error: unknown) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  }
+  const reportLayerSplitFailure = (sessionId: SessionId, error: unknown): void => {
+    const message = error instanceof Error ? error.message : String(error)
+    report(sessionId, message)
+  }
+
   const toolRoster = ctx.conversation.composerToolRoster()
   // One Host-cached vendor observation, shared by every chip seat: the first
   // mounted seat reads it, a catalog notification republishes it, and a failed
@@ -729,6 +835,7 @@ export function apply(ctx: Context): void {
         setSubjectBlock: (block: Image2SubjectBlock) => { registryOf(sessionId)?.setBlock(block) },
         dropSubjectsOfImage: (id: DraftAttachmentId) => { dropSubjectsOfImage(sessionId, id) },
         submit: (request: Parameters<typeof submitImage2>[1]) => submitImage2(sessionId, request),
+        splitLayerDraft: splitLayerDraft(sessionId),
         endSubjectSend: (refs: readonly string[], committed: boolean) => { endSubjectSend(sessionId, refs, committed) },
       }),
     }, Image2Chip)
@@ -796,14 +903,9 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.node',
     key: 'image2-job',
     locale: NS,
-    inject: (sessionId: SessionId) => ({
+    inject: (sessionId: SessionId): Image2JobInjected => ({
       loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
         ctx.conversation.resolveImage(sessionId, attachment, variant),
-      regenerate: (jobId: Parameters<typeof ctx.remote.image2.regenerate>[0]['jobId']) =>
-        ctx.remote.image2.regenerate({ sessionId, jobId }).then((result) => {
-          if (!result.ok) throw new Error(transportFailureText(result.error))
-          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
-        }),
       saveTemplate,
       retrySlot: (
         jobId: Parameters<typeof ctx.remote.image2.retrySlot>[0]['jobId'],
@@ -817,6 +919,9 @@ export function apply(ctx: Context): void {
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),
       split: splitVerbs(sessionId),
+      splitLayers: (image: Image2GenerateImage) => {
+        void commitLayers(sessionId, image).catch((error: unknown) => { reportLayerSplitFailure(sessionId, error) })
+      },
       reedit: (jobId: Image2JobId, options?: { readonly replace?: boolean }) => reedit(sessionId, jobId, options),
       recordUiAction,
     }),
@@ -835,6 +940,22 @@ export function apply(ctx: Context): void {
       recordUiAction,
     }),
   }, Image2SplitNode))
+
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node',
+    key: 'image2-layers',
+    locale: NS,
+    inject: (sessionId: SessionId) => ({
+      loadImage: (attachment: ImageAttachmentRef, variant: ImageDisplayVariant) =>
+        ctx.conversation.resolveImage(sessionId, attachment, variant),
+      retryLayerSplit: (task: Image2LayerTask) => commitLayers(sessionId, task.source, {
+        splitId: task.splitId,
+        attempt: task.attempt,
+      }),
+      consumeLayerReveal,
+      hooks: { connectionState, layerReveal },
+    }),
+  }, Image2LayerNode))
 
   ctx.slots.inject('tool.call.imagePrompt.actions', () => ctx.slots.register({
     name: 'tool.call.imagePrompt.actions',
@@ -856,4 +977,5 @@ export function apply(ctx: Context): void {
       requestReveal: templateSaveNotice.requestReveal,
     }),
   }, Image2TemplateSaveToast))
+
 }

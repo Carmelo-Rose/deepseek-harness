@@ -109,6 +109,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'image2/saveTemplate': 'owner-only',
   'image2/setFavorite': 'owner-only',
   'image2/setTemplateOrder': 'owner-only',
+  'image2/splitLayers': 'owner-only',
   'image2/splitPanels': 'owner-only',
   'videoGeneration/cancel': 'owner-only',
   'videoGeneration/generate': 'owner-only',
@@ -257,6 +258,21 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'schedule/list': 'owner-only', // owner schedules
   'schedule/run': 'owner-only', // owner schedules
   'schedule/view': 'owner-only', // owner schedules
+  'mediaLibrary/batchUpdate': 'owner-only', // owner media library
+  'mediaLibrary/browse': 'owner-only', // owner media library
+  'mediaLibrary/createCollection': 'owner-only', // owner media library
+  'mediaLibrary/deleteCollection': 'owner-only', // owner media library
+  'mediaLibrary/get': 'owner-only', // owner media library
+  'mediaLibrary/importFromSource': 'owner-only', // owner media library
+  'mediaLibrary/list': 'owner-only', // owner media library
+  'mediaLibrary/listCollections': 'owner-only', // owner media library
+  'mediaLibrary/removeAssets': 'owner-only', // owner media library
+  'mediaLibrary/renameCollection': 'owner-only', // owner media library
+  'mediaLibrary/saveFromAttachment': 'owner-only', // owner media library
+  'mediaLibrary/sources': 'owner-only', // owner media library
+  'mediaLibrary/syncNow': 'owner-only', // owner media library
+  'mediaLibrary/toggleFavoriteByKey': 'owner-only', // owner media library
+  'mediaLibrary/update': 'owner-only', // owner media library
   'subagents/interruptByUser': 'owner-only', // owner subagents
   'subagents/prompt': 'owner-only', // owner subagents
 

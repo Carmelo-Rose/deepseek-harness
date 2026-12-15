@@ -1,9 +1,13 @@
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { IMAGE2_MINISO_LOGO_TEMPLATE_ID } from '@deepseek-ai/dsh-image2-mode/types'
 import type {
   Image2AspectRatio, Image2ModelSelection, Image2SavedTemplate, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
-import { IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode } from './templates.ts'
+import {
+  IMAGE2_LEADING_TEMPLATE_IDS, IMAGE2_TEMPLATES, type Image2SlotKey, type Image2StructuredMode,
+  type Image2TemplateOperation,
+} from './templates.ts'
 
 /**
  * One card of the inspiration-template track, whether it ships in this build
@@ -27,6 +31,8 @@ export interface Image2TemplateCard {
   readonly model?: Image2ModelSelection
   /** Parallel slot count the card forces when applied. */
   readonly variants?: Image2VariantCount
+  /** A direct operation that replaces image generation on submit. */
+  readonly operation?: Image2TemplateOperation
   /** Minimum rail images Send requires; built-in cards only. */
   readonly minImages?: number
   /** Dual-slot mode; built-in cards only, since the save action never records one. */
@@ -50,8 +56,9 @@ function builtinCards(t: TranslateNS<'image2'>): readonly Image2TemplateCard[] {
     kind: 'builtin' as const,
     title: t(template.titleKey),
     description: t(template.descriptionKey),
-    prompt: template.prompt,
-    thumbnail: template.thumbnail,
+    prompt: template.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID ? t('logoTemplate.operation.miniso-logo') : template.prompt,
+    ...template.thumbnail === undefined ? {} : { thumbnail: template.thumbnail },
+    ...template.operation === undefined ? {} : { operation: template.operation },
     ...template.aspectRatio === undefined ? {} : { aspectRatio: template.aspectRatio },
     ...template.model === undefined ? {} : { model: template.model },
     ...template.variants === undefined ? {} : { variants: template.variants },
@@ -75,11 +82,13 @@ function savedCard(item: Image2SavedTemplate): Image2TemplateCard {
 }
 
 /**
- * The whole track in display order: the cards the reader arranged, in the order
- * the arrangement names, then everything it does not name — this build's
- * templates in declared order, then saved ones newest first. An id the
- * arrangement names but no card answers to (a retired built-in, a deleted
- * template) contributes nothing, so a stale arrangement never leaves a gap.
+ * The whole track in display order. Split layers, transparent background, and
+ * batch logo editing lead, in that order, ahead of any stored arrangement and
+ * ahead of templates the reader saved. The arrangement then names the remaining
+ * cards, and everything it does not name follows: this build's other templates
+ * in declared order, then saved ones newest first. A leading card the
+ * arrangement also names is not repeated. An id no card answers to contributes
+ * nothing, so a stale arrangement never leaves a gap.
  * @param input - the saved templates, the stored arrangement, and the dictionary.
  * @returns the cards to render, in order.
  */
@@ -92,12 +101,14 @@ export function image2TemplateCards(input: {
   const byId = new Map(natural.map(card => [card.id, card]))
   const arranged: Image2TemplateCard[] = []
   const placed = new Set<string>()
-  for (const id of input.order) {
+  const take = (id: string): void => {
     const card = byId.get(id)
-    if (card === undefined || placed.has(id)) continue
+    if (card === undefined || placed.has(id)) return
     arranged.push(card)
     placed.add(id)
   }
+  for (const id of IMAGE2_LEADING_TEMPLATE_IDS) take(id)
+  for (const id of input.order) take(id)
   return Object.freeze([...arranged, ...natural.filter(card => !placed.has(card.id))])
 }
 
@@ -105,8 +116,7 @@ export function image2TemplateCards(input: {
  * Put one just-saved template at the front of a stored arrangement.
  * Ids the arrangement already names keep their relative order. An id that
  * was already named moves to the front instead of being repeated. The display
- * order renders arranged ids before everything they omit, so this places the
- * new card ahead of this build's templates without reshuffling the rest.
+ * order still draws the leading built-ins before this id.
  * @param order - the arrangement the Host last stored.
  * @param id - the template that was just saved.
  * @returns the arrangement to store. The same array when `id` is already first.

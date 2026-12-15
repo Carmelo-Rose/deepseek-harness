@@ -1,0 +1,11 @@
+version: 1
+scenario: image2-grsai-layer-split
+profile: headless
+composition: image2-numbered-dispatch
+recording: authored
+header:
+  class: image2-numbered-dispatch
+environment:
+  DSH_IMAGE2_DISPATCH_CASE: layers
+workspace:
+  final: true

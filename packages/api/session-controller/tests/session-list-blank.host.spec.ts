@@ -231,7 +231,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     expect(await listBlank(remote, session.id)).toBe(false)
   })
 
-  it('an Image2 job start clears blank and advances the latest prompt time', async () => {
+  it.each(['image2/job-start', 'image2/layer-task', 'image2/layers'] as const)('%s clears blank and advances the latest activity time', async (type) => {
     vi.useFakeTimers()
     try {
       vi.setSystemTime(new Date(1_000))
@@ -239,7 +239,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
       const session = ctx.sessions.create()
       await attach(session)
       vi.setSystemTime(new Date(2_000))
-      session.append('image2/job-start', {} as never)
+      session.appendIgnorable(type, {} as never)
 
       const response = await remote.list({})
       if (!response.ok) throw new Error('list failed')

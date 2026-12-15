@@ -19,7 +19,7 @@ export const logoPageCopy = {
     unconfirmed: '未确认 {count} 张',
     output: '成品路径',
     disconnected: '连接中断，正在重试',
-    empty: '请从主界面的「批量去 logo」创建任务',
+    empty: '没有可查看的批次',
     home: '返回主界面',
   },
   en: {
@@ -35,7 +35,7 @@ export const logoPageCopy = {
     unconfirmed: 'Unconfirmed: {count}',
     output: 'Output path',
     disconnected: 'Connection lost, retrying',
-    empty: 'Create a task with batch logo removal on the main page',
+    empty: 'No batch is open',
     home: 'Back to main page',
   },
 } as const

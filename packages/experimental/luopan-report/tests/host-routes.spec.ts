@@ -5,12 +5,12 @@
  * both the live event log and the durable Session artifact.
  */
 
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -25,16 +25,19 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import * as LuopanReport from '../src/index.ts'
+import * as PicksAccess from '../src/picks-access.ts'
 import {
   CANDIDATES_LIST_PATH,
   CANDIDATES_PUT_PATH,
   CANDIDATES_REMOVE_PATH,
   PICKS_ITEMS_PATH,
-  PICKS_LIBRARY_PATH,
+  PICKS_LIBRARY_PUT_PATH,
+  PICKS_LIBRARY_REMOVE_PATH,
+  PICKS_LIBRARY_RESULT_PATH,
   type PicksItemsReply,
 } from '../src/report-api.ts'
-import { PICK_DELIVERIES_PATH, PICK_DELIVERY_TOKEN_HEADER } from '../src/pick-delivery-route.ts'
 import { importPicks } from '../src/picks-import.ts'
+import { getPickBatch, insertPickBatch, listPickItems, openPicksDatabaseForWrite } from '../src/picks-db.ts'
 import { registerPicks } from '../src/picks.ts'
 import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 
@@ -43,21 +46,18 @@ import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
 
 const TOKEN = 'luopan-test-token'
-const BUYER_SUBMISSION_TOKEN = 'luopan-buyer-test-token'
-const PICK_DELIVERY_TOKEN = 'luopan-source-test-token'
 const BATCH_ID = 'batch-test-1'
-const NOTION_BUYER = '11111111-1111-4111-8111-111111111111'
-const NOTION_1688 = '22222222-2222-4222-8222-222222222222'
-const NOTION_PAGE = '33333333-3333-4333-8333-333333333333'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
 
 let root: string | undefined
 let context: Context | undefined
+const roots: string[] = []
+const contexts: Context[] = []
 
 afterEach(async () => {
-  await context?.fiber.dispose()
+  for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
   context = undefined
-  if (root !== undefined) await rm(root, { recursive: true, force: true })
+  for (const path of roots.splice(0)) await rm(path, { recursive: true, force: true })
   root = undefined
 })
 
@@ -67,27 +67,20 @@ async function boot(options: {
   workspaceRegistry?: object
   created?: unknown[]
   storage?: boolean
-  notion?: boolean
-  buyerSubmission?: boolean
-  pickDelivery?: boolean
-  picksAccess?: 'denied' | 'granted'
-  buyerSnapshotCsv?: string
+  storageRoot?: string
+  requirePicksAccess?: boolean
+  grantPicksAccess?: boolean
 } = {}): Promise<{
   base: string
   flush: ReturnType<typeof vi.fn>
 }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-luopan-report-'))
+  roots.push(root)
   const tokenFile = join(root, 'token')
-  const buyerSubmissionTokenFile = join(root, 'buyer-submission-token')
-  const pickDeliveryTokenFile = join(root, 'pick-delivery-token')
-  const buyerSnapshotPath = join(root, '押注_1124.csv')
   const dbPath = join(root, 'compass.db')
   const configPath = join(root, 'cordis.yml')
   const persistenceRoot = join(root, 'sessions')
   await writeFile(tokenFile, `${TOKEN}\n`)
-  if (options.buyerSubmission === true) await writeFile(buyerSubmissionTokenFile, `${BUYER_SUBMISSION_TOKEN}\n`)
-  if (options.pickDelivery === true) await writeFile(pickDeliveryTokenFile, `${PICK_DELIVERY_TOKEN}\n`)
-  if (options.buyerSnapshotCsv !== undefined) await writeFile(buyerSnapshotPath, options.buyerSnapshotCsv)
   const db = new DatabaseSync(dbPath)
   db.exec(`
     CREATE TABLE report_delivery (
@@ -136,7 +129,7 @@ async function boot(options: {
         "- name: '@deepseek-ai/dsh-storage'",
         "- name: '@deepseek-ai/dsh-storage-json'",
         '  config:',
-        `    root: '${join(root, 'storages').replaceAll('\\', '/')}'`,
+        `    root: '${(options.storageRoot ?? join(root, 'storages')).replaceAll('\\', '/')}'`,
         "- name: '@deepseek-ai/dsh-storage-domain'",
         '  config:',
         "    backend: 'json'",
@@ -147,42 +140,16 @@ async function boot(options: {
     `    tokenFile: '${tokenFile.replaceAll('\\', '/')}'`,
     `    dbPath: '${dbPath.replaceAll('\\', '/')}'`,
     `    picksDbPath: '${join(root, 'picks.db').replaceAll('\\', '/')}'`,
-    ...options.picksAccess === undefined ? [] : ['    requirePicksAccess: true'],
-    ...options.buyerSubmission === true
-      ? [`    buyerSubmissionTokenFile: '${buyerSubmissionTokenFile.replaceAll('\\', '/')}'`]
-      : [],
-    ...options.pickDelivery === true
-      ? [
-        '    pickDeliverySources:',
-        '      - sourceId: fixture-source',
-        '        legId: fixture-leg',
-        '        legLabel: Fixture leg',
-        '        producerId: fixture-producer',
-        `        tokenFile: '${pickDeliveryTokenFile.replaceAll('\\', '/')}'`,
-      ]
-      : [],
-    ...options.buyerSnapshotCsv === undefined
-      ? []
-      : [`    buyerSnapshotPath: '${buyerSnapshotPath.replaceAll('\\', '/')}'`],
-    ...options.notion === true
-      ? [
-        '    notionHandoffs:',
-        "      tokenFile: '" + tokenFile.replaceAll('\\', '/') + "'",
-        "      buyerDataSource: '" + NOTION_BUYER + "'",
-        "      sourcingDataSource: '" + NOTION_1688 + "'",
-      ]
-      : [],
-    ...options.picksAccess === undefined
-      ? []
-      : [
-        '- id: luopan-picks-access',
-        "  name: '@deepseek-ai/dsh-experimental-luopan-report/picks-access'",
-        '  disabled: true',
-      ],
+    `    requirePicksAccess: ${String(options.requirePicksAccess ?? false)}`,
+    ...options.grantPicksAccess === true ? [
+      '- id: luopan-picks-access',
+      "  name: '@deepseek-ai/dsh-experimental-luopan-report/picks-access'",
+    ] : [],
     '',
   ].join('\n'))
 
   const ctx = new Context()
+  contexts.push(ctx)
   context = ctx
   ctx.baseUrl = pathToFileURL(root).href + '/'
   const sessionController = {
@@ -227,13 +194,13 @@ async function boot(options: {
     ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain],
     ['@deepseek-ai/dsh-experimental-luopan-report', LuopanReport],
+    ['@deepseek-ai/dsh-experimental-luopan-report/picks-access', PicksAccess],
   ])
   // The Loader reads this table only through `import`; the other module-loader
   // members belong to Node's private loader.
   const internalModules: Pick<ModuleLoaderV2, 'version' | 'import'> = {
     version: 'v2',
     async import(specifier: string) {
-      if (specifier === '@deepseek-ai/dsh-experimental-luopan-report/picks-access') return import('../src/picks-access.ts')
       if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
       return modules.get(specifier)
     },
@@ -241,10 +208,7 @@ async function boot(options: {
   ctx.loader.internal = internalModules as NonNullable<typeof ctx.loader.internal>
   await ctx.loader.create({
     name: 'cordis:include',
-    config: {
-      path: pathToFileURL(configPath).href,
-      patches: options.picksAccess === 'granted' ? [{ id: 'luopan-picks-access', disabled: false }] : [],
-    },
+    config: { path: pathToFileURL(configPath).href },
   })
   await ctx.loader.await()
   expect([...ctx.loader.entries()].filter(entry => entry.fiber === undefined && !entry.disabled)).toEqual([])
@@ -493,10 +457,10 @@ describe('luopan picks lane (real Loader composition)', () => {
   })
 
   /** Import one sheet into the booted plugin's picks.db, imported at 2026-11-24 09:30 Beijing time. */
-  async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾', compassPath?: string): Promise<string> {
+  async function importSheet(rows: string[][] = PICK_ROWS, category = '围巾', compassPath?: string, now = new Date('2026-11-24T01:30:00Z')): Promise<string> {
     const csvPath = join(root!, `sheet-${String(Math.random()).slice(2)}.csv`)
     await writeFile(csvPath, pickCsv(rows))
-    return importPicks({ csvPath, category, dbPath: join(root!, 'picks.db'), now: new Date('2026-11-24T01:30:00Z'), ...compassPath === undefined ? {} : { compassPath } }).batchId
+    return importPicks({ csvPath, category, dbPath: join(root!, 'picks.db'), now, ...compassPath === undefined ? {} : { compassPath } }).batchId
   }
 
   function deliverPicks(base: string, batchId: string): Promise<Response> {
@@ -507,16 +471,12 @@ describe('luopan picks lane (real Loader composition)', () => {
     })
   }
 
-  function postPickRoute(base: string, path: string, body: object): Promise<Response> {
-    return fetch(`${base}${path}`, {
+  function items(base: string, body: object): Promise<Response> {
+    return fetch(`${base}${PICKS_ITEMS_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     })
-  }
-
-  function items(base: string, body: object): Promise<Response> {
-    return postPickRoute(base, PICKS_ITEMS_PATH, body)
   }
 
   function picksEvents(): readonly { type: string; data: unknown }[] {
@@ -524,219 +484,40 @@ describe('luopan picks lane (real Loader composition)', () => {
     return session?.snapshotEvents().filter(event => event.type === 'luopan/picks-published') ?? []
   }
 
-  const buyerCsvHeader = '日期,标题,商品页,稳或冲,把握%,凭什么会爆,最可能死在哪,认错条件,我亲眼看到的,看了和跳过了什么\n'
-
-  function buyerCsv(title: string): string {
-    return `${buyerCsvHeader}2026-11-24,${title},https://example.com/product/123,稳,55%,容易拍,复购低,三天未增长,看了首图,没看直播\n`
-  }
-
-  function submitBuyer(base: string, batchId: string, csv: string, token = BUYER_SUBMISSION_TOKEN): Promise<Response> {
-    return fetch(`${base}/__luopan/internal/buyer-submissions`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-dsh-buyer-token': token },
-      body: JSON.stringify({ version: 1, date: '2026-11-24', category: '围巾', batchId, fileName: '押注_1124.csv', csv }),
-    })
-  }
-
-  function submitPickDelivery(base: string, token = PICK_DELIVERY_TOKEN): Promise<Response> {
-    return fetch(`${base}${PICK_DELIVERIES_PATH}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', [PICK_DELIVERY_TOKEN_HEADER]: token },
-      body: JSON.stringify({
-        version: 2, idempotencyKey: 'fixture-delivery', date: '2026-11-24', category: '围巾',
-        fileName: 'fixture.csv', csv: '日期,标题,商品页\n2026-11-24,交件围巾,https://example.com/product/456\n',
-      }),
-    })
-  }
-
-  it('denies picks without a role grant and still delivers ordinary reports', async () => {
-    const app = await boot({ picksAccess: 'denied', storage: true, buyerSubmission: true, pickDelivery: true })
+  it('requires the Loader grant for picks while retaining report delivery', async () => {
+    const app = await boot({ requirePicksAccess: true, grantPicksAccess: true, storage: true })
+    const batchId = await importSheet()
+    expect((await deliverPicks(app.base, batchId)).status).toBe(200)
     const coordinates = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
-    const buyer = buyerCsv('买手交件围巾')
-    expect((await submitBuyer(app.base, 'buyer-no-grant', buyer, TOKEN)).status).toBe(401)
-    expect((await submitPickDelivery(app.base, TOKEN)).status).toBe(401)
-    for (const denied of [
-      await deliverPicks(app.base, 'picks-missing'),
-      await items(app.base, coordinates),
-      await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action: { kind: 'read' } }),
-      await submitBuyer(app.base, 'buyer-no-grant', buyer),
-      await submitPickDelivery(app.base),
-    ]) {
-      expect(denied.status, denied.url).toBe(403)
-      await expect(denied.json()).resolves.toEqual({ error: 'picks access denied' })
-    }
-    await expect(stat(join(root!, 'picks.db'))).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(context?.sessions.get(SessionId(coordinates.sessionId))).toBeUndefined()
+    expect((await items(app.base, coordinates)).status).toBe(200)
 
+    const grant = [...context!.loader.entries()].find(entry => entry.options.id === 'luopan-picks-access')?.fiber
+    expect(grant).toBeDefined()
+    await grant!.dispose()
+    expect(context!.get('luopanPicksAccess')).toBeUndefined()
+    const denied = await deliverPicks(app.base, batchId)
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toEqual({ error: 'picks access denied' })
+    for (const path of [PICKS_ITEMS_PATH, PICKS_LIBRARY_PUT_PATH, PICKS_LIBRARY_REMOVE_PATH, PICKS_LIBRARY_RESULT_PATH]) {
+      const response = await fetch(`${app.base}${path}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...coordinates, key: 'existing', result: null }),
+      })
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({ error: 'picks access denied' })
+    }
     const report = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
+      method: 'POST', headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({ version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video_order'] }),
     })
     expect(report.status).toBe(200)
     expect(publishedEvents('luopan-main-2026-09-22')).toHaveLength(1)
   })
 
-  it('publishes and serves picks when a role enables the grant', async () => {
-    const app = await boot({ picksAccess: 'granted', storage: true, buyerSubmission: true, pickDelivery: true })
-    expect((await deliverPicks(app.base, await importSheet())).status).toBe(200)
-    expect((await submitBuyer(app.base, 'buyer-with-grant', buyerCsv('买手交件围巾'))).status).toBe(200)
-    expect((await submitPickDelivery(app.base)).status).toBe(200)
-
-    const coordinates = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
-    const response = await items(app.base, coordinates)
-    expect(response.status).toBe(200)
-    const reply = await response.json() as PicksItemsReply
-    const titles = reply.items.map(item => item.title)
-    expect(titles).toContain('买手交件围巾')
-    expect(titles).toContain('交件围巾')
-    const action = { kind: 'add', productKey: 'test-product', month: 11, day: 24 }
-    const added = await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action })
-    expect(added.status).toBe(200)
-    const library = await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action: { kind: 'read' } })
-    expect(library.status).toBe(200)
-    await expect(library.json()).resolves.toEqual({
-      entries: [{ productKey: 'test-product', month: 11, day: 24, active: true, result: null }],
-    })
-
-    const grant = [...context!.loader.entries()].find(entry => entry.options.id === 'luopan-picks-access')?.fiber
-    if (grant === undefined) throw new Error('the Loader did not mount the role grant')
-    await grant.dispose()
-    expect((await items(app.base, coordinates)).status).toBe(403)
-    expect((await postPickRoute(app.base, PICKS_LIBRARY_PATH, { ...coordinates, action })).status).toBe(403)
-  })
-
-  it('requires the buyer credential and accepts only final buyer sheets', async () => {
-    const app = await boot({ buyerSubmission: true })
-    const receipt = 'buy-20261124'
-    expect((await submitBuyer(app.base, receipt, buyerCsv('待交件的围巾'), TOKEN)).status).toBe(401)
-    const sourcingSheet = '状态,标题,商品链接\n入选,货源围巾,https://example.com/1688/1\n'
-    expect((await submitBuyer(app.base, receipt, sourcingSheet)).status).toBe(400)
-    expect(picksEvents()).toEqual([])
-  })
-
-  it('reuses the dated picks card, retains the newest buyer batch on replay, and accepts a no-picks sheet', async () => {
-    const app = await boot({ buyerSubmission: true, buyerSnapshotCsv: buyerCsv('历史交件的围巾') })
-    const delivery = await deliverPicks(app.base, await importSheet())
-    expect(delivery.status).toBe(200)
-    const cardAddress = {
-      sessionId: 'luopan-picks-2026-11-24', reportId: '1', url: '/?session=luopan-picks-2026-11-24&picks=1',
-    }
-
-    const readBuyer = async () => {
-      const reply = await items(app.base, { sessionId: cardAddress.sessionId, pickId: cardAddress.reportId })
-      expect(reply.status).toBe(200)
-      const body = await reply.json() as PicksItemsReply
-      return { status: body.sources?.buyer, titles: body.items.filter(item => item.origin === 'buyer').map(item => item.title) }
-    }
-    expect(await readBuyer()).toEqual({ status: 'ready', titles: ['历史交件的围巾'] })
-
-    const firstBatchId = 'buy-20261124-1'
-    const firstCsv = buyerCsv('当天提交的围巾')
-    const first = await submitBuyer(app.base, firstBatchId, firstCsv)
-    expect(first.status).toBe(200)
-    await expect(first.json()).resolves.toMatchObject({ ...cardAddress, batchId: firstBatchId, rowCount: 1, duplicate: false })
-    expect(await readBuyer()).toEqual({ status: 'ready', titles: ['当天提交的围巾'] })
-
-    const correctedCsv = buyerCsv('更正后的围巾')
-    const conflict = await submitBuyer(app.base, firstBatchId, correctedCsv)
-    expect(conflict.status).toBe(409)
-    const revision = await submitBuyer(app.base, 'buy-20261124-2', correctedCsv)
-    expect(revision.status).toBe(200)
-    await expect(revision.json()).resolves.toMatchObject({ ...cardAddress, rowCount: 1, duplicate: false })
-    const replay = await submitBuyer(app.base, firstBatchId, firstCsv)
-    expect(replay.status).toBe(200)
-    await expect(replay.json()).resolves.toMatchObject({ ...cardAddress, batchId: firstBatchId, duplicate: true })
-    expect(await readBuyer()).toEqual({ status: 'ready', titles: ['更正后的围巾'] })
-
-    const empty = await submitBuyer(app.base, 'buy-20261124-3', buyerCsvHeader)
-    expect(empty.status).toBe(200)
-    await expect(empty.json()).resolves.toMatchObject({ ...cardAddress, rowCount: 0, duplicate: false })
-    expect(await readBuyer()).toEqual({ status: 'empty', titles: [] })
-    expect(picksEvents()).toHaveLength(1)
-  })
-
-  it('starts and cancels configured Notion polling with the role grant', async () => {
-    const nativeFetch = globalThis.fetch
-    const polls: Array<{ signal: AbortSignal; finish: () => void }> = []
-    const emptyPage = () => Response.json({ results: [], has_more: false, next_cursor: null })
-    let finishing = false
-    const mock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input)
-      if (url.hostname !== 'api.notion.com') return nativeFetch(input, init)
-      if (finishing) return Promise.resolve(emptyPage())
-      const signal = init?.signal
-      if (signal == null) throw new Error('Notion poll did not supply an abort signal')
-      return new Promise<Response>((resolve, reject) => {
-        const abort = () => { reject(new DOMException('Notion poll was aborted', 'AbortError')) }
-        signal.addEventListener('abort', abort, { once: true })
-        polls.push({
-          signal,
-          finish() {
-            signal.removeEventListener('abort', abort)
-            resolve(emptyPage())
-          },
-        })
-      })
-    })
-    try {
-      await boot({ notion: true, picksAccess: 'denied' })
-      const grant = [...context!.loader.entries()].find(entry => entry.options.id === 'luopan-picks-access')
-      if (grant === undefined) throw new Error('the Loader omitted the disabled role grant')
-      expect(polls).toHaveLength(0)
-      await expect(stat(join(root!, 'picks.db'))).rejects.toMatchObject({ code: 'ENOENT' })
-
-      for (const count of [1, 2]) {
-        await grant.update({ disabled: false })
-        await expect.poll(() => polls.length).toBe(count)
-        const disabling = grant.update({ disabled: true })
-        await expect.poll(() => polls.at(-1)?.signal.aborted).toBe(true)
-        await disabling
-        expect(context?.sessions.get(SessionId('luopan-picks-2026-11-24'))).toBeUndefined()
-      }
-    } finally {
-      finishing = true
-      for (const poll of polls) poll.finish()
-      try {
-        await context?.fiber.dispose()
-      } finally {
-        mock.mockRestore()
-      }
-    }
-  })
-
-  it('publishes a dated buyer handoff from the configured Notion table with a role grant', async () => {
-    const nativeFetch = globalThis.fetch
-    const result = (results: object[]) => Response.json({ results, has_more: false, next_cursor: null })
-    const mock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : input)
-      if (url.hostname !== 'api.notion.com') return nativeFetch(input, init)
-      if (url.pathname === '/v1/data_sources/' + NOTION_1688 + '/query') return result([])
-      if (url.pathname === '/v1/data_sources/' + NOTION_BUYER + '/query') {
-        return result([{
-          id: NOTION_PAGE, last_edited_time: '2026-11-29T10:00:00.000Z', properties: {
-            文件名: { title: [{ plain_text: '押注_1124.csv' }] },
-            类型: { select: { name: '押注' } }, 类目: { select: { name: '围巾' } },
-            日期: { date: { start: '2026-11-24' } },
-          },
-        }])
-      }
-      if (url.pathname === '/v1/blocks/' + NOTION_PAGE + '/children') {
-        const csv = '日期,标题,商品页,凭什么会爆\n2026-11-24,当天买手围巾,https://example.com/p?id=123,容易拍\n'
-        return result([{ type: 'code', code: { rich_text: [{ plain_text: csv }] } }])
-      }
-      return new Response(null, { status: 404 })
-    })
-    onTestFinished(() => { mock.mockRestore() })
-    const app = await boot({ notion: true, picksAccess: 'granted' })
-    await expect.poll(picksEvents).toHaveLength(1)
-    const reply = await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })
-    expect(reply.status).toBe(200)
-    await expect(reply.json()).resolves.toMatchObject({
-      card: { source: 'notion', date: '2026-11-24', category: '围巾' },
-      sources: { buyer: 'ready' },
-      items: [{ title: '当天买手围巾', origin: 'buyer', productUrl: 'https://example.com/p?id=123' }],
-    })
+  it('denies picks when a required grant was never mounted', async () => {
+    const app = await boot({ requirePicksAccess: true })
+    expect((await deliverPicks(app.base, 'missing')).status).toBe(403)
+    expect((await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })).status).toBe(403)
   })
 
   it('publishes a pick card into the daily 推荐 Session once per batch and marks updated sheets', async () => {
@@ -821,6 +602,128 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(response.status).toBe(200)
     const reply = await response.json() as { items: Array<{ image: string }> }
     expect(reply.items.map(item => item.image)).toEqual(['', '', ''])
+  })
+
+  it('keeps a tenant selection across dates and backend restarts while another recipient follows independently', async () => {
+    const first = await boot({ storage: true })
+    const store = join(root!, 'storages')
+    const post = (base: string, route: string, body: object) => fetch(base + route, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const today = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    const key = 'product:3851330819125805497'
+    const request = { ...today, key }
+    expect((await deliverPicks(first.base, await importSheet())).status).toBe(200)
+    const duplicate = await Promise.all([
+      post(first.base, PICKS_LIBRARY_PUT_PATH, request),
+      post(first.base, PICKS_LIBRARY_PUT_PATH, request),
+    ])
+    expect(duplicate.map(response => response.status)).toEqual([200, 200])
+    const selected: unknown = await duplicate[0].json()
+    expect(await duplicate[1].json()).toEqual(selected)
+    const firstView = await (await items(first.base, today)).json() as PicksItemsReply
+    expect(firstView.saved).toHaveLength(1)
+    expect(firstView.recommendations).toHaveLength(2)
+    expect(firstView.items).toHaveLength(3)
+    expect((await post(first.base, PICKS_LIBRARY_PUT_PATH, { ...today, key: 'product:missing' })).status).toBe(404)
+    expect((await post(first.base, PICKS_LIBRARY_RESULT_PATH, { ...request, result: 'orders' })).status).toBe(200)
+    await context!.fiber.dispose()
+
+    const reopened = await boot({ storage: true, storageRoot: store })
+    const tomorrow = { sessionId: 'luopan-picks-2026-11-25', pickId: '1' }
+    const nextBatch = await importSheet([PICK_ROWS[1]!], '围巾', undefined, new Date('2026-11-25T02:00:00Z'))
+    expect((await deliverPicks(reopened.base, nextBatch)).status).toBe(200)
+    const reopenedView = await (await items(reopened.base, tomorrow)).json() as PicksItemsReply
+    expect(reopenedView.saved).toMatchObject([{ key, result: 'orders', sources: [{ sessionId: today.sessionId }] }])
+    expect(reopenedView.recommendations?.some(product => product.key === key)).toBe(false)
+    expect((await post(reopened.base, PICKS_LIBRARY_RESULT_PATH, { ...tomorrow, key, result: 'clicks' })).status).toBe(200)
+    const another = await boot({ storage: true })
+    expect((await deliverPicks(another.base, await importSheet())).status).toBe(200)
+    expect(((await (await items(another.base, today)).json()) as PicksItemsReply).saved).toEqual([])
+    expect((await post(another.base, PICKS_LIBRARY_PUT_PATH, request)).status).toBe(200)
+    expect((await post(reopened.base, PICKS_LIBRARY_REMOVE_PATH, { ...tomorrow, key })).status).toBe(200)
+    expect(((await (await items(another.base, today)).json()) as PicksItemsReply).saved).toHaveLength(1)
+  })
+
+  it('opens the published original without incorporating a same-day internal buyer handoff', async () => {
+    const app = await boot()
+    const home = join(root!, 'buyer-test-home')
+    const handoffs = join(home, 'buyer-picks')
+    await mkdir(handoffs, { recursive: true })
+    await writeFile(join(handoffs, '押注_1124.csv'), '日期,标题,商品页,稳或冲,把握%,凭什么会爆\n2026-11-24,试跑专用围巾,https://example.test/1,稳,30%,试跑原因')
+    vi.stubEnv('DSH_HOME', home)
+    try {
+      const coords = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+      expect((await items(app.base, coords)).status).toBe(404)
+      expect(picksEvents()).toEqual([])
+      expect((await deliverPicks(app.base, await importSheet([PICK_ROWS[2]!]))).status).toBe(200)
+      const view = await (await items(app.base, coords)).json() as PicksItemsReply
+      expect(view.recommendations).toEqual([])
+      expect(view.card.total).toBe(1)
+      expect(view.items[0]?.verdict).toBe('需要人看')
+      expect(JSON.stringify(view)).not.toContain('试跑专用围巾')
+      expect(JSON.stringify(picksEvents())).not.toContain('试跑')
+      const session = context!.sessions.get(SessionId(coords.sessionId))!
+      session.append('luopan/picks-published', { ...view.card, pickId: '2', batchId: 'historical-pilot', source: 'pilot-2026' })
+      await context!.sessions.flush(session)
+      expect((await items(app.base, { ...coords, pickId: '2' })).status).toBe(404)
+      expect(((await (await items(app.base, coords)).json()) as PicksItemsReply).latestPickId).toBe('1')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('merges authorized sources by listing and keeps superseded rows in their original report', async () => {
+    const app = await boot({ storage: true })
+    const coords = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
+    const sheet = await importSheet()
+    const db = openPicksDatabaseForWrite(join(root!, 'picks.db'))
+    try {
+      const header = getPickBatch(db, sheet)!
+      const first = listPickItems(db, sheet)[0]!
+      insertPickBatch(db, { ...header, batchId: 'algorithm-first', source: 'algorithm', rowCount: 1 }, [
+        { ...first, reason: '连续三轮在榜' },
+      ])
+    } finally {
+      db.close()
+    }
+    expect((await deliverPicks(app.base, 'algorithm-first')).status).toBe(200)
+    const initial = await (await items(app.base, coords)).json() as PicksItemsReply
+    expect(initial.recommendations).toHaveLength(1)
+    expect((await deliverPicks(app.base, sheet)).status).toBe(200)
+    const combined = await (await items(app.base, coords)).json() as PicksItemsReply
+    expect(combined.latestPickId).toBe('2')
+    expect(combined.recommendations).toHaveLength(2)
+    const firstProduct = combined.recommendations?.find(entry => entry.key === initial.recommendations?.[0]?.key)
+    expect(firstProduct?.firstPublishedAt).toBe(initial.recommendations?.[0]?.firstPublishedAt)
+    expect(firstProduct?.sources.map(source => source.origin)).toEqual(['algorithm', 'import'])
+    const revised = [...PICK_ROWS[0]!]
+    const prior = { ...coords, pickId: '2', key: 'product:3583464131224860917' }
+    const write = (path: string, body: object) => fetch(app.base + path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    })
+    expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(200)
+    revised[12] = '需要人看'
+    expect((await deliverPicks(app.base, await importSheet([revised]))).status).toBe(200)
+    const latest = await (await items(app.base, { ...coords, pickId: '2' })).json() as PicksItemsReply
+    expect(latest.items).toHaveLength(3)
+    expect(latest.recommendations).toHaveLength(1)
+    expect(latest.recommendations?.[0]?.sources.map(source => source.item.verdict)).toEqual(['推荐', '需要人看'])
+    expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(409)
+    expect((await write(PICKS_LIBRARY_RESULT_PATH, { ...prior, result: 'clicks' })).status).toBe(200)
+    expect((await write(PICKS_LIBRARY_REMOVE_PATH, prior)).status).toBe(200)
+    expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(409)
+  })
+
+  it('keeps the latest source revision when the tenant receives an earlier sheet late', async () => {
+    const app = await boot()
+    const earlier = await importSheet([PICK_ROWS[0]!])
+    const replacement = await importSheet([PICK_ROWS[1]!])
+    expect((await deliverPicks(app.base, replacement)).status).toBe(200)
+    expect((await deliverPicks(app.base, earlier)).status).toBe(200)
+    const view = await (await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '2' })).json() as PicksItemsReply
+    expect(view.items[0]?.productId).toBe('3851330819125805497')
+    expect(view.recommendations?.map(product => product.item.productId)).toEqual(['3583464131224860917'])
   })
 
   it('rejects the card-data route behind the connection fence', async () => {

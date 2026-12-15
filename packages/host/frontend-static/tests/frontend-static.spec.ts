@@ -33,7 +33,9 @@ afterEach(async () => {
 async function loadComposition(): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-frontend-static-'))
   const dist = join(root, 'dist')
+  const media = join(root, 'release-media')
   await mkdir(dist)
+  await mkdir(join(media, '2026-12-13', 'welcome'), { recursive: true })
   const distIndex = join(dist, 'index.html')
   await writeFile(distIndex, '<head></head><body>shell</body>')
   await writeFile(join(dist, 'app.js'), 'export {}')
@@ -41,6 +43,13 @@ async function loadComposition(): Promise<Context> {
   await writeFile(join(dist, 'blob.bin'), 'BLOB')
   await writeFile(join(dist, 'manifest.webmanifest'), '{}')
   await writeFile(join(dist, 'icon-192.png'), 'PNG')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'intro.mp4'), '0123456789')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'cover.jpg'), 'JPEG')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'cover.jpeg'), 'JPEG')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'cover.png'), 'PNG')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'cover.webp'), 'WEBP')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'cover.gif'), 'GIF')
+  await writeFile(join(media, '2026-12-13', 'welcome', 'clip.webm'), 'WEBM')
   await mkdir(join(dist, 'empty'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
@@ -59,6 +68,7 @@ async function loadComposition(): Promise<Context> {
     // Forward separators, the spelling a YAML-supplied absolute path uses: the
     // traversal fence only holds once the plugin normalizes it to this platform.
     `    distIndex: '${distIndex.replaceAll('\\', '/')}'`,
+    `    releaseMediaDir: '${media.replaceAll('\\', '/')}'`,
     '',
   ].join('\n'))
 
@@ -142,6 +152,44 @@ describe('real Loader composition', () => {
     })
     // The install icons are images; a launcher must not receive them as octet-stream.
     expect(await request(port, '/icon-192.png')).toMatchObject({ status: 200, type: 'image/png', body: 'PNG' })
+
+    // Release media uses the browser cookie and its own directory; absent media
+    // never falls through to the SPA index.
+    expect((await request(port, '/release-media/2026-12-13/welcome/intro.mp4')).status).toBe(401)
+    const mediaUrl = `http://127.0.0.1:${String(port)}/release-media/2026-12-13/welcome/intro.mp4`
+    const mediaResponse = await fetch(mediaUrl, authenticated())
+    expect([mediaResponse.status, mediaResponse.headers.get('content-type'), mediaResponse.headers.get('accept-ranges')])
+      .toEqual([200, 'video/mp4', 'bytes'])
+    expect(await mediaResponse.text()).toBe('0123456789')
+    const partial = await fetch(mediaUrl, authenticated({ headers: { range: 'bytes=2-5' } }))
+    expect([partial.status, partial.headers.get('content-range'), partial.headers.get('content-length'), await partial.text()])
+      .toEqual([206, 'bytes 2-5/10', '4', '2345'])
+    const suffix = await fetch(mediaUrl, authenticated({ headers: { range: 'bytes=-3' } }))
+    expect([suffix.status, suffix.headers.get('content-range'), await suffix.text()]).toEqual([206, 'bytes 7-9/10', '789'])
+    const unsatisfiable = await fetch(mediaUrl, authenticated({ headers: { range: 'bytes=20-' } }))
+    expect([unsatisfiable.status, unsatisfiable.headers.get('content-range')]).toEqual([416, 'bytes */10'])
+    const mediaHead = await fetch(mediaUrl, authenticated({ method: 'HEAD', headers: { range: 'bytes=0-2' } }))
+    expect([mediaHead.status, mediaHead.headers.get('content-range'), mediaHead.headers.get('content-length'), await mediaHead.text()])
+      .toEqual([206, 'bytes 0-2/10', '3', ''])
+    for (const [filename, type] of [
+      ['cover.jpg', 'image/jpeg'], ['cover.jpeg', 'image/jpeg'], ['cover.png', 'image/png'],
+      ['cover.webp', 'image/webp'], ['cover.gif', 'image/gif'], ['clip.webm', 'video/webm'],
+    ]) {
+      const cover = await fetch(`http://127.0.0.1:${String(port)}/release-media/2026-12-13/welcome/${filename}`, authenticated())
+      expect([cover.status, cover.headers.get('content-type')]).toEqual([200, type])
+    }
+    for (const path of [
+      '/release-media',
+      '/release-media/2026-12-13/welcome/missing.mp4',
+      '/release-media/2026-12-13/welcome/cover.svg',
+      '/release-media/2026-02-30/welcome/intro.mp4',
+      '/release-media/2026-12-13/../intro/intro.mp4',
+      '/release-media/2026-12-13/welcome/intro.mp4%3Asecret',
+      '/release-media/2026-12-13/../welcome/intro.mp4',
+      '/release-media/v1%2F..%2Fwelcome/intro.mp4',
+    ]) {
+      expect(await request(port, path, authenticated())).toEqual({ status: 404, type: null, cacheControl: null, body: '' })
+    }
     expect(await request(port, '/app.js', { method: 'HEAD' })).toEqual({
       status: 200,
       type: 'text/javascript; charset=utf-8',

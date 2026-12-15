@@ -8,7 +8,7 @@ Search the library and comparable UI for the intended meaning and supported vari
 
 Draw only when existing artwork cannot express the meaning or the user requests a distinct design. Before drawing, explain the closest alternatives and the unmet meaning or requested design difference. New glyphs require designer approval before landing; requested drafts can be prepared locally. Do not redraw a shared glyph to fix one consumer.
 
-The [primitives icon contract](../../../../packages/client/ui-primitives/README.md#controls-and-icons) and icon source own available variants, stroke scaling and menu sizes; [official artwork](../../dsh-official-plugin-artwork/SKILL.md) owns package artwork.
+The [primitives icon contract](../../../../packages/client/ui-primitives/README.md#controls-and-icons) and icon source own available variants, stroke scaling and menu sizes. Package icons use [plugin display metadata](../../../../docs/cookbook/adding-a-package.md#plugin-display-metadata); optional bundle previews follow the [feature preview cookbook](../../../../docs/cookbook/adding-a-plugin-preview.md).
 
 ## System style
 
@@ -51,7 +51,7 @@ Every right-sidebar tab needs a meaningful icon. [Alignment](alignment.md) owns 
 
 ## Icon controls and interaction
 
-Use the shared Tooltip for unclear icon-only actions and HoverCard for informational content requiring hover or selection; prefer these primitives over ad-hoc `title` attributes. Preserve accessible labels and focus. [Responsive UI](../../dsh-responsive-ui/SKILL.md) owns mobile tooltips and label collapse.
+Use the shared Tooltip for unclear icon-only actions and HoverCard for informational content requiring hover or selection; prefer these primitives over ad-hoc `title` attributes. Preserve accessible labels and focus. Follow the [responsive and touch rules](../SKILL.md#responsive-and-touch-behavior) for mobile tooltips and label collapse.
 
 ## Verification and handoff
 

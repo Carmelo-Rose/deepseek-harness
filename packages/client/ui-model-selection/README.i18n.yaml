@@ -20,6 +20,9 @@
 /deepseek-ai-dsh-client-ui-model-selection/use-this-package/model-and-effort:
   en: 76d41afecae0735b
   zh: bba67e14784e11af
+/deepseek-ai-dsh-client-ui-model-selection/use-this-package/managed-model-selection:
+  en: 6aa8a680c8cfa846
+  zh: 61c99c7de450098e
 /deepseek-ai-dsh-client-ui-model-selection/use-this-package/model-label-extensions:
   en: 8da3af8ae98adbb3
   zh: b411b32d6b2b9e04
@@ -30,8 +33,8 @@
   en: 80fc237fa5c829f7
   zh: ecff5c8526f45996
 /deepseek-ai-dsh-client-ui-model-selection/understand-the-implementation:
-  en: c1d14a925c92950f
-  zh: f80f8169bc283c60
+  en: 8afa108a4a9df6d7
+  zh: 220a24b91c0b5c40
 /deepseek-ai-dsh-client-ui-model-selection/further-exploration:
   en: 14acd4692e923480
   zh: ff89aed852aa0da8

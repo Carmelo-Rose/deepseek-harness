@@ -38,11 +38,51 @@ export interface RemakeDraft {
   readonly materials: readonly DraftMaterial[]
   readonly pendingImages: readonly PendingImage[]
   readonly problem?: MaterialProblem
+  readonly submitting?: boolean | undefined
+  readonly submitError?: string | undefined
 }
 
 const empty: RemakeDraft = { active: false, mode: null, materials: [], pendingImages: [] }
 const acceptedVideo = /\.(mp4|mov|webm)$/iu
 const acceptedImage = /\.(jpe?g|png|webp|avif)$/iu
+const acceptedVideoMime = new Set(['video/mp4', 'video/quicktime', 'video/webm'])
+const acceptedImageMime = new Map<string, string>([
+  ['image/jpeg', 'image/jpeg'],
+  ['image/jpg', 'image/jpeg'],
+  ['image/png', 'image/png'],
+  ['image/webp', 'image/webp'],
+  ['image/avif', 'image/avif'],
+])
+
+function isAcceptedVideo(file: File): boolean {
+  return file.size > 0 && (acceptedVideo.test(file.name) || acceptedVideoMime.has(file.type.toLowerCase()))
+}
+
+function isAcceptedImage(file: File): boolean {
+  return file.size > 0 && (acceptedImage.test(file.name) || acceptedImageMime.has(file.type.toLowerCase()))
+}
+
+/** Material slots used by the selected remake type, in upload order.
+ * @param mode - the selected remake type.
+ * @returns the slots that require at least one file.
+ */
+export function remakeRoles(mode: RemakeMode): readonly RemakeRole[] {
+  return mode === 'both' ? ['source', 'product', 'person'] : ['source', mode]
+}
+
+/** Check the incoming files in one role before adding them to the draft.
+ * @param role - the material slot receiving the files.
+ * @param files - new files for the slot.
+ * @param retained - how many other files the editor will keep.
+ * @returns the first local validation failure, or undefined.
+ */
+export function remakeFileProblem(role: RemakeRole, files: readonly File[], retained: number): MaterialProblem | undefined {
+  if (role === 'source' && files.length > 1) return 'oneVideo'
+  const accept = role === 'source' ? isAcceptedVideo : isAcceptedImage
+  if (files.some(file => !accept(file))) return role === 'source' ? 'videoType' : 'imageType'
+  if (files.length + retained > 16) return 'tooManyFiles'
+  return undefined
+}
 
 interface ParkedDraft {
   readonly document: DraftSnapshot
@@ -58,6 +98,11 @@ interface RemakeDraftController {
   readonly assignImage: (id: string, role: 'product' | 'person') => void
   readonly removePendingImage: (id: string) => void
   readonly moveImage: (id: DraftAttachmentId) => void
+  readonly swapImages: () => void
+  readonly clearAll: () => void
+  readonly getNotes: () => string
+  readonly setNotes: (text: string) => void
+  readonly submit: (notes: string) => Promise<SubmitOutcome>
   readonly openRemake: (onReturn: () => void) => boolean
   readonly backToGeneration: () => void
   readonly exit: () => void
@@ -71,7 +116,12 @@ interface RemakeDraftController {
  * @param t - locale for the composer Send outcome.
  * @returns the observable draft, its edit actions, and their scope disposer.
  */
-export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: TranslateNS<'videoRemake'>): RemakeDraftController {
+export function createRemakeDraft(
+  ctx: Context,
+  binding: SessionBinding,
+  t: TranslateNS<'videoRemake'>,
+  onSubmittedMaterials?: (materials: readonly DraftMaterial[]) => void,
+): RemakeDraftController {
   const { sessionId, session } = binding
   const conversation = ctx.conversation
   const focus = conversation.toolFocus.storeFor(sessionId)
@@ -82,6 +132,7 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
   let remakeDraft: ParkedDraft | undefined
   let returnToGeneration: (() => void) | undefined
   let submitted = false
+  let submitController: AbortController | undefined
   const classifications = new Map<string, AbortController>()
   const isCurrent = (): boolean => ctx.sessions.binding(sessionId) === binding
   const isEditable = (): boolean => input.state.getSnapshot().phase === 'plain'
@@ -140,9 +191,9 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     }
     const current = state.getSnapshot()
     if (mode !== current.mode) attempt = undefined
-    const removePeople = mode === 'product' && current.mode === 'both'
-    if (removePeople) remove(current.materials.filter(item => item.role === 'person'))
-    const materials = removePeople ? current.materials.filter(item => item.role !== 'person') : current.materials
+    const excludedRole = mode === 'product' ? 'person' : mode === 'person' ? 'product' : undefined
+    if (excludedRole !== undefined) remove(current.materials.filter(item => item.role === excludedRole))
+    const materials = current.materials.filter(item => item.role !== excludedRole)
     if (mode !== current.mode) {
       for (const controller of classifications.values()) controller.abort()
       classifications.clear()
@@ -153,19 +204,12 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
   }
   const replace = (role: RemakeRole, files: readonly File[]): boolean => {
     const current = state.getSnapshot()
-    if (focus.getSnapshot() !== remakeTool || current.mode === null || input.state.getSnapshot().phase !== 'plain') return false
-    const accepted = role === 'source' ? acceptedVideo : acceptedImage
+    if (focus.getSnapshot() !== remakeTool || current.mode === null || input.state.getSnapshot().phase !== 'plain'
+      || (role === 'product' && current.mode === 'person') || (role === 'person' && current.mode === 'product')) return false
     const retained = current.materials.filter(item => item.role !== role)
-    if (role === 'source' && files.length > 1) {
-      state.set({ ...current, problem: 'oneVideo' })
-      return false
-    }
-    if (files.some(file => file.size === 0 || !accepted.test(file.name))) {
-      state.set({ ...current, problem: role === 'source' ? 'videoType' : 'imageType' })
-      return false
-    }
-    if (files.length + retained.length > 16) {
-      state.set({ ...current, problem: 'tooManyFiles' })
+    const problem = remakeFileProblem(role, files, retained.length)
+    if (problem !== undefined) {
+      state.set({ ...current, problem })
       return false
     }
     const added = conversation.createDrafts(sessionId, files, { upload: 'manual', kind: 'file' })
@@ -193,7 +237,7 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
   const assignImage = (id: string, role: 'product' | 'person'): void => {
     const current = state.getSnapshot()
     const item = current.pendingImages.find(candidate => candidate.id === id)
-    if (item === undefined || (role === 'person' && current.mode !== 'both')) return
+    if (item === undefined || (role === 'person' && current.mode === 'product') || (role === 'product' && current.mode === 'person')) return
     const files = current.materials.filter(material => material.role === role).map(material => material.file)
     if (replace(role, [...files, item.file])) removePendingImage(id)
     else state.set({ ...state.getSnapshot(), pendingImages: state.getSnapshot().pendingImages.map(candidate => candidate.id === id
@@ -208,8 +252,9 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     state.set({ ...current, pendingImages: current.pendingImages.map(candidate => candidate.id === id
       ? { ...candidate, status: 'classifying' } : candidate) })
     const extension = item.file.name.toLowerCase().split('.').pop()
-    const mediaType = extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg'
-      : extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/avif'
+    const mediaType = acceptedImageMime.get(item.file.type.toLowerCase())
+      ?? (extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg'
+        : extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/avif')
     void fetch('api/remake-image-classification', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': mediaType, 'x-dsh-session-id': sessionId }, body: item.file, signal: controller.signal,
     }).then(async (response) => {
@@ -231,7 +276,7 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
   const addImages = (files: readonly File[]): void => {
     const current = state.getSnapshot()
     if (!current.active || !isEditable() || files.length === 0) return
-    if (files.some(file => file.size === 0 || !acceptedImage.test(file.name))) {
+    if (files.some(file => !isAcceptedImage(file))) {
       state.set({ ...current, problem: 'imageType' })
       return
     }
@@ -240,48 +285,125 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
       return
     }
     const added: PendingImage[] = files.map(file => ({ id: randomUUID(), file, status: 'failed' }))
-    state.set({ ...current, pendingImages: [...current.pendingImages, ...added] })
+    state.set({
+      active: current.active,
+      mode: current.mode,
+      materials: current.materials,
+      pendingImages: [...current.pendingImages, ...added],
+      ...(current.submitting ? { submitting: true } : {}),
+    })
     for (const item of added) {
-      if (current.mode === 'product') assignImage(item.id, 'product')
+      if (current.mode === 'product' || current.mode === 'person') assignImage(item.id, current.mode)
       else retryImage(item.id)
     }
   }
   const moveImage = (id: DraftAttachmentId): void => {
     const current = state.getSnapshot()
-    if (!current.active || current.mode !== 'both' || !isEditable()) return
+    if (!current.active || current.mode !== 'both' || !isEditable() || current.submitting) return
     const item = current.materials.find(material => material.id === id)
     if (item === undefined || item.role === 'source') return
     const target = item.role === 'person' ? 'product' : 'person'
     attempt = undefined
-    state.set({ ...current, materials: current.materials.map(material => material.id === id ? { ...material, role: target } : material) })
+    state.set({
+      active: current.active,
+      mode: current.mode,
+      pendingImages: current.pendingImages,
+      materials: current.materials.map(material => material.id === id ? { ...material, role: target } : material),
+    })
+  }
+  const swapImages = (): void => {
+    const current = state.getSnapshot()
+    if (!current.active || current.mode !== 'both' || !isEditable() || current.submitting) return
+    if (!current.materials.some(item => item.role === 'product' || item.role === 'person')) return
+    attempt = undefined
+    state.set({
+      active: current.active,
+      mode: current.mode,
+      pendingImages: current.pendingImages,
+      materials: current.materials.map((material) => {
+        if (material.role === 'product') return { ...material, role: 'person' }
+        if (material.role === 'person') return { ...material, role: 'product' }
+        return material
+      }),
+    })
+  }
+  const clearAll = (): void => {
+    const current = state.getSnapshot()
+    if (!current.active || !isEditable() || current.submitting) return
+    for (const controller of classifications.values()) controller.abort()
+    classifications.clear()
+    remove(current.materials)
+    attempt = undefined
+    state.set({
+      active: true,
+      mode: current.mode,
+      materials: [],
+      pendingImages: [],
+    })
+  }
+  const getNotes = (): string => input.state.getSnapshot().draft
+  const setNotes = (text: string): void => {
+    if (isCurrent() && isEditable() && !state.getSnapshot().submitting) input.setDraft(text)
   }
 
-  const dispatch = async (request: ComposerSubmitRequest): Promise<SubmitOutcome | null> => {
-    const active = focus.getSnapshot() === remakeTool
-    if (request.composerFocus?.id !== remakeTool) return null
-    if (!active || ctx.sessions.binding(sessionId) !== binding) return { kind: 'error', text: t('notAvailable') }
+  const runSubmit = async (
+    attachmentIds: readonly DraftAttachmentId[],
+    rawNotes: string,
+    signal: AbortSignal,
+  ): Promise<SubmitOutcome> => {
+    if (focus.getSnapshot() !== remakeTool || !isCurrent()) return { kind: 'error', text: t('notAvailable') }
     const { mode, materials, pendingImages } = state.getSnapshot()
     if (mode === null) return { kind: 'error', text: t('selectMode') }
     if (pendingImages.length > 0) return { kind: 'error', text: t('chooseImageRole') }
-    if (request.attachmentIds.some(id => !materials.some(item => item.id === id))) {
+    if (attachmentIds.some(id => !materials.some(item => item.id === id))) {
       return { kind: 'error', text: t('looseFiles') }
     }
-    const chosen = materials.filter(item => request.attachmentIds.includes(item.id))
-    const roles: readonly RemakeRole[] = mode === 'both' ? ['source', 'product', 'person'] : ['source', 'product']
+    const chosen = materials.filter(item => attachmentIds.includes(item.id))
+    const roles = remakeRoles(mode)
     if (roles.some(role => !chosen.some(item => item.role === role))) return { kind: 'error', text: t('missingFiles') }
     const files = roles.flatMap(role => chosen.filter(item => item.role === role))
-    const notes = request.draftText.trim()
+    const notes = rawNotes.trim()
     if (notes.length > 4000) return { kind: 'error', text: t('notesTooLong') }
     if (attempt?.notes !== notes) attempt = { id: randomUUID(), notes }
     try {
-      await submitRemake(sessionId, { jobId: attempt.id, mode, notes, files }, request.signal)
+      await submitRemake(sessionId, { jobId: attempt.id, mode, notes, files }, signal)
     } catch {
       return { kind: 'error', text: t('failed') }
     }
-    if (request.signal.aborted) return { kind: 'error', text: t('notAvailable') }
+    if (signal.aborted) return { kind: 'error', text: t('notAvailable') }
+    onSubmittedMaterials?.(files)
+    input.setDraft('')
     submitted = true
     if (focus.getSnapshot() === remakeTool) conversation.toolFocus.set(sessionId, null)
     return { kind: 'success' }
+  }
+
+  const submit = async (notes: string): Promise<SubmitOutcome> => {
+    const current = state.getSnapshot()
+    if (current.submitting) return { kind: 'error', text: t('failed') }
+    const controller = new AbortController()
+    submitController?.abort()
+    submitController = controller
+    const { submitError: _cleared, ...base } = current
+    state.set({ ...base, submitting: true })
+    try {
+      const outcome = await runSubmit(input.state.getSnapshot().attachmentIds, notes, controller.signal)
+      const latest = state.getSnapshot()
+      const { submitError: _prevError, ...nextBase } = latest
+      if (outcome.kind === 'error') {
+        state.set({ ...nextBase, submitting: false, submitError: outcome.text })
+      } else {
+        state.set({ ...nextBase, submitting: false })
+      }
+      return outcome
+    } finally {
+      if (submitController === controller) submitController = undefined
+    }
+  }
+
+  const dispatch = async (request: ComposerSubmitRequest): Promise<SubmitOutcome | null> => {
+    if (request.composerFocus?.id !== remakeTool) return null
+    return runSubmit(request.attachmentIds, request.draftText, request.signal)
   }
 
   const unregister = conversation.registerSubmitInterceptor(sessionId, dispatch)
@@ -303,6 +425,8 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     queueMicrotask(restoreGeneration)
   })
   const dispose = (): void => {
+    submitController?.abort()
+    submitController = undefined
     for (const controller of classifications.values()) controller.abort()
     classifications.clear()
     if (focus.getSnapshot() === remakeTool) conversation.toolFocus.set(sessionId, null)
@@ -316,5 +440,5 @@ export function createRemakeDraft(ctx: Context, binding: SessionBinding, t: Tran
     remakeDraft = undefined
   }
   return { state, select, openRemake, replace, addImages, retryImage, assignImage, removePendingImage, moveImage,
-    backToGeneration, exit, setPlaceholder, dispose }
+    swapImages, clearAll, getNotes, setNotes, submit, backToGeneration, exit, setPlaceholder, dispose }
 }

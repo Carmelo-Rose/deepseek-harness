@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
-  IconImageOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconUserOutlineRegular,
-  IconVideoGenerateOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip, Tooltip, useObjectUrl,
+  IconImageOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
+  IconUserOutlineRegular, IconVideoGenerateOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
+  Tooltip, useObjectUrl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -36,15 +37,16 @@ export interface RemakeAttachmentActions {
 
 function topModes(t: PropsLocale<'videoRemake'>['t'], generationLabel: string): readonly MenuEntry[] {
   return [
-    { id: 'generation', label: generationLabel, icon: <span className={css.choiceIcon}><IconVideoGenerateOutlineRegular size={16} /></span> },
-    { id: 'remake', label: t('title'), icon: <span className={css.choiceIcon}><IconRefreshOutlineRegular size={16} /></span> },
+    { id: 'generation', label: generationLabel, icon: <IconVideoGenerateOutlineRegular size={14} /> },
+    { id: 'remake', label: t('title'), icon: <IconRefreshOutlineRegular size={14} /> },
   ]
 }
 
 function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
   return [
-    { id: 'product', label: t('product'), icon: <span className={css.choiceIcon}><IconImageOutlineRegular size={16} /></span> },
-    { id: 'both', label: t('both'), icon: <span className={css.choiceIcon}><IconUserOutlineRegular size={16} /></span> },
+    { id: 'product', label: t('product'), icon: <IconImageOutlineRegular size={14} /> },
+    { id: 'person', label: t('person'), icon: <IconUserOutlineRegular size={14} /> },
+    { id: 'both', label: t('both'), icon: <IconUserOutlineRegular size={14} /> },
   ]
 }
 
@@ -55,7 +57,7 @@ function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
 export function VideoRemakeMenu({ label, expanded, onToggle, onClose, onReturn, openRemake, t }:
   PropsRuntime<'conversation.video-generation.identity'> & PropsLocale<'videoRemake'>
   & InjectFace<{ openRemake: Draft['openRemake'] }> & { matched: true }) {
-  return <Menu open={expanded} onClose={onClose} portal side="top" listClassName={css.menu}
+  return <Menu open={expanded} onClose={onClose} portal side="top" compact listClassName={css.menu}
     selectedId="generation" items={topModes(t, label)} autoFocus
     onSelect={(id) => {
       if (id === 'generation' || (id === 'remake' && openRemake(onReturn))) onClose()
@@ -80,7 +82,7 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exi
   if (!draft.active || draft.mode === null) return null
   const mode = draft.mode
   return <ModeChip focused>
-    <Menu open={open === 'mode' && !busy} onClose={() => { setOpen(null) }} portal side="top" listClassName={css.menu}
+    <Menu open={open === 'mode' && !busy} onClose={() => { setOpen(null) }} portal side="top" compact listClassName={css.menu}
       selectedId="remake" items={topModes(t, t('generation'))} autoFocus
       onSelect={(id) => {
         setOpen(null)
@@ -91,14 +93,14 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exi
         onClick={() => { setOpen(current => current === 'mode' ? null : 'mode') }}>
         <span className={css.chipLabel}>{t('title')}</span>
       </ModeChip.Segment>} />
-    <Menu open={open === 'submode' && !busy} onClose={() => { setOpen(null) }} portal side="top" listClassName={css.menu}
+    <Menu open={open === 'submode' && !busy} onClose={() => { setOpen(null) }} portal side="top" compact listClassName={css.menu}
       selectedId={mode} items={remakeModes(t)} autoFocus
       onSelect={(id) => {
-        if ((id === 'product' || id === 'both') && select(id)) setOpen(null)
+        if ((id === 'product' || id === 'person' || id === 'both') && select(id)) setOpen(null)
       }}
       anchor={<ModeChip.Segment kind="param" label={t(mode)} expanded={open === 'submode' && !busy} disabled={busy}
         onClick={() => { setOpen(current => current === 'submode' ? null : 'submode') }}>
-        <span className={css.submodeLabel}>{t(mode === 'both' ? 'bothShort' : 'product')}</span>
+        <span className={css.submodeLabel}>{t(mode === 'both' ? 'bothShort' : mode)}</span>
       </ModeChip.Segment>} />
     <ModeChip.Exit label={t('close')} onClick={() => { setOpen(null); exit() }} />
   </ModeChip>
@@ -121,9 +123,11 @@ export function RemakeAttachments({
   useEffect(() => {
     const card = materials.current?.closest<HTMLElement>('[data-composer-card]')
     if (card === null || card === undefined) return
+    const isVideoFile = (file: File): boolean => /\.(mp4|mov|webm)$/iu.test(file.name)
+      || ['video/mp4', 'video/quicktime', 'video/webm'].includes(file.type.toLowerCase())
     const addFiles = (files: readonly File[]): void => {
-      const videos = files.filter(file => /\.(mp4|mov|webm)$/iu.test(file.name))
-      const images = files.filter(file => !/\.(mp4|mov|webm)$/iu.test(file.name))
+      const videos = files.filter(isVideoFile)
+      const images = files.filter(file => !isVideoFile(file))
       if (videos.length > 0) replace('source', videos)
       if (images.length > 0) addImages(images)
     }
@@ -164,19 +168,71 @@ export function RemakeAttachments({
     {draft.mode !== null && <div ref={materials} className={css.materials} data-composer-file-drop>
       <div className={css.materialGrid} data-remake-materials data-both={draft.mode === 'both' || undefined}
         role="group" aria-label={t('materials')}>
-        <MaterialTile role="source" files={visible.filter(item => item.role === 'source')} {...{ replace, busy, t }} />
-        <MaterialTile role="product" files={visible.filter(item => item.role === 'product')} {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />
-        {draft.mode === 'both' && <MaterialTile role="person" files={visible.filter(item => item.role === 'person')} {...{ replace, moveImage, busy, t }} />}
+        <MaterialTile role="source" files={visible.filter(item => item.role === 'source')}
+          {...{ replace, busy, t }} />
+        {draft.mode !== 'person' && <MaterialTile role="product" files={visible.filter(item => item.role === 'product')}
+          {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />}
+        {draft.mode !== 'product' && <MaterialTile role="person" files={visible.filter(item => item.role === 'person')}
+          {...{ replace, busy, t }} {...draft.mode === 'both' && { moveImage }} />}
       </div>
-      {pendingImages.map(item => <div key={item.id} className={css.dropChoice} role={item.status === 'failed' ? 'alert' : 'status'}>
-        <span>{item.file.name}: {t(item.status === 'failed' ? 'classificationFailed' : 'classifying')}</span>
-        {item.status === 'failed' && <>
-          <button type="button" disabled={busy} onClick={() => { retryImage(item.id) }}>{t('retryClassification')}</button>
-          {(['product', ...(draft.mode === 'both' ? ['person' as const] : [])] as const).map(role => <button key={role} type="button" disabled={busy}
-            onClick={() => { assignImage(item.id, role) }}>{t(materialLabels[role])}</button>)}
-        </>}
-        <button type="button" disabled={busy} onClick={() => { removePendingImage(item.id) }}>{t('cancelDrop')}</button>
-      </div>)}
+      {pendingImages.length > 0 && (
+        <div className={css.pendingList}>
+          {pendingImages.map((item) => {
+            const roles = draft.mode === 'both'
+              ? (['product', 'person'] as const)
+              : ([draft.mode === 'person' ? 'person' : 'product'] as const)
+            return (
+              <div
+                key={item.id}
+                className={css.pendingPill}
+                data-status={item.status}
+                role={item.status === 'failed' ? 'alert' : 'status'}
+              >
+                <span className={css.pendingThumb} aria-hidden>
+                  <MaterialThumb file={item.file} />
+                </span>
+                {item.status === 'classifying' && <span className={css.pendingDot} aria-hidden />}
+                <span className={css.pendingText} title={item.file.name}>
+                  {t(item.status === 'failed' ? 'classificationFailed' : 'classifying')}
+                </span>
+                {item.status === 'failed' && (
+                  <span className={css.pendingActions}>
+                    {roles.map(role => (
+                      <button
+                        key={role}
+                        type="button"
+                        className={css.pendingRoleBtn}
+                        disabled={busy}
+                        onClick={() => { assignImage(item.id, role) }}
+                      >
+                        {t(materialLabels[role])}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={css.pendingRetryBtn}
+                      disabled={busy}
+                      aria-label={t('retryClassification')}
+                      onClick={() => { retryImage(item.id) }}
+                    >
+                      {t('retryShort')}
+                    </button>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className={css.pendingCancel}
+                  disabled={busy}
+                  aria-label={t('cancelDrop')}
+                  onClick={() => { removePendingImage(item.id) }}
+                >
+                  <IconCloseOutlineRegular size={12} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      )}
       {draft.problem !== undefined && <p role="alert" className={css.feedback}>{t(draft.problem)}</p>}
     </div>}
     {loose.length > 0 && renderFactorySlot('conversation.attachments.rail', {
@@ -199,13 +255,17 @@ function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<
 }) {
   const input = useRef<HTMLInputElement>(null)
   const pick = useRef<HTMLButtonElement>(null)
+
   const label = t(materialLabels[role])
   const Icon = materialIcons[role]
   const selected = files[0]?.file
-  const description = selected === undefined ? t('add') : files.length > 1
-    ? t('fileCount', { name: selected.name, n: files.length - 1 }) : selected.name
   const tooltip = files.map(item => item.file.name).join(', ')
-  return <div className={css.tile} data-remake-role={role} data-selected={selected !== undefined || undefined}>
+
+  return <div
+    className={css.tile}
+    data-remake-role={role}
+    data-selected={selected !== undefined || undefined}
+  >
     <input ref={input} hidden type="file" aria-label={label} accept={role === 'source' ? '.mp4,.mov,.webm' : imageAccept}
       multiple={role !== 'source'} disabled={busy} onChange={(event) => {
         const picked = Array.from(event.currentTarget.files ?? [])
@@ -213,13 +273,22 @@ function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<
         event.currentTarget.value = ''
       }} />
     <button ref={pick} type="button" className={css.pick} disabled={busy} aria-label={label}
-      title={selected === undefined ? undefined : tooltip} onClick={() => { input.current?.click() }}>
+      title={selected === undefined ? undefined : tooltip} onClick={() => {
+        input.current?.click()
+      }}>
       <span className={css.preview} aria-hidden>
-        {role === 'source' || selected === undefined ? <Icon size={15} /> : <MaterialThumb file={selected} />}
+        {selected === undefined
+          ? <Icon size={16} />
+          : role === 'source'
+            ? <MaterialVideoThumb file={selected} />
+            : <MaterialThumb file={selected} />}
       </span>
-      <span className={css.tileText}>
-        <span>{label}</span><span className={css.fileName}>{description}</span>
-      </span>
+      <span className={css.slotLabel}>{label}</span>
+      {files.length > 1 && selected !== undefined && (
+        <span className={css.slotCount} aria-label={t('fileCount', { name: selected.name, n: files.length - 1 })}>
+          {files.length}
+        </span>
+      )}
       {selected === undefined && <IconPlusOutlineRegular className={css.addIcon} size={13} aria-hidden />}
     </button>
     {selected !== undefined && role !== 'source' && moveImage !== undefined && <Tooltip label={t(role === 'person' ? 'moveToProduct' : 'moveToPerson')} portal side="top">
@@ -243,5 +312,12 @@ function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<
 
 function MaterialThumb({ file }: { readonly file: File }) {
   const url = useObjectUrl(file)
-  return url === undefined ? <IconImageOutlineRegular size={15} /> : <img src={url} alt="" />
+  return url === undefined ? <IconImageOutlineRegular size={16} /> : <img src={url} alt="" />
+}
+
+function MaterialVideoThumb({ file }: { readonly file: File }) {
+  const url = useObjectUrl(file)
+  return url === undefined
+    ? <IconVideoPromptOutlineRegular size={16} />
+    : <video src={url} muted playsInline preload="metadata" />
 }

@@ -35,11 +35,11 @@ When a before/after comparison is needed, preserve the actual starting implement
 
 Before handoff, review or push, check only new cumulative interactions, missing required checks and invalidated evidence; do not repeat completed verification at each stage. Report results and material gaps accurately. Do not claim full coverage or visual acceptance when required scenes or checks are missing.
 
-These effort levels change only the additional design-review procedure. Existing [client test requirements](../../../packages/client/AGENTS.md), [GUI PR GIF requirements](../record-browser-gif/SKILL.md#every-gui-pull-request-includes-a-gif), and [designer/product approval](#design-review-escalation) still apply, including to local changes when their original triggers are met.
+These effort levels change only the additional design-review procedure. Existing [client test requirements](../../../packages/client/AGENTS.md), [designer/product approval](#design-review-escalation) still apply, including to local changes when their original triggers are met. Create or attach a GUI demo GIF only when the user explicitly requests one.
 
 ## Select the rule owners
 
-For layout changes, read the alignment and spacing references. Read the icon reference when selecting, drawing or reviewing artwork, or when adding, changing or reviewing icon buttons, icon-only actions or informational icons, including reuse without artwork changes. Other tasks use the relevant sections below. Do not load all references by default. Existing responsive and official-artwork skills retain their scopes; numeric scales stay with their implementation owners.
+For layout changes, read the alignment and spacing references. Read the icon reference when selecting, drawing or reviewing artwork, or when adding, changing or reviewing icon buttons, icon-only actions or informational icons, including reuse without artwork changes. Other tasks use the relevant sections below. Do not load all references by default. Follow the [artwork rules](../../../packages/preset/agent-preset/skills/dsh-doc/references/artwork.md) for official plugin icons; numeric scales stay with their implementation owners.
 
 | Decision needed before implementation | Section or reference |
 |---|---|
@@ -48,11 +48,19 @@ For layout changes, read the alignment and spacing references. Read the icon ref
 | Interface icon selection and artwork; icon buttons and icon-only actions, tooltips, informational hover content, accessible labels and focus | [Icons](references/icons.md) |
 | Color, typography and existing treatments | [Visual foundation](#visual-foundation); [Web styling](../../../docs/web-styling.md) owns tokens/materials |
 | Component geometry, nested contours and state fills | [Geometry decisions](#component-geometry); [radius standard](../../../docs/ui-radius.md) owns values and exceptions |
-| Feedback lifetime, loading, overlays, scrolling and platform clearance | [Interaction and feedback](#interaction-and-feedback); [error handling](../dsh-error-handling/SKILL.md) owns failure guarantees |
-| Responsive layout rules, mobile-specific interactions, and truncation/ellipsis rules for components like text and buttons | [Responsive UI](../dsh-responsive-ui/SKILL.md) |
-| Official plugin artwork and feature previews | [Official artwork](../dsh-official-plugin-artwork/SKILL.md) |
+| Feedback lifetime, loading, overlays, scrolling and platform clearance | [Interaction and feedback](#interaction-and-feedback) |
+| Responsive layout rules, mobile-specific interactions, focus, and truncation | [Responsive and touch behavior](#responsive-and-touch-behavior) |
+| Package icon metadata and optional bundle feature previews | [Package display metadata](../../../docs/cookbook/adding-a-package.md#plugin-display-metadata); [feature preview cookbook](../../../docs/cookbook/adding-a-plugin-preview.md) |
 | Copy, locale ownership and component semantics | [Prose standard](../dsh-prose-standard/SKILL.md), [locale ownership](../../notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.md), [primitives catalog](../../../packages/client/ui-primitives/README.md#component-catalog) |
 | Density, information hierarchy, combined control states and component choice | [Principle reference](../../../docs/ui-design-review-cases.md#density) sections 3–6 |
+
+## Responsive and touch behavior
+
+- Use 390 CSS px as the primary minimum viewport; prevent unintended overlap, clipping, page-wide horizontal scrolling, and inaccessible primary actions. Narrower layouts may relax. Reclaim space or wrap before truncating or reducing controls to icons. Do not hide overflow by clipping the page, shrinking all text, or reducing hit targets.
+- Truncate only when the full content remains available elsewhere or on demand. Let titles wrap naturally when needed, and do not truncate errors or other essential information.
+- Use CSS media features such as `(pointer: coarse)` and `(hover: hover)` for layout and input behavior; never branch on a parsed user agent. Keep actions reachable without hover, including by keyboard, and prevent touch taps from leaving hover-only styling behind.
+- Preserve keyboard and pointer focus when layout changes. Avoid remounting a control just to change its layout; if the focused control becomes unavailable, move focus to a suitable visible control without opening the mobile keyboard. Do not open that keyboard automatically unless the interaction calls for it.
+- Explanatory tooltips must work by tap on touch devices; omit auxiliary label or shortcut tooltips there. When visible labels collapse, preserve accessible names. Text fields under coarse pointers use at least a 16px font to avoid iOS focus zoom.
 
 ## Reuse before adding
 
@@ -83,7 +91,7 @@ Compare related controls, including small selection controls, at actual size in 
 
 ### Feedback surfaces
 
-Follow [error handling](../dsh-error-handling/SKILL.md#localized-actionable-visible-reports). Choose feedback by message lifetime:
+Localize failure reports through the receiving application's locale mechanism. Name the affected operation and safe next action, keep existing data visible after a failed operation, and state uncertain outcomes plainly; do not promise rollback or safe retry without guarantees. Choose feedback by message lifetime:
 
 - Transient success/failure uses the app-wide Toast, with state and rendering in a host that survives the reporting panel/tab, such as a `shell.overlay` entry. A deletion may close its source panel; a Toast owned by that panel would disappear with it. Do not toast pending states.
 - Failed operations retain visible data; failed deletion keeps the row.

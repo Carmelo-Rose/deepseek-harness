@@ -4,6 +4,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { TypertRemoteContribution, TypertRemoteNamespace } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-product-pipeline/types'
 import type {
@@ -11,6 +12,7 @@ import type {
   ProductTemplateUsage,
 } from '@deepseek-ai/dsh-product-pipeline/types'
 import type {} from '@deepseek-ai/dsh-product-pipeline/remote'
+import type { ProductReleaseExperience, ProductPipelineReleaseRequest, ReleaseExperience } from './release-experience.ts'
 import {
   ProductPipelineChip,
   type ProductPipelineCandidateListing,
@@ -30,6 +32,45 @@ const NS = 'productPipeline'
 
 /** Services required by the browser product-pipeline entry. */
 export const inject = ['slots', 'remote', 'sessions', 'locale', 'conversation', 'uiConversation', 'uiWorkspace']
+
+const EXAMPLE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+/** Select the first detail-inclusive range supported by one release template. */
+function detailRange(template: ProductTemplateChoice): 'images' | 'all' | undefined {
+  if (template.supportedRanges.includes('images')) return 'images'
+  if (template.supportedRanges.includes('all')) return 'all'
+  return undefined
+}
+
+/** Load one publisher-provided same-origin image before creating a Session. */
+async function fetchExampleImage(imageUrl: string, signal?: AbortSignal): Promise<File> {
+  const url = new URL(imageUrl, window.location.href)
+  if (url.origin !== window.location.origin || /^[a-z][a-z\d+.-]*:/iu.test(imageUrl) || imageUrl.startsWith('//')) {
+    throw new Error('product-pipeline: example image URL must be same-origin and relative')
+  }
+  const response = await fetch(imageUrl, { mode: 'same-origin', ...(signal === undefined ? {} : { signal }) })
+  if (!response.ok) throw new Error(`product-pipeline: example image request failed with HTTP ${response.status}`)
+  const blob = await response.blob()
+  const extension = url.pathname.split('.').at(-1)?.toLowerCase()
+  const byExtension: Readonly<Record<string, string>> = {
+    gif: 'image/gif', jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  }
+  // A generic type does not identify the image; the same-origin extension does.
+  const declared = blob.type.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  const generic = declared === '' || declared === 'text/plain' || declared === 'application/octet-stream'
+  const type = generic ? byExtension[extension ?? ''] : declared
+  if (type === undefined || !EXAMPLE_IMAGE_TYPES.has(type)) {
+    throw new Error('product-pipeline: example image must be PNG, JPEG, WebP, or GIF')
+  }
+  const name = url.pathname.split('/').at(-1) || 'product-example'
+  return new File([blob], name, { type })
+}
+
+/** Throw the caller's cancellation reason or a stable AbortError. */
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return
+  throw signal.reason ?? new DOMException('The release action was cancelled', 'AbortError')
+}
 
 /**
  * Mount the experimental Remote and register the product-set composer chip.
@@ -213,6 +254,157 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     },
   }
 
+  const releaseHandlers = new Map<SessionId, (request: ProductPipelineReleaseRequest) => void>()
+  const pendingReleaseRequests = new Map<SessionId, ProductPipelineReleaseRequest>()
+  let releaseServiceDisposed = false
+  const releaseEntryActive = (): boolean => !releaseServiceDisposed
+  const registerReleaseHandler = (sessionId: SessionId, handler: (request: ProductPipelineReleaseRequest) => void): (() => void) => {
+    releaseHandlers.set(sessionId, handler)
+    const pending = pendingReleaseRequests.get(sessionId)
+    if (pending !== undefined) {
+      pendingReleaseRequests.delete(sessionId)
+      handler(pending)
+    }
+    return () => {
+      if (releaseHandlers.get(sessionId) === handler) releaseHandlers.delete(sessionId)
+    }
+  }
+  const dispatchReleaseRequest = (sessionId: SessionId, request: ProductPipelineReleaseRequest): void => {
+    const handler = releaseHandlers.get(sessionId)
+    if (handler === undefined) {
+      pendingReleaseRequests.set(sessionId, request)
+      ctx.conversation.toolFocus.set(sessionId, PRODUCT_PIPELINE_TOOL_ID)
+    }
+    else handler(request)
+  }
+  const templateForReleaseAction = async (action: Exclude<ReleaseExperience, { readonly kind: 'open' }>): Promise<{
+    readonly template: ProductTemplateChoice
+    readonly range: 'images' | 'all'
+  } | undefined> => {
+    const template = (await listing.listTemplates()).find(item => item.workflowId === action.templateId)
+    if (template === undefined) return undefined
+    const range = detailRange(template)
+    return range === undefined ? undefined : { template, range }
+  }
+  const releaseActionStillCurrent = (expected: SessionId | undefined, signal?: AbortSignal): void => {
+    throwIfAborted(signal)
+    if (releaseServiceDisposed) throw new Error('product-pipeline: release entry is no longer active')
+    if (ctx.uiWorkspace.currentSessionId() !== expected) {
+      throw new DOMException('The selected Session changed before the release action completed', 'AbortError')
+    }
+  }
+
+  const releaseExperience: ProductReleaseExperience = {
+    available: (action: ReleaseExperience): boolean => {
+      if (releaseServiceDisposed) return false
+      if (action.kind === 'open' || templates === null) return true
+      const template = templates.find(item => item.workflowId === action.templateId)
+      return template !== undefined && detailRange(template) !== undefined
+    },
+    resolveAvailable: async (action: ReleaseExperience): Promise<boolean> => {
+      if (releaseServiceDisposed) return false
+      if (action.kind === 'open') return true
+      try {
+        const selected = await templateForReleaseAction(action)
+        return releaseEntryActive() && selected !== undefined
+      } catch {
+        return false
+      }
+    },
+    launch: async (action: ReleaseExperience, signal?: AbortSignal): Promise<void> => {
+      const originalSessionId = ctx.uiWorkspace.currentSessionId()
+      releaseActionStillCurrent(originalSessionId, signal)
+      let selectedTemplate: { readonly template: ProductTemplateChoice; readonly range: 'images' | 'all' } | undefined
+      if (action.kind !== 'open') {
+        selectedTemplate = await templateForReleaseAction(action)
+        releaseActionStillCurrent(originalSessionId, signal)
+        if (selectedTemplate === undefined) throw new Error(`product-pipeline: release template is unavailable: ${action.templateId}`)
+      }
+
+      // Fetch before creating the fresh Session so a bad announcement URL does
+      // not leave an empty, unopenable conversation behind.
+      const exampleFile = action.kind === 'example' ? await fetchExampleImage(action.imageUrl, signal) : undefined
+      releaseActionStillCurrent(originalSessionId, signal)
+      const prompt = action.kind === 'example' && selectedTemplate !== undefined
+        ? [
+          t('prompt.example'),
+          t('prompt.range', { label: t(`range.${selectedTemplate.range}`), range: selectedTemplate.range }),
+          t('prompt.template', { name: selectedTemplate.template.name[t('template.language') === 'zh' ? 'zh' : 'en'],
+            workflowId: selectedTemplate.template.workflowId }),
+          t('prompt.parameters', { parameters: JSON.stringify(action.parameters) }),
+        ].join('\n')
+        : undefined
+      const currentScope = action.kind === 'example' || originalSessionId === undefined
+        ? undefined : ctx.sessions.scope(originalSessionId)
+      let sessionId: SessionId | undefined = currentScope === undefined ? undefined : originalSessionId
+      if (currentScope !== undefined && sessionId === undefined) {
+        throw new Error('product-pipeline: current release Session identity is unavailable')
+      }
+      if (sessionId === undefined) {
+        releaseActionStillCurrent(originalSessionId, signal)
+        const created = await ctx.uiWorkspace.startSession(undefined, {
+          fresh: true,
+          ...(prompt === undefined ? {} : { prompt }),
+        })
+        if (created === undefined) {
+          throw new DOMException('The release Session was superseded before it opened', 'AbortError')
+        }
+        releaseActionStillCurrent(created, signal)
+        sessionId = created
+      }
+
+      const scope = ctx.sessions.scope(sessionId)
+      if (scope === undefined) throw new Error('product-pipeline: release Session is no longer available')
+      if (exampleFile !== undefined) {
+        const attachments = ctx.conversation.createDrafts(sessionId, [exampleFile])
+        const images = attachments.filter(attachment => attachment.kind === 'image')
+        if (images.length !== 1) {
+          ctx.conversation.releaseDraftAttachments(attachments)
+          throw new Error('product-pipeline: release example did not create an image attachment')
+        }
+        try {
+          releaseActionStillCurrent(sessionId, signal)
+          if (!ctx.conversation.input.for(scope).addAttachments(images.map(attachment => attachment.id))) {
+            throw new Error('product-pipeline: release example could not be added to the composer')
+          }
+        } catch (error: unknown) {
+          ctx.conversation.releaseDraftAttachments(attachments)
+          throw error
+        }
+      }
+
+      const request: ProductPipelineReleaseRequest = action.kind === 'open'
+        ? { kind: 'open' }
+        : (() => {
+          if (selectedTemplate === undefined) throw new Error('product-pipeline: release template could not be resolved')
+          return action.kind === 'template'
+            ? { kind: 'template', templateId: action.templateId, range: selectedTemplate.range }
+            : {
+              kind: 'example', templateId: action.templateId, range: selectedTemplate.range,
+              parameters: action.parameters,
+            }
+        })()
+      releaseActionStillCurrent(sessionId, signal)
+      dispatchReleaseRequest(sessionId, request)
+    },
+  }
+  ctx.effect(() => ctx.provide('productReleaseExperience', releaseExperience), 'product-pipeline: release entry')
+  ctx.effect(() => {
+    const forgetEndedSessions = (): void => {
+      const active = new Set(ctx.sessions.list.getSnapshot().ids)
+      for (const sessionId of pendingReleaseRequests.keys()) {
+        if (!active.has(sessionId)) pendingReleaseRequests.delete(sessionId)
+      }
+    }
+    const dispose = ctx.sessions.list.subscribe(forgetEndedSessions)
+    return () => {
+      dispose()
+      releaseServiceDisposed = true
+      pendingReleaseRequests.clear()
+      releaseHandlers.clear()
+    }
+  }, 'product-pipeline: release request routing')
+
   // Configured folder navigation does not scan the shared drive.
   void listCandidates().catch(() => {
     // First-open fetch will surface the error in the picker menu.
@@ -231,6 +423,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     store,
     inject: (sessionId: SessionId) => ({
       ...listing,
+      registerReleaseHandler: (handler: (request: ProductPipelineReleaseRequest) => void) => registerReleaseHandler(sessionId, handler),
       hooks: {
         toolFocus: ctx.conversation.toolFocus.storeFor(sessionId),
         toolRoster,
@@ -239,5 +432,5 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       recordUiAction,
     }),
   }, ProductPipelineChip))
-  void startLogoRemoval(ctx, t)
+  startLogoRemoval(ctx)
 }

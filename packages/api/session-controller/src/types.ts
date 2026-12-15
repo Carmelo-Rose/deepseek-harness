@@ -133,6 +133,8 @@ export interface ModelCatalogFailure {
 
 /** Host-generation model catalog and the default used by unconfigured Sessions. */
 export interface ModelCatalog {
+  /** Live Gateway picker access. Omitted when the original deployment controls the picker. */
+  readonly tenantSelection?: 'enabled' | 'disabled'
   readonly default: ModelSelection
   /** Provider routes with at least one currently available catalog model. */
   readonly routableProviders: readonly string[]
@@ -716,6 +718,14 @@ declare module '@deepseek-ai/cordis' {
      * @param updatedAt - durable message time used for list ordering.
      */
     'api-session/activity'(sessionId: SessionId, updatedAt: number): void
+    /**
+     * A revoked conversation choice was replaced before the next turn.
+     * @mode emit
+     * @param sessionId - affected Session identity.
+     * @param previous - revoked selection.
+     * @param selected - replacement selected for this turn.
+     */
+    'api-session/model-selection-revoked'(sessionId: SessionId, previous: ModelSelection, selected: ModelSelection): void
     /**
      * One Agent failed outside a durable turn position.
      * @mode emit

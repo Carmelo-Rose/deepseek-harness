@@ -1,6 +1,6 @@
 # Template: upgrade-guide
 
-Use this kind for `docs/upgrade-guide/v<version>/<item>/guide.md` and its Chinese sibling `guide.zh.md`, whose sections are `## 变更` and `## 迁移`. The tree has no folder index. [dsh-create-upgrade-guide](../../dsh-create-upgrade-guide/SKILL.md) owns scope, placement, maintenance, and length rules; `pnpm run verify-upgrade-guides` enforces them.
+Use this kind for externally perceptible breaks to CLI commands, profiles, configuration or settings, persisted user data, SDK or wire APIs, and published package entry points. Each item has `guide.md`, `guide.zh.md`, and `guide.i18n.yaml` under `docs/upgrade-guide/v<version>/<item>/`; keep the current root package version in new guides, update a current guide when its surface changes again, and freeze released version directories. The files use matching Change/Migration sections (`## 变更` and `## 迁移` in Chinese), and `pnpm run verify-upgrade-guides` enforces the format and 500-word English limit.
 
 ## Frontmatter
 

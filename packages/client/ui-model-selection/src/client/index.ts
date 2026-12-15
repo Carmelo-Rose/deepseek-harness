@@ -21,12 +21,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
+import { createModelSelectionRevokedToastSource, ModelSelectionRevokedToast } from './ModelSelectionRevokedToast.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type ModelKey } from './locales.ts'
 import { orderModelProviders } from './provider-order.ts'
 
@@ -121,6 +123,17 @@ export function apply(ctx: ClientContext): void {
 
   ctx.plugin(ModelDirectoryResolver)
 
+  const revokedToast = createModelSelectionRevokedToastSource()
+  ctx.inject(['modelDirectories'], (scope: ClientContext) => {
+    scope.effect(() => scope.remote.$on('api-session/model-selection-revoked', (_sessionId, _previous, selected) => {
+      revokedToast.report(scope.modelDirectories.modelNameFor(selected))
+    }), 'ui-model-selection: revoked model notice')
+  })
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'model-selection-revoked', locale: NS,
+    inject: () => ({ hooks: revokedToast.hooks, dismiss: revokedToast.dismiss }),
+  }, ModelSelectionRevokedToast))
+
   // Entry 1: the /model popupSelect over the shared directory.
   ctx.inject(['commandUi', 'modelDirectories'], (scope: ClientContext) => {
     const command = scope.get('commandUi') as CommandUiContract
@@ -131,7 +144,8 @@ export function apply(ctx: ClientContext): void {
       label: () => t('command.label'),
       description: () => t('command.description'),
       icon: IconDataOutlineRegular,
-      available: session => sessions.subagentAddress(session.sessionId) === undefined,
+      available: session => sessions.subagentAddress(session.sessionId) === undefined
+        && models.directoryFor(session.sessionId).store.getSnapshot().selectionEnabled === true,
       ui: {
         kind: 'popupSelect',
         searchMode: 'fuzzy-label',
@@ -144,13 +158,18 @@ export function apply(ctx: ClientContext): void {
           if (sessions.subagentAddress(session.sessionId) !== undefined) {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
-          return optionsOf(await models.directoryFor(session.sessionId).load(), t)
+          const directory = await models.directoryFor(session.sessionId).refresh()
+          if (directory.selectionEnabled !== true) throw new Error(t('error.selectionUnavailable'))
+          return optionsOf(directory, t)
         },
         onSelect: async (option, session) => {
           if (sessions.subagentAddress(session.sessionId) !== undefined) {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
           const directory = models.directoryFor(session.sessionId)
+          if (directory.store.getSnapshot().selectionEnabled !== true) {
+            throw new Error(t('error.selectionUnavailable'))
+          }
           const selection = selectionOf(directory.store.getSnapshot(), option.id)
           if (selection === undefined) {
             throw new Error('this provider\'s catalog failed to load — pick a model from a loaded group')
@@ -183,7 +202,7 @@ export function apply(ctx: ClientContext): void {
           available,
           directory: directory.store,
           load: () => {
-            if (available) directory.load().catch(() => { /* surfaced on the store */ })
+            if (available) directory.refresh().catch(() => { /* surfaced on the store */ })
           },
           resolveText: text => ctx.locale.resolveText(text),
           select: (selection: ModelSelection) => available

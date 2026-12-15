@@ -658,6 +658,16 @@ declare class Session {
     ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []
     ): SessionEvent<T>;
   /**
+   * Record optional product state that an earlier reader may skip.
+   * @param type - declared log-only event type.
+   * @param data - payload to snapshot and commit.
+   * @returns the committed event with its ignorable envelope marker.
+   */
+  appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(
+    type: T,
+    data: SessionEventMap[T],
+  ): SessionEvent<T>;
+  /**
    * The {@link EpochHeader} in force after the log's last header event — the
    * header the NEXT request will be compared against — or undefined before
    * the first `request/header` snapshot. The live, incrementally-maintained
@@ -1325,6 +1335,27 @@ One Agent failed outside a durable turn position.
 ```
 
 Types: [SessionId](core.zh.md)
+
+Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
+
+<a id="api-sessionmodel-selection-revoked--emit"></a>
+
+#### `api-session/model-selection-revoked` — emit
+
+A revoked conversation choice was replaced before the next turn.
+
+```ts cordis-catalog
+/**
+ * A revoked conversation choice was replaced before the next turn.
+ * @mode emit
+ * @param sessionId - affected Session identity.
+ * @param previous - revoked selection.
+ * @param selected - replacement selected for this turn.
+ */
+'api-session/model-selection-revoked'(sessionId: SessionId, previous: ModelSelection, selected: ModelSelection): void
+```
+
+Types: [ModelSelection](core.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
 
