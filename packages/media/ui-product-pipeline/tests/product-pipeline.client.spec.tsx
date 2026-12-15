@@ -1589,13 +1589,15 @@ it('keeps entered facts inside the template artwork rows before allowing submiss
   await openParameterEditor()
   const material = await screen.findByLabelText<HTMLTextAreaElement>('商品材质')
   await waitFor(() => { expect(material.disabled).toBe(false) })
-  for (const value of ['棉\n聚酯纤维', '棉'.repeat(20)]) {
+  for (const value of ['棉\n聚酯纤维\n羊毛', '棉'.repeat(50)]) {
     fireEvent.change(material, { target: { value } })
     await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(true) })
     expect(screen.getByRole('alert').textContent).toContain('商品材质')
   }
-  fireEvent.change(material, { target: { value: '100%聚酯纤维' } })
-  await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(false) })
+  for (const value of ['棉\n聚酯纤维', '69.6%聚酯纤维 22%腈纶 5%绵羊毛 3.4%氨纶', '100%聚酯纤维']) {
+    fireEvent.change(material, { target: { value } })
+    await waitFor(() => { expect(fill().hasAttribute('disabled')).toBe(false) })
+  }
 })
 
 it('keeps an optional page disabled when switching through a required template', async () => {

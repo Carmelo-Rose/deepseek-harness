@@ -109,6 +109,23 @@ for (const [name, expectedFile] of [['scarf-universal-v1', 'scarf-parameter-artw
     expect(layoutProductParameters(parameters, 790, 730, true, artwork.layout).ok).toBe(true)
     const sample = { code: 'MINISO-62512034', brand: '名创优品', name: '日系氛围围巾', material: '100%聚酯纤维', size: '180cm*38cm' }
     await renderParameterPage(sample, 790, 730, output, true, { background, layout: artwork.layout })
+
+    const longMaterial = '69.6%聚酯纤维 22%腈纶 5%绵羊毛 3.4%氨纶'
+    const wrapped = layoutProductParameters({ ...sample, material: longMaterial }, 790, 730, true, artwork.layout)
+    if (!wrapped.ok) throw new Error('expected a typical four-fiber blend to fit')
+    expect(wrapped.rows.find(row => row.field === 'material')?.lines).toEqual(['69.6%聚酯纤维 22%腈纶', '5%绵羊毛 3.4%氨纶'])
+    expect(wrapped.rows.find(row => row.field === 'size')?.baseline).toBe(445)
+    const shortCard = join(root, 'short.png')
+    const longCard = join(root, 'long.png')
+    await renderParameterPage(sample, 790, 730, shortCard, true, { background, layout: artwork.layout }, 'png')
+    await renderParameterPage({ ...sample, material: longMaterial }, 790, 730, longCard, true, { background, layout: artwork.layout }, 'png')
+    const sizeRow = { left: 470, top: 417, width: 240, height: 43 }
+    const originalSize = await sharp(shortCard).extract(sizeRow).raw().toBuffer()
+    expect(await sharp(longCard).extract(sizeRow).raw().toBuffer()).toEqual(originalSize)
+    const lineTwo = await sharp(longCard).extract({ left: 470, top: 394, width: 240, height: 23 }).raw().toBuffer()
+    expect([...lineTwo].some(channel => channel < 100)).toBe(true)
+    expect(layoutProductParameters({ ...sample, material: '棉'.repeat(1000) }, 790, 730, true, artwork.layout))
+      .toEqual({ ok: false, field: 'material' })
     for (const code of ['a\nb', '长'.repeat(20)]) {
       await expect(renderParameterPage({ ...parameters, code }, 790, 730, output, true, { background, layout: artwork.layout }))
         .rejects.toThrow('code exceeds page capacity')
