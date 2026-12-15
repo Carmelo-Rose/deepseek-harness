@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-conversation/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-target-neutral-conversation-assembly-and-browser-shell-event-and-view-registries-per-session-bindings-input-state-slots-and-temporary-composer-takeovers-kind-package-reference:
-  en: 840e87b4dc14cdf5
-  zh: a2e0fd6c8dc50e6b
+  en: 0ca51f37788dcbdb
+  zh: 14d73c6bc8d4e17f
 /deepseek-ai-dsh-client-ui-conversation:
   en: 77ecbd074ef3a3ce
   zh: 2c0e2b720e3b201e
@@ -15,8 +12,8 @@
   en: 30b1956e3679ee8a
   zh: ff5ac83cfd48e418
 /deepseek-ai-dsh-client-ui-conversation/table-of-contents:
-  en: a350d711858d1d48
-  zh: e9ac1cc60a45825e
+  en: eef4f18c3972ccc4
+  zh: 6be65c6ac84ce497
 /deepseek-ai-dsh-client-ui-conversation/conversation-assembly:
   en: ef43c4f149195939
   zh: 49fc6c83fd3a05ce
@@ -45,8 +42,8 @@
   en: f8621bbc481c26ae
   zh: 5be844989dc80803
 /deepseek-ai-dsh-client-ui-conversation/known-limitations-and-deferred-work:
-  en: e9155f9f127a68d8
-  zh: 7dafd36db3df7f0f
+  en: c8323c1986c1be46
+  zh: 6151492c67d4cb88
 /deepseek-ai-dsh-client-ui-conversation/known-limitations-and-deferred-work/dev-note:
-  en: 34651d247c0d1bba
-  zh: 86522cb525d85ef7
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea
