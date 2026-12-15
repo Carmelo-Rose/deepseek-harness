@@ -28,6 +28,7 @@ kind: "package-group"
 |---|---|---|
 | [office-kit](office-kit/README.zh.md) | 将已授权 Office 字节转换为完整 PDF、PNG 图片、转换后的文件和重算后的工作簿，并提供有界队列和缓存；提供方自行解析 Kit 入口、引擎清单和 ASAR 解包后的引擎路径 | `ctx.officeKit` |
 | [tool-office](tool-office/README.zh.md) | 加载 Office 技能后声明的 `office_render`、`office_convert` 和 `office_recalculate`：在工具结果中把页面渲染为图片、转换文档、重算工作簿 | — |
+| [tool-invoice-tracking](tool-invoice-tracking/README.zh.md) | 在同一本机工作区跨会话登记银行回单和供应商发票，分别写入同一份 Excel 的两个工作表 | — |
 
 -----
 

@@ -58,6 +58,7 @@ import CordisHostRunner from '@deepseek-ai/dsh-cordis-host-runner'
 import * as ToolCordis from '@deepseek-ai/dsh-tool-cordis'
 import * as ToolPresent from '@deepseek-ai/dsh-tool-present'
 import * as ToolOffice from '@deepseek-ai/dsh-tool-office'
+import * as ToolInvoiceTracking from '@deepseek-ai/dsh-tool-invoice-tracking'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import * as ToolFsSearch from '@deepseek-ai/dsh-tool-fs-search'
 import * as ToolStrReplaceEditor from '@deepseek-ai/dsh-tool-str-replace-editor'
@@ -376,6 +377,18 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolOffice)
     },
     note: 'Declared to an Agent from the step after it successfully loads an Office skill, and kept while the previous request header declares an Office tool. Admitted calls fail with the Office service\'s unavailable error when LibreOffice Kit is not installed.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-invoice-tracking',
+    dir: 'tool-invoice-tracking',
+    source: 'packages/document/tool-invoice-tracking/src/index.ts',
+    requires: ['ctx.workingDirectory', 'ctx.tools', 'ctx.fs', 'ctx.sandboxPolicy', 'ctx.systemPrompt'],
+    writes: ['tool/call', 'tool/result', 'the file 发票跟踪演示.xlsx in the local session workspace'],
+    async mount(ctx) {
+      // Schema harvesting registers the tools but never resolves an execution policy.
+      ctx.provide('sandboxPolicy', {} as never)
+      await ctx.plugin(ToolInvoiceTracking)
+    },
   },
   {
     pkg: '@deepseek-ai/dsh-tool-present',
