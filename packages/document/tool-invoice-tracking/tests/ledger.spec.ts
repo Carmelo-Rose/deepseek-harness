@@ -40,9 +40,9 @@ describe('registerEntry', () => {
   })
 
   it('requires a receipt-created ledger before registering an invoice and preserves invoice text', async () => {
-    await expect(registerEntry(cwd, invoice)).rejects.toMatchObject({
-      name: 'LedgerError', message: expect.stringContaining('先登记一张回单'),
-    })
+    const missingLedger = registerEntry(cwd, invoice)
+    await expect(missingLedger).rejects.toThrow(LedgerError)
+    await expect(missingLedger).rejects.toThrow('先登记一张回单')
     await expect(access(join(cwd, '发票跟踪演示.xlsx'))).rejects.toThrow()
 
     await registerEntry(cwd, receipt)
@@ -61,7 +61,7 @@ describe('registerEntry', () => {
       registerEntry(cwd, receipt),
       registerEntry(cwd, { ...receipt, payer: '丙公司' }),
     ])
-    const sheet = (await workbookAt(results[0]!.path)).getWorksheet('回单明细')
+    const sheet = (await workbookAt(results[0].path)).getWorksheet('回单明细')
 
     expect(results.map(result => result.row).sort()).toEqual([2, 3])
     expect([sheet?.getCell('A2').value, sheet?.getCell('A3').value].sort()).toEqual(['丙公司', '甲公司'])
@@ -84,9 +84,9 @@ describe('registerEntry', () => {
     const original = Buffer.from(await unrelated.xlsx.writeBuffer())
     await writeFile(path, original)
 
-    await expect(registerEntry(cwd, receipt)).rejects.toMatchObject({
-      name: 'LedgerError', message: expect.stringContaining('名称或顺序'),
-    })
+    const wrongSheetOrder = registerEntry(cwd, receipt)
+    await expect(wrongSheetOrder).rejects.toThrow(LedgerError)
+    await expect(wrongSheetOrder).rejects.toThrow('名称或顺序')
     expect(await readFile(path)).toEqual(original)
   })
 
@@ -96,9 +96,9 @@ describe('registerEntry', () => {
     await link(result.path, outside)
     const original = await readFile(outside)
 
-    await expect(registerEntry(cwd, invoice)).rejects.toMatchObject({
-      name: 'LedgerError', message: expect.stringContaining('硬链接'),
-    })
+    const hardLinkedLedger = registerEntry(cwd, invoice)
+    await expect(hardLinkedLedger).rejects.toThrow(LedgerError)
+    await expect(hardLinkedLedger).rejects.toThrow('硬链接')
     expect(await readFile(outside)).toEqual(original)
   })
 
@@ -111,9 +111,9 @@ describe('registerEntry', () => {
     await symlink(target, path)
     const original = await readFile(target)
 
-    await expect(registerEntry(cwd, invoice)).rejects.toMatchObject({
-      name: 'LedgerError', message: expect.stringContaining('符号链接'),
-    })
+    const symbolicLinkedLedger = registerEntry(cwd, invoice)
+    await expect(symbolicLinkedLedger).rejects.toThrow(LedgerError)
+    await expect(symbolicLinkedLedger).rejects.toThrow('符号链接')
     expect(await readFile(target)).toEqual(original)
   })
 
@@ -121,9 +121,9 @@ describe('registerEntry', () => {
     const controller = new AbortController()
     controller.abort()
 
-    await expect(registerEntry(cwd, receipt, controller.signal)).rejects.toMatchObject({
-      name: 'LedgerError', message: expect.stringContaining('已取消'),
-    })
+    const cancelledLedger = registerEntry(cwd, receipt, controller.signal)
+    await expect(cancelledLedger).rejects.toThrow(LedgerError)
+    await expect(cancelledLedger).rejects.toThrow('已取消')
     await expect(access(join(cwd, '发票跟踪演示.xlsx'))).rejects.toThrow()
   })
 })
