@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/document/tool-invoice-tracking/README.md
+/:
+  en: 7401563b2f5c794a
+  zh: d0556b96bd6fcc3d
+/deepseek-ai-dsh-tool-invoice-tracking:
+  en: 59bada862df86dcd
+  zh: 344af50f265b333c
+/deepseek-ai-dsh-tool-invoice-tracking/summary:
+  en: 300972ac62ccfb4d
+  zh: 733cb630018dc1a9
+/deepseek-ai-dsh-tool-invoice-tracking/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-tool-invoice-tracking/use-this-package:
+  en: 4b1263bdfbce9f74
+  zh: c57ca5893782386f
+/deepseek-ai-dsh-tool-invoice-tracking/understand-the-implementation:
+  en: b32c6b4e5b944ab9
+  zh: 71a012cb037e8455
+/deepseek-ai-dsh-tool-invoice-tracking/further-exploration:
+  en: 8e636e931d1a8e9f
+  zh: 6a1660486cfc12f0
+/deepseek-ai-dsh-tool-invoice-tracking/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice:
+  en: e8c117800890a5c3
+  zh: e8c117800890a5c3
+/deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice/what-the-model-sees:
+  en: a9c3c8f21e718c36
+  zh: ebb170b92f519b1c
+/deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice/token-effect:
+  en: 6b3632d256d53201
+  zh: 80a71478992140ee
+/deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice/kv-cache-effect:
+  en: 033ce24710d90833
+  zh: ea14b539eea3532f
+/deepseek-ai-dsh-tool-invoice-tracking/known-limitations-and-deferred-work:
+  en: 15d309757c3e2fdd
+  zh: 9eb95b99353e509c
+/deepseek-ai-dsh-tool-invoice-tracking/known-limitations-and-deferred-work/dev-note:
+  en: ea7e0e060bfaa051
+  zh: bd12b0673d68f827

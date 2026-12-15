@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suivi des factures",
+    "description": "Enregistre les reçus bancaires et les factures fournisseurs dans deux feuilles du même classeur Excel de l’espace de travail."
+  }
+}
