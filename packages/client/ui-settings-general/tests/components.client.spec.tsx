@@ -157,7 +157,7 @@ describe('GeneralSection', () => {
 
   it('renders the item slot as the section body', () => {
     const { renderSlot } = mount()
-    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {})
+    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', { closeSettings: expect.any(Function) })
     expect(screen.getByTestId('slot-settings.general.item')).toBeTruthy()
   })
 })
