@@ -8,8 +8,8 @@ import {
 type StoreMap = Map<IDBValidKey, unknown>
 
 function installMemoryIdb() {
-  const history = new Map<IDBValidKey, unknown>() as StoreMap
-  const draft = new Map<IDBValidKey, unknown>() as StoreMap
+  const history = new Map<IDBValidKey, unknown>()
+  const draft = new Map<IDBValidKey, unknown>()
   const stores = new Map<string, StoreMap>([['history', history], ['draft', draft]])
 
   class MemoryRequest<T> {

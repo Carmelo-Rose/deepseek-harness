@@ -151,7 +151,8 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * @returns the modal preview dialog.
  */
 export function ImageLightbox({
-  src, alt, labels, onClose, onDownload, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps, previewSrc, onImageLoad,
+  src, alt, labels, onClose, onDownload, onPrev, onNext, thumbnails, thumbnailIndex,
+  onSelectThumbnail, contextMenuProps, previewSrc, onImageLoad,
 }: {
   src: string
   alt: string
