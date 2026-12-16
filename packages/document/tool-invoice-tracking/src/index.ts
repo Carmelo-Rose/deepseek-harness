@@ -80,11 +80,13 @@ async function record(ctx: Context, { agent, signal }: ToolExecution, entry: Ent
 /**
  * Mount the granted finance workflow or the standalone two-tool demonstration.
  * @param ctx - Cordis context of the active preset.
+ * @returns Resolves after the initial tool registrations finish.
  */
-export function apply(ctx: Context): void {
+export async function apply(ctx: Context): Promise<void> {
   const scope = scopeOf(process.env)
   if (scope) {
-    ctx.inject(['invoiceTrackingAccess', 'sessionProjections', 'attachments', 'userQuestions'], async (finance) => {
+    // Loader waits for this preset entry, not the child fiber created by inject.
+    await ctx.inject(['invoiceTrackingAccess', 'sessionProjections', 'attachments', 'userQuestions'], async (finance) => {
       const { mountFinance } = await import('./finance.ts')
       await mountFinance(finance, scope)
     })
