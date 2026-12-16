@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Invoice tracking",
-    "description": "Record bank receipts and supplier invoices on separate sheets in one workspace workbook."
+    "description": "Record receipts and invoices, review matches, track outstanding balances and export Excel reports."
   }
 }

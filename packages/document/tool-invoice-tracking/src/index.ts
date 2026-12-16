@@ -1,4 +1,4 @@
-/** Register receipts and invoices in a workspace workbook shared across conversations.
+/** Route managed finance tenants to the shared ledger and standalone users to the workbook demo.
  * @module @deepseek-ai/dsh-tool-invoice-tracking
  */
 import { realpath } from 'node:fs/promises'
@@ -13,12 +13,14 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import { defineTool, ToolArgsError, type ToolExecution } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { LedgerError, registerEntry, type Entry } from './ledger.ts'
+import { scopeOf } from './store.ts'
+import type {} from './access.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-invoice-tracking'
 /** The calling session owns the workspace and its write policy. */
 export const inject = ['tools', 'workingDirectory', 'fs', 'sandboxPolicy', 'systemPrompt']
-/** The demo uses a fixed workspace-relative workbook. */
+/** BC owns the finance grant and shared path. Presets accept no path override. */
 export const Config = z.object({})
 
 const instructions = '在发票跟踪流程中，用户单独上传银行付款回单或供应商发票时，直接读取本次上传的单据并登记。'
@@ -76,10 +78,20 @@ async function record(ctx: Context, { agent, signal }: ToolExecution, entry: Ent
 }
 
 /**
- * Register both tools and their shared routing instructions for the lifetime of the preset.
+ * Mount the granted finance workflow or the standalone two-tool demonstration.
  * @param ctx - Cordis context of the active preset.
  */
 export function apply(ctx: Context): void {
+  const scope = scopeOf(process.env)
+  if (scope) {
+    ctx.inject(['invoiceTrackingAccess', 'sessionProjections', 'attachments', 'userQuestions'], async finance => {
+      const { mountFinance } = await import('./finance.ts')
+      await mountFinance(finance, scope)
+    })
+    return
+  }
+  if (process.env.DSH_GATEWAY_USER !== undefined || process.env.DSH_TENANT_ROOT !== undefined
+    || process.env.DSH_FINANCE_ENABLED !== undefined) return
   ctx.systemPrompt.section({
     name: 'tool:invoice-tracking',
     order: ctx.systemPrompt.getSectionOrder('TOOL_WRITE'),

@@ -9,6 +9,15 @@
   ],
   "references": [
     {
+      "path": "../../attachment/attachment"
+    },
+    {
+      "path": "../../interaction/user-questions"
+    },
+    {
+      "path": "../../session/session-projection"
+    },
+    {
       "path": "../../../vendor/cordis"
     },
     {

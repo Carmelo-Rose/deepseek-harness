@@ -8,7 +8,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -17,12 +17,12 @@ import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import * as Tracking from '@deepseek-ai/dsh-tool-invoice-tracking'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 
 const receipt = { payer: '测试采购方', payee: '测试供应商', amount: '128.00', date: '2026-11-29' }
 const invoice = { buyer: receipt.payer, seller: receipt.payee, amount: receipt.amount, date: '2026-12-02', number: '00001234' }
 
-async function boot(mode: 'workspace-write' | 'read-only') {
+async function boot(mode: 'workspace-write' | 'read-only', managed = false) {
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-invoice-')))
   onTestFinished(() => rm(workspace, { recursive: true, force: true }))
   const ctx = new Context()
@@ -34,6 +34,13 @@ async function boot(mode: 'workspace-write' | 'read-only') {
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(LocalFileSystem, { cwd: workspace })
+  if (managed) {
+    ctx.provide('invoiceTrackingAccess', { granted: true })
+    ctx.provide('attachments', {
+      async *readFileStream(file: { name: string }) { yield Buffer.from('%PDF-' + file.name) },
+    } as unknown as Context['attachments'])
+    ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as unknown as Context['userQuestions'])
+  }
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()
   ctx.loader.builtins.invoiceTracking = Tracking
@@ -46,15 +53,45 @@ async function boot(mode: 'workspace-write' | 'read-only') {
     if (preset === 'standard') await ctx.loader.root.update(entries.map(entry => ({ ...entry, name: 'cordis:invoiceTracking' })))
   }
   await ctx.loader.await()
-  const run = async (name: string, args: typeof receipt | typeof invoice) => {
+  const run = async (name: string, args: Record<string, unknown>) => {
     const id = SessionId(name)
     const session = Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd: workspace, isSeeded: false })
+    if (managed) session.append('user/message', createUserMessage({
+      source: { kind: 'user' },
+      content: [{ type: 'file', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64) as never, name, bytes: 5 + name.length } }],
+    }), { surfaceOp: 'append' })
     return executeToolFixture(ctx, {
       signal: new AbortController().signal, callId: ToolCallId(name), name, arguments: args, agent: { session, options: {} } as never,
     })
   }
   return { ctx, workspace, run }
 }
+
+it('limits gateway access to finance and shares uploaded invoices across independent sessions', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'finance-role-'))
+  onTestFinished(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+  vi.stubEnv('DSH_FINANCE_ENABLED', '0')
+  const denied = await boot('workspace-write', true)
+  expect(denied.ctx.tools.get('invoice_query')).toBeUndefined()
+  expect(denied.ctx.tools.get('register_bank_receipt')).toBeUndefined()
+  vi.stubEnv('DSH_FINANCE_ENABLED', '1')
+  vi.stubEnv('DSH_FINANCE_ROOT', root)
+  vi.stubEnv('DSH_FINANCE_ACTOR', 'account-a')
+  const first = await boot('workspace-write', true)
+  expect(await first.run('register_supplier_invoice', { ...invoice, index: 1, invoiceType: '普通发票' }))
+    .toMatchObject({ isError: false })
+  vi.stubEnv('DSH_FINANCE_ACTOR', 'account-b')
+  const second = await boot('workspace-write', true)
+  expect(await second.run('register_bank_receipt', { ...receipt, index: 1 })).toMatchObject({ isError: false })
+  expect(await second.run('invoice_reconcile', {})).toMatchObject({ isError: false, value: expect.stringContaining('"count":1') })
+  expect(await second.run('invoice_export', {})).toMatchObject({ isError: false, value: expect.stringContaining('.xlsx') })
+  expect(await first.run('invoice_query', {})).toMatchObject({ isError: true })
+  await second.ctx.loader.resolve(Tracking.name).fiber!.dispose()
+  expect(second.ctx.tools.get('invoice_query')).toBeUndefined()
+})
 
 it('returns the same workbook in a new session and removes both registrations on unload', async () => {
   const { ctx, workspace, run } = await boot('workspace-write')
