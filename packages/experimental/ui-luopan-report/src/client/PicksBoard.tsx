@@ -103,28 +103,31 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
       </div>}
       {reply && <>
         <div className={css.intro}>
-          <div><h1>{t(sessionId.startsWith('luopan-picks-acc-') ? 'board.acc'
-            : sessionId.startsWith('luopan-picks-main-') ? 'board.main'
-              : algorithm ? 'picks.origin.algorithm' : 'picks.dailyTitle')}</h1>
-          <p>
-            {t('picks.visibleCount', { count: visible.length })}
-            {products?.some(p => p.ranking?.samples) ? ' · ' + t('board.personal') : ''}
-          </p>
+          <div className={css.head}>
+            <h1>{t(sessionId.startsWith('luopan-picks-acc-') ? 'board.acc'
+              : sessionId.startsWith('luopan-picks-main-') ? 'board.main'
+                : algorithm ? 'picks.origin.algorithm' : 'picks.dailyTitle')}</h1>
+            <p>
+              {t('picks.visibleCount', { count: visible.length })}
+              {products?.some(p => p.ranking?.samples) ? ' · ' + t('board.personal') : ''}
+            </p>
           </div>
-          <div className={css.sorts}>
-            {tested > 0 && <label><input type="checkbox" checked={includeTested}
-              onChange={(event) => { setIncludeTested(event.target.checked) }} />{t('board.tested', { count: tested })}</label>}
-            <div role="group" aria-label={t('board.order')}>
-              {(['score', 'new', 'rise'] as const).map(key => <button key={key} type="button"
-                aria-pressed={key === sort} onClick={() => { setSort(key) }}>{t(`board.sort.${key}`)}</button>)}
+          <div className={css.toolbar}>
+            {categories.length > 1 && <div className={css.filters} role="group" aria-label={t('picks.categoryFilter')}>
+              {['', ...categories].map(name => <button key={name} type="button" aria-pressed={category === name}
+                onClick={() => { review.filter(current, { categoryFilter: name, originFilter: '' }) }}>
+                {name || t('board.all')}
+              </button>)}
+            </div>}
+            <div className={css.sorts}>
+              {tested > 0 && <label><input type="checkbox" checked={includeTested}
+                onChange={(event) => { setIncludeTested(event.target.checked) }} />{t('board.tested', { count: tested })}</label>}
+              <div role="group" aria-label={t('board.order')}>
+                {(['score', 'new', 'rise'] as const).map(key => <button key={key} type="button"
+                  aria-pressed={key === sort} onClick={() => { setSort(key) }}>{t(`board.sort.${key}`)}</button>)}
+              </div>
             </div>
           </div>
-          {categories.length > 1 && <div className={css.filters} role="group" aria-label={t('picks.categoryFilter')}>
-            {['', ...categories].map(name => <button key={name} type="button" aria-pressed={category === name}
-              onClick={() => { review.filter(current, { categoryFilter: name, originFilter: '' }) }}>
-              {name || t('board.all')}
-            </button>)}
-          </div>}
         </div>
         {visible.length === 0 && <p className={css.empty}>{t('picks.noRecommendations')}</p>}
         <div className={css.grid}>
@@ -292,7 +295,7 @@ function SaveButton({ product, added, busy, t, onAdd, onList }: {
 }) {
   return <button type="button" className={css.add} data-added={added} disabled={busy && !added}
     title={added ? t('board.savedAction') : product.item.title} onClick={added ? onList : onAdd}>
-    {added ? <IconCheckOutlineMedium size={18} /> : <IconPlusOutlineMedium size={18} />}
+    {added ? <IconCheckOutlineMedium size={15} /> : <IconPlusOutlineMedium size={15} />}
     {t(added ? 'board.added' : 'board.add')}
   </button>
 }
