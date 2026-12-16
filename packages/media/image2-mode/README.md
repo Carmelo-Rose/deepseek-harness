@@ -33,6 +33,9 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
+| `characterCatalog` | `{}` | `{ costumes, standardPoses, upperPoses }` | `character-desk-failed` |
+| `characterReference` | `{ kind, id }` | `{ image }` | `character-desk-failed` |
+| `characterGenerate` | `{ prompt, aspectRatio, variants, images }` | `{ images, model }` | `character-desk-failed` |
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images?, inspiration? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }` (a new job) | `session-not-found`, `job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }` (merged) | `session-not-found`, `job-not-found`, `slot-not-found` |

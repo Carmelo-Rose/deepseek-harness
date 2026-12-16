@@ -33,6 +33,9 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
+| `characterCatalog` | `{}` | `{ costumes, standardPoses, upperPoses }` | `character-desk-failed` |
+| `characterReference` | `{ kind, id }` | `{ image }` | `character-desk-failed` |
+| `characterGenerate` | `{ prompt, aspectRatio, variants, images }` | `{ images, model }` | `character-desk-failed` |
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images?, inspiration? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }`（新任务） | `session-not-found`、`job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |

@@ -764,10 +764,6 @@ interface UnresolvedJobFailure {
   unregister: () => void
 }
 
-/**
- * Image2 Host Remote. Generation publishes ignorable Session events and can
- * return either when the job starts or when the kernel result settles.
- */
 /** Optional directory that holds the character-desk catalogs. */
 interface Image2ModeConfig {
   /**
@@ -783,6 +779,10 @@ const Image2ModeConfig = z.object({
   characterReferenceRoot: z.string().optional().describe('Absolute directory of the character-desk catalogs. Empty leaves the lists empty.'),
 }).default({})
 
+/**
+ * Image2 Host Remote. Generation publishes ignorable Session events and can
+ * return either when the job starts or when the kernel result settles.
+ */
 export class Image2ModeService extends TypertRemoteService {
   static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
 

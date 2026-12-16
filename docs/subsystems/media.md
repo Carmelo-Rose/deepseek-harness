@@ -202,6 +202,29 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
 @Remote('modelStatus') modelStatus(): GrsaiModelStatusSnapshot | null
 
 /**
+ * List costume and pose rows for the character desk.
+ * Portrait catalogs are not read. An unconfigured directory returns empty lists.
+ * @returns the three allowed lists.
+ */
+@Remote('characterCatalog') async characterCatalog(): Promise<Image2CharacterCatalogResult>
+
+/**
+ * Read one catalog image for the character desk.
+ * @param request - catalog kind and row id.
+ * @returns the image data URL, or why it could not be read.
+ */
+@Remote('characterReference') async characterReference(request: Image2CharacterReferenceRequest): Promise<Image2CharacterReferenceResult>
+
+/**
+ * Generate for the in-workbench character desk through the configured image vendor.
+ * The call does not open a conversation job, write a session event, or add a history card.
+ * Successful images are always returned as JPEG data URLs for download and history.
+ * @param request - prompt, ratio, count, and reference-image data URLs.
+ * @returns the result images, or why none were produced.
+ */
+@Remote('characterGenerate') async characterGenerate(request: Image2CharacterGenerateRequest): Promise<Image2CharacterGenerateResult>
+
+/**
  * Start one generation and publish its progress and terminal snapshot.
  * @param request - live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.
  * @returns the terminal snapshot, or the opening snapshot when `returnOnStart` is set; a missing Session is rejected.

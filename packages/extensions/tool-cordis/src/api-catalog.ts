@@ -1976,6 +1976,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the latest observation, or null when monitoring is not configured.',
       },
       {
+        signature: '@Remote(\'characterCatalog\') async characterCatalog(): Promise<Image2CharacterCatalogResult>',
+        description: 'List costume and pose rows for the character desk. Portrait catalogs are not read. An unconfigured directory returns empty lists.',
+        parameters: [],
+        returns: 'the three allowed lists.',
+      },
+      {
+        signature: '@Remote(\'characterReference\') async characterReference(request: Image2CharacterReferenceRequest): Promise<Image2CharacterReferenceResult>',
+        description: 'Read one catalog image for the character desk.',
+        parameters: [{ name: 'request', description: 'catalog kind and row id.' }],
+        returns: 'the image data URL, or why it could not be read.',
+      },
+      {
+        signature: '@Remote(\'characterGenerate\') async characterGenerate(request: Image2CharacterGenerateRequest): Promise<Image2CharacterGenerateResult>',
+        description: 'Generate for the in-workbench character desk through the configured image vendor. The call does not open a conversation job, write a session event, or add a history card. Successful images are always returned as JPEG data URLs for download and history.',
+        parameters: [{ name: 'request', description: 'prompt, ratio, count, and reference-image data URLs.' }],
+        returns: 'the result images, or why none were produced.',
+      },
+      {
         signature: '@Remote(\'generate\') async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult>',
         description: 'Start one generation and publish its progress and terminal snapshot.',
         parameters: [{ name: 'request', description: 'live Session, prompt, aspect ratio, variants, optional reference models, images, and per-slot masters.' }],
@@ -8502,6 +8520,54 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Image2CancelValue {\n    readonly cancelled: boolean;\n}',
   },
   {
+    name: 'Image2CharacterCatalogItem',
+    declaration: 'export interface Image2CharacterCatalogItem {\n    readonly id: string;\n    readonly name: string;\n    readonly group: string;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'Image2CharacterCatalogKind',
+    declaration: 'export type Image2CharacterCatalogKind = \'costume\' | \'pose-standard\' | \'pose-upper\';',
+  },
+  {
+    name: 'Image2CharacterCatalogResult',
+    declaration: 'export type Image2CharacterCatalogResult = Image2Success<Image2CharacterCatalogValue> | Image2Rejected<Image2CharacterDeskFailure>;',
+  },
+  {
+    name: 'Image2CharacterCatalogValue',
+    declaration: 'export interface Image2CharacterCatalogValue {\n    readonly costumes: readonly Image2CharacterCatalogItem[];\n    readonly standardPoses: readonly Image2CharacterCatalogItem[];\n    readonly upperPoses: readonly Image2CharacterCatalogItem[];\n}',
+  },
+  {
+    name: 'Image2CharacterDeskFailure',
+    declaration: 'export interface Image2CharacterDeskFailure {\n    readonly code: \'character-desk-failed\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'Image2CharacterGenerateRequest',
+    declaration: 'export interface Image2CharacterGenerateRequest {\n    readonly prompt: string;\n    readonly aspectRatio: Image2AspectRatio;\n    readonly variants: Image2CharacterVariantCount;\n    readonly images: readonly string[];\n}',
+  },
+  {
+    name: 'Image2CharacterGenerateResult',
+    declaration: 'export type Image2CharacterGenerateResult = Image2Success<Image2CharacterGenerateValue> | Image2Rejected<Image2CharacterDeskFailure>;',
+  },
+  {
+    name: 'Image2CharacterGenerateValue',
+    declaration: 'export interface Image2CharacterGenerateValue {\n    readonly images: readonly string[];\n    readonly model: string;\n}',
+  },
+  {
+    name: 'Image2CharacterReferenceRequest',
+    declaration: 'export interface Image2CharacterReferenceRequest {\n    readonly kind: Image2CharacterCatalogKind;\n    readonly id: string;\n}',
+  },
+  {
+    name: 'Image2CharacterReferenceResult',
+    declaration: 'export type Image2CharacterReferenceResult = Image2Success<Image2CharacterReferenceValue> | Image2Rejected<Image2CharacterDeskFailure>;',
+  },
+  {
+    name: 'Image2CharacterReferenceValue',
+    declaration: 'export interface Image2CharacterReferenceValue {\n    readonly image: string;\n}',
+  },
+  {
+    name: 'Image2CharacterVariantCount',
+    declaration: 'export type Image2CharacterVariantCount = (typeof IMAGE2_CHARACTER_VARIANT_COUNTS)[number];',
+  },
+  {
     name: 'Image2DeleteRequest',
     declaration: 'export interface Image2DeleteRequest {\n    readonly jobId: Image2JobId;\n}',
   },
@@ -8539,7 +8605,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2Failure',
-    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound | Image2LayerSplitFailure;',
+    declaration: 'export type Image2Failure = Image2SessionNotFound | Image2JobNotFound | Image2SlotNotFound | Image2TemplateNotFound | Image2LayerSplitFailure | Image2CharacterDeskFailure;',
   },
   {
     name: 'Image2GenerateImage',
