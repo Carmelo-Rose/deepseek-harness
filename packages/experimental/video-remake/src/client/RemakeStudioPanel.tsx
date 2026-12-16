@@ -1,6 +1,6 @@
 /**
  * Full-viewport Video Remake Studio panel (`main` slot `video-remake-studio`):
- * Dual-track editorial canvas (`01 原视频` landscape strip + `02 产品图 / 人物图` 4:5 wall)
+ * Dual-track editorial canvas (`原视频` landscape strip + `产品图 / 人物图` 4:5 wall)
  * paired with an ultra-slim frosted floating command pill dock.
  * @module @deepseek-ai/dsh-video-remake/client/RemakeStudioPanel
  */
@@ -501,7 +501,7 @@ function SlimSlotChip({
 
 /**
  * Full-viewport Video Remake Studio workspace registered into the `main` slot.
- * Renders Dual-Track Atelier shelves (`01 原视频` + `02 产品图 / 人物图`) above an
+ * Renders Dual-Track Atelier shelves (`原视频` + `产品图 / 人物图`) above an
  * ultra-slim frosted floating command pill dock.
  * @param props - standard panel hooks and injected Studio/Library bridges.
  * @returns full-viewport dual-track Studio workspace.
@@ -667,14 +667,6 @@ export function RemakeStudioPanel({
     }
   }
 
-  const readinessText = draft.pendingVideo !== undefined
-    ? t('studioVideoLoading')
-    : draft.pendingImages.some(item => item.status === 'classifying')
-      ? t('studioClassifyingShort')
-      : missingRoles.length === 0 && draft.pendingImages.length === 0
-        ? t('studioReady')
-        : t('studioMissing', { slots: missingRoles.map(role => t(ROLE_LABEL_KEYS[role])).join('、') })
-
   const hasAnyMaterials = draft.pendingVideo !== undefined || draft.materials.length > 0 || draft.pendingImages.length > 0
   const hasSwappableImages = draft.materials.some(item => item.role === 'product' || item.role === 'person')
   const trimmedQuery = query.trim()
@@ -719,69 +711,57 @@ export function RemakeStudioPanel({
 
         <div className={css.topbarRight}>
           {sessionFace !== undefined && (
-            <>
-              <div
-                className={cx(css.miniSearch, (searchOpen || query.length > 0) && css.miniSearchOpen)}
-                role="search"
-              >
-                <button
-                  type="button"
-                  className={css.miniSearchBtn}
-                  aria-label={t('librarySearch')}
-                  title={t('librarySearch')}
-                  onClick={() => {
-                    setSearchOpen(true)
-                    requestAnimationFrame(() => { searchInputRef.current?.focus() })
-                  }}
-                >
-                  <IconSearchOutlineRegular size={14} />
-                </button>
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  className={css.miniSearchInput}
-                  value={query}
-                  tabIndex={searchOpen || query.length > 0 ? 0 : -1}
-                  placeholder={t('librarySearchPlaceholder')}
-                  aria-label={t('librarySearch')}
-                  onChange={(event) => { setQuery(event.currentTarget.value) }}
-                  onBlur={() => {
-                    if (query.trim().length === 0) setSearchOpen(false)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      setQuery('')
-                      setSearchOpen(false)
-                      event.currentTarget.blur()
-                    }
-                  }}
-                />
-                {(searchOpen || query.length > 0) && (
-                  <button
-                    type="button"
-                    className={css.miniSearchClear}
-                    aria-label={t('cancelDrop')}
-                    onMouseDown={(event) => { event.preventDefault() }}
-                    onClick={() => {
-                      setQuery('')
-                      setSearchOpen(false)
-                    }}
-                  >
-                    <IconCloseOutlineRegular size={11} />
-                  </button>
-                )}
-              </div>
-
+            <div
+              className={cx(css.miniSearch, (searchOpen || query.length > 0) && css.miniSearchOpen)}
+              role="search"
+            >
               <button
                 type="button"
-                className={css.ghostPillBtn}
-                disabled={submitting}
-                onClick={() => { void openLibraryPicker('all') }}
+                className={css.miniSearchBtn}
+                aria-label={t('librarySearch')}
+                title={t('librarySearch')}
+                onClick={() => {
+                  setSearchOpen(true)
+                  requestAnimationFrame(() => { searchInputRef.current?.focus() })
+                }}
               >
-                <IconFolderOpenOutlineRegular size={13} />
-                <span>{t('studioMoreFromLibrary')}</span>
+                <IconSearchOutlineRegular size={14} />
               </button>
-            </>
+              <input
+                ref={searchInputRef}
+                type="text"
+                className={css.miniSearchInput}
+                value={query}
+                tabIndex={searchOpen || query.length > 0 ? 0 : -1}
+                placeholder={t('librarySearchPlaceholder')}
+                aria-label={t('librarySearch')}
+                onChange={(event) => { setQuery(event.currentTarget.value) }}
+                onBlur={() => {
+                  if (query.trim().length === 0) setSearchOpen(false)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setQuery('')
+                    setSearchOpen(false)
+                    event.currentTarget.blur()
+                  }
+                }}
+              />
+              {(searchOpen || query.length > 0) && (
+                <button
+                  type="button"
+                  className={css.miniSearchClear}
+                  aria-label={t('cancelDrop')}
+                  onMouseDown={(event) => { event.preventDefault() }}
+                  onClick={() => {
+                    setQuery('')
+                    setSearchOpen(false)
+                  }}
+                >
+                  <IconCloseOutlineRegular size={11} />
+                </button>
+              )}
+            </div>
           )}
         </div>
       </header>
@@ -799,23 +779,21 @@ export function RemakeStudioPanel({
         <>
           <div className={css.remakeScroll}>
             <div className={css.dualCanvas} data-remake-studio-wall>
-              {/* Track 01: Original Videos */}
+              {/* Track: Original Videos */}
               <section className={css.trackSection} data-remake-track="video">
                 <div className={css.trackHeader}>
-                  <div className={css.trackTitleGroup}>
-                    <span className={css.trackIndex} aria-hidden="true">01</span>
-                    <h2 className={css.trackTitle}>{t('source')}</h2>
-                    {trimmedQuery.length === 0 && <span className={css.quietPill}>{t('studioTrackVideoHint')}</span>}
-                  </div>
-                  <button
-                    type="button"
-                    className={css.trackMoreBtn}
-                    disabled={submitting}
-                    onClick={() => { void openLibraryPicker('video') }}
-                  >
-                    <span>{t('studioMoreVideos')}</span>
-                    <span aria-hidden="true">↗</span>
-                  </button>
+                  <h2 className={css.trackTitle}>{t('source')}</h2>
+                  {dualTracks.videos.length > 0 && (
+                    <button
+                      type="button"
+                      className={css.trackMoreBtn}
+                      disabled={submitting}
+                      onClick={() => { void openLibraryPicker('video') }}
+                    >
+                      <span>{t('studioMoreVideos')}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                  )}
                 </div>
 
                 {dualTracks.videos.length === 0 ? (
@@ -855,23 +833,21 @@ export function RemakeStudioPanel({
                 )}
               </section>
 
-              {/* Track 02: Product & Person Reference Images */}
+              {/* Track: Product & Person Reference Images */}
               <section className={css.trackSection} data-remake-track="image">
                 <div className={css.trackHeader}>
-                  <div className={css.trackTitleGroup}>
-                    <span className={css.trackIndex} aria-hidden="true">02</span>
-                    <h2 className={css.trackTitle}>{t('studioTrackImageTitle')}</h2>
-                    {trimmedQuery.length === 0 && <span className={css.quietPill}>{t('studioTrackImageHint')}</span>}
-                  </div>
-                  <button
-                    type="button"
-                    className={css.trackMoreBtn}
-                    disabled={submitting}
-                    onClick={() => { void openLibraryPicker('image') }}
-                  >
-                    <span>{t('studioMoreImages')}</span>
-                    <span aria-hidden="true">↗</span>
-                  </button>
+                  <h2 className={css.trackTitle}>{t('studioTrackImageTitle')}</h2>
+                  {dualTracks.images.length > 0 && (
+                    <button
+                      type="button"
+                      className={css.trackMoreBtn}
+                      disabled={submitting}
+                      onClick={() => { void openLibraryPicker('image') }}
+                    >
+                      <span>{t('studioMoreImages')}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                  )}
                 </div>
 
                 {dualTracks.images.length === 0 ? (
@@ -913,10 +889,24 @@ export function RemakeStudioPanel({
 
           {/* Ultra-Slim Floating Command Pill Dock */}
           <div className={css.slimDockWrap}>
-            {(draft.pendingImages.length > 0 || draft.problem !== undefined || draft.submitError !== undefined) && (
+            {(draft.pendingVideo !== undefined
+              || draft.pendingImages.length > 0
+              || draft.problem !== undefined
+              || draft.submitError !== undefined) && (
               <div className={css.dockStatusTray}>
-                {draft.pendingImages.length > 0 && (
+                {(draft.pendingVideo !== undefined || draft.pendingImages.length > 0) && (
                   <div className={css.pendingList}>
+                    {draft.pendingVideo !== undefined && (
+                      <div className={css.pendingPill} data-status="loading" role="status">
+                        <span className={css.pendingThumb} aria-hidden="true">
+                          <IconVideoPromptOutlineRegular size={13} />
+                        </span>
+                        <span className={css.pendingDot} aria-hidden="true" />
+                        <span className={css.pendingText} title={draft.pendingVideo.name}>
+                          {t('studioVideoLoading')}
+                        </span>
+                      </div>
+                    )}
                     {draft.pendingImages.map((item) => {
                       const targetRoles = mode === 'both'
                         ? (['product', 'person'] as const)
@@ -1041,28 +1031,16 @@ export function RemakeStudioPanel({
                 onKeyDown={handleNotesKeyDown}
               />
 
-              <div className={css.slimMeta}>
-                {hasAnyMaterials && (
-                  <button
-                    type="button"
-                    className={css.clearSlotsBtn}
-                    disabled={submitting}
-                    onClick={() => { sessionFace.clearAll() }}
-                  >
-                    {t('studioClearAll')}
-                  </button>
-                )}
-
-                <span
-                  className={cx(
-                    css.readinessPill,
-                    readyToSubmit && css.readinessPillReady,
-                  )}
+              {hasAnyMaterials && (
+                <button
+                  type="button"
+                  className={css.clearSlotsBtn}
+                  disabled={submitting}
+                  onClick={() => { sessionFace.clearAll() }}
                 >
-                  <span className={css.readinessDot} aria-hidden="true" />
-                  <span>{readinessText}</span>
-                </span>
-              </div>
+                  {t('studioClearAll')}
+                </button>
+              )}
 
               <button
                 type="button"

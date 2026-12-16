@@ -360,7 +360,7 @@ it('updates a submitted remake in its original conversation until the operator s
         expect(await studioSlot('product').getByRole('button', { name: 'Product images', exact: true }).getAttribute('title')).toContain('drop-product.png')
         expect(await studioSlot('person').getByRole('button', { name: 'Person photos', exact: true }).getAttribute('title')).toContain('drop-person.png')
 
-        await studio.getByRole('button', { name: 'Browse Library', exact: true }).click()
+        await studio.locator('[data-remake-track="image"]').getByRole('button', { name: 'Pick from Library', exact: true }).click()
         const libraryPicker = page.getByRole('dialog', { name: 'Library', exact: true })
         await libraryPicker.waitFor({ state: 'visible' })
         const uploadChooser = page.waitForEvent('filechooser')
