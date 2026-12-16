@@ -3246,6 +3246,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'rows ordered by descending starts, then template id; unavailable storage or a missing tenants directory rejects.',
       },
       {
+        signature: '@Remote(\'colorOptions\') async colorOptions(request: ProductColorQuery): Promise<ProductColorOptions>',
+        description: 'Prepare whole-product swatches only when the picker opens.',
+        parameters: [{ name: 'request', description: 'authorized product path and optional detail template.' }],
+        returns: 'compact photographs and real output positions.',
+      },
+      {
         signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
         description: 'Read confirmed revisions for one product or products within a brand folder.',
         parameters: [{ name: 'request', description: 'optional product path and first-level brand folder or operations label.' }],
@@ -8827,7 +8833,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImageSlotRecord',
-    declaration: 'export interface ImageSlotRecord {\n    readonly slot: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly warning?: string;\n    readonly colorRank?: number;\n    readonly colorPresence?: number;\n}',
+    declaration: 'export interface ImageSlotRecord {\n    readonly slot: string;\n    readonly attempts: number;\n    readonly qa: string;\n    readonly sha256: string;\n    readonly warning?: string;\n    readonly colorId?: string;\n    readonly colorRank?: number;\n    readonly colorPresence?: number;\n}',
   },
   {
     name: 'ImageUploadValue',
@@ -10054,6 +10060,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PrincipalMap {\n    owner: {\n        readonly kind: \'owner\';\n    };\n}',
   },
   {
+    name: 'ProductColorOptions',
+    declaration: 'export interface ProductColorOptions {\n    readonly version: string;\n    readonly colors: readonly {\n        readonly id: string;\n        readonly name: string;\n        readonly thumbnail: string;\n    }[];\n    readonly frames: readonly {\n        readonly stem: string;\n        readonly angle: string;\n        readonly thumbnail: string;\n    }[];\n    readonly pages: readonly {\n        readonly id: string;\n        readonly index: number;\n        readonly multi: boolean;\n    }[];\n}',
+  },
+  {
+    name: 'ProductColorQuery',
+    declaration: 'export interface ProductColorQuery {\n    readonly relativePath: string;\n    readonly workflowId?: string;\n}',
+  },
+  {
+    name: 'ProductColors',
+    declaration: 'export interface ProductColors {\n    readonly version: string;\n    readonly primary?: string | undefined;\n    readonly overrides: readonly {\n        readonly target: string;\n        readonly color: string;\n    }[];\n}',
+  },
+  {
     name: 'ProductEvent',
     declaration: 'export type ProductEvent = {\n    [K in keyof ProductEventMap]: {\n        eventName: K;\n        attributes: ProductEventMap[K];\n        timestamp: number;\n    };\n}[keyof ProductEventMap];',
   },
@@ -10195,7 +10213,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineRequest',
-    declaration: 'export interface ProductPipelineRequest {\n    readonly mainBackend?: \'cloud\' | \'comfyui\';\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineRequest {\n    readonly colors?: ProductColors;\n    readonly onlySku?: number;\n    readonly redoFile?: string;\n    readonly redoHash?: string | undefined;\n    readonly mainBackend?: \'cloud\' | \'comfyui\';\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly signal?: AbortSignal;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineResult',
@@ -10211,7 +10229,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineStartRequest',
-    declaration: 'export interface ProductPipelineStartRequest {\n    readonly mainBackend?: ProductMainBackend;\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
+    declaration: 'export interface ProductPipelineStartRequest {\n    readonly colors?: ProductColors;\n    readonly sourceJobId?: string;\n    readonly redoFile?: string;\n    readonly mainBackend?: ProductMainBackend;\n    readonly parameters?: ProductParameters;\n    readonly range?: ProductPipelineRange;\n    readonly sessionId: SessionId;\n    readonly relativePath: string;\n    readonly workflowId: string;\n    readonly onlyMain?: readonly string[];\n    readonly retryMain?: boolean;\n    readonly onlySlots?: readonly string[];\n}',
   },
   {
     name: 'ProductPipelineStartResult',

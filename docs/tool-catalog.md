@@ -3187,6 +3187,46 @@ Start one product-set image pipeline for a relative product folder under the Hos
 {
   "type": "object",
   "properties": {
+    "colors": {
+      "type": "object",
+      "description": "Copy the operator supplied colors object exactly, including every identifier. Never invent colors or translate source names. Omit for automatic selection.",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "primary": {
+          "type": "string"
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "target": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "target",
+              "color"
+            ]
+          }
+        }
+      },
+      "required": [
+        "version",
+        "overrides"
+      ]
+    },
+    "sourceJobId": {
+      "type": "string",
+      "description": "Copy sourceJobId from a failed main retry together with onlyMain to reuse its settings."
+    },
     "range": {
       "type": "string",
       "description": "Generate cloud main images, local SKU, both, detail pages, or all three. Honor the user selection. Images requires workflowId; use the exact template id from the user request.",

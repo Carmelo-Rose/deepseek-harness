@@ -846,6 +846,13 @@ downloadHref(relativePath: string): string
 @Remote('templateUsage') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>
 
 /**
+ * Prepare whole-product swatches only when the picker opens.
+ * @param request - authorized product path and optional detail template.
+ * @returns compact photographs and real output positions.
+ */
+@Remote('colorOptions') async colorOptions(request: ProductColorQuery): Promise<ProductColorOptions>
+
+/**
  * Read confirmed revisions for one product or products within a brand folder.
  * @param request - optional product path and first-level brand folder or operations label.
  * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.

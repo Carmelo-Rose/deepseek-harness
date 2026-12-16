@@ -7,6 +7,7 @@ import sharp from 'sharp'
 import { z } from 'zod'
 import type { PrepareResult, PreparedArticleSource, SourceImage } from './prepare.ts'
 import { isFullArticleShot } from './classify.ts'
+import type { ColorGroup } from './classify.ts'
 import type { ProductColors } from './types.ts'
 
 const digest = z.string().regex(/^[a-f0-9]{32}$/u)
@@ -23,7 +24,11 @@ function identity(value: object): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
 }
 
-/** @param sources - exact source manifest. @returns order-independent inventory identity. */
+/**
+ * Compute an order-independent identity for one source inventory.
+ * @param sources - exact source manifest.
+ * @returns order-independent inventory identity.
+ */
 export function colorVersion(sources: readonly Pick<SourceImage, 'name' | 'hash'>[]): string {
   return identity(sources.map(source => JSON.stringify([source.name, source.hash])).sort())
 }
@@ -80,12 +85,29 @@ function sameView(a: Signature, b: Signature): boolean {
     && Math.min(a.edges.size, b.edges.size) >= 24 && overlap(a.edges, b.edges) > 0.65
 }
 
+/** One matched colour group with its representative and member photographs. */
+interface ColorCatalogGroup {
+  readonly id: string
+  readonly group: ColorGroup
+  readonly representative: PreparedArticleSource
+  readonly members: readonly PreparedArticleSource[]
+}
+
+/** Colour groups, view clusters and selection resolvers for one prepared product. */
+interface ColorCatalog {
+  readonly version: string
+  readonly groups: readonly ColorCatalogGroup[]
+  readonly views: readonly (readonly PreparedArticleSource[])[]
+  readonly plan: (selection: ProductColors, onlyMain?: readonly string[]) => MainColorFrame[]
+  readonly resolve: (id: string) => ColorCatalogGroup
+}
+
 /**
  * Group only mutually matching views, across categories. Uncertain views remain separate.
  * @param prepared - complete local preparation.
  * @returns colour groups, view groups and selection resolvers for this source set.
  */
-export async function colorCatalog(prepared: PrepareResult) {
+export async function colorCatalog(prepared: PrepareResult): Promise<ColorCatalog> {
   if (prepared.warnings.length > 0) throw new Error('部分原图抠图失败，请重试后再指定颜色')
   const version = colorVersion([...prepared.article, ...prepared.namedDetails])
   const frames = prepared.prepared.filter(item => isFullArticleShot(item.metric))
@@ -130,7 +152,11 @@ export async function colorCatalog(prepared: PrepareResult) {
   return { version, groups, views: views.map(view => view.map(({ item }) => item)), plan, resolve }
 }
 
-/** @param item - prepared article. @returns compact white-background preview. */
+/**
+ * Render one compact white-background JPEG preview of a prepared article.
+ * @param item - prepared article.
+ * @returns data-URL preview of the master image.
+ */
 export async function colorThumbnail(item: PreparedArticleSource): Promise<string> {
   const bytes = await sharp(item.master).resize(112, 112, { fit: 'contain', background: 'white' }).jpeg().toBuffer()
   return 'data:image/jpeg;base64,' + bytes.toString('base64')

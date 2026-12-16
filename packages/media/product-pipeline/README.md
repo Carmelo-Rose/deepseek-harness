@@ -9,11 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The optional `colorOptions` request prepares photographs for one product and returns thumbnails, source-bound group identifiers and template page IDs. A single-image override takes precedence over the primary color. Global selection groups matching whole-product views, keeps uncertain angles separate and uses a second cloud reference only for a missing view. The renderer uses that reference for color and markings. A targeted redo checks the original job, source hashes and current destination before replacing a file. Detail recovery tracks color per page independently of the template fingerprint.
-
-The gateway model policy can independently select the angle classifier; cloud-main whole-product and detail classifiers retain their existing configuration.
-
-Cloud Image2 generates main images from whole-product originals; SKU distinguishes designs before local cutout and WhiteField rendering. Main, SKU, and detail copies publish independently into `detailRoot` with a faint bottom-right “AI 生成” watermark; `原图/` stays unmarked. Cloud main requires product roots, attachment storage, a vision classifier, and an image vendor; local branches also require ComfyUI and the Toolbox gateway. The [Web overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the product tools and picker.
+Choose a primary colour or override single images per product set; matching whole-product views share a group, uncertain angles stay separate, and a missing view uses a second cloud reference. A redo checks the original job, source hashes, and destination before replacing. Cloud Image2 generates main images from whole-product originals; SKU distinguishes designs before local cutout and WhiteField rendering. Main, SKU, and detail copies publish independently into `detailRoot` with a faint bottom-right “AI 生成” watermark; `原图/` stays unmarked. Cloud main requires product roots, attachment storage, a vision classifier, and an image vendor; local branches require ComfyUI and the Toolbox gateway.
 
 ## Table of Contents
 
