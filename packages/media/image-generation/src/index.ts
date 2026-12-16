@@ -9,6 +9,8 @@
  */
 
 import { Buffer } from 'node:buffer'
+import { readFile, stat } from 'node:fs/promises'
+import { extname, isAbsolute } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
@@ -239,7 +241,7 @@ export interface ResolvedConfig {
   readonly nanoGoogleOutputBucket: string | undefined
 }
 
-/** One reference image: a vendor-fetchable URL or an already-admitted attachment. */
+/** One reference image: a vendor-fetchable URL, an absolute local image path, or an already-admitted attachment. */
 export type ReferenceImage = string | ImageAttachmentRef
 
 /** One validated generation request; consumers own the defaulting. */
@@ -510,6 +512,49 @@ function isFetchableImageUrl(url: string): boolean {
   return url.startsWith('https://') || url.startsWith('http://') || url.startsWith('data:')
 }
 
+/** Media types accepted for an absolute local reference path, keyed by extension. */
+const LOCAL_IMAGE_MEDIA: Readonly<Record<string, string>> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+}
+
+/** True when `filePath` is an absolute png, jpeg, or webp path. Existence is checked at read time. */
+function isLocalImagePath(filePath: string): boolean {
+  return isAbsolute(filePath) && LOCAL_IMAGE_MEDIA[extname(filePath).toLowerCase()] !== undefined
+}
+
+/**
+ * Read one absolute local reference into a data URL.
+ * The caller has already required an absolute png, jpeg, or webp path.
+ * @param filePath - absolute image path.
+ * @param maxBytes - attachment byte ceiling for one image.
+ * @param signal - hard-cancel signal forwarded to the file read.
+ * @returns a data URL the vendor request can carry.
+ */
+async function readLocalImageReference(filePath: string, maxBytes: number, signal: AbortSignal | undefined): Promise<string> {
+  const mediaType = LOCAL_IMAGE_MEDIA[extname(filePath).toLowerCase()]
+  /* v8 ignore next -- assertReferenceList already rejects a non-image path */
+  if (mediaType === undefined) throw new Error(`image-generation: reference image must be an http(s) or data URL or an absolute png, jpeg, or webp path, got ${shortRef(filePath)}`)
+  let info: { isFile(): boolean; size: number }
+  try {
+    info = await stat(filePath)
+  } catch (error: unknown) {
+    /* v8 ignore next -- missing files use a stable message; other stat failures propagate */
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      throw new Error(`image-generation: reference image file is missing: ${filePath}`)
+    }
+    /* v8 ignore next -- other stat failures keep their original error */
+    throw error
+  }
+  if (!info.isFile()) throw new Error(`image-generation: reference image path is not a file: ${filePath}`)
+  if (info.size === 0) throw new Error(`image-generation: reference image file is empty: ${filePath}`)
+  if (info.size > maxBytes) throw new Error(`image-generation: reference image exceeds ${String(maxBytes)} bytes: ${filePath}`)
+  const data = await readFile(filePath, signal === undefined ? undefined : { signal })
+  return `data:${mediaType};base64,${Buffer.from(data).toString('base64')}`
+}
+
 /** True for a fetch/`AbortSignal` abort that must not be rewritten as a vendor failure. */
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
@@ -757,7 +802,7 @@ function vendorFailureMessage(status: number, vendorMessage: string | undefined)
 
 /**
  * Validate one vendor-bound reference list.
- * @param references - http(s)/data URLs or admitted attachments.
+ * @param references - http(s)/data URLs, absolute png/jpeg/webp paths, or admitted attachments.
  * @param label - field name used in the thrown message.
  * @returns nothing; throws on the first violation.
  */
@@ -769,8 +814,8 @@ function assertReferenceList(references: readonly ReferenceImage[], label: strin
     throw new Error(`image-generation: ${label} accepts at most ${String(MAX_REFERENCE_IMAGES)} images, got ${String(references.length)}`)
   }
   for (const reference of references) {
-    if (typeof reference === 'string' && !isFetchableImageUrl(reference)) {
-      throw new Error(`image-generation: reference image must be an http(s) or data URL, got ${shortRef(reference)}`)
+    if (typeof reference === 'string' && !isFetchableImageUrl(reference) && !isLocalImagePath(reference)) {
+      throw new Error(`image-generation: reference image must be an http(s) or data URL or an absolute png, jpeg, or webp path, got ${shortRef(reference)}`)
     }
   }
 }
@@ -1589,8 +1634,13 @@ export class ImageGenerationService extends Service {
     signal: AbortSignal | undefined,
   ): Promise<readonly (readonly string[])[]> {
     const cache = new Map<string, Promise<string>>()
+    const maxBytes = this.ctx.attachments.imageLimits.maxImageBytes
     const resolveOne = (reference: ReferenceImage): Promise<string> => {
-      if (typeof reference === 'string') return Promise.resolve(reference)
+      if (typeof reference === 'string') {
+        return isFetchableImageUrl(reference)
+          ? Promise.resolve(reference)
+          : readLocalImageReference(reference, maxBytes, signal)
+      }
       const hit = cache.get(reference.attachmentId)
       if (hit !== undefined) return hit
       const pending = this.ctx.attachments.readImage(reference, signal).then(stored =>

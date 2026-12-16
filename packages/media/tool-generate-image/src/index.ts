@@ -105,7 +105,10 @@ export interface GenerateImageArgs {
   aspectRatio?: AspectRatio
   /** Parallel result count; defaults to 1. */
   variants?: VariantCount
-  /** Optional reference image URLs (http(s) or data). Omit to reuse recent user-attached session images (at most 6). */
+  /**
+   * Optional reference image URLs (http(s) or data) or absolute png, jpeg, or
+   * webp paths. Omit to reuse recent user-attached session images (at most 6).
+   */
   referenceImageUrls?: string[]
 }
 
@@ -347,7 +350,7 @@ export function apply(ctx: Context, config: Config): void {
     name: 'generate_image',
     description: '调用生图服务生成图片。prompt 必填；aspectRatio 可选（1:1/3:4/9:16/4:3/16:9，默认 1:1）；'
       + 'model 可选（nano-banana-2.1 / nano-banana-3，省略使用配置的默认模型）；imageSize 可选（1K/2K/4K，选 nano-banana-2.1 时默认 2K）；'
-      + 'variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接，'
+      + 'variants 可选（1/2/4/6/8，默认 1，联合参考时这一次的总输出张数）；referenceImageUrls 可选（最多 6 张 http(s) 图片链接或 png/jpeg/webp 绝对路径，'
       + '用户消息已附带图片时可省略，自动复用最近的用户附图）。多张图加一句普通修改时，每张原图各生成一张，总张数等于原图数，忽略 variants。'
       + '对应关系在 sources，不要用 images 的下标当原图序号。所有原图在一次调用里并行生成，某一张失败不影响其他张。'
       + '明确合成、同一张海报或共同参考仍是一次联合参考，可以同时说出版本，variants 是该次的总输出张数，不要求等于原图数。'
@@ -358,7 +361,7 @@ export function apply(ctx: Context, config: Config): void {
       imageSize: { type: 'string', enum: [...IMAGE_SIZES], description: 'Optional resolution. Nano Banana 2.1 defaults to 2K.' },
       aspectRatio: { type: 'string', enum: ['1:1', '3:4', '9:16', '4:3', '16:9'], description: 'Target aspect ratio. Defaults to 1:1.' },
       variants: { type: 'number', enum: [1, 2, 4, 6, 8], description: 'Total images for a joint reference. Defaults to 1. An ordinary edit of several sources ignores it and makes one image per source.' },
-      referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs, at most 6. Omit to reuse the latest user-attached session images.' },
+      referenceImageUrls: { type: 'array', items: { type: 'string' }, description: 'Optional reference image http(s) URLs or absolute png, jpeg, or webp paths, at most 6. Omit to reuse the latest user-attached session images.' },
     },
     output: {
       schema: {

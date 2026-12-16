@@ -5,8 +5,10 @@
  * @module @deepseek-ai/dsh-image2-mode
  */
 
+import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import sharp from 'sharp'
 import { z } from 'zod'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-app-boot'
@@ -27,12 +29,14 @@ import type {} from '@deepseek-ai/dsh-session-title'
 import type { DomainGlobal, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { backfillInspirationTemplateUsage, inspirationDispatchUse, jsonStorageRoot, recordInspirationTemplateUse } from './inspiration-usage.ts'
+import { readCharacterCatalog, readCharacterReference } from './character-catalog.ts'
 import { image2HistoryDomainSpec, image2TemplatesDomainSpec, imageRefSchema, parseImage2InspirationUse } from './spec.ts'
 import { IMAGE2_MAX_PANELS } from './split-detect.ts'
 import { cropPanels, detectPanels as measurePanels } from './split.ts'
 import { addMinisoLogo } from './miniso-logo.ts'
 import {
-  IMAGE2_ACTIVE_MODEL_CHOICES, IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_DEFAULT_MODEL,
+  IMAGE2_ACTIVE_MODEL_CHOICES, IMAGE2_ACTIVE_REFERENCE_MODEL_CHOICES, IMAGE2_ASPECT_RATIOS,
+  IMAGE2_CHARACTER_VARIANT_COUNTS, IMAGE2_DEFAULT_MODEL,
   IMAGE2_HD_SIZES, IMAGE2_LAYER_SPLIT_INSTRUCTION, IMAGE2_MINISO_LOGO_OPERATION, IMAGE2_MINISO_LOGO_TEMPLATE_ID,
   IMAGE2_REMOVE_LOGO_OPERATION,
   IMAGE2_MODEL_CAPABILITIES, IMAGE2_MODEL_CHOICES,
@@ -45,6 +49,11 @@ import {
 import type {
   Image2AspectRatio,
   Image2CancelRequest,
+  Image2CharacterCatalogResult,
+  Image2CharacterGenerateRequest,
+  Image2CharacterGenerateResult,
+  Image2CharacterReferenceRequest,
+  Image2CharacterReferenceResult,
   Image2CancelResult,
   Image2CancelValue,
   Image2DeleteRequest,
@@ -334,6 +343,26 @@ function failOpenSlots(snapshot: Image2JobSnapshot, error: unknown): Image2JobSn
     succeeded: slots.filter(slot => slot.status === 'succeeded').length,
     failed: slots.filter(slot => slot.status === 'failed').length,
   })
+}
+
+/** A png, jpeg, or webp data URL the image kernel can fetch. */
+function isCharacterImageDataUrl(value: string): boolean {
+  return value.startsWith('data:image/png;base64,')
+    || value.startsWith('data:image/jpeg;base64,')
+    || value.startsWith('data:image/webp;base64,')
+}
+
+/**
+ * Encode one character-desk result as a JPEG data URL for download and history.
+ * @param data - stored attachment bytes.
+ * @param mediaType - the attachment's verified media type.
+ * @returns a `data:image/jpeg;base64,…` URL.
+ */
+async function characterJpegDataUrl(data: Uint8Array, mediaType: string): Promise<string> {
+  const body = mediaType === 'image/jpeg'
+    ? Buffer.from(data)
+    : await sharp(data).jpeg({ quality: 92, mozjpeg: true }).toBuffer()
+  return `data:image/jpeg;base64,${body.toString('base64')}`
 }
 
 /** Build a frozen success branch. */
@@ -735,12 +764,33 @@ interface UnresolvedJobFailure {
   unregister: () => void
 }
 
+/** Optional directory that holds the character-desk catalogs. */
+interface Image2ModeConfig {
+  /**
+   * Absolute directory containing `skills/costume-reference`,
+   * `skills/pose-reference-standard`, and `skills/pose-reference-upper`.
+   * Empty or omitted leaves the desk catalogs empty; uploads still work.
+   */
+  characterReferenceRoot?: string
+}
+
+/** Loader schema for {@link Image2ModeConfig}. An omitted config leaves the catalogs empty. */
+const Image2ModeConfig = z.object({
+  characterReferenceRoot: z.string().optional().describe('Absolute directory of the character-desk catalogs. Empty leaves the lists empty.'),
+}).default({})
+
 /**
  * Image2 Host Remote. Generation publishes ignorable Session events and can
  * return either when the job starts or when the kernel result settles.
  */
 export class Image2ModeService extends TypertRemoteService {
   static inject = ['storageDomain', 'sessions', 'imageGeneration', 'attachments']
+
+  /** Loader validation for {@link Image2ModeConfig}. */
+  static Config = Image2ModeConfig
+
+  /** Configured catalog directory, or unset when the desk has no catalogs. */
+  private readonly characterReferenceRoot: string | undefined
 
   /**
    * Read vendor maintenance announcements when the deployment mounts its monitor.
@@ -749,6 +799,89 @@ export class Image2ModeService extends TypertRemoteService {
   @Remote('modelStatus')
   modelStatus(): GrsaiModelStatusSnapshot | null {
     return this.ctx.get('grsaiModelStatus')?.snapshot() ?? null
+  }
+
+  /**
+   * List costume and pose rows for the character desk.
+   * Portrait catalogs are not read. An unconfigured directory returns empty lists.
+   * @returns the three allowed lists.
+   */
+  @Remote('characterCatalog')
+  async characterCatalog(): Promise<Image2CharacterCatalogResult> {
+    try {
+      return success(await readCharacterCatalog(this.characterReferenceRoot))
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '人物参考目录读取失败'
+      return rejected({ code: 'character-desk-failed', message })
+    }
+  }
+
+  /**
+   * Read one catalog image for the character desk.
+   * @param request - catalog kind and row id.
+   * @returns the image data URL, or why it could not be read.
+   */
+  @Remote('characterReference')
+  async characterReference(request: Image2CharacterReferenceRequest): Promise<Image2CharacterReferenceResult> {
+    try {
+      const image = await readCharacterReference(this.characterReferenceRoot, request.kind, request.id)
+      return success({ image })
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : '参考图读取失败'
+      return rejected({ code: 'character-desk-failed', message })
+    }
+  }
+
+  /**
+   * Generate for the in-workbench character desk through the configured image vendor.
+   * The call does not open a conversation job, write a session event, or add a history card.
+   * Successful images are always returned as JPEG data URLs for download and history.
+   * @param request - prompt, ratio, count, and reference-image data URLs.
+   * @returns the result images, or why none were produced.
+   */
+  @Remote('characterGenerate')
+  async characterGenerate(request: Image2CharacterGenerateRequest): Promise<Image2CharacterGenerateResult> {
+    if (!this.mutationAdmissionOpen) throw new Error('image2: service is disposing')
+    const refused = this.characterRequestRefusal(request)
+    if (refused !== undefined) return rejected({ code: 'character-desk-failed', message: refused })
+    const prompt = request.prompt.trim()
+    let quota: string | undefined
+    try {
+      quota = this.admitEntitlements(IMAGE2_DEFAULT_MODEL, request.variants)
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'image2: character generation was refused'
+      return rejected({ code: 'character-desk-failed', message })
+    }
+    if (quota !== undefined) return rejected({ code: 'character-desk-failed', message: quota })
+    let snapshot: ImageGenerationSnapshot
+    try {
+      snapshot = await this.ctx.imageGeneration.generate({
+        prompt,
+        aspectRatio: request.aspectRatio,
+        variants: request.variants,
+        ...request.images.length === 0 ? {} : { referenceImages: [...request.images] },
+      }).result
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'image2: character generation failed'
+      return rejected({ code: 'character-desk-failed', message })
+    }
+    const images: string[] = []
+    for (const slot of snapshot.slots) {
+      if (slot.status !== 'succeeded' || slot.image === undefined) continue
+      const stored = await this.ctx.attachments.readImage(slot.image)
+      images.push(await characterJpegDataUrl(stored.data, stored.ref.mediaType))
+    }
+    if (images.length === 0) {
+      const reason = snapshot.slots.find(slot => slot.error !== undefined)?.error ?? '没有生成出图片'
+      return rejected({ code: 'character-desk-failed', message: reason })
+    }
+    if (this.entitlements !== undefined) {
+      const charges = image2Charges(IMAGE2_DEFAULT_MODEL)
+      for (const [index] of images.entries()) {
+        await this.meterOutput(`image2:character:${randomUUID()}:${String(index)}`, charges)
+      }
+    }
+    return success({ images: Object.freeze(images), model: snapshot.model })
   }
 
   private openJobs: Promise<ProjectionHandle<Image2OpenJobsState>> | undefined
@@ -773,9 +906,12 @@ export class Image2ModeService extends TypertRemoteService {
 
   /**
    * @param ctx - Host context carrying the kernel, sessions, attachments, and storage-domain.
+   * @param config - optional catalog directory. Omitted leaves the character desk catalogs empty.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: Image2ModeConfig = {}) {
     super(ctx, 'image2')
+    const root = config.characterReferenceRoot?.trim() ?? ''
+    this.characterReferenceRoot = root === '' ? undefined : root
     ctx.on('app-boot/before-shutdown', () => this.stopBackgroundRuns(), { global: true })
     ctx.on('session/disposed', (session) => {
       this.writtenSessions.delete(session)
@@ -819,6 +955,25 @@ export class Image2ModeService extends TypertRemoteService {
    */
   private get entitlements(): EntitlementPolicyService | undefined {
     return this.ctx.get('entitlementPolicy')
+  }
+
+  /**
+   * Refuse a character-desk request the image kernel would reject.
+   * @param request - prompt, ratio, count, and reference images from the desk.
+   * @returns the message to show, or `undefined` when the request can be sent.
+   */
+  private characterRequestRefusal(request: Image2CharacterGenerateRequest): string | undefined {
+    const prompt = typeof request.prompt === 'string' ? request.prompt.trim() : ''
+    if (prompt.length === 0 || prompt.length > 8000) return '提示词需要 1 到 8000 个字符'
+    const ratios: readonly string[] = IMAGE2_ASPECT_RATIOS
+    if (!ratios.includes(request.aspectRatio)) return '画面比例不受支持'
+    const counts: readonly number[] = IMAGE2_CHARACTER_VARIANT_COUNTS
+    if (!counts.includes(request.variants)) return '生成张数只接受 1、2、4'
+    if (!Array.isArray(request.images) || request.images.length > MAX_REFERENCE_IMAGES) return '参考图最多 6 张'
+    if (!request.images.every(image => typeof image === 'string' && isCharacterImageDataUrl(image))) {
+      return '参考图必须是 png、jpeg 或 webp'
+    }
+    return undefined
   }
 
   /**

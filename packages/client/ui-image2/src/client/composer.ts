@@ -29,10 +29,13 @@ import type { GrsaiModelStatusSnapshot } from '@deepseek-ai/dsh-grsai-model-stat
 import { IMAGE2_MINISO_LOGO_TEMPLATE_ID, image2SelectionForNewRun } from '@deepseek-ai/dsh-image2-mode/types'
 import { createUiActionRecorder, uiActionSender } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import type {
-  Image2AspectRatio, Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
+  Image2AspectRatio, Image2CharacterGenerateRequest,
+  Image2EdgeStyle, Image2GenerateImage, Image2HistoryItem, Image2InspirationUse, Image2JobId,
   Image2LayerTask, Image2LogoOperation, Image2ModelSelection, Image2PanelBox,
   Image2ReferenceModelChoice, Image2SavedTemplateId, Image2VariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import { CharacterDesk } from './CharacterDesk.tsx'
+import { CharacterDeskChip, CHARACTER_DESK_TOOL_ID } from './CharacterDeskChip.tsx'
 import { Image2Chip } from './Image2Chip.tsx'
 import { Image2Dock } from './Image2Dock.tsx'
 import { Image2TemplateSaveToast } from './Image2TemplateSaveToast.tsx'
@@ -966,6 +969,28 @@ export function apply(ctx: Context): void {
       setFocus: () => { focusImage2(sessionId, IMAGE2_TOOL_ID) },
     }),
   }, Image2UsePrompt))
+
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: CHARACTER_DESK_TOOL_ID,
+    order: 40.5,
+    locale: NS,
+    label: () => t('character.chip.label'),
+    inject: () => ({}),
+  }, CharacterDeskChip))
+
+  ctx.slots.inject('conversation.localActivity', () => ctx.slots.register({
+    name: 'conversation.localActivity',
+    id: 'character-desk',
+    locale: NS,
+    inject: () => ({
+      generate: async (request: Image2CharacterGenerateRequest) => {
+        const result = await ctx.remote.image2.characterGenerate(request)
+        if (!result.ok) return { ok: false as const, error: { code: 'character-desk-failed' as const, message: result.error.message } }
+        return result.value
+      },
+    }),
+  }, CharacterDesk))
 
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',

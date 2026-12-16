@@ -17,6 +17,8 @@ type Image2LightboxProps = {
   readonly total: number
   readonly onCursor: (next: number) => void
   readonly onClose: () => void
+  /** Save the visible frame; omitted when the opener has no save path. */
+  readonly onDownload?: () => void
 }
 
 /**
@@ -24,14 +26,16 @@ type Image2LightboxProps = {
  * @param props - Loaded frame, its position, and the caller's navigation and close handlers.
  * @returns the lightbox element, or null while no image is on screen.
  */
-export function Image2Lightbox({ src, name, t, cursor, total, onCursor, onClose }: Image2LightboxProps) {
+export function Image2Lightbox({ src, name, t, cursor, total, onCursor, onClose, onDownload }: Image2LightboxProps) {
   if (src === null || src === undefined || cursor === null) return null
   return <ImageLightbox src={src} alt={name ?? t('gallery.image')} labels={{
     dialog: t('lightbox.dialog'),
     close: t('lightbox.close'),
     prev: t('lightbox.prev'),
     next: t('lightbox.next'),
+    ...onDownload === undefined ? {} : { download: t('lightbox.download') },
   }} onClose={onClose}
+  {...onDownload === undefined ? {} : { onDownload }}
   {...cursor > 0 ? { onPrev: () => { onCursor(cursor - 1) } } : {}}
   {...cursor < total - 1 ? { onNext: () => { onCursor(cursor + 1) } } : {}} />
 }

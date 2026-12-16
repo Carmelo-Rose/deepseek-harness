@@ -482,7 +482,7 @@ describe('generate_image execute()', () => {
   it('surfaces kernel request validation failures as tool errors without fetching', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const out = await call('generate_image', { prompt: 'p', referenceImageUrls: ['/tmp/local.png'] })
+    const out = await call('generate_image', { prompt: 'p', referenceImageUrls: ['local.png'] })
     expect(out.isError).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
     expect(out.content.map(b => (b.type === 'text' ? b.text : '')).join('')).toContain('http(s) or data URL')

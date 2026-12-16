@@ -199,6 +199,21 @@ describe('ComposerAttachments', () => {
     expect(view.queryByRole('status')).toBeNull()
   })
 
+  it('ignores file drags while an original-image preview is open', () => {
+    const onAddFiles = vi.fn()
+    const view = render(<ComposerAttachments {...props({ onAddFiles })} />)
+    const lightbox = document.createElement('div')
+    lightbox.setAttribute('data-image-lightbox', '')
+    document.body.append(lightbox)
+    const dataTransfer = { types: ['Files'], files: [attachment('dropped').file], items: [], dropEffect: 'none' }
+    try {
+      expect(fireEvent.dragEnter(document.body, { dataTransfer })).toBe(true)
+      expect(view.queryByRole('status')).toBeNull()
+      expect(fireEvent.drop(document.body, { dataTransfer })).toBe(true)
+      expect(onAddFiles).not.toHaveBeenCalled()
+    } finally { lightbox.remove() }
+  })
+
   it('reports dropped directories from the entry API beside the dropped files', () => {
     const onAddFiles = vi.fn()
     render(<ComposerAttachments {...props({ onAddFiles })} />)

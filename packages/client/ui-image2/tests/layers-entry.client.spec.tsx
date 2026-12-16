@@ -125,7 +125,11 @@ describe('composer layer-split registrations', () => {
     } as never)
 
     expect(registered.some(entry => entry.id === 'image2-layer-split')).toBe(false)
-    expect(registered.some(entry => entry.name === 'conversation.localActivity')).toBe(false)
+    const characterDesk = registered.find(entry => entry.id === 'character-desk' && entry.name === 'conversation.input.left')
+    expect(characterDesk).toMatchObject({ order: 40.5 })
+    expect(registered.some(entry => entry.name === 'conversation.localActivity' && entry.id === 'character-desk')).toBe(true)
+    characterDesk?.inject?.(SESSION)
+    expect(conversation.toolFocus.set).not.toHaveBeenCalled()
     const composer = registered.find(entry => entry.name === 'conversation.input.left' && entry.id === 'image2')
     const jobNode = registered.find(entry => entry.key === 'image2-job')
     const layersNode = registered.find(entry => entry.key === 'image2-layers')

@@ -1712,6 +1712,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [
       'client-ui-generate-video VideoChip',
       'client-ui-image2 Image2Chip',
+      'client-ui-image2 CharacterDeskChip',
       'client-ui-inventory-reconciliation InventoryChip',
       'experimental-ui-dewu-sourcing DewuSourcingChip',
       'video-remake RemakeEntry',
@@ -2177,7 +2178,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'factory \'conversation.content\' (client-ui-conversation), so it exists while that definition is registered',
-    occupants: [],
+    occupants: [
+      'client-ui-image2 CharacterDesk id \'character-desk\'',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.localActivity\', () => ctx.slots.register(\n      { name: \'conversation.localActivity\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
     source: 'packages/client/ui-conversation/src/client/contract/slots.ts:349',

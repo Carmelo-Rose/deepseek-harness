@@ -29,8 +29,13 @@ Image2 组图模式 Host Remote（`ctx.image2`）：经共享 [`image-generation
 
 `modelStatus()` 返回最新的 [`grsai-model-status`](../grsai-model-status/README.zh.md) 观察，不访问供应商；未挂载此可选监控时返回 `null`。观察覆盖实际供应商线路，包括不同清晰度对应的变体；数据属于 Host，不持久化到 Session 事件。
 
+`characterCatalog`、`characterReference` 和 `characterGenerate` 只给包罗工作台里的人物生图台使用。它们读取已配置的服装和姿势目录，把提示词和参考图交给生图内核，并返回图片 data URL。`characterGenerate` 成功时一律返回 JPEG data URL。它们不创建对话任务，不写会话事件，也不增加历史卡片。人像目录不会被读取。比例只接受 `1:1`、`3:4`、`9:16`、`4:3`、`16:9`，张数只接受 1、2、4。调用使用内核已配置的模型。
+
 | 方法 | 请求 | 成功 `value` | 拒绝 `error.code` |
 |---|---|---|---|
+| `characterCatalog` | `{}` | `{ costumes, standardPoses, upperPoses }` | `character-desk-failed` |
+| `characterReference` | `{ kind, id }` | `{ image }` | `character-desk-failed` |
+| `characterGenerate` | `{ prompt, aspectRatio, variants, images }` | `{ images, model }` | `character-desk-failed` |
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images?, inspiration? }` | `{ jobId, snapshot }` | `session-not-found` |
 | `regenerate` | `{ sessionId, jobId }` | `{ jobId, snapshot }`（新任务） | `session-not-found`、`job-not-found` |
 | `retrySlot` | `{ sessionId, jobId, index, model? }` | `{ jobId, snapshot }`（合并后） | `session-not-found`、`job-not-found`、`slot-not-found` |

@@ -601,10 +601,8 @@
   cursor: pointer;
 }
 
-@media (hover: hover) {
-  .shelf:hover {
-    color: var(--dsw-alias-label-secondary);
-  }
+.shelf:hover {
+  color: var(--dsw-alias-label-secondary);
 }
 
 .shelf:focus-visible {
