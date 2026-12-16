@@ -156,7 +156,7 @@ export function textSegments(text: string): TextSegment[] {
   return segments
 }
 
-const PICKS_ADDRESS = /^dsh-resource:\/\/luopan-picks\/(luopan-picks-\d{4}-\d{2}-\d{2})\/([1-9]\d{0,8})$/
+const PICKS_ADDRESS = /^dsh-resource:\/\/luopan-picks\/(luopan-picks-(?:(?:main|acc)-)?\d{4}-\d{2}-\d{2})\/([1-9]\d{0,8})$/
 
 /**
  * Sidebar address of one recommendation card's detail view.

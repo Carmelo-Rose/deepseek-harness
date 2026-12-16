@@ -6,6 +6,9 @@
  *   pnpm luopan:import-picks --algorithm --category 围巾 --date YYYY-MM-DD --copy <report-copy.db>
  *                            [--db <picks.db>] [--gateway <url> | --backend <url>] [--token-file <file>]
  *
+ *   pnpm luopan:import-picks --daily --watch --copy <refreshed-report-copy.db> --db <picks.db> [--gateway <url>]
+ * --daily    Discover all published categories for the current Beijing date.
+ * --watch    Repeat every ten minutes, retry failed deliveries and roll over at Beijing midnight.
  * --compass  Collector database the main images and product links are copied from
  *            (default LUOPAN_DB_PATH, then the server path); unreadable only leaves them empty.
  * --gateway  POST { version: 1, lane: "picks", batchId } to the gateway's luopan
@@ -17,6 +20,7 @@
  * Exit codes: 0 imported (or already imported) and announced, 1 refused, 2 announce failed.
  */
 
+import { setTimeout as delay } from 'node:timers/promises'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -37,6 +41,8 @@ async function main(): Promise<number> {
     options: {
       'category': { type: 'string' },
       'date': { type: 'string' },
+      'daily': { type: 'boolean' },
+      'watch': { type: 'boolean' },
       'algorithm': { type: 'boolean' },
       'copy': { type: 'string' },
       ...Object.fromEntries(Object.keys(SCORE_FLAGS).map(key => [key, { type: 'string' as const }])),
@@ -49,7 +55,8 @@ async function main(): Promise<number> {
     },
   })
   const csvPath = positionals[0]
-  if (values.category === undefined) {
+  if (values.watch && !values.daily) throw new Error('--watch requires --daily')
+  if (!values.daily && values.category === undefined) {
     console.error('usage: import-picks <csv> --category <品类> [--date YYYY-MM-DD]\n'
       + '   or: import-picks --algorithm --date YYYY-MM-DD --category <品类> --copy <report-copy.db>')
     return 1
@@ -57,6 +64,25 @@ async function main(): Promise<number> {
   // `pnpm run` starts scripts in the repository root; resolve user paths where the command was typed.
   const here = process.env.INIT_CWD ?? process.cwd()
   const dbPath = resolve(here, values.db ?? process.env.LUOPAN_PICKS_DB_PATH ?? DEFAULT_DB)
+  async function announce(batchId: string, lane: string = PICKS_LANE): Promise<number> {
+    const target = values.gateway ?? values.backend
+    if (target === undefined) return 0
+    // The default names the same repository-relative file the backend's `tokenFile` does.
+    const tokenFile = values['token-file'] === undefined ? resolve('gateway/.luopan-internal-token') : resolve(here, values['token-file'])
+    const token = readFileSync(tokenFile, 'utf8').trim()
+    const body = values.gateway === undefined
+      ? { version: 1, lane, batchId, user: '', workspace: '', scopePrefixes: [] }
+      : { version: 1, lane, batchId }
+    const url = values.gateway ?? new URL('/__luopan/internal/deliveries', values.backend).href
+    const response = await fetch(url, {
+      method: 'POST', signal: AbortSignal.timeout(30_000),
+      headers: { 'content-type': 'application/json', [TOKEN_HEADER]: token },
+      body: JSON.stringify(body),
+    })
+    const reply = await response.text()
+    console.log(`announce ${String(response.status)}: ${reply}`)
+    return response.ok ? 0 : 2
+  }
   let result
   try {
     if (values.gateway !== undefined && values.backend !== undefined) throw new Error('choose one delivery destination')
@@ -65,6 +91,47 @@ async function main(): Promise<number> {
       const value = (values as Record<string, string | boolean | undefined>)[flag]
       if (typeof value === 'string') tunables[setting] = Number(value)
     }
+    if (values.daily) {
+      if (!values.copy || values.category || values.date || positionals.length || values.compass || values.source) {
+        throw new Error('--daily requires --copy and discovers the Beijing date and categories automatically')
+      }
+      const { publishDailyPicks } = await import('../src/picks-algorithm.ts')
+      const recommendationDbPath = resolve(here, values.copy)
+      const delivered = new Map<string, string>()
+      let previousDay = ''
+      for (;;) {
+        const businessDate = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+        const dates = previousDay && businessDate !== previousDay ? [previousDay, businessDate] : [businessDate]
+        let failed = false
+        for (const day of dates) {
+          try {
+            const batches = publishDailyPicks({ dbPath, recommendationDbPath, businessDate: day, tunables })
+            for (const batch of batches) {
+              if (delivered.has(batch.batchId)) continue
+              try {
+                if (await announce(batch.batchId, batch.reportLane) !== 0) throw new Error('delivery failed for ' + batch.batchId)
+                delivered.set(batch.batchId, day)
+                console.log(day, batch.category, batch.batchId, batch.rowCount)
+              } catch (error) {
+                failed = true
+                console.error(day, batch.category, error)
+              }
+            }
+          } catch (error) {
+            if (!values.watch) throw error
+            failed = true
+            console.error('daily picks will retry', day, error)
+          }
+        }
+        if (!values.watch) return failed ? 2 : 0
+        if (!failed || !previousDay) previousDay = businessDate
+        for (const [id, day] of delivered) {
+          if (day !== previousDay && day !== businessDate) delivered.delete(id)
+        }
+        await delay(600_000)
+      }
+    }
+    if (values.category === undefined) throw new Error('missing category')
     if (values.algorithm) {
       if (values.date === undefined || !values.copy || positionals.length > 0) {
         throw new Error('--algorithm requires --date and --copy without a CSV')
@@ -97,23 +164,7 @@ async function main(): Promise<number> {
   console.log(`main images: ${String(result.imageCount)}/${String(result.rowCount)}`)
   if (result.collectorError !== undefined) console.warn(`collector database unreadable, images left empty: ${result.collectorError}`)
 
-  const target = values.gateway ?? values.backend
-  if (target === undefined) return 0
-  // The default names the same repository-relative file the backend's `tokenFile` does.
-  const tokenFile = values['token-file'] === undefined ? resolve('gateway/.luopan-internal-token') : resolve(here, values['token-file'])
-  const token = readFileSync(tokenFile, 'utf8').trim()
-  const body = values.gateway === undefined
-    ? { version: 1, lane: PICKS_LANE, batchId: result.batchId, user: '', workspace: '', scopePrefixes: [] }
-    : { version: 1, lane: PICKS_LANE, batchId: result.batchId }
-  const url = values.gateway ?? new URL('/__luopan/internal/deliveries', values.backend).href
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', [TOKEN_HEADER]: token },
-    body: JSON.stringify(body),
-  })
-  const reply = await response.text()
-  console.log(`announce ${String(response.status)}: ${reply}`)
-  return response.ok ? 0 : 2
+  return announce(result.batchId, result.reportLane)
 }
 
 process.exitCode = await main()

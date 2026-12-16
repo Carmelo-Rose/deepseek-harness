@@ -42,6 +42,7 @@ export interface ImportPicksOptions {
 
 /** What one import did. */
 export interface ImportPicksResult {
+  reportLane?: string
   batchId: string
   /** True when the same file was already imported; nothing was written. */
   duplicate: boolean
@@ -141,7 +142,7 @@ interface Publication {
 }
 
 type ReviewPublication = Publication & { source: 'grok' }
-type AlgorithmPublication = Publication & { source: 'algorithm'; businessDate: string; sourceVersion: string }
+type AlgorithmPublication = Publication & { source: 'algorithm'; reportLane: string; reportIds: string[]; businessDate: string; sourceVersion: string }
 
 function digestBatch(parts: readonly string[]): string {
   return `picks-${createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 32)}`
@@ -153,19 +154,20 @@ function algorithmBatchId(db: DatabaseSync, publication: AlgorithmPublication): 
     JOIN pick_publication_order o USING (batch_id)
     LEFT JOIN pick_business_day d USING (batch_id)
     LEFT JOIN pick_algorithm_revision a USING (batch_id)
-    WHERE b.source = 'algorithm' AND b.category = ? AND coalesce(d.business_date, substr(b.beijing_time, 1, 10)) = ?`
+    JOIN pick_report_scope r ON r.batch_id = b.batch_id
+    WHERE r.lane = ? AND b.source = 'algorithm' AND b.category = ? AND coalesce(d.business_date, substr(b.beijing_time, 1, 10)) = ?`
   const latest = db.prepare(`SELECT b.batch_id, b.file_sha256, b.row_count, a.source_version ${revisions} ORDER BY o.position DESC LIMIT 1`)
-    .get(category, businessDate)
+    .get(publication.reportLane, category, businessDate)
   if (latest === undefined && items.length === 0) return undefined
   if (latest !== undefined && ((latest.row_count === 0 && items.length === 0)
     || (latest.source_version === sourceVersion && latest.file_sha256 === fileSha256))) return String(latest.batch_id)
   if (latest?.source_version !== sourceVersion) {
     const previous = db.prepare(`SELECT b.batch_id ${revisions} AND a.source_version = ? AND b.file_sha256 = ? ORDER BY o.position DESC LIMIT 1`)
-      .get(category, businessDate, sourceVersion, fileSha256)
+      .get(publication.reportLane, category, businessDate, sourceVersion, fileSha256)
     if (previous !== undefined) return String(previous.batch_id)
   }
   // Revisions of an observed batch can alternate between identical selections. Link each real change to its predecessor.
-  return digestBatch([source, category, businessDate, sourceVersion, fileSha256, String(latest?.batch_id ?? '')])
+  return digestBatch([source, publication.reportLane, category, businessDate, sourceVersion, fileSha256, String(latest?.batch_id ?? '')])
 }
 
 function sheetBatchId(db: DatabaseSync, publication: ReviewPublication): string {
@@ -212,11 +214,13 @@ ImportPicksResult | undefined {
         ...(businessDate === undefined ? {} : { businessDate }),
       }, items)
       if (options.source === 'algorithm') {
+        db.prepare('INSERT INTO pick_report_scope (batch_id, lane, reports_json) VALUES (?, ?, ?)')
+          .run(batchId, options.reportLane, JSON.stringify(options.reportIds))
         db.prepare('INSERT INTO pick_algorithm_revision (batch_id, source_version) VALUES (?, ?)').run(batchId, options.sourceVersion)
       }
     }
     db.exec('COMMIT')
-    return { batchId, duplicate, rowCount: items.length, category, imageCount: items.filter(item => item.image !== '').length }
+    return { batchId, duplicate, ...options.source === 'algorithm' ? { reportLane: options.reportLane } : {}, rowCount: items.length, category, imageCount: items.filter(item => item.image !== '').length }
   } finally {
     db.close()
   }

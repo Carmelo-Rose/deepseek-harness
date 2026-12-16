@@ -368,7 +368,9 @@ export function apply(ctx: Context, config: Config): void {
         return
       }
       try {
-        const reply = await enqueue(() => delivery.lane === PICKS_LANE
+        const isPicks = delivery.lane === PICKS_LANE ||
+          ((delivery.lane === 'main' || delivery.lane === 'acc') && delivery.batchId.startsWith('picks-'))
+        const reply = await enqueue(() => isPicks
           ? picks.deliver(delivery, resolved.defaultWorkspace)
           : deliver(ctx, resolved, database, delivery))
         sendJson(res, 200, reply)

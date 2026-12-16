@@ -241,6 +241,9 @@ export type PickClimbSignal = typeof PICK_CLIMB_SIGNALS[number]
 
 /** Rank trajectory of one algorithm pick. `rounds` below 2 omits 「连上 N 轮」. */
 export interface PickClimbView {
+  baseScore?: number
+  rankDelta?: number
+  observedAt?: string
   signal: PickClimbSignal
   /** Consecutive board rounds ending at the current rank. */
   rounds: number
@@ -319,6 +322,9 @@ export interface PickProductView {
   sources: PickEvidenceView[]
   addedAt?: string
   result?: 'orders' | 'clicks' | 'none'
+  resultAt?: string
+  ranking?: { score: number; market: number; samples: number; delta?: number; observedAt?: string }
+  recentlyTested?: boolean
 }
 
 /** Test results recorded in a tenant's watchlist. */

@@ -14,17 +14,20 @@ const pickItemSchema = z.object({
   sourceLinks: z.array(z.object({ url: text, label: text, price: z.number().exactOptional() })),
   multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,
   origin: z.enum(PICK_ORIGINS).exactOptional(),
-  climb: z.object({ signal: z.enum(PICK_CLIMB_SIGNALS), rounds: z.number(), ranks: z.array(z.number()) }).exactOptional(),
+  climb: z.object({
+    baseScore: z.number().exactOptional(), rankDelta: z.number().exactOptional(), observedAt: z.string().exactOptional(),
+    signal: z.enum(PICK_CLIMB_SIGNALS), rounds: z.number(), ranks: z.array(z.number()),
+  }).exactOptional(),
 }) satisfies z.ZodType<PickItemView>
 
 /** Product evidence as it appeared when a tenant added the product. */
 const pickProductSchema = z.object({
-  key: text, firstPublishedAt: text, item: pickItemSchema, addedAt: text.exactOptional(), result: z.enum(PICK_RESULTS).exactOptional(),
+  key: text, firstPublishedAt: text, item: pickItemSchema, addedAt: text.exactOptional(), result: z.enum(PICK_RESULTS).exactOptional(), resultAt: text.exactOptional(),
   sources: z.array(z.object({ sessionId: text, pickId: text, category: text, origin: z.enum(PICK_ORIGINS), item: pickItemSchema })),
 }) satisfies z.ZodType<PickProductView>
 
-const librarySpec = defineDomain({
-  name: 'luopan_pick_library',
+const librarySpec = (name: string) => defineDomain({
+  name,
   version: 1,
   tables: { products: domainTable<string, PickProductView>(pickProductSchema) },
 })
@@ -40,9 +43,11 @@ interface PickLibrary {
  * @param ctx - tenant storage scope; closed on plugin disposal.
  * @returns operations on the tenant's saved product snapshots.
  */
-export function pickLibrary(ctx: Context): PickLibrary {
-  let opened: Promise<Domain<typeof librarySpec>> | undefined
-  const open = () => (opened ??= ctx.storageDomain.open(librarySpec).catch((error: unknown) => {
+export function pickLibrary(ctx: Context, lane?: 'main' | 'acc'): PickLibrary {
+  const spec = librarySpec(lane ? 'luopan_pick_library_' + lane : 'luopan_pick_library')
+  const visible = (product: PickProductView) => lane !== undefined || !product.sources.some(source => source.origin === 'algorithm')
+  let opened: Promise<Domain<typeof spec>> | undefined
+  const open = () => (opened ??= ctx.storageDomain.open(spec).catch((error: unknown) => {
     opened = undefined
     throw error
   }))
@@ -59,13 +64,14 @@ export function pickLibrary(ctx: Context): PickLibrary {
   return {
     async list(): Promise<PickProductView[]> {
       await writes
-      return [...(await open()).table('products').entries()].map(([, product]) => product)
+      return [...(await open()).table('products').entries()].map(([, product]) => product).filter(visible)
         .sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''))
     },
     put(product: PickProductView): Promise<PickProductView> {
       return write(async () => {
         const table = (await open()).table('products')
         const existing = table.get(product.key)
+        if (existing && !visible(existing)) throw new DeliveryError(409, 'legacy mixed record')
         if (existing) return existing
         const selected = { ...product, addedAt: new Date().toISOString() }
         await table.put(product.key, selected)
@@ -73,16 +79,25 @@ export function pickLibrary(ctx: Context): PickLibrary {
       })
     },
     remove(key: string): Promise<boolean> {
-      return write(async () => (await open()).table('products').delete(key))
+      return write(async () => {
+        const table = (await open()).table('products')
+        const stored = table.get(key)
+        return stored && visible(stored) ? table.delete(key) : false
+      })
     },
     result(key: string, value: PickProductView['result']): Promise<PickProductView> {
       return write(async () => {
         const table = (await open()).table('products')
         const stored = table.get(key)
-        if (!stored) throw new DeliveryError(404, 'product is not in this watchlist')
+        if (!stored || !visible(stored)) throw new DeliveryError(404, 'product is not in this watchlist')
         const updated = { ...stored }
-        if (value === undefined) delete updated.result
-        else updated.result = value
+        if (value === undefined) {
+          delete updated.result
+          delete updated.resultAt
+        } else if (value !== stored.result || !stored.resultAt) {
+          updated.result = value
+          updated.resultAt = new Date().toISOString()
+        }
         await table.put(key, updated)
         return updated
       })

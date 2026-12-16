@@ -129,6 +129,26 @@ export function rowsFor(view: CardView, reply: PicksItemsReply, filters: Pick<Li
 }
 
 /**
+ * Keep the same product selected when switching between a report and a product list.
+ * @param rows - visible rows in the destination view.
+ * @param selected - product key or original report sequence.
+ * @param reply - authorized products and their report references.
+ * @param sessionId - session owning the current report.
+ * @returns the visible index, falling back to the first row when there is no match.
+ */
+export function selectedRowIndex(rows: readonly ReviewRow[], selected: RowKey | undefined, reply: PicksItemsReply, sessionId: string): number {
+  const direct = rows.findIndex(row => row.key === selected)
+  if (direct >= 0) return direct
+  const sourceSeq = (product: PickProductView | undefined): number | undefined =>
+    product?.sources.find(source => source.sessionId === sessionId && source.pickId === reply.card.pickId)?.item.seq
+  if (typeof selected === 'number') return Math.max(0, rows.findIndex(row => sourceSeq(row.product) === selected))
+  if (selected === undefined || rows[0]?.product !== undefined) return 0
+  const product = reply.recommendations?.find(entry => entry.key === selected) ?? reply.saved?.find(entry => entry.key === selected)
+  const seq = sourceSeq(product)
+  return Math.max(0, rows.findIndex(row => row.key === seq))
+}
+
+/**
  * Collect the origins that recommended a product.
  * @param product - a product and its published evidence.
  * @returns distinct sources that explicitly recommended it.

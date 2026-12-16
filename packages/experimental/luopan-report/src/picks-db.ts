@@ -48,8 +48,9 @@ export interface CollectorFacts {
 /** One stored pick row. */
 export type PickRow = ParsedPick & CollectorFacts & { climb?: PickClimbView }
 
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 const storedClimb = z.object({
+  baseScore: z.number().exactOptional(), rankDelta: z.number().exactOptional(), observedAt: z.string().exactOptional(),
   signal: z.enum(PICK_CLIMB_SIGNALS),
   rounds: z.number().int().nonnegative(),
   ranks: z.array(z.number().int().positive()),
@@ -111,6 +112,11 @@ const SCHEMA = `
   );
   CREATE TRIGGER IF NOT EXISTS remember_pick_publication_order AFTER INSERT ON pick_batch
     BEGIN INSERT INTO pick_publication_order (batch_id) VALUES (new.batch_id); END;
+  CREATE TABLE IF NOT EXISTS pick_report_scope (
+    batch_id TEXT PRIMARY KEY REFERENCES pick_batch(batch_id),
+    lane TEXT NOT NULL CHECK (lane IN ('main', 'acc')),
+    reports_json TEXT NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS pick_algorithm_revision (
     batch_id TEXT PRIMARY KEY REFERENCES pick_batch(batch_id),
     source_version TEXT NOT NULL
@@ -203,6 +209,17 @@ export function getPickBatch(db: DatabaseSync, batchId: string): PickBatch | und
     ? db.prepare('SELECT b.*, d.business_date FROM pick_batch b LEFT JOIN pick_business_day d USING (batch_id) WHERE b.batch_id = ?').get(batchId)
     : db.prepare('SELECT * FROM pick_batch WHERE batch_id = ?').get(batchId)
   return row === undefined ? undefined : readBatch(row)
+}
+
+/** Resolve the immutable report provenance of an algorithm batch, including withdrawals. */
+export function pickReportScope(db: DatabaseSync, batchId: string) {
+  if (!hasTable(db, 'pick_report_scope')) return undefined
+  const row = db.prepare('SELECT lane, reports_json FROM pick_report_scope WHERE batch_id = ?').get(batchId)
+  if (!row) return undefined
+  return {
+    lane: z.enum(['main', 'acc']).parse(row.lane),
+    reports: z.array(z.string().min(1)).nonempty().parse(JSON.parse(text(row.reports_json))),
+  }
 }
 
 function hasTable(db: DatabaseSync, name: string): boolean {

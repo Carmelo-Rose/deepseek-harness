@@ -36,6 +36,7 @@ const pickItem = z.object({
   multiple: text, peers: text, review: text, season: text, reason: text, dataDate: text, evidence: text,
   origin: origin.exactOptional(),
   climb: z.object({
+    baseScore: z.number().exactOptional(), rankDelta: z.number().exactOptional(), observedAt: text.exactOptional(),
     signal: z.enum(['steady', 'surge', 'new']),
     rounds: z.number(),
     ranks: z.array(z.number()),
@@ -43,6 +44,10 @@ const pickItem = z.object({
 })
 const sourceState = z.enum(['ready', 'empty', 'unconfigured', 'unavailable'])
 const pickProduct = z.object({
+  ranking: z.object({
+    score: z.number(), market: z.number(), samples: z.number(), delta: z.number().exactOptional(), observedAt: text.exactOptional(),
+  }).exactOptional(),
+  recentlyTested: z.boolean().exactOptional(), resultAt: text.exactOptional(),
   key: text, firstPublishedAt: text, item: pickItem, addedAt: text.exactOptional(), result: result.exactOptional(),
   sources: z.array(z.object({ sessionId: text, pickId: text, category: text, origin, item: pickItem })),
 }) satisfies z.ZodType<PickProductView>

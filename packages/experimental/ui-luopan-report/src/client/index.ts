@@ -7,13 +7,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { picksApi, reportApi, parseReportAddress } from './api.ts'
 import { reportDefinition } from './report-definition.ts'
 import { picksDefinition } from './picks-definition.ts'
 import { ReportCard } from './ReportCard.tsx'
 import { PicksCard } from './PicksCard.tsx'
+import { PicksBoard } from './PicksBoard.tsx'
 import { PicksPanel } from './PicksPanel.tsx'
 import { createPickSelection, parsePicksAddress, picksAddress } from './picks-view.ts'
 import { createPickReview, reviewKey, type RowKey } from './picks-review.ts'
@@ -27,7 +29,7 @@ const NAVIGATE_ATTEMPTS = 10
 const NAVIGATE_RETRY_MS = 500
 
 /** Services used by the report UI. */
-export const inject = ['slots', 'locale', 'uiConversation', 'conversation', 'sessions', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs']
+export const inject = ['layout', 'uiSession', 'slots', 'locale', 'uiConversation', 'conversation', 'sessions', 'uiWorkspace', 'sidebarRight', 'sidebarRightTabs']
 
 /**
  * Register replayable report UI and same-origin data access.
@@ -83,18 +85,67 @@ export function apply(ctx: Context): void {
     canOpen: address => parsePicksAddress(address) !== undefined,
     title: () => t('picks.panelTitle'),
   }), 'luopan-report: picks sidebar type')
+  const openPick = (sessionId: SessionId, pickId: string, seq: RowKey): void => {
+    const address = picksAddress(sessionId, pickId)
+    recordUiAction('luopan-picks', 'open', uiActionTarget(`${pickId}/${String(seq)}`))
+    selection.select(address, seq)
+    ctx.sidebarRight.openResourceIn(sessionId, address)
+  }
+  const boardId = brandString<MainPanelId>('luopan-picks')
+  let board: { sessionId: SessionId; pickId: string } | undefined
+  const scopedBoard = /^luopan-picks-(?:main|acc)-\d{4}-\d{2}-\d{2}$/
+  const showBoard = (sessionId: SessionId, pickId: string): void => {
+    if (ctx.uiWorkspace.currentSessionId() !== sessionId) return
+    board = { sessionId, pickId }
+    ctx.layout.selectPanel(boardId)
+  }
+  // Workspace navigation clears the global panel after selecting the session.
+  // Route in the same turn, before paint, without waiting for chat replay or card fetches.
+  ctx.effect(() => {
+    let live = true
+    const route = (): void => {
+      queueMicrotask(() => {
+        if (!live) return
+        const sessionId = ctx.uiWorkspace.currentSessionId()
+        const active = ctx.layout.panelInfo.getSnapshot().activePanelId
+        if (!sessionId || !scopedBoard.test(sessionId)) {
+          if (active === boardId && board?.sessionId !== sessionId) ctx.layout.selectPanel(null)
+          return
+        }
+        if (active === null || (active === boardId && board?.sessionId !== sessionId)) showBoard(sessionId, '1')
+      })
+    }
+    const stopSession = ctx.uiSession.adapter.current.subscribe(route)
+    const stopPanel = ctx.layout.panelInfo.subscribe(route)
+    route()
+    return () => { live = false; stopSession(); stopPanel() }
+  }, 'luopan-report: route recommendation sessions directly')
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: boardId, locale,
+    inject: () => ({
+      review, getTarget: () => board, loadPicks: picksApi.items,
+      watch: (sessionId: string, refresh: () => void) => {
+        const id = brandString<SessionId>(sessionId)
+        const summary = () => ctx.sessions.list.getSnapshot().byId[id]?.updatedAt
+        let updated = summary()
+        return ctx.sessions.list.subscribe(() => {
+          const next = summary()
+          if (next === updated) return
+          updated = next
+          refresh()
+        })
+      },
+      dismissBoard: () => { ctx.layout.selectPanel(null) },
+    }),
+  }, PicksBoard))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'luopan-picks', locale,
     inject: (sessionId: SessionId) => ({
       sessionId,
       review,
+      openBoard: (pickId: string) => { showBoard(sessionId, pickId) },
       loadPicks: (pickId: string, signal: AbortSignal) => picksApi.items({ sessionId, pickId }, signal),
-      openPick: (pickId: string, seq: RowKey) => {
-        const address = picksAddress(sessionId, pickId)
-        recordUiAction('luopan-picks', 'open', uiActionTarget(`${pickId}/${String(seq)}`))
-        selection.select(address, seq)
-        ctx.sidebarRight.openResourceIn(sessionId, address)
-      },
+      openPick: (pickId: string, seq: RowKey) => { openPick(sessionId, pickId, seq) },
       useSelectedPick: (pickId: string) => selection.useSelected(picksAddress(sessionId, pickId)),
     }),
   }, PicksCard))
@@ -109,15 +160,18 @@ export function apply(ctx: Context): void {
   const session = params.get('session')
   const report = params.get('report')
   const target = session === null || report === null ? undefined : parseReportAddress(`dsh-resource://luopan-report/${session}/${report}`)
-  // A recommendation card links as `?session=luopan-picks-<date>&picks=<n>`; it opens the Session only.
+  // Daily links open the board. Evidence links keep the original report and selected row.
   const pick = params.get('picks')
-  const picksTarget = session !== null && pick !== null && /^luopan-picks-\d{4}-\d{2}-\d{2}$/.test(session) && /^[1-9]\d{0,8}$/.test(pick)
+  const picksTarget = session !== null && pick !== null && /^luopan-picks-(?:(?:main|acc)-)?\d{4}-\d{2}-\d{2}$/.test(session) && /^[1-9]\d{0,8}$/.test(pick)
     ? { sessionId: session, pickId: pick }
     : undefined
   const navigate = async (signal: AbortSignal): Promise<void> => {
+    let latestPickId: string | undefined
     if (target !== undefined) await reportApi.meta(target, signal)
-    else if (picksTarget !== undefined) await picksApi.items(picksTarget, signal)
-    else return
+    else if (picksTarget !== undefined) {
+      const reply = await picksApi.items(picksTarget, signal)
+      latestPickId = reply.latestPickId ?? picksTarget.pickId
+    } else return
     const sessionId = brandString<SessionId>(target?.sessionId ?? picksTarget?.sessionId ?? '')
     // Right after page load the Session list pull can settle before the connection
     // is ready, so the authorized Session is not listed yet; pull again briefly.
@@ -126,7 +180,8 @@ export function apply(ctx: Context): void {
       if (signal.aborted) return
       try {
         ctx.uiWorkspace.openSession(sessionId)
-        if (picksTarget !== undefined && params.get('view') === 'report') {
+        if (latestPickId !== undefined && (scopedBoard.test(sessionId) || params.get('view') !== 'report')) showBoard(sessionId, latestPickId)
+        if (picksTarget !== undefined && !scopedBoard.test(sessionId) && params.get('view') === 'report') {
           review.setView(reviewKey(sessionId, picksTarget.pickId), 'report')
           const address = picksAddress(sessionId, picksTarget.pickId)
           const sequence = params.get('seq')
