@@ -113,6 +113,32 @@ function installFrameMeasurement(box: { natural: number; locked: number }): { re
 }
 
 describe('ImageLightbox', () => {
+  it('releases an unfinished original when closing its preview', () => {
+    const view = render(<ImageLightbox src="original:1" previewSrc="thumb:1" alt="原图"
+      labels={{ ...labels, failed: '失败' }} onClose={vi.fn()} />)
+    const image = view.getByRole('img', { name: '原图' })
+    Object.defineProperty(image, 'complete', { configurable: true, value: false })
+    view.unmount()
+    expect(image.hasAttribute('src')).toBe(false)
+  })
+
+  it('keeps a stable gallery while showing the preview until the original loads', () => {
+    const frames = [1, 2].map(n => ({ src: `thumb:${n}`, label: `第 ${n} 张` }))
+    const onImageLoad = vi.fn()
+    const view = render(<ImageLightbox src="original:1" previewSrc="thumb:1" alt="原图"
+      labels={{ ...labels, failed: '失败', position: '第 1 / 共 2 张' }}
+      thumbnails={frames} thumbnailIndex={0} onSelectThumbnail={vi.fn()} onClose={vi.fn()} onImageLoad={onImageLoad} />)
+    const image = view.getByRole('img', { name: '原图' })
+    const frame = image.parentElement
+    expect(frame?.hasAttribute('data-loading')).toBe(true)
+    expect(frame?.querySelector('img[aria-hidden="true"][src="thumb:1"]')).not.toBeNull()
+    expect(frame?.style.width).toBe('')
+    fireEvent.load(image)
+    expect(frame?.hasAttribute('data-loading')).toBe(false)
+    expect(frame?.querySelector('img[aria-hidden="true"][src="thumb:1"]')).toBeNull()
+    expect(onImageLoad).toHaveBeenCalledOnce()
+  })
+
   it('shows the supplied title and starts a new image load when returning to a failed frame', () => {
     const onClose = vi.fn()
     const imageLabels = { ...labels, title: '原图 · 货号 444', failed: '原图加载失败' }
@@ -584,6 +610,9 @@ describe('ImageLightbox', () => {
       const image = view.getByRole('img', { name: '原图' })
       const frame = image.parentElement
       if (frame === null) throw new Error('expected the image frame')
+      Object.defineProperty(image, 'complete', { configurable: true, value: true })
+      Object.defineProperty(image, 'naturalWidth', { configurable: true, value: 320 })
+      fireEvent.load(image)
       expect(frame.style.width).toBe('320px')
       fireEvent.error(image)
       expect(view.getByRole('alert').textContent).toBe('原图加载失败')

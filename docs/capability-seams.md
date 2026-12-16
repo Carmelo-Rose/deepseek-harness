@@ -161,6 +161,11 @@ flowchart LR
   svc_storageDomain["ctx.storageDomain<br/>Domain data facility"]
   pkg_workspace["workspace"]
   pkg_image2_mode["image2-mode"]
+  pkg_unified_storage["unified-storage"]
+  svc_unifiedStorage["ctx.unifiedStorage<br/>Unified tenant storage gateway"]
+  pkg_media_library["media-library"]
+  svc_mediaLibrary["ctx.mediaLibrary<br/>Unified media library Host Remote"]
+  pkg_client_ui_media_library["client-ui-media-library"]
   svc_messageFeedback["ctx.messageFeedback<br/>Lifecycle-bound message feedback"]
   pkg_command_feedback["command-feedback"]
   svc_sessionFeedback["ctx.sessionFeedback<br/>Session-level feedback recorder"]
@@ -454,6 +459,7 @@ flowchart LR
   pkg_mcp_client --> svc_mcpResources
   pkg_mcp_manager --> svc_mcpManager
   pkg_mcp_resources --> svc_mcpResources
+  pkg_media_library --> svc_mediaLibrary
   pkg_media_upload --> svc_mediaUpload
   pkg_media_upload_tos --> svc_mediaUpload
   pkg_message_feedback --> svc_messageFeedback
@@ -529,6 +535,7 @@ flowchart LR
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
   pkg_ui_action_log --> svc_uiActionLog
+  pkg_unified_storage --> svc_unifiedStorage
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
   pkg_video_resolve --> svc_videoResolve
@@ -610,6 +617,7 @@ flowchart LR
   svc_managedWorkspaces --> pkg_api_session_controller
   svc_managedWorkspaces --> pkg_api_workspace_controller
   svc_mcpResources --> pkg_mcp_resources
+  svc_mediaLibrary --> pkg_client_ui_media_library
   svc_mediaUpload --> pkg_tool_video_to_prompt
   svc_officeKit --> pkg_client_ui_sidebar_documentpreview
   svc_officeKit --> pkg_tool_office
@@ -710,6 +718,7 @@ flowchart LR
   svc_translator --> pkg_experimental_client_ui_cot_translation
   svc_typert --> pkg_api_gateway
   svc_typert --> pkg_typert_loader
+  svc_unifiedStorage --> pkg_media_library
   svc_userQuestions --> pkg_tool_ask_user
   svc_videoGeneration --> pkg_client_ui_generate_video
   svc_videoPromptAnalysis --> pkg_tool_generate_video
@@ -794,6 +803,8 @@ flowchart LR
 | `ctx.sessionTelemetry` | `seam` | [`session-telemetry`](../packages/session/session-telemetry) | [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | - | The seam captures, redacts, and hands session records to one backend; nothing else consumes the service — its output leaves the process. |
 | `ctx.storage` | `seam` | [`storage`](../packages/storage/storage) | [`storage-json`](../packages/storage/storage-json), [`storage-sqlite`](../packages/storage/storage-sqlite) | [`storage-domain`](../packages/storage/storage-domain) | - | Backends register side by side under names; data forms (domain first) mount on the hub and translate typed operations into opaque KV-unit primitives. |
 | `ctx.storageDomain` | `core` | [`storage-domain`](../packages/storage/storage-domain) | - | [`workspace`](../packages/workspace/workspace), [`message-feedback`](../packages/feedback/message-feedback), [`image2-mode`](../packages/media/image2-mode) | - | Waits for every configured backend, then publishes the domain form as one lifecycle-bound service for typed durable state. |
+| `ctx.unifiedStorage` | `service` | [`unified-storage`](../packages/storage/unified-storage) | - | [`media-library`](../packages/media/media-library) | - | Serves indexed tenant catalog queries, dataset migration commands, shared previews, and authorized original-file manifests over the storage hub. |
+| `ctx.mediaLibrary` | `core` | [`media-library`](../packages/media/media-library) | - | [`client-ui-media-library`](../packages/client/ui-media-library) | - | Owns personal media indexing, collections, metadata, and authorized content, upload, and zip routes over attachments and domain storage. |
 | `ctx.messageFeedback` | `core` | [`message-feedback`](../packages/feedback/message-feedback) | - | - | - | Owns per-assistant-message feedback in the canonical Session log, target validation, per-item compare-and-set, and the Host unary Remote contract. Feedback stays outside model history; log export follows the consumer policy. |
 | `ctx.sessionFeedback` | `core` | [`command-feedback`](../packages/feedback/command-feedback) | - | - | - | Records one Session-level remark with its category as a log-only feedback/record event on a live Session through the Host unary Remote contract; the /feedback command shares the same producer. |
 | `ctx.uiActionLog` | `core` | [`ui-action-log`](../packages/feedback/ui-action-log) | - | - | - | Appends one catalogued browser click as one JSONL line under the harness home through the Host unary Remote contract; clicks stay outside the Session log and model history. |

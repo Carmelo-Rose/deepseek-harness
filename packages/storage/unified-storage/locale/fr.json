@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Stockage unifié",
+    "description": "Requêtes de catalogue SQLite autorisées par locataire, coordination des migrations et cache Redis borné."
+  }
+}

@@ -9,6 +9,7 @@
 import type { InputTriggerCandidate, InputTriggerSource, PickOutcome } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { MediaAssetId, MediaAssetRecord } from '@deepseek-ai/dsh-media-library/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { createAssetRefCodec, encodeAssetRef } from './asset-ref-codec.ts'
 import { mediaAssetContentUrl } from './upload.ts'
 
 /** Trigger source id for cross-session subjects cited inside video generation. */
@@ -39,24 +40,6 @@ export interface VideoSubjectSourceDeps {
   loadingError(): string
   /** Error message when the referenced subject no longer exists. */
   missingError(): string
-}
-
-function encodeRef(sessionId: SessionId, assetId: MediaAssetId): string {
-  return JSON.stringify({ sessionId, assetId })
-}
-
-function decodeRef(ref: string): { readonly sessionId: SessionId; readonly assetId: MediaAssetId } | undefined {
-  try {
-    const parsed = JSON.parse(ref) as { readonly sessionId?: unknown; readonly assetId?: unknown }
-    if (typeof parsed.sessionId !== 'string' || typeof parsed.assetId !== 'string') return undefined
-    return {
-      sessionId: parsed.sessionId as SessionId,
-      assetId: parsed.assetId as MediaAssetId,
-    }
-  } catch {
-    // Reject malformed opaque reference strings without throwing in clipboard/serialize paths.
-    return undefined
-  }
 }
 
 function matchesQuery(name: string, query: string): boolean {
@@ -102,28 +85,18 @@ export function createVideoSubjectSource(deps: VideoSubjectSourceDeps): InputTri
       return {
         insert: {
           source: MEDIA_LIBRARY_VIDEO_SUBJECT_SOURCE,
-          ref: encodeRef(session.sessionId, asset.id),
+          ref: encodeAssetRef(session.sessionId, asset.id),
           label: asset.name,
           thumbnailUrl: mediaAssetContentUrl(asset, 'thumb'),
           clipboardText: `@${asset.name}`,
         },
       }
     },
-    codec: {
-      clipboardText: (ref) => {
-        const decoded = decodeRef(ref)
-        const asset = decoded === undefined ? undefined : findById(decoded.assetId)
-        return asset === undefined ? '@' : `@${asset.name}`
-      },
-      serialize: async (ref) => {
-        const decoded = decodeRef(ref)
-        if (decoded === undefined) throw new Error(deps.missingError())
-        const wasPending = await deps.waitIfPendingAttach(decoded.sessionId, decoded.assetId)
-        if (wasPending) throw new Error(deps.loadingError())
-        const asset = findById(decoded.assetId)
-        if (asset === undefined) throw new Error(deps.missingError())
-        return `@${asset.name}`
-      },
-    },
+    codec: createAssetRefCodec({
+      findById,
+      waitIfPendingAttach: (sessionId, assetId) => deps.waitIfPendingAttach(sessionId, assetId),
+      missingError: () => deps.missingError(),
+      loadingError: () => deps.loadingError(),
+    }),
   }
 }

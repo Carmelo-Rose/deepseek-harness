@@ -2,6 +2,8 @@ import * as fs from 'node:fs/promises'
 import { mkdir, mkdtemp, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import sharp from 'sharp'
+import { PreviewRenditionCache } from '../src/preview-cache.ts'
 import { unzipSync } from 'fflate'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -109,6 +111,33 @@ describe('product download', () => {
       expect(head.status).toBe(200)
       expect(head.body).toBeNull()
       expect([...head.headers]).toEqual([...response.headers])
+    })
+
+    it('serves a revalidated strip thumbnail while preserving the full result', async () => {
+      const folder = await publishedFolder()
+      const resolve = () => ({ detailFolder: folder })
+      const entry = 'images/result.png'
+      const original = await sharp({ create: { width: 600, height: 300, channels: 3, background: '#987654' } }).png().toBuffer()
+      await writeFile(join(folder, entry), original)
+      const cache = new PreviewRenditionCache(join(folder, '.cache'))
+      const url = previewRequest(entry).url + '&thumb=1'
+      const first = await handleProductPreviewHttp(new Request(url), resolve, undefined, cache)
+      expect(first.headers.get('content-type')).toBe('image/webp')
+      expect(await sharp(Buffer.from(await first.arrayBuffer())).metadata()).toMatchObject({ width: 240, height: 120 })
+      const next = new Request(url, { headers: { 'if-none-match': first.headers.get('etag') ?? '' } })
+      expect((await handleProductPreviewHttp(next, resolve, undefined, cache)).status).toBe(304)
+      const display = previewRequest(entry).url + '&display=1'
+      const full = await handleProductPreviewHttp(new Request(display), resolve, undefined, cache)
+      expect(full.headers.get('cache-control')).toBe('private, no-cache')
+      expect(Buffer.from(await full.arrayBuffer())).toEqual(original)
+      const repeat = () => handleProductPreviewHttp(new Request(display, {
+        headers: { 'if-none-match': full.headers.get('etag') ?? '' },
+      }), resolve, undefined, cache)
+      expect((await repeat()).status).toBe(304)
+      expect((await handleProductPreviewHttp(new Request(display + '&thumb=1'), resolve)).status).toBe(400)
+      expect(Buffer.from(await (await handleProductPreviewHttp(previewRequest(entry), resolve)).arrayBuffer())).toEqual(original)
+      await writeFile(join(folder, entry), Buffer.concat([original, Buffer.from('changed')]))
+      expect((await repeat()).status).toBe(200)
     })
 
     it.each([

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The Inventory reconciliation composer shortcut reads the `进货表` and `出库表` sheets in an XLSX workbook. One send accepts up to 10 `.xlsx` workbooks, from the shortcut picker or from composer attachments. The browser reconciles each workbook separately and records that file name and its totals as its own conversation command. Each result card names its workbook and has its own download. A workbook that fails leaves the other results in place and shows that file's failure on its card. Download each result before closing or refreshing the page.
+Inventory reconciliation reads the `进货表` and `出库表` sheets in an XLSX workbook. One send accepts up to 10 `.xlsx` workbooks dropped or picked into the composer. The browser reconciles each workbook separately and records that file name and its totals as its own conversation command. Each result card names its workbook and has its own download. A workbook that fails leaves the other results in place and shows that file's failure on its card. Download each result before closing or refreshing the page.
 
 ## Table of Contents
 
@@ -22,7 +22,7 @@ The Inventory reconciliation composer shortcut reads the `进货表` and `出库
 
 ## Run a reconciliation
 
-Start Web with `pnpm dsh web`. Open **More → Inventory reconciliation**, choose one or more workbooks, and select Send. Select **Download result** on each card, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date. A send that includes a file that is not `.xlsx`, or more workbooks than `maxWorkbooks` (10 unless the deployment changes it), shows a message and does not drop those files silently.
+Start Web with `pnpm dsh web`. Drop one or more `.xlsx` workbooks onto the composer, or choose them with the composer's file button, and select Send. Select **Download result** on each card, including when it reports units to review. The first successful reconciliation names an untitled conversation `库存核对-MMDD`, using the host's local date. A send that includes a file that is not `.xlsx`, or more workbooks than `maxWorkbooks` (10 unless the deployment changes it), shows a message and does not drop those files silently.
 
 The receipts, shipments, and optional `期初库存` (opening stock) sheets share a ten-column template. Column B holds the product code. Columns C and D hold product name and specifications in either order, with matching headers. For each product and project, subtract shipments from opening stock plus receipts, then match project deficits against available stock in column order.
 
@@ -38,7 +38,7 @@ The workbook opens on `最终`. The summary matrix reads from the owing project 
 
 #### What the model sees
 
-The composer chip registers in `conversation.input.left`. The browser computes each workbook separately, and each session command records only that file name and its totals, or the failure category when that workbook cannot be reconciled. Command records are for conversation display and do not enter model context. Workbook bytes remain in the browser.
+The browser claims a draft when every file is `.xlsx` and no other tool is focused. The entry registers in `conversation.input.left` and stays hidden until a workbook is staged. Deleting the workbook name leaves the mode. The browser computes each workbook separately, and each session command records only that file name and its totals, or the failure category when that workbook cannot be reconciled. Command records are for conversation display and do not enter model context. Workbook bytes remain in the browser.
 
 #### Token effect
 

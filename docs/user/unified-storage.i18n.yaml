@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for unified-storage.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/user/unified-storage.md
+/:
+  en: a1e219a7e0498073
+  zh: 00c1ab20ecb2c932
+/configure-unified-storage:
+  en: 91b1138d3bd460f0
+  zh: e0e136006c31c277
+/configure-unified-storage/summary:
+  en: 72befa91d745d52b
+  zh: 441c750db1993f51
+/configure-unified-storage/table-of-contents:
+  en: ec3c801c7a69856b
+  zh: 395165ec7748087e
+/configure-unified-storage/prepare-the-service:
+  en: e52cb3e90b6c0101
+  zh: 27083e80768789da
+/configure-unified-storage/connect-tenants:
+  en: 25d1235a5c21086b
+  zh: 8d9537af5dd5267d
+/configure-unified-storage/migrate-a-dataset:
+  en: a904306340b532f4
+  zh: 673890a5208cb3b7
+/configure-unified-storage/recover-service:
+  en: df6ff8e37b1e7724
+  zh: 6ff96dfb3e04bceb

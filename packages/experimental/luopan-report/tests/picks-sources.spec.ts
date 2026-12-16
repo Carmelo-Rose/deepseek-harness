@@ -7,7 +7,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { publishAlgorithmPicks } from '../src/picks-algorithm.ts'
+import { rankPicks } from '../src/pick-ranking.ts'
+import type { PickProductView } from '../src/report-api.ts'
+import { publishAlgorithmPicks, publishDailyPicks } from '../src/picks-algorithm.ts'
 import { getPickBatch, listPickItems, openPicksDatabase, pickPublicationOrder } from '../src/picks-db.ts'
 
 const DATE = '2026-11-27'
@@ -27,6 +29,37 @@ afterEach(async () => {
 })
 
 describe('publishing an algorithm board', () => {
+  it('discovers published boards and event-only categories, then personalizes without changing the batch', () => {
+    const options = { recommendationDbPath: copyPath, dbPath, businessDate: DATE }
+    const batches = publishDailyPicks(options)
+    expect(batches.map(batch => batch.category).sort()).toEqual(['围巾', '帽子'])
+    expect(publishDailyPicks(options).every(batch => batch.duplicate)).toBe(true)
+    const db = openPicksDatabase(dbPath, 1000)
+    try {
+      const batch = batches.find(entry => entry.category === '围巾')
+      if (!batch) throw new Error('missing category')
+      const [item] = listPickItems(db, batch.batchId)
+      if (!item?.climb) throw new Error('missing climb')
+      expect(item.climb.baseScore).toEqual(expect.any(Number))
+      const product: PickProductView = {
+        key: 'original', firstPublishedAt: DATE, item: { ...item, climb: { ...item.climb, baseScore: 80 } },
+        sources: [{ category: '围巾', origin: 'algorithm', sessionId: 'day', pickId: '1',
+          item: { ...item, climb: { ...item.climb, baseScore: 80 } } }],
+      }
+      const saved = Array.from({ length: 5 }, (_, i) => ({ ...product, key: String(i), result: 'orders' as const }))
+      expect(rankPicks([product], saved)[0]?.ranking?.score).toBe(84)
+      expect(rankPicks([product], saved.slice(0, 1))[0]?.ranking?.score).toBe(80.8)
+      expect(rankPicks([product], saved.map(p => ({ ...p, result: 'clicks' })))[0]?.ranking?.score).toBe(77)
+      expect(rankPicks([product], saved.map(p => ({ ...p, result: 'none' })))[0]?.ranking?.score).toBe(64)
+      expect(rankPicks([product], [product])[0]?.ranking?.score).toBe(80)
+      const self = { ...product, result: 'orders' as const, resultAt: DATE }
+      expect(rankPicks([product], [self], Date.parse(DATE))[0]).toMatchObject({ recentlyTested: true, ranking: { score: 80 } })
+      expect(rankPicks([product], [self], Date.parse(DATE) + 7 * 86_400_000)[0]?.recentlyTested).toBeUndefined()
+    } finally {
+      db.close()
+    }
+  })
+
   it('publishes and replays an algorithm-only day through the same entry point as report import', () => {
     const script = fileURLToPath(new URL('../scripts/import-picks.ts', import.meta.url))
     const args = [fileURLToPath(import.meta.resolve('tsx/cli')), script, '--algorithm', '--category', '帽子', '--date', DATE,

@@ -28,7 +28,7 @@ import { RemakeDelivery, RemakeStatus } from './RemakeCards.tsx'
 import { RemakeAttachments, RemakeEntry, VideoRemakeMenu } from './RemakeEntry.tsx'
 import { RemakeStudioPanel, type RemakeStudioSessionFace } from './RemakeStudioPanel.tsx'
 import { createRemakeDraft, remakeTool, type RemakeRole } from './draft.ts'
-import { createRemakeLibraryBridge, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
+import { createRemakeLibraryBridge, libraryAssetKey, readLibraryFileId, type RemakeLibraryAsset } from './library-bridge.ts'
 
 /** Global main-panel identifier for the full-viewport Video Remake Studio. */
 export const REMAKE_STUDIO_PANEL_ID = 'video-remake-studio' as MainPanelId
@@ -138,7 +138,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
     draft: ReturnType<typeof createRemakeDraft>
     dispose: () => Promise<void>
   }>()
-  let returningToGeneration = false
+  let returningToRemakeComposer = false
   let wasInStudio = false
 
   const closeStudio = (): void => {
@@ -171,14 +171,14 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
       wasInStudio = false
       const leftSessionId = studioSession.getSnapshot()
       studioSession.set(null)
-      if (leftSessionId !== null && !returningToGeneration) {
+      if (leftSessionId !== null && !returningToRemakeComposer) {
         const controller = drafts.get(leftSessionId)?.draft
         if (controller !== undefined && controller.state.getSnapshot().active && !controller.state.getSnapshot().submitting) {
           controller.clearAll()
           controller.exit()
         }
       }
-      returningToGeneration = false
+      returningToRemakeComposer = false
     }
     unsubLayout = layout.panelInfo.subscribe(checkPanel)
     checkPanel()
@@ -230,20 +230,17 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         .filter((item) => {
           if (item.role !== role) return false
           const taggedId = readLibraryFileId(item.file)
-          return taggedId !== undefined ? taggedId !== asset.id : item.file.name !== asset.name
+          return taggedId !== libraryAssetKey(asset)
         })
         .map(item => item.file)
       controller.replace(role, remaining)
     }
-    const backToGenerationFromStudio = (): void => {
-      returningToGeneration = true
+    const backToRemakeComposer = (): void => {
+      returningToRemakeComposer = true
       try {
-        controller.clearAll()
-        controller.backToGeneration()
-        if (controller.state.getSnapshot().active) controller.exit()
         closeStudio()
       } finally {
-        returningToGeneration = false
+        returningToRemakeComposer = false
       }
     }
     return {
@@ -259,7 +256,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
       getNotes: controller.getNotes,
       setNotes: controller.setNotes,
       submit: controller.submit,
-      backToGeneration: backToGenerationFromStudio,
+      backToRemakeComposer,
       exit: controller.exit,
       pickVideo: controller.pickVideo,
       pickImage,
@@ -330,6 +327,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
         select,
         backToGeneration,
         exit,
+        reopenStudio: () => { if (state.getSnapshot().active) openStudio(sessionId) },
         setPlaceholder,
         hooks: { remake: state },
       }

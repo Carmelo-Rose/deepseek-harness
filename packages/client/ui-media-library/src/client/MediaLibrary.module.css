@@ -230,7 +230,7 @@
 .iconActionBtnActive {
   background: var(--dsw-alias-card-fill);
   color: var(--dsw-alias-label-primary);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l2);
 }
 
 .filterDot {
@@ -382,7 +382,7 @@
   padding: 0 10px;
   border-radius: 999px;
   corner-shape: round;
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
@@ -529,7 +529,7 @@
 
 .skeletonCard {
   aspect-ratio: 4 / 3;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-card-fill);
   animation: skeletonPulse 1.4s ease-in-out infinite;
 }
@@ -543,10 +543,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
   border: none;
   background: var(--dsw-alias-card-fill);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l2);
   overflow: hidden;
   will-change: transform;
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -567,7 +567,7 @@
 
 .cardSelected {
   transform: scale(0.982);
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary), inset 0 0 0 1px var(--dsw-alias-border-l2);
+  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary), inset 0 0 0 0.5px var(--dsw-alias-border-l2);
 }
 
 .cardCompact {
@@ -659,9 +659,9 @@
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(12, 12, 14, 0.62) 0%,
-    rgba(12, 12, 14, 0.14) 36%,
-    rgba(12, 12, 14, 0) 64%
+    color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 62%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 14%, transparent) 36%,
+    transparent 64%
   );
   opacity: 0;
   pointer-events: none;
@@ -688,8 +688,8 @@
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
-  color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  color: var(--dsw-alias-label-on-color);
+  text-shadow: 0 1px 4px color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 35%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -764,6 +764,7 @@
 .audioWaveBar {
   width: 2.5px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-label-primary);
   opacity: 0.36;
   transform-origin: center;
@@ -800,9 +801,9 @@
   padding: 0 8px;
   border-radius: 999px;
   corner-shape: round;
-  background: rgba(18, 18, 22, 0.64);
+  background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 64%, transparent);
   backdrop-filter: blur(8px);
-  color: #fff;
+  color: var(--dsw-alias-label-on-color);
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -816,7 +817,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #ffffff;
+  corner-shape: round;
+  background: var(--dsw-alias-label-on-color);
   opacity: 0;
   transform: scale(0.5);
   transition: opacity 160ms ease, transform 180ms ease;
@@ -850,7 +852,7 @@
   bottom: 0;
   height: 2px;
   z-index: 4;
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 18%, transparent);
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms ease;
@@ -863,7 +865,7 @@
 .videoProgressFill {
   height: 100%;
   width: 0%;
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 92%, transparent);
 }
 
 .overlayTopLeft,
@@ -914,10 +916,10 @@
   padding: 0;
   border-radius: 50%;
   corner-shape: round;
-  border: 1.5px solid rgba(255, 255, 255, 0.9);
-  background: rgba(18, 18, 22, 0.5);
+  border: 1.5px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 90%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 50%, transparent);
   backdrop-filter: blur(8px);
-  color: #fff;
+  color: var(--dsw-alias-label-on-color);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -933,7 +935,7 @@
 
 .checkBtnSelected {
   background: var(--dsw-alias-button-primary-fill);
-  border-color: #fff;
+  border-color: var(--dsw-alias-label-on-color);
   color: var(--dsw-alias-label-primary-foreground);
 }
 
@@ -947,10 +949,10 @@
   padding: 0;
   border-radius: 50%;
   corner-shape: round;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(18, 18, 22, 0.5);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 25%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 50%, transparent);
   backdrop-filter: blur(8px);
-  color: #fff;
+  color: var(--dsw-alias-label-on-color);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -959,9 +961,9 @@
 }
 
 .overlayIconBtnActive {
-  border-color: rgba(245, 185, 66, 0.42);
-  background: rgba(20, 20, 24, 0.68);
-  color: #f5b942;
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 68%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
 }
 
 .overlayStarPop {
@@ -1039,10 +1041,10 @@
 .folderCard {
   position: relative;
   aspect-ratio: 4 / 3;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
   border: none;
   background: var(--dsw-alias-card-fill);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l2);
   color: var(--dsw-alias-label-primary);
   padding: 16px;
   display: flex;
@@ -1083,7 +1085,7 @@
 .emptyIcon {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-card-fill);
   color: var(--dsw-alias-label-tertiary);
   display: inline-flex;
@@ -1110,6 +1112,26 @@
   display: flex;
   justify-content: center;
   padding: 12px 0 8px;
+}
+
+.cursorExpiredNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+@media (max-width: 420px) {
+  .cursorExpiredNotice {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 .batchDock {
@@ -1143,7 +1165,7 @@
   padding: 6px 8px 6px 14px;
   border-radius: 999px;
   corner-shape: round;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: 0;
   background: var(--dsw-alias-button-floating-fill);
   backdrop-filter: blur(20px);
   box-shadow: var(--dsw-elevation-prominent);
@@ -1196,8 +1218,8 @@
 
 .dropCard {
   padding: 24px 36px;
-  border-radius: 16px;
-  border: 1.5px dashed var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-lg);
+  border: 0;
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-elevation-prominent);
   color: var(--dsw-alias-label-primary);
@@ -1213,7 +1235,7 @@
   overflow: hidden;
   pointer-events: none;
   will-change: left, top, width, height, border-radius;
-  background: #141417;
+  background: var(--dsw-alias-toast-bg);
 }
 
 /* Full-viewport Lightbox & Collapsible Right Inspector (doubled specificity wins over Modal.module.css) */
@@ -1228,9 +1250,9 @@
   gap: 0;
   border-radius: 0;
   border: 0;
-  background: rgba(10, 10, 12, 0.92);
+  background: var(--dsw-alias-bg-mask-photo);
   backdrop-filter: blur(24px);
-  color: #f3f3f2;
+  color: var(--dsw-alias-label-on-color);
   box-shadow: none;
   animation: none;
   opacity: 0;
@@ -1291,8 +1313,8 @@
   padding: 0 11px;
   border-radius: 999px;
   corner-shape: round;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.84);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 8%, transparent);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 84%, transparent);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
@@ -1304,11 +1326,11 @@
 .lbPillBtn {
   height: 32px;
   padding: 0 11px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 14%, transparent);
   border-radius: 999px;
   corner-shape: round;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 8%, transparent);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 90%, transparent);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
@@ -1335,20 +1357,20 @@
 }
 
 .lbPillBtnActive {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.34);
-  color: #fff;
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 20%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-label-on-color) 34%, transparent);
+  color: var(--dsw-alias-label-on-color);
 }
 
 .lbPillStarActive {
-  color: #f5b942;
-  border-color: rgba(245, 185, 66, 0.45);
+  color: var(--dsw-alias-state-warn-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);
 }
 
 .lbPillPrimary {
-  background: #f3f3f2;
+  background: var(--dsw-alias-label-on-color);
   border-color: transparent;
-  color: #141417;
+  color: var(--dsw-alias-toast-bg);
 }
 
 .lbInspectorGlyph {
@@ -1400,7 +1422,7 @@
 .lbImg {
   max-width: min(100%, 880px);
   max-height: calc(100vh - 180px);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-sm);
   object-fit: contain;
   cursor: zoom-in;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
@@ -1416,16 +1438,16 @@
 .lbVideo {
   max-width: min(100%, 880px);
   max-height: calc(100vh - 180px);
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-sm);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 
 .lbAudioCard {
   width: min(440px, 92%);
   padding: 26px 22px;
-  border-radius: 16px;
-  background: #18181c;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-toast-bg);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 10%, transparent);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1442,7 +1464,7 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
-  color: #f3f3f2;
+  color: var(--dsw-alias-label-on-color);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1451,7 +1473,7 @@
 .lbAudioMeta {
   font-size: 12px;
   line-height: 16px;
-  color: rgba(255, 255, 255, 0.55);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 55%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1466,7 +1488,8 @@
 .lbAudioBar {
   width: 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
+  corner-shape: round;
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 42%, transparent);
 }
 
 .lbAudioControl {
@@ -1475,14 +1498,14 @@
 
 .lbFileCard {
   padding: 36px 40px;
-  border-radius: 16px;
-  background: #18181c;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-toast-bg);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 10%, transparent);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 85%, transparent);
 }
 
 .lbFileName {
@@ -1496,7 +1519,7 @@
 .lbFileSize {
   font-size: 12px;
   line-height: 16px;
-  color: rgba(255, 255, 255, 0.52);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 52%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1509,10 +1532,10 @@
   padding: 0;
   border-radius: 50%;
   corner-shape: round;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(24, 24, 28, 0.65);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 14%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 65%, transparent);
   backdrop-filter: blur(10px);
-  color: #fff;
+  color: var(--dsw-alias-label-on-color);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1556,18 +1579,18 @@
 .lbFilmThumb {
   width: 40px;
   height: 36px;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-sm);
   overflow: hidden;
   padding: 0;
   border: 1.5px solid transparent;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 8%, transparent);
   opacity: 0.52;
   cursor: pointer;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.82);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 82%, transparent);
   transition: opacity 160ms ease,
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 160ms ease;
@@ -1582,15 +1605,15 @@
 
 .lbFilmThumbActive {
   opacity: 1;
-  border-color: #fff;
+  border-color: var(--dsw-alias-label-on-color);
   transform: translateY(-2px);
 }
 
 .lbInspector {
   width: 316px;
   flex-shrink: 0;
-  background: #141417;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--dsw-alias-toast-bg);
+  border-left: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 8%, transparent);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1636,11 +1659,11 @@
   justify-content: space-between;
   font-size: 12px;
   line-height: 16px;
-  color: rgba(255, 255, 255, 0.52);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 52%, transparent);
 }
 
 .lbSavedTag {
-  color: rgba(255, 255, 255, 0.78);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 78%, transparent);
   opacity: 0;
   transition: opacity 180ms ease;
 }
@@ -1654,9 +1677,9 @@
   padding: 6px 8px;
   margin: -6px -8px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: #f3f3f2;
+  color: var(--dsw-alias-label-on-color);
   font-size: 16px;
   line-height: 22px;
   font-weight: 500;
@@ -1666,22 +1689,22 @@
 }
 
 .lbTitleInput:focus {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.24);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 6%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-label-on-color) 24%, transparent);
 }
 
 .lbTitleReadonly {
   font-size: 16px;
   line-height: 22px;
   font-weight: 500;
-  color: #f3f3f2;
+  color: var(--dsw-alias-label-on-color);
   word-break: break-word;
 }
 
 .lbMetaList {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 7%, transparent);
 }
 
 .lbMetaRow {
@@ -1690,18 +1713,18 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 7%, transparent);
   font-size: 12px;
   line-height: 16px;
 }
 
 .lbMetaKey {
-  color: rgba(255, 255, 255, 0.5);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 50%, transparent);
   flex-shrink: 0;
 }
 
 .lbMetaVal {
-  color: rgba(255, 255, 255, 0.9);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 90%, transparent);
   font-variant-numeric: tabular-nums;
   text-align: right;
   overflow: hidden;
@@ -1715,9 +1738,9 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--dsw-radius-sm);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 7%, transparent);
 }
 
 .lbSwitchCopy {
@@ -1728,13 +1751,13 @@
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
-  color: #f3f3f2;
+  color: var(--dsw-alias-label-on-color);
 }
 
 .lbSwitchHint {
   font-size: 12px;
   line-height: 16px;
-  color: rgba(255, 255, 255, 0.52);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 52%, transparent);
   margin-top: 2px;
   word-break: break-word;
 }
@@ -1746,7 +1769,7 @@
   border-radius: 999px;
   corner-shape: round;
   border: none;
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 18%, transparent);
   padding: 2px;
   cursor: pointer;
   flex-shrink: 0;
@@ -1754,7 +1777,7 @@
 }
 
 .lbSwitchOn {
-  background: #fff;
+  background: var(--dsw-alias-label-on-color);
 }
 
 .lbSwitchThumb {
@@ -1763,7 +1786,7 @@
   height: 18px;
   border-radius: 50%;
   corner-shape: round;
-  background: #141417;
+  background: var(--dsw-alias-toast-bg);
   transform: translateX(0);
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -1784,17 +1807,17 @@
   justify-content: space-between;
   font-size: 12px;
   line-height: 16px;
-  color: rgba(255, 255, 255, 0.52);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 52%, transparent);
 }
 
 .lbCopyBtn {
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.82);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 82%, transparent);
   font-size: 12px;
   line-height: 16px;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-xs);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1804,19 +1827,19 @@
 .lbPromptText {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: var(--dsw-radius-sm);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 7%, transparent);
   font-size: 12px;
   line-height: 18px;
-  color: rgba(255, 255, 255, 0.8);
+  color: color-mix(in srgb, var(--dsw-alias-label-on-color) 80%, transparent);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .lbInspFooter {
   padding: 16px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 8%, transparent);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1828,9 +1851,9 @@
   padding: 0 12px;
   border-radius: 999px;
   corner-shape: round;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.07);
-  color: #f3f3f2;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 14%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-on-color) 7%, transparent);
+  color: var(--dsw-alias-label-on-color);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
@@ -1847,13 +1870,13 @@
 .lbInspBtnDanger {
   border-color: transparent;
   background: transparent;
-  color: #f06a62;
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .lbInspBtnDangerSolid {
   border-color: transparent;
-  background: #d94138;
-  color: #fff;
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-on-color);
 }
 
 @media (max-width: 767px) {
@@ -1870,7 +1893,7 @@
     width: 100%;
     height: 44vh;
     border-left: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 10%, transparent);
     transform: translateY(16px);
     transition: height 240ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 180ms ease,
@@ -1997,14 +2020,16 @@
   height: min(560px, 100%);
   max-width: 100%;
   max-height: 100%;
-  border-radius: 20px;
+  border-radius: var(--dsw-radius-xl);
   padding: 0;
   gap: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--dsw-alias-bg-layer-2);
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  border: 0;
   box-shadow: var(--dsw-elevation-prominent);
   transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1),
     height 320ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -2014,7 +2039,7 @@
 .pickerModalExpanded {
   width: min(1240px, 100%);
   height: 100%;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-lg);
 }
 
 .pickerHeader {
@@ -2047,7 +2072,7 @@
 }
 
 .pickerVDivider {
-  width: 1px;
+  width: 0.5px;
   height: 14px;
   background: var(--dsw-alias-border-l2);
   flex: none;
@@ -2270,7 +2295,7 @@
 }
 
 .pickerGrid .card {
-  border-radius: 13px;
+  border-radius: var(--dsw-radius-md);
   box-shadow: none;
 }
 
@@ -2316,7 +2341,7 @@
 .pickerMiniStack video {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-sm);
   object-fit: cover;
   border: 1.5px solid var(--dsw-alias-bg-layer-2);
   margin-left: -7px;
@@ -2333,6 +2358,7 @@
   padding: 3px 9px;
   border: none;
   border-radius: 999px;
+  corner-shape: round;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
@@ -2361,7 +2387,7 @@
     width: calc(100vw - 24px);
     height: min(620px, 100%);
     max-width: none;
-    border-radius: 18px;
+    border-radius: var(--dsw-radius-lg);
   }
 
   .pickerHeader {
@@ -2447,7 +2473,7 @@
   }
 
   .card:not(.cardSelected):hover {
-    box-shadow: var(--dsw-elevation-panel), inset 0 0 0 1px var(--dsw-alias-border-l2);
+    box-shadow: var(--dsw-elevation-panel), inset 0 0 0 0.5px var(--dsw-alias-border-l2);
   }
 
   .card:not(.cardPreviewing):hover .thumbImgLoaded {
@@ -2476,7 +2502,7 @@
   }
 
   .checkBtn:hover:not(.checkBtnSelected) {
-    border-color: #fff;
+    border-color: var(--dsw-alias-label-on-color);
   }
 
   .checkBtn:hover .checkBtnIcon {
@@ -2484,7 +2510,7 @@
   }
 
   .overlayIconBtn:hover:not(.overlayIconBtnActive) {
-    background: rgba(18, 18, 22, 0.75);
+    background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 75%, transparent);
   }
 
   .overlayPillBtn:hover {
@@ -2541,8 +2567,8 @@
   }
 
   .lbPillBtn:hover:not(.lbPillPrimary) {
-    background: rgba(255, 255, 255, 0.16);
-    color: #fff;
+    background: color-mix(in srgb, var(--dsw-alias-label-on-color) 16%, transparent);
+    color: var(--dsw-alias-label-on-color);
   }
 
   .lbPillPrimary:hover {
@@ -2550,7 +2576,7 @@
   }
 
   .lbNavBtn:hover {
-    background: rgba(255, 255, 255, 0.18);
+    background: color-mix(in srgb, var(--dsw-alias-label-on-color) 18%, transparent);
   }
 
   .lbFilmThumb:hover {
@@ -2558,23 +2584,23 @@
   }
 
   .lbTitleInput:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);
   }
 
   .lbCopyBtn:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--dsw-alias-label-on-color) 8%, transparent);
   }
 
   .lbInspBtn:hover:not(.lbInspBtnDanger):not(.lbInspBtnDangerSolid) {
-    background: rgba(255, 255, 255, 0.14);
+    background: color-mix(in srgb, var(--dsw-alias-label-on-color) 14%, transparent);
   }
 
   .lbInspBtnDanger:hover {
-    background: rgba(240, 106, 98, 0.15);
+    background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 15%, transparent);
   }
 
   .lbInspBtnDangerSolid:hover {
-    background: #c5362e;
+    background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-mask-photo));
   }
 }
 
@@ -2583,7 +2609,7 @@
   .batchDock,
   .overlayStarPop,
   .cardPreviewing .videoLiveDot,
-  .card:hover .audioWaveBar {
+  .card .audioWaveBar {
     animation: none;
   }
 

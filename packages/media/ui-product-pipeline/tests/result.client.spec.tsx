@@ -143,7 +143,7 @@ describe('published image preview', () => {
     fireEvent.click(opener)
     const dialog = screen.getByRole('dialog', { name: '预览效果' })
     expect(within(dialog).getByRole('img', { name: '主图/rear.png' }).getAttribute('src'))
-      .toBe(previewActions.previewHref(result.relativePath, '主图/rear.png'))
+      .toBe(previewActions.previewHref(result.relativePath, '主图/rear.png') + '&display=1')
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(within(dialog).getByRole('img', { name: 'SKU/SKU1.png' })).toBeTruthy()
     expect(within(dialog).getByText('第 2 / 共 2 张')).toBeTruthy()

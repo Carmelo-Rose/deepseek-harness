@@ -1,0 +1,6 @@
+# Add the business validator to storage-public when publishing template catalogs.
+- insert:
+    - id: storage-template-catalog
+      name: '@deepseek-ai/dsh-product-pipeline/public-templates'
+- id: unified-storage
+  inject: [storageTemplateCatalog]

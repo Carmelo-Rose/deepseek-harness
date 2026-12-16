@@ -19,7 +19,7 @@ interface RootManifest {
 }
 
 interface LauncherPolicy {
-  readonly kind: 'dsh-direct' | 'dsh-wrapper'
+  readonly kind: 'dsh-direct' | 'dsh-wrapper' | 'in-process'
   readonly wrapper?: string
 }
 
@@ -66,6 +66,8 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
 const ROOT_LAUNCHER_POLICIES = new Map<string, LauncherPolicy>([
   ['demo:ptc', { kind: 'dsh-wrapper', wrapper: 'scripts/demo-ptc.mjs' }],
   ['demo:inspector', { kind: 'dsh-direct' }],
+  ['demo:review', { kind: 'in-process', wrapper: 'scripts/release-review/index.ts' }],
+  ['demo:bc', { kind: 'in-process', wrapper: 'scripts/release-review/bc.ts' }],
   ['start:web', { kind: 'dsh-direct' }],
   ['dev:web', { kind: 'dsh-wrapper', wrapper: 'scripts/dev-web.ts' }],
 ])
@@ -167,6 +169,14 @@ function rootLauncherViolations(root: string): string[] {
       continue
     }
     const wrapper = policy.wrapper
+    if (policy.kind === 'in-process') {
+      if (wrapper === undefined || !command.includes(wrapper)) {
+        failures.push(`package.json scripts.${name}: classified in-process script must be ${String(wrapper)}`)
+        continue
+      }
+      if (!existsSync(resolve(root, wrapper))) failures.push(`${wrapper}: classified in-process script is missing`)
+      continue
+    }
     if (wrapper === undefined || !command.includes(wrapper)) {
       failures.push(`package.json scripts.${name}: classified wrapper must be ${String(wrapper)}`)
       continue

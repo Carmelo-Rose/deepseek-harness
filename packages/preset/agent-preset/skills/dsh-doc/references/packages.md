@@ -90,6 +90,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-inventory-reconciliation` | yes | Browser-only project inventory reconciliation from an XLSX workbook |
 | `@deepseek-ai/dsh-client-ui-jobs` | no | Session-header background-job list with on-demand streaming record panels |
 | `@deepseek-ai/dsh-client-ui-layout` | no | Shell plugin: three-column AppFrame with drag handles, ctx.layout viewing-state service (navigation + panels) |
+| `@deepseek-ai/dsh-client-ui-media-library` | no | Unified media library web UI: full-page manager, dockable right-sidebar tab, modal asset picker, cross-session subjects, and app-wide toast feedback |
 | `@deepseek-ai/dsh-client-ui-message-feedback` | no | The Web feedback surface: per-message Like/Dislike in the assistant-message action strip and the feedback dialog behind both ratings and /feedback, backed by the messageFeedback and sessionFeedback Host Remotes |
 | `@deepseek-ai/dsh-client-ui-model-selection` | no | Model selection over the shared model catalog, Session projection, and session.selectModel |
 | `@deepseek-ai/dsh-client-ui-open-in-app` | no | Session application submenus and native opening controls for directories and previewed files |
@@ -192,6 +193,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@deepseek-ai/dsh-office-kit` | yes | Shared Office rendering, conversion, and recalculation with bounded queues and caching |
+| `@deepseek-ai/dsh-tool-invoice-tracking` | no | Model-facing tools for registering bank receipts and supplier invoices |
 | `@deepseek-ai/dsh-tool-office` | yes | Model-facing Office tools for rendering, converting, and recalculating documents |
 
 ## experimental
@@ -305,7 +307,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-host-directory-picker-auto` | no | Adaptive chooser of the directory-picker seam: resolves the host situation at boot and mounts the native or browse backend for the DeepSeek Harness web GUI host |
 | `@deepseek-ai/dsh-host-directory-picker-browse` | yes | In-app browsing backend of the directory-picker seam (listing/creation primitives over the host filesystem) |
 | `@deepseek-ai/dsh-host-directory-picker-native` | no | Native-OS-chooser backend of the directory-picker seam for the DeepSeek Harness web GUI host |
-| `@deepseek-ai/dsh-host-frontend-static` | yes | SPA dist server for the Web shell: owns the webserver fallback seat, serving explicit index entries and static assets with traversal rejection and 404 misses |
+| `@deepseek-ai/dsh-host-frontend-static` | yes | SPA dist and optional authenticated release-media server for the Web shell |
 | `@deepseek-ai/dsh-host-open-in-app` | yes | Host half of open-in-app: resolved application catalog, icons, and the launch endpoint as three webServer routes |
 | `@deepseek-ai/dsh-host-plugin-inventory` | no | Read-only Remote projection of current Cordis Loader plugin state |
 | `@deepseek-ai/dsh-host-product-telemetry-otel` | yes | Explicit product usage events exported through OpenTelemetry HTTP logs |
@@ -365,6 +367,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-grsai-model-status` | yes | Scheduled Grsai image-model maintenance announcements and generation admission |
 | `@deepseek-ai/dsh-image-generation` | yes | Image-generation kernel over the MONO_IMAGE HTTP vendor: parallel variants, polling, retries, soft cancel, and attachment persistence |
 | `@deepseek-ai/dsh-image2-mode` | no | Image2 composer-mode Host Remote: generate/regenerate over the shared kernel, collage panel splitting, ignorable session job events, workspace-level history, and saved inspiration templates |
+| `@deepseek-ai/dsh-media-library` | yes | Unified media library Host service: personal tenant-scoped metadata index over attachments, auto-indexing of chat/image/video/remake outputs, readonly shared directories, HTTP streaming/upload/zip routes, and Typert Remote API |
 | `@deepseek-ai/dsh-media-upload` | yes | Service Definition for the media-upload capability seam: bytes to a URL a vendor can fetch |
 | `@deepseek-ai/dsh-media-upload-tos` | yes | Volcengine TOS provider for the media-upload seam: signed PUT plus a short-lived presigned URL |
 | `@deepseek-ai/dsh-product-compliance` | yes | Product listing and material compliance inspection, evidence reports, and isolated Taobao login |
@@ -504,6 +507,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-storage-domain` | yes | Domain data form (ctx.storage.domain): schema-validated, event-emitting KV domains over storage backends for the DeepSeek Harness |
 | `@deepseek-ai/dsh-storage-json` | yes | JSON file KV storage backend for the DeepSeek Harness storage hub |
 | `@deepseek-ai/dsh-storage-sqlite` | yes | SQLite storage backend (kv facet) for the DeepSeek Harness storage hub |
+| `@deepseek-ai/dsh-unified-storage` | yes | Tenant-authorized SQLite catalog queries, migration coordination and bounded Redis caching |
 
 ## subagent
 

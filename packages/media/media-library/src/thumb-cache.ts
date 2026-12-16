@@ -1,12 +1,14 @@
 /**
- * Tenant-local image-preview and video-cover cache under `<DSH_HOME>/cache/media-library`.
+ * Share tenant-scoped image previews and HD video covers through unified storage.
  * @module @deepseek-ai/dsh-media-library/src/thumb-cache
  */
 
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { lstat, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { UnifiedStorage } from '@deepseek-ai/dsh-unified-storage'
+import { PreviewFiles } from '@deepseek-ai/dsh-unified-storage/preview-files'
 import sharp from 'sharp'
 
 /** Supported maximum edges for cached video covers. */
@@ -15,10 +17,11 @@ export const VIDEO_THUMB_EDGES = [720, 1080] as const
 /** Default maximum edge used when a video cover request omits `edge`. */
 export const DEFAULT_VIDEO_THUMB_EDGE = VIDEO_THUMB_EDGES[0]
 
-/** Supported maximum edge for a cached video cover. */
+/** Supported maximum edge for a video cover. */
 export type VideoThumbEdge = typeof VIDEO_THUMB_EDGES[number]
 
-const VIDEO_THUMB_CACHE_FORMAT = 'video-cover-v2-lanczos-webp92'
+/** Cache-key version tag for encoded video covers; bump when the encoder or output format changes. */
+export const VIDEO_THUMB_CACHE_FORMAT = 'video-cover-v2-lanczos-webp92'
 
 /** Encoded video cover and duration reported by the source container, when available. */
 export interface MediaVideoThumbnail {
@@ -39,57 +42,67 @@ interface VideoFrame {
   readonly durationSeconds?: number
 }
 
-/** Bounded, tenant-isolated WebP preview cache with in-flight deduplication and mtime LRU eviction. */
+/** Tenant-scoped WebP preview cache with bounded video extraction and in-flight deduplication. */
 export class MediaThumbCache {
   private readonly inFlight = new Map<string, Promise<Buffer>>()
   private readonly videoInFlight = new Map<string, Promise<MediaVideoThumbnail>>()
   private readonly videoQueue: VideoJob[] = []
   private readonly videoProcesses = new Set<ChildProcess>()
+  private readonly files: Pick<PreviewFiles, 'get' | 'put'>
   private activeVideoJobs = 0
   private disposed = false
   private ffmpegUnavailable: Error | undefined
 
   constructor(
     private readonly cacheDir: string,
-    private readonly maxBytes: number,
-    private readonly ffmpegPath: string,
-    private readonly videoConcurrency: number,
-    private readonly videoTimeoutMs: number,
-  ) {}
+    maxBytes: number | (() => number),
+    storage?: UnifiedStorage,
+    private readonly ffmpegPath = 'ffmpeg',
+    private readonly videoConcurrency = 2,
+    private readonly videoTimeoutMs = 30_000,
+  ) {
+    this.files = storage?.previews ?? new PreviewFiles(cacheDir, maxBytes)
+  }
 
   /**
-   * Read or generate a rotated WebP thumbnail for a local image file.
-   * @param sourcePath - absolute host path to the source image.
-   * @param version - cache-busting version string (e.g. `mtimeMs:size`).
-   * @param maxEdge - maximum pixel edge length.
-   * @returns encoded WebP bytes.
+   * Read or generate a rotated WebP thumbnail.
+   * @param sourcePath - Authorized absolute path.
+   * @param version - Current source version.
+   * @param maxEdge - Maximum pixel edge length.
+   * @returns Encoded WebP bytes.
    */
   async getOrCreate(sourcePath: string, version: string, maxEdge: number): Promise<Buffer> {
     const key = createHash('sha256').update(`${sourcePath}\0${version}\0${maxEdge}`).digest('hex')
-    const filePath = path.join(this.cacheDir, key.slice(0, 2), `${key}.webp`)
-
-    try {
-      return await readFile(filePath)
-    } catch {
-      // Cache miss; generate below.
-    }
-
     const pending = this.inFlight.get(key)
-    if (pending !== undefined) return pending
-
-    const task = this.generateAndStore(sourcePath, filePath, maxEdge).finally(() => {
-      this.inFlight.delete(key)
-    })
+    if (pending) return pending
+    const task = (async () => {
+      const hit = await this.files.get(key)
+      if (hit !== undefined && await isWebp(hit)) return hit
+      // Preserve previews produced by older Hosts when the unified tenant cache is first mounted.
+      try {
+        const legacy = await readFile(this.legacyPreviewPath(key))
+        if (await isWebp(legacy)) {
+          await this.files.put(key, legacy)
+          return legacy
+        }
+      } catch {
+        // No usable legacy preview; encode from the authorized original below.
+      }
+      const bytes = await sharp(sourcePath).rotate().resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 82 }).toBuffer()
+      await this.files.put(key, bytes)
+      return bytes
+    })().finally(() => this.inFlight.delete(key))
     this.inFlight.set(key, task)
     return task
   }
 
   /**
    * Read or generate a cached WebP cover from the first video frame.
-   * @param sourcePath - absolute host path to the source video.
-   * @param version - cache-busting source version.
-   * @param maxEdge - maximum pixel edge length.
-   * @returns encoded cover bytes and container duration when ffmpeg reports it.
+   * @param sourcePath - Authorized absolute path to the source video.
+   * @param version - Cache-busting source version.
+   * @param maxEdge - Maximum pixel edge length.
+   * @returns Encoded cover bytes and container duration when available.
    */
   async getVideoOrCreate(sourcePath: string, version: string, maxEdge: number): Promise<MediaVideoThumbnail> {
     return this.getOrCreateVideoAtPriority(sourcePath, version, maxEdge, 'request')
@@ -97,10 +110,10 @@ export class MediaThumbCache {
 
   /**
    * Start a low-priority video cover generation without surfacing extraction failures.
-   * @param sourcePath - absolute host path to the source video.
-   * @param version - cache-busting source version.
-   * @param maxEdge - maximum pixel edge length.
-   * @returns whether the cover was available after the attempt.
+   * @param sourcePath - Authorized absolute path to the source video.
+   * @param version - Cache-busting source version.
+   * @param maxEdge - Maximum pixel edge length.
+   * @returns Whether the cover was available after the attempt.
    */
   async prewarmVideoThumb(sourcePath: string, version: string, maxEdge: number): Promise<boolean> {
     try {
@@ -114,10 +127,10 @@ export class MediaThumbCache {
   }
 
   /**
-   * Warm each supported video-cover size in ascending order.
-   * @param sourcePath - absolute host path to the source video.
-   * @param version - cache-busting source version.
-   * @returns whether both cached covers are available after warming.
+   * Warm both supported cover sizes, starting with the smaller one.
+   * @param sourcePath - Authorized absolute path to the source video.
+   * @param version - Cache-busting source version.
+   * @returns Whether both cached covers are available after warming.
    */
   async prewarmVideoThumbs(sourcePath: string, version: string): Promise<boolean> {
     let allWarmed = true
@@ -141,31 +154,64 @@ export class MediaThumbCache {
     maxEdge: number,
     priority: VideoJob['priority'],
   ): Promise<MediaVideoThumbnail> {
+    // Keep the old digest stable so valid posters from the legacy Host cache can be reused.
     const key = createHash('sha256')
       .update(`${VIDEO_THUMB_CACHE_FORMAT}\0${sourcePath}\0${version}\0${maxEdge}`)
       .digest('hex')
-    const filePath = path.join(this.cacheDir, key.slice(0, 2), `${key}.webp`)
-    const durationPath = path.join(this.cacheDir, key.slice(0, 2), `${key}.duration`)
-    try {
-      const bytes = await readFile(filePath)
-      const rawDuration = await readFile(durationPath, 'utf8').catch(() => '')
-      const durationSeconds = Number(rawDuration)
-      return {
-        bytes,
-        ...Number.isFinite(durationSeconds) && durationSeconds > 0 ? { durationSeconds } : {},
-      }
-    } catch {
-      // Cache miss; schedule one best-effort generation below.
-    }
+    const hit = await this.readVideoCache(key)
+    if (hit !== undefined) return hit
+
     const pending = this.videoInFlight.get(key)
     if (pending !== undefined) {
       if (priority === 'request') this.promoteVideoJob(key)
       return pending
     }
-    const task = this.scheduleVideoJob(key, () => this.generateVideoAndStore(sourcePath, filePath, durationPath, maxEdge), priority)
+    const task = this.scheduleVideoJob(key, () => this.generateVideoAndStore(sourcePath, key, maxEdge), priority)
       .finally(() => { this.videoInFlight.delete(key) })
     this.videoInFlight.set(key, task)
     return task
+  }
+
+  private async readVideoCache(key: string): Promise<MediaVideoThumbnail | undefined> {
+    let bytes: Buffer | undefined
+    try { bytes = await this.files.get(key) } catch { /* Treat cache read failures as a miss. */ }
+    let durationSeconds = await this.readCachedDuration(key)
+    if (bytes !== undefined && await isWebp(bytes)) {
+      if (durationSeconds === undefined) {
+        durationSeconds = await this.readLegacyDuration(key)
+        if (durationSeconds !== undefined) await this.writeCachedDuration(key, durationSeconds)
+      }
+      return { bytes, ...durationSeconds === undefined ? {} : { durationSeconds } }
+    }
+
+    // Unified storage may be newly mounted while an older Host cache still has valid covers.
+    const legacyPath = this.legacyPreviewPath(key)
+    try {
+      const legacyBytes = await readFile(legacyPath)
+      if (!await isWebp(legacyBytes)) return undefined
+      const legacyDuration = durationSeconds ?? await this.readLegacyDuration(key)
+      await this.files.put(key, legacyBytes)
+      if (legacyDuration !== undefined) await this.writeCachedDuration(key, legacyDuration)
+      return { bytes: legacyBytes, ...legacyDuration === undefined ? {} : { durationSeconds: legacyDuration } }
+    } catch {
+      return undefined
+    }
+  }
+
+  private async readCachedDuration(key: string): Promise<number | undefined> {
+    try { return parseDuration((await this.files.get(key, 'duration'))?.toString('utf8') ?? '') } catch { return undefined }
+  }
+
+  private async writeCachedDuration(key: string, durationSeconds: number): Promise<void> {
+    await this.files.put(key, Buffer.from(String(durationSeconds)), 'duration')
+  }
+
+  private async readLegacyDuration(key: string): Promise<number | undefined> {
+    try { return parseDuration(await readFile(this.legacyPreviewPath(key).replace(/\.webp$/u, '.duration'), 'utf8')) } catch { return undefined }
+  }
+
+  private legacyPreviewPath(key: string): string {
+    return path.join(this.cacheDir, key.slice(0, 2), `${key}.webp`)
   }
 
   private scheduleVideoJob(
@@ -210,16 +256,11 @@ export class MediaThumbCache {
     }
   }
 
-  private async generateVideoAndStore(
-    sourcePath: string,
-    filePath: string,
-    durationPath: string,
-    maxEdge: number,
-  ): Promise<MediaVideoThumbnail> {
+  private async generateVideoAndStore(sourcePath: string, key: string, maxEdge: number): Promise<MediaVideoThumbnail> {
     const sourceInfo = await lstat(sourcePath)
     if (!sourceInfo.isFile()) throw new Error('media-library: video cover input is not a regular file')
     const frame = await this.extractVideoFrame(sourcePath, maxEdge)
-    const buffer = await sharp(frame.png)
+    const bytes = await sharp(frame.png)
       .resize({
         width: maxEdge,
         height: maxEdge,
@@ -229,17 +270,9 @@ export class MediaThumbCache {
       })
       .webp({ quality: 92 })
       .toBuffer()
-    await mkdir(path.dirname(filePath), { recursive: true })
-    const tmp = `${filePath}.${randomUUID()}.tmp`
-    await writeFile(tmp, buffer, { flag: 'wx', mode: 0o600 })
-    await rename(tmp, filePath)
-    if (frame.durationSeconds !== undefined) {
-      const durationTmp = `${durationPath}.${randomUUID()}.tmp`
-      await writeFile(durationTmp, String(frame.durationSeconds), { flag: 'wx', mode: 0o600 })
-      await rename(durationTmp, durationPath)
-    }
-    await this.evictIfNeeded()
-    return { bytes: buffer, ...frame.durationSeconds === undefined ? {} : { durationSeconds: frame.durationSeconds } }
+    await this.files.put(key, bytes)
+    if (frame.durationSeconds !== undefined) await this.writeCachedDuration(key, frame.durationSeconds)
+    return { bytes, ...frame.durationSeconds === undefined ? {} : { durationSeconds: frame.durationSeconds } }
   }
 
   private extractVideoFrame(sourcePath: string, maxEdge: number): Promise<VideoFrame> {
@@ -259,11 +292,7 @@ export class MediaThumbCache {
         .filter(([key]) => !/(KEY|SECRET|TOKEN|PASSWORD)/iu.test(key)))
       let child: ChildProcess
       try {
-        child = spawn(this.ffmpegPath, args, {
-          windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env,
-        })
+        child = spawn(this.ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env })
       } catch (error) {
         reject(error instanceof Error ? error : new Error('media-library: could not start ffmpeg'))
         return
@@ -325,57 +354,24 @@ export class MediaThumbCache {
       })
     })
   }
+}
 
-  private async generateAndStore(sourcePath: string, filePath: string, maxEdge: number): Promise<Buffer> {
-    const buffer = await sharp(sourcePath)
-      .rotate()
-      .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toBuffer()
-
-    await mkdir(path.dirname(filePath), { recursive: true })
-    const tmp = `${filePath}.${randomUUID()}.tmp`
-    await writeFile(tmp, buffer)
-    await rename(tmp, filePath)
-    await this.evictIfNeeded()
-    return buffer
+async function isWebp(bytes: Buffer): Promise<boolean> {
+  try {
+    const metadata = await sharp(bytes).metadata()
+    return metadata.format === 'webp' && metadata.width > 0 && metadata.height > 0
+  } catch {
+    return false
   }
+}
 
-  private async evictIfNeeded(): Promise<void> {
-    const entries: { readonly file: string; readonly size: number; readonly mtimeMs: number }[] = []
-    let total = 0
-    try {
-      const shards = await readdir(this.cacheDir, { withFileTypes: true })
-      for (const shard of shards) {
-        if (!shard.isDirectory()) continue
-        const shardDir = path.join(this.cacheDir, shard.name)
-        const files = await readdir(shardDir, { withFileTypes: true })
-        for (const f of files) {
-          if (!f.isFile() || !f.name.endsWith('.webp')) continue
-          const full = path.join(shardDir, f.name)
-          const st = await stat(full).catch(() => undefined)
-          if (st === undefined) continue
-          total += st.size
-          entries.push({ file: full, size: st.size, mtimeMs: st.mtimeMs })
-        }
-      }
-    } catch {
-      return
-    }
-    if (total <= this.maxBytes) return
-    entries.sort((a, b) => a.mtimeMs - b.mtimeMs)
-    for (const entry of entries) {
-      if (total <= this.maxBytes) break
-      await unlink(entry.file).catch(() => undefined)
-      await unlink(entry.file.slice(0, -'.webp'.length) + '.duration').catch(() => undefined)
-      total -= entry.size
-    }
-  }
+function parseDuration(raw: string): number | undefined {
+  const seconds = Number(raw)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined
 }
 
 function parseVideoDuration(stderr: string): number | undefined {
   const match = /\bDuration:\s*(\d{2,}):(\d{2}):(\d{2}(?:\.\d+)?)/u.exec(stderr)
   if (match === null) return undefined
-  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined
+  return parseDuration(String(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])))
 }

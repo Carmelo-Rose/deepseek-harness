@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "统一存储",
+    "description": "按租户授权的 SQLite 目录查询、迁移协调与有界 Redis 缓存。"
+  }
+}

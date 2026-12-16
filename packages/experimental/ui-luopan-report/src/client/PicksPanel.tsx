@@ -6,10 +6,10 @@ import type { PickProductView, PicksItemsReply, PicksItemsRequest } from '@deeps
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { picksApi, webUrl } from './api.ts'
 import { buyingText } from './PicksCard.tsx'
-import { buyingOf, cheapestLead, multipleOf, parsePicksAddress, sellingPriceOf, textSegments, type PickSelection } from './picks-view.ts'
+import { RECOMMENDED, buyingOf, cheapestLead, multipleOf, parsePicksAddress, sellingPriceOf, textSegments, type PickSelection } from './picks-view.ts'
 import { usePickData, usePickWriter, type LibraryApi } from './picks-data.ts'
 import {
-  ORIGIN_KEY, RESULT_KEY, REVIEW_KEY, SIGNAL_KEY, climbCurrent, climbTrajectory, reviewKey, rowsFor, showClimbRounds,
+  ORIGIN_KEY, RESULT_KEY, REVIEW_KEY, SIGNAL_KEY, climbCurrent, climbTrajectory, reviewKey, rowsFor, selectedRowIndex, showClimbRounds,
   type ClimbInfo, type PickReviewStore, type ReviewRow, type TestResult,
 } from './picks-review.ts'
 import css from './report.module.css'
@@ -48,8 +48,7 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   const load = useCallback((signal: AbortSignal) => loadPicks({ sessionId, pickId }, signal), [loadPicks, sessionId, pickId])
   const { reply, failed, retry } = usePickData(load, review)
   const writer = usePickWriter(review, libraryApi, target)
-  const [note, setNote] = useState<string>()
-  const [added, setAdded] = useState<PickProductView>()
+  const [note, setNote] = useState<{ key: ReviewRow['key']; text: string | undefined }>()
   if (!reply) return <div className={css.message} role="status">{t(failed ? 'picks.failed' : 'picks.loading')}
     {failed && <button type="button" onClick={retry}>{t('retry')}</button>}</div>
   if (line.view === 'prefs' || line.view === 'batch') return <section className={css.panel}>
@@ -58,7 +57,7 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   </section>
   const library = line.view === 'library'
   const rows = rowsFor(line.view, reply, line)
-  const index = Math.max(0, rows.findIndex(row => row.key === chosen))
+  const index = selectedRowIndex(rows, chosen, reply, sessionId)
   const row = rows[index]
   const product = row?.product
   const saved = product && reply.saved?.find(entry => entry.key === product.key)
@@ -68,24 +67,22 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   }
   return <section className={css.panel}>
     {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
-    {added && line.view === 'list' && reply.saved?.some(entry => entry.key === added.key)
-    && <div className={`${css.picksBanner} ${css.picksActionRow}`}>
-      <span role="status">{t('picks.library.added', { title: added.item.title })}</span>
-      <button type="button" onClick={() => { review.setView(key, 'library'); selection.select(address, added.key); setAdded(undefined) }}>
-        {t('picks.library.open')}
-      </button>
-    </div>}
-    {row === undefined ? <p className={css.message}>{t(library ? 'picks.library.empty' : 'picks.empty')}</p> : <PickDetail key={row.key}
+    {row === undefined ? <div className={css.message}>
+      <p>{t(library ? 'picks.library.empty' : line.view === 'list' ? 'picks.noRecommendations' : 'picks.empty')}</p>
+      <button type="button" onClick={onClose}>{t('picks.close')}</button>
+    </div> : <PickDetail key={row.key}
+      scope={library ? t('picks.libraryLink') : line.view === 'report'
+        ? t('picks.originalNamed', { category: reply.card.category, id: pickId }) : t('picks.feed')}
       row={row} entry={saved} mode={library ? 'library' : line.view === 'report' ? 'report' : 'read'} disabled={writer.busy !== undefined}
-      index={index} total={rows.length} t={t} note={note} onClose={onClose} onStep={step}
+      index={index} total={rows.length} t={t} note={note?.key === row.key ? note.text : undefined} onClose={onClose} onStep={step}
       onAdd={product && !saved && reply.saved !== undefined ? async () => {
-        if (await writer.write(product, 'put')) { setAdded(product); step(1) }
+        await writer.write(product, 'put')
       } : undefined}
       onOpenLibrary={saved ? () => { review.setView(key, 'library'); selection.select(address, saved.key) } : undefined}
       onRemove={saved ? () => { void writer.write(saved, 'remove') } : undefined}
       onSkip={() => { review.openSkip(key, row.key) }}
       onResult={async result => saved !== undefined && await writer.write(saved, { result })}
-      onAsk={() => { ask(prefill, sessionId, row, t, setNote) }} />}
+      onAsk={() => { ask(prefill, sessionId, row, t, (text) => { setNote({ key: row.key, text }) }) }} />}
   </section>
 }
 
@@ -145,11 +142,12 @@ function ClimbBlock({ climb, reason, t }: { climb: ClimbInfo; reason: string; t:
 
 /** Everything the sheet says about one product, with the screening actions above the long sections. */
 function PickDetail({
-  row, entry, mode, disabled, index, total, t, note, onClose, onStep, onAdd, onOpenLibrary, onRemove, onSkip, onResult, onAsk,
+  row, entry, mode, scope, disabled, index, total, t, note, onClose, onStep, onAdd, onOpenLibrary, onRemove, onSkip, onResult, onAsk,
 }: {
   row: ReviewRow
   entry: PickProductView | undefined
   mode: 'read' | 'library' | 'report'
+  scope: string
   disabled: boolean
   index: number
   total: number
@@ -190,7 +188,7 @@ function PickDetail({
   const result = entry?.result ?? null
   const subtitle = mode === 'library'
     ? (result === null ? t('picks.library.pending') : t('picks.library.filled', { result: t(RESULT_KEY[result]) }))
-    : [item.shop, mode === 'report' ? item.verdict : undefined, t(ORIGIN_KEY[row.origin])].filter(Boolean).join(' · ')
+    : [item.shop, mode === 'report' ? item.verdict : undefined, mode === 'report' ? t(ORIGIN_KEY[row.origin]) : undefined].filter(Boolean).join(' · ')
   const prices: Array<[string, string, boolean]> = []
   if (price || mode === 'report') prices.push([t('picks.col.price'), price?.text ?? '—', price?.stated !== true])
   if (mode === 'report' || buying.kind === 'confirmed' || buying.kind === 'lead') {
@@ -198,33 +196,40 @@ function PickDetail({
   }
   if (multiple || mode === 'report') prices.push([t('picks.col.multiple'), multiple ?? '—', multiple === undefined])
   return <div className={css.picksDetail}>
+    <div className={css.picksStep}>
+      <strong>{scope}</strong>
+      <button type="button" className={css.picksQuiet} disabled={index === 0} onClick={() => { onStep(-1) }}>{t('picks.prev')}</button>
+      <span>{t('picks.position', { index: index + 1, total })}</span>
+      <button type="button" className={css.picksQuiet} disabled={index >= total - 1} onClick={() => { onStep(1) }}>{t('picks.next')}</button>
+      <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
+    </div>
     <header className={css.picksNav}>
+      {image !== undefined && <>
+        <button type="button" className={css.pickZoom} title={t('image.open')} aria-label={t('image.openNamed', { title: item.title })}
+          onClick={() => { setZoom(true) }}>
+          <img className={css.pickThumb} src={image} alt="" draggable={false} referrerPolicy="no-referrer"
+            onError={() => { setFailedImage(image); setZoom(false) }} />
+        </button>
+        {zoom && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
+          labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
+          onClose={() => { setZoom(false) }} />}
+      </>}
       <div>
-        <h2 className={css.picksDetailTitle}>
-          {product === undefined
-            ? item.title
-            : <a href={product} target="_blank" rel="noopener noreferrer">{item.title}</a>}
-        </h2>
+        <h2 className={css.picksDetailTitle}>{item.title}</h2>
         <p className={css.pickSoft}>{subtitle}</p>
       </div>
-      <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
     </header>
+    {prices.length > 0 && <dl className={css.picksFacts}>{prices.map(([label, value, soft]) => (
+      <div key={label}><dt>{label}</dt><dd className={soft ? css.pickSoft : undefined}>{value}</dd></div>
+    ))}</dl>}
     {mode === 'library' && entry !== undefined && <LibraryResult entry={entry} disabled={disabled} t={t} onResult={onResult} />}
-    {image !== undefined && <div className={css.picksHeroBlock}>
-      <button type="button" className={css.pickZoom} title={t('image.open')} aria-label={t('image.openNamed', { title: item.title })}
-        onClick={() => { setZoom(true) }}>
-        <img className={css.pickThumb} src={image} alt="" draggable={false} referrerPolicy="no-referrer"
-          onError={() => { setFailedImage(image); setZoom(false) }} />
-      </button>
-      {zoom && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
-        labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
-        onClose={() => { setZoom(false) }} />}
-    </div>}
-    {row.product !== undefined && <section className={css.picksSection}>
+    {row.product !== undefined && row.product.sources.length > 0 && <section className={css.picksSection}>
       <h3>{t('picks.evidenceTitle')}</h3>
       {row.product.sources.map(source => <div className={css.pickEvidence}
         key={`${source.sessionId}/${source.pickId}/${source.item.seq}`}>
-        <strong>{t(ORIGIN_KEY[source.origin])} · {source.item.verdict}</strong>
+        <strong>{t(ORIGIN_KEY[source.origin])}
+          {source.item.verdict !== RECOMMENDED && <span> · {source.item.verdict}</span>}
+        </strong>
         {source.item.reason && <p><RichText text={source.item.reason} t={t} /></p>}
         {source.origin === 'algorithm' && source.item.climb && <ClimbBlock climb={source.item.climb} reason={source.item.reason} t={t} />}
         {source.origin !== 'algorithm' && source.item.evidence && <p><RichText text={source.item.evidence} t={t} /></p>}
@@ -237,32 +242,26 @@ function PickDetail({
       <h3 className={css.picksLabel}>{t('picks.reason')}</h3>
       <p><RichText text={item.reason} t={t} /></p>
     </section>}
-    {prices.length > 0 && <dl className={css.picksFacts}>{prices.map(([label, value, soft]) => (
-      <div key={label}><dt>{label}</dt><dd className={soft ? css.pickSoft : undefined}>{value}</dd></div>
-    ))}</dl>}
     {mode === 'report' && climb !== undefined && <ClimbBlock climb={climb} reason={item.reason} t={t} />}
     {mode !== 'library' && <>
       <div className={css.picksActionRow}>
         {onAdd !== undefined && <button type="button" className={css.picksPrimary} disabled={disabled}
           onClick={() => { void onAdd() }}>{t('picks.add')}</button>}
-        {onOpenLibrary !== undefined && <button type="button" onClick={onOpenLibrary}>{t('picks.library.openProduct')}</button>}
+        {onOpenLibrary !== undefined && <span role="status">{t('picks.status.added')}</span>}
+        {onOpenLibrary !== undefined && <button type="button" onClick={onOpenLibrary}>{t('picks.library.open')}</button>}
+        {mode === 'read' && entry === undefined && <button type="button" className={css.picksQuiet} disabled={disabled} onClick={onSkip}>{t('picks.skip')}</button>}
         <button type="button" className={css.picksQuiet} onClick={onAsk}>{t('picks.askProduct')}</button>
       </div>
-      {mode === 'read' && entry === undefined && <button type="button" className={`${css.picksQuiet} ${css.picksSkip}`} onClick={onSkip}>{t('picks.skip')}</button>}
       {note !== undefined && <p className={css.picksNote} role="status">{note}</p>}
     </>}
     {mode === 'library' && onRemove && <button type="button" className={css.picksQuiet} disabled={disabled} onClick={onRemove}>{t('picks.remove')}</button>}
-    <div className={css.picksStep}>
-      <button type="button" className={css.picksQuiet} disabled={index === 0} onClick={() => { onStep(-1) }}>{t('picks.prev')}</button>
-      <span>{t('picks.position', { index: index + 1, total })}</span>
-      <button type="button" className={css.picksQuiet} disabled={index >= total - 1} onClick={() => { onStep(1) }}>{t('picks.next')}</button>
-    </div>
-    <div className={css.picksActions}>
+    {(product || compass || leadUrl) && <div className={css.picksActions}>
+      {product !== undefined && <a href={product} target="_blank" rel="noopener noreferrer">{t('picks.productPage')}</a>}
       {compass !== undefined && <a href={compass} target="_blank" rel="noreferrer">{t('picks.openCompass')}</a>}
       {leadUrl !== undefined && lead !== undefined && <a href={leadUrl} target="_blank" rel="noreferrer">
         {lead.price === undefined ? t('picks.openLead') : t('picks.openLeadPrice', { price: lead.price })}
       </a>}
-    </div>
+    </div>}
     {(item.sourceGrade !== '' || item.sourceLinks.length > 0) && <section className={css.picksSection}>
       <h3>{t('picks.section.source')}</h3>
       {item.sourceGrade !== '' && <p className={css.pickSoft}>{t('picks.grade', { grade: item.sourceGrade })}</p>}
@@ -279,10 +278,10 @@ function PickDetail({
       <h3>{t('picks.section.market')}</h3>
       <Rows t={t} rows={marketRows} />
     </section>}
-    {originalFields.length > 0 && <section className={css.picksSection}>
-      <h3>{t('picks.section.basis')}</h3>
+    {originalFields.length > 0 && <details className={css.picksSection}>
+      <summary>{t('picks.section.basis')}</summary>
       <Rows t={t} rows={originalFields} />
-    </section>}
+    </details>}
   </div>
 }
 

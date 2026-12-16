@@ -25,7 +25,9 @@ An optional Baoluo extension for coworkers to request a video remake and receive
 
 Load the package in the Baoluo tenant Web composition with video remake enabled. In the composer, open the active **Generate video** chip and choose **Video remake**. Select **Replace product**, **Replace person**, or **Replace person and product**, add the required materials, and choose **Send**. Person-only requests retain the original product. Unnamed conversations receive the title `视频复刻 - MMDD` when the Host accepts the request.
 
-The Studio's quick shelves show only Library media marked as frequent. Search in the Studio to find other media, or choose **More videos**, **More images**, or **Browse Library** to open the Library picker.
+The Studio's quick shelves show only Library media marked as frequent. Search in the Studio to find other media, or choose **More videos**, **More images**, or **Pick from Library** on a shelf to open the Library picker.
+
+Studio selections identify Library media by both source and asset ID, so equal paths in different sources remain separate.
 
 Files can be added through the Add menu or dropped on their material slot, into the composer, or on the surrounding page. Videos fill the original-video slot. In person-and-product mode, image recognition places images containing a person in person photos and other images in product images. Single-role modes assign images directly to the corresponding slot. A slot drop uses that slot directly. Images can be moved between image slots; failed recognition retains the image for retry or manual assignment.
 

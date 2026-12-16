@@ -333,7 +333,7 @@ Image2 Host Remote. Generation publishes ignorable Session events and can return
 
 /**
  * Decompose an existing or uploaded image and commit one layer stack to the Session.
- * @param request - owning Session and the image to split.
+ * @param request - owning Session, the image to split, and an optional instruction.
  * @returns a start receipt when requested, the stack in back-to-front order, or a failure.
  */
 @Remote('splitLayers') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>
@@ -378,9 +378,10 @@ resume(request: ImageGenerationResumeRequest, options: ImageGenerationRunOptions
  * Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.
  * @param source - admitted source image to send to Nano Banana 3.
  * @param signal - optional cancellation for the request and attachment read.
+ * @param prompt - caller instruction to wrap, or the pre-wrapping English vendor prompt.
  * @returns committed layers in back-to-front order and the provider that rendered them.
  */
-async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: 'grsai' | 'google' }>
+async splitNanoLayers( source: ImageAttachmentRef, signal?: AbortSignal, prompt: { readonly instruction: string } | { readonly useLegacyPrompt: true } = { useLegacyPrompt: true }, ): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: 'grsai' | 'google' }>
 ```
 
 Types: [ImageAttachmentRef](attachment.md)
@@ -406,6 +407,134 @@ remove(input: { readonly data: Uint8Array; readonly mediaType: ImageMediaType },
 Types: [ImageMediaType](attachment.md)
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
+
+<a id="ctxmedialibrary--medialibraryservice"></a>
+
+### `ctx.mediaLibrary` — `MediaLibraryService`
+
+Host service and Typert Remote for the unified media library.
+
+```ts cordis-catalog
+/**
+ * Register an additional `MediaLibrarySource` provider (Phase 2/3 extension seam).
+ * @param provider - source implementation.
+ * @returns disposer that unregisters the source.
+ */
+registerSource(provider: MediaLibrarySource): () => void
+
+/**
+ * List all registered media library sources.
+ * @returns info for the personal library and every registered source.
+ */
+@Remote async sources(): Promise<readonly MediaSourceInfo[]>
+
+/**
+ * Query indexed media assets with filtering, sorting, and cursor pagination.
+ * @param query - filters, sort, and page request; defaults to the personal library's first page.
+ * @returns the matching page together with navigation counts.
+ */
+@Remote async list(query?: MediaListQuery): Promise<MediaListResult>
+
+/**
+ * Browse directories and media files in a readonly shared directory source.
+ * @param request - source, relative directory, filter, and optional cursor.
+ * @returns folders and media items for the directory, marking expired cursors.
+ */
+@Remote async browse(request: MediaBrowseRequest): Promise<MediaBrowseResult>
+
+/**
+ * Fetch one asset record by source and ID.
+ * @param request - source identifier and asset identifier.
+ * @returns the asset record, or undefined when the source or asset is unknown.
+ */
+@Remote async get(request: MediaGetRequest): Promise<MediaAssetRecord | undefined>
+
+/**
+ * List all user collections in the personal library.
+ * @returns collection records ordered by creation time.
+ */
+@Remote async listCollections(): Promise<readonly MediaCollectionRecord[]>
+
+/**
+ * Index an already-admitted attachment reference into the personal library in
+ * `'auto'` mode (respecting dismissed suppression, notifying only on new inserts).
+ * @param req - attachment descriptor, semantic role, origin, and session metadata.
+ * @returns resolves after the upsert settles.
+ */
+async autoIndexAttachment(req: SaveFromAttachmentRequest): Promise<void>
+
+/**
+ * Save or deduplicate an existing attachment reference into the personal library.
+ * @param req - attachment descriptor, semantic role, origin, and organization fields.
+ * @returns the saved or existing record together with its deduplication flag.
+ */
+@Remote async saveFromAttachment(req: SaveFromAttachmentRequest): Promise<SaveAssetResult>
+
+/**
+ * Copy one readonly source asset into the personal library.
+ * @param req - source and asset identifiers plus optional role, favorite, pinned, and collection overrides.
+ * @returns the personal library record created for the imported content.
+ */
+@Remote async importFromSource(req: ImportFromSourceRequest): Promise<SaveAssetResult>
+
+/**
+ * Update mutable metadata on one personal library asset.
+ * @param req - target asset id plus the fields to overwrite.
+ * @returns the updated record, or undefined when the id is not indexed.
+ */
+@Remote async update(req: MediaUpdateRequest): Promise<MediaAssetRecord | undefined>
+
+/**
+ * Batch-update multiple personal library assets.
+ * @param req - target asset ids plus shared flag, tag, and collection changes.
+ * @returns the updated records, omitting ids that are not indexed.
+ */
+@Remote async batchUpdate(req: MediaBatchUpdateRequest): Promise<readonly MediaAssetRecord[]>
+
+/**
+ * Remove assets from the personal library index (non-destructive).
+ * The client remote namespace reserves `remove` for unmounting a method.
+ * @param req - identifiers of the assets to remove and dismiss from auto-backfill.
+ * @returns how many records were removed.
+ */
+@Remote async removeAssets(req: MediaRemoveRequest): Promise<MediaRemoveResult>
+
+/**
+ * Toggle favorite state by content key.
+ * @param req - deduplication content key and desired favorite state; omitted state flips the current value.
+ * @returns whether a matching asset exists and, when found, its updated record.
+ */
+@Remote async toggleFavoriteByKey(req: MediaToggleFavoriteByKeyRequest): Promise<MediaToggleFavoriteByKeyResult>
+
+/**
+ * Create a new collection.
+ * @param req - display name, trimmed, truncated to 80 characters, and non-blank.
+ * @returns the persisted collection record.
+ */
+@Remote async createCollection(req: { readonly name: string }): Promise<MediaCollectionRecord>
+
+/**
+ * Rename an existing collection.
+ * @param req - target collection id and new display name.
+ * @returns the updated record, or undefined when the id is unknown.
+ */
+@Remote async renameCollection(req: { readonly id: MediaCollectionId; readonly name: string }): Promise<MediaCollectionRecord | undefined>
+
+/**
+ * Delete a collection and unlink it from all assets.
+ * @param req - identifier of the collection to delete.
+ * @returns whether the collection existed and was deleted.
+ */
+@Remote async deleteCollection(req: { readonly id: MediaCollectionId }): Promise<{ readonly deleted: boolean }>
+
+/**
+ * Run an idempotent backfill pass over recent sessions.
+ * @returns counts of newly indexed assets and scanned sessions.
+ */
+@Remote async syncNow(): Promise<MediaSyncResult>
+```
+
+Source: [`packages/media/media-library/src/index.ts`](../../packages/media/media-library/src/index.ts)
 
 <a id="ctxmediaupload--mediauploadruntime"></a>
 
@@ -718,14 +847,14 @@ downloadHref(relativePath: string): string
 
 /**
  * Read confirmed revisions for one product or products within a brand folder.
- * @param request - optional product path and first-level brand folder under sourceRoot.
+ * @param request - optional product path and first-level brand folder or operations label.
  * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
  */
 @Remote('parameterHistory') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>
 
 /**
  * Durably save changed operator facts before the composer draft is confirmed.
- * @param request - source-relative product folder and complete parameter snapshot.
+ * @param request - brand or operations product path and complete parameter snapshot.
  * @returns the new revision, or the latest revision when its facts are identical.
  */
 @Remote('saveParameters') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>
@@ -750,7 +879,7 @@ downloadHref(relativePath: string): string
  * paths stay on the Host; callers receive only their last path segment.
  * `browseRoots` are not scanned for product folders; {@link listBrowseRoot}
  * reads one directory level when a row is opened.
- * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
+ * @param request - selected business folder, optional search, and stable indexed-page cursor.
  * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured
  * folder, `root-unavailable` when a root is unreadable.
  */
@@ -1077,4 +1206,25 @@ Admit a new generation before reference-image loading or vendor submission. A re
 ```
 
 Source: [`packages/media/image-generation/src/index.ts`](../../packages/media/image-generation/src/index.ts)
+
+<a id="media-library-events"></a>
+
+### `media-library/*` events
+
+<a id="media-librarychanged--emit"></a>
+
+#### `media-library/changed` — emit
+
+Emitted after personal media library records, collections, or registered sources change.
+
+```ts cordis-catalog
+/**
+ * Emitted after personal media library records, collections, or registered sources change.
+ * @mode emit
+ * @param payload - monotonic revision and change reason.
+ */
+'media-library/changed'(payload: MediaLibraryChangedEvent): void
+```
+
+Source: [`packages/media/media-library/src/types.ts`](../../packages/media/media-library/src/types.ts)
 <!-- END GENERATED cordis-surface -->

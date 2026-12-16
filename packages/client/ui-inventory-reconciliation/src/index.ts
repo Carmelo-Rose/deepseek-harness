@@ -20,12 +20,12 @@ export const inject = ['commands']
 export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => ctx.commands.register({
     name: INVENTORY_COMMAND,
-    description: 'Record a reconciliation completed by the inventory workbook shortcut.',
+    description: 'Record a reconciliation completed from workbooks dropped into the composer.',
     flushOnSuccess: true,
     handler: async ({ agent, rawInput }) => {
       const input = readInventoryCommand(rawInput)
       if (input === undefined) {
-        return { kind: 'error', text: 'Choose a workbook using the Inventory reconciliation shortcut.' }
+        return { kind: 'error', text: 'Drop an .xlsx workbook into the composer.' }
       }
       const titles = ctx.get('sessionTitle')
       if (input.summary !== undefined && titles !== undefined && titles.get(agent.session) === undefined) {

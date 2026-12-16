@@ -1,12 +1,12 @@
 /** Daily formal recommendations, the complete source report and this tenant's saved test list. */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import './picks-definition.ts'
 import { picksApi, webUrl } from './api.ts'
 import { usePickData, usePickWriter, type LibraryApi } from './picks-data.ts'
-import { ORIGIN_KEY, RESULT_KEY, SKIP_REASONS, recommendingOrigins, reviewKey, rowsFor,
+import { ORIGIN_KEY, RESULT_KEY, SKIP_REASONS, recommendingOrigins, reviewKey, rowsFor, selectedRowIndex,
   type Decision, type PickReviewStore, type ReviewRow, type RowKey, type SkipBanner, type SkipReason,
 } from './picks-review.ts'
 import { RECOMMENDED, sellingPriceOf, type Buying } from './picks-view.ts'
@@ -22,6 +22,7 @@ export interface PicksCardActions {
   sessionId: string
   loadPicks: (pickId: string, signal: AbortSignal) => Promise<PicksItemsReply>
   openPick: (pickId: string, seq: RowKey) => void
+  openBoard?: (pickId: string, automatic: boolean) => void
   useSelectedPick: (pickId: string) => RowKey | undefined
   review: PickReviewStore
   libraryApi?: LibraryApi
@@ -58,7 +59,7 @@ function decisionNote(decision: Decision | undefined, t: T): string {
  * @param props - published card, tenant reads, navigation and localized copy.
  * @returns the daily product list or an earlier card's original report.
  */
-export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPick, review, libraryApi = picksApi, t }: Props) {
+export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, useSelectedPick, review, libraryApi = picksApi, t }: Props) {
   const { pickId, date, category } = node.data
   const key = reviewKey(sessionId, pickId)
   const line = review.useLine(key)
@@ -68,8 +69,15 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   const writer = usePickWriter(review, libraryApi, { sessionId, pickId })
   const view = line.view
   const rows = useMemo(() => reply ? rowsFor(view, reply, line) : [], [reply, view, line])
+  const activeKey = reply && selected !== undefined ? rows[selectedRowIndex(rows, selected, reply, sessionId)]?.key : undefined
   const saved = useMemo(() => new Set(reply?.saved?.map(product => product.key) ?? []), [reply])
   const archived = reply?.latestPickId !== undefined && reply.latestPickId !== pickId
+  const autoOpenedPickId = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (reply === undefined || archived || openBoard === undefined || autoOpenedPickId.current === pickId) return
+    autoOpenedPickId.current = pickId
+    openBoard(pickId, true)
+  }, [archived, openBoard, pickId, reply])
   const choices = useMemo(() => {
     const sources = (reply?.recommendations ?? []).flatMap(product => product.sources).filter(source => source.item.verdict === RECOMMENDED)
     return {
@@ -92,31 +100,34 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
   const report = view === 'report'
   const show = (next: 'list' | 'library' | 'report'): void => { review.setView(key, next) }
   if (archived && main) return <section className={css.archiveCard} data-luopan-picks={pickId}>
-    <div className={css.picksHeader}>
-      <strong>{t('picks.originalNamed', { category, id: pickId })}</strong>
-      <button type="button" className={css.picksQuiet} onClick={() => { show('report') }}>{t('picks.original')}</button>
-    </div>
+    <button type="button" className={css.picksQuiet} onClick={() => { show('report') }}>
+      {t('picks.originalNamed', { category, id: pickId })}
+    </button>
   </section>
   return <>
     {line.banner && <ConfirmBanner banner={line.banner} t={t} onPrefs={() => { review.setView(key, 'prefs') }} />}
     <section className={css.card} data-luopan-picks={pickId}>
       {(main || library || report) && <>
         <header className={css.picksHeader}>
-          <div>
-            {main && <time className={css.pickDate} dateTime={date}>{date}</time>}
-            <h2 className={css.picksTitle}>
-              {library ? t('picks.libraryLink') : report ? t('picks.originalNamed', { category, id: pickId }) : t('picks.dailyTitle')}
-            </h2>
-          </div>
-          <div className={css.picksHeadActions}>
-            {!main && <button type="button" onClick={() => { show('list') }}>{t('picks.back')}</button>}
-            {!library && !archived && reply?.saved !== undefined && <button type="button" onClick={() => { show('library') }}>
-              {saved.size > 0 ? t('picks.libraryLinkCount', { count: saved.size }) : t('picks.libraryLink')}
-            </button>}
-            {!report && <button type="button" className={css.picksQuiet} onClick={() => { show('report') }}>{t('picks.original')}</button>}
-          </div>
+          <h2 className={css.picksTitle}>{archived ? t('picks.originalNamed', { category, id: pickId }) : t('picks.dailyTitle')}</h2>
+          <time className={css.pickDate} dateTime={date}>{date}</time>
+          {openBoard && !archived && <button type="button" className={css.boardReturn}
+            onClick={() => { openBoard(pickId, false) }}>{t('board.open')}</button>}
+          {archived && <button type="button" className={css.picksQuiet} onClick={() => { show('list') }}>{t('picks.collapse')}</button>}
         </header>
-        {report && node.data.dataWindow !== '' && <p className={css.picksWindow}>{t('picks.window', { window: node.data.dataWindow })}</p>}
+        {!archived && <div className={css.picksHeadActions} role="group" aria-label={t('picks.dailyTitle')}>
+          <button type="button" aria-pressed={main} onClick={() => { show('list') }}>{t('picks.feed')}</button>
+          {reply?.saved !== undefined && <button type="button" aria-pressed={library} onClick={() => { show('library') }}>
+            {saved.size > 0 ? t('picks.libraryLinkCount', { count: saved.size }) : t('picks.libraryLink')}
+          </button>}
+          <button type="button" aria-pressed={report} onClick={() => { show('report') }}>{t('picks.original')}</button>
+        </div>}
+        {reply && <>
+          {report && !archived && <h3 className={css.reportScope}>{t('picks.reportScope', { category, id: pickId })}</h3>}
+          <p className={css.picksNote}>{t(report ? 'picks.reportHint' : library ? 'picks.savedHint'
+            : reply.saved === undefined ? 'picks.readHint' : 'picks.feedHint')}</p>
+          {report && node.data.dataWindow !== '' && <p className={css.picksWindow}>{t('picks.window', { window: node.data.dataWindow })}</p>}
+        </>}
         {reply === undefined && !failed && <p className={css.picksNote} role="status">{t('picks.loading')}</p>}
         {failed && <p className={css.picksNote} role="alert">{t('picks.failed')} <button type="button" onClick={retry}>{t('retry')}</button></p>}
         {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
@@ -142,9 +153,9 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, useSelectedPic
               {rows.map((row) => {
                 const product = row.product
                 const added = product !== undefined && saved.has(product.key)
-                return <PickRow key={row.key} row={row} active={selected === row.key} t={t}
+                return <PickRow key={row.key} row={row} active={activeKey === row.key} t={t}
                   status={report ? row.item.verdict : library ? product?.result ? t(RESULT_KEY[product.result]) : t('picks.library.pending')
-                    : line.decisions[row.key] ? t('picks.status.skipped') : undefined}
+                    : !added && line.decisions[row.key] ? t('picks.status.skipped') : undefined}
                   onOpen={() => { open(row.key) }}
                   action={main && product && reply.saved !== undefined ? <button type="button" disabled={added || writer.busy !== undefined}
                     className={css.pickSave} onClick={() => { void writer.write(product, 'put') }}>
@@ -199,28 +210,33 @@ function PickRow({ row, active, status, action, t, onOpen }: {
   onOpen: () => void
 }) {
   const { item, product } = row
+  const origins = product ? recommendingOrigins(product) : []
   const image = webUrl(item.image)
   const url = webUrl(item.productUrl)
   const [zoom, setZoom] = useState(false)
   const price = sellingPriceOf(item.priceText)?.text
   return <div className={css.pickRow} data-active={active || undefined}>
-    <button type="button" className={css.pickRowOpen} onClick={onOpen} aria-current={active ? 'true' : undefined}
-      aria-label={t('picks.openDetail', { title: item.title })} />
     {image ? <button type="button" className={css.pickZoom} aria-label={t('image.openNamed', { title: item.title })}
       onClick={() => { setZoom(true) }}><img className={css.pickThumb} src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" /></button>
       : <span className={css.pickThumb} data-pick-thumb="" />}
-    <div className={css.pickMain}>
-      <div className={css.pickTitleLine}>{url ? <a className={css.pickTitleText} href={url} target="_blank" rel="noopener noreferrer">{item.title}</a>
-        : <span className={css.pickTitleText}>{item.title}</span>}</div>
+    <button type="button" className={css.pickRowOpen} onClick={onOpen} aria-current={active ? 'true' : undefined}
+      aria-label={t('picks.openDetail', { title: item.title })}>
+      <span className={css.pickTitleText}>{item.title}</span>
       {item.reason && <span className={css.pickReason}>{item.reason}</span>}
-      <div className={css.pickMeta}>{price && <span className={css.pickPrice}>{price}</span>}
+      <span className={css.pickMeta}>
+        {price && <span className={css.pickPrice}>{price}</span>}
         {item.shop && <span>{item.shop}</span>}
-        {product && recommendingOrigins(product).map(origin => (
+        {origins.length > 1 && origins.map(origin => (
           <span key={origin} className={css.pickOrigin}>{t(ORIGIN_KEY[origin])}</span>
         ))}
-        {status && <span>{status}</span>}</div>
-    </div>
-    {action}
+        {status && <span>{status}</span>}
+        <span className={css.detailLabel}>{t('picks.details')}</span>
+      </span>
+    </button>
+    {(action || url) && <div className={css.rowActions}>
+      {action}
+      {url && <a href={url} target="_blank" rel="noopener noreferrer">{t('picks.productPage')}</a>}
+    </div>}
     {zoom && image && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
       labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }} onClose={() => { setZoom(false) }} />}
   </div>

@@ -33,6 +33,8 @@ import type {
   PromptToolFeatureResolveInput, PromptToolFeatureResolver, PromptToolFeatureResolverRegistry,
 } from './contract/prompt-feature-resolvers.ts'
 import { ComposerPromptToolFeatureResolverRegistry } from './contract/prompt-feature-resolvers.ts'
+import type { ComposerFileIntakeClaim, FileIntakeClaimRegistry } from './contract/file-intake-claims.ts'
+import { ComposerFileIntakeClaimRegistry } from './contract/file-intake-claims.ts'
 import type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 import { ComposerSubmitInterceptorRegistry } from './contract/submit-interceptors.ts'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -111,6 +113,14 @@ export interface IConversation {
    * @returns disposer that drops this resolver.
    */
   registerPromptToolFeatureResolver(resolver: PromptToolFeatureResolver): () => void
+  /**
+   * Register a root-scoped claim for a dropped, pasted, or picked file batch.
+   * Newer claims run first. The first claim that returns true owns every file
+   * in the batch, and the composer does not upload those files.
+   * @param claim - predicate for one session's files, in source order.
+   * @returns disposer that drops this claim.
+   */
+  registerFileIntakeClaim(claim: ComposerFileIntakeClaim): () => void
   /**
    * Create runtime-only draft attachments for one Session.
    * @param sessionId - target Agent-scope identity.
@@ -307,6 +317,7 @@ export class ConversationController extends Service implements IConversation {
   readonly toolPlaceholder: ComposerToolPlaceholder
   private readonly submitInterceptors: SubmitInterceptorRegistry
   private readonly promptToolFeatureResolvers: PromptToolFeatureResolverRegistry
+  private readonly fileIntakeClaims: FileIntakeClaimRegistry
   /**
    * Built once on first read; the slot registry is a root singleton. Callers
    * reach this instance through the Context service proxy, whose method shadow
@@ -348,6 +359,7 @@ export class ConversationController extends Service implements IConversation {
     attachmentPresentation?: AttachmentPresentationRegistry
     submitInterceptors?: SubmitInterceptorRegistry
     promptToolFeatureResolvers?: PromptToolFeatureResolverRegistry
+    fileIntakeClaims?: FileIntakeClaimRegistry
     toolFocus?: ComposerToolFocus
     toolPlaceholder?: ComposerToolPlaceholder
     maxConcurrentFileUploads: number
@@ -362,6 +374,7 @@ export class ConversationController extends Service implements IConversation {
       ?? new ComposerSubmitInterceptorRegistry()
     this.promptToolFeatureResolvers = config.promptToolFeatureResolvers
       ?? new ComposerPromptToolFeatureResolverRegistry()
+    this.fileIntakeClaims = config.fileIntakeClaims ?? new ComposerFileIntakeClaimRegistry()
     this.toolFocus = config.toolFocus ?? new ComposerToolFocusRegistry()
     this.toolPlaceholder = config.toolPlaceholder ?? new ComposerToolPlaceholderRegistry()
     this.maxConcurrentFileUploads = config.maxConcurrentFileUploads
@@ -536,6 +549,21 @@ export class ConversationController extends Service implements IConversation {
   /** @inheritdoc */
   registerPromptToolFeatureResolver(resolver: PromptToolFeatureResolver): () => void {
     return this.promptToolFeatureResolvers.register(resolver)
+  }
+
+  /** @inheritdoc */
+  registerFileIntakeClaim(claim: ComposerFileIntakeClaim): () => void {
+    return this.fileIntakeClaims.register(claim)
+  }
+
+  /**
+   * Offer one file batch to registered intake claims.
+   * @param sessionId - session that received the batch.
+   * @param files - browser files in source order.
+   * @returns true when a claim owns the batch.
+   */
+  claimFileIntake(sessionId: SessionId, files: readonly File[]): boolean {
+    return this.fileIntakeClaims.claim(sessionId, files)
   }
 
   /**

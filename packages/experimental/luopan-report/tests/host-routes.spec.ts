@@ -673,7 +673,7 @@ describe('luopan picks lane (real Loader composition)', () => {
     }
   })
 
-  it('merges authorized sources by listing and keeps superseded rows in their original report', async () => {
+  it('rejects unscoped algorithm batches and keeps superseded sheet rows in their original report', async () => {
     const app = await boot({ storage: true })
     const coords = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
     const sheet = await importSheet()
@@ -687,28 +687,22 @@ describe('luopan picks lane (real Loader composition)', () => {
     } finally {
       db.close()
     }
-    expect((await deliverPicks(app.base, 'algorithm-first')).status).toBe(200)
-    const initial = await (await items(app.base, coords)).json() as PicksItemsReply
-    expect(initial.recommendations).toHaveLength(1)
+    expect((await deliverPicks(app.base, 'algorithm-first')).status).toBe(403)
+    expect((await items(app.base, coords)).status).toBe(404)
     expect((await deliverPicks(app.base, sheet)).status).toBe(200)
-    const combined = await (await items(app.base, coords)).json() as PicksItemsReply
-    expect(combined.latestPickId).toBe('2')
-    expect(combined.recommendations).toHaveLength(2)
-    const firstProduct = combined.recommendations?.find(entry => entry.key === initial.recommendations?.[0]?.key)
-    expect(firstProduct?.firstPublishedAt).toBe(initial.recommendations?.[0]?.firstPublishedAt)
-    expect(firstProduct?.sources.map(source => source.origin)).toEqual(['algorithm', 'import'])
+    const initial = await (await items(app.base, coords)).json() as PicksItemsReply
+    expect(initial.recommendations).toHaveLength(2)
     const revised = [...PICK_ROWS[0]!]
-    const prior = { ...coords, pickId: '2', key: 'product:3583464131224860917' }
+    const prior = { ...coords, pickId: '1', key: 'product:3583464131224860917' }
     const write = (path: string, body: object) => fetch(app.base + path, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     })
     expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(200)
     revised[12] = '需要人看'
     expect((await deliverPicks(app.base, await importSheet([revised]))).status).toBe(200)
-    const latest = await (await items(app.base, { ...coords, pickId: '2' })).json() as PicksItemsReply
+    const latest = await (await items(app.base, { ...coords, pickId: '1' })).json() as PicksItemsReply
     expect(latest.items).toHaveLength(3)
-    expect(latest.recommendations).toHaveLength(1)
-    expect(latest.recommendations?.[0]?.sources.map(source => source.item.verdict)).toEqual(['推荐', '需要人看'])
+    expect(latest.recommendations).toHaveLength(0)
     expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(409)
     expect((await write(PICKS_LIBRARY_RESULT_PATH, { ...prior, result: 'clicks' })).status).toBe(200)
     expect((await write(PICKS_LIBRARY_REMOVE_PATH, prior)).status).toBe(200)

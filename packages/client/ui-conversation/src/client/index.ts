@@ -108,6 +108,7 @@ export type {
 export type {
   PromptToolFeatureResolveInput, PromptToolFeatureResolver, PromptToolFeatureResolverRegistry,
 } from './contract/prompt-feature-resolvers.ts'
+export type { ComposerFileIntakeClaim, FileIntakeClaimRegistry } from './contract/file-intake-claims.ts'
 export type {
   BeginCommandRequest, CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions,
   DraftInitializationResult, InputActions,

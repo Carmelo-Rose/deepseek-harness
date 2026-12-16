@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write scripts/dsh_drive/README.md
+/:
+  en: d131ec1941a57036
+  zh: 82b7d0b27631f61e
+/dsh-google-drive-backup:
+  en: 90bb9c5095cec2c7
+  zh: b1e0424418852e19
+/dsh-google-drive-backup/table-of-contents:
+  en: 37954a3c9a218c77
+  zh: 8fcce1e7af1fa983
+/dsh-google-drive-backup/backup-scope-and-local-media-sources:
+  en: d696cb51f0c18f1f
+  zh: 640b14767baec77b
+/dsh-google-drive-backup/service-machine-configuration:
+  en: 671ae72cca0c47bd
+  zh: afdeb3d8dfa981b8
+/dsh-google-drive-backup/developer-machine-one-way-backup:
+  en: 591fb06973d1a99a
+  zh: 56f72353696da994
+/dsh-google-drive-backup/initialization-and-keys:
+  en: 8a66d21c053f64dc
+  zh: ef8b48ab3a58e137
+/dsh-google-drive-backup/run-pause-and-status:
+  en: 0b72219545368a41
+  zh: 3947a790c349f30e
+/dsh-google-drive-backup/isolated-restore:
+  en: 2ee9d2b226df0d3e
+  zh: d99d5b453ca18c93
+/dsh-google-drive-backup/optional-public-media-sync:
+  en: 8aba2dd8cb8ea99c
+  zh: baaf69c1f456cb89
+/dsh-google-drive-backup/limitations:
+  en: 296713f82c85321f
+  zh: 6439e11c4071ff07

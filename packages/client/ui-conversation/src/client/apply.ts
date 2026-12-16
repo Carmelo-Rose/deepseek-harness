@@ -584,6 +584,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           if (phase === 'adjudicating' || phase === 'submitting' || phase === 'sending') {
             return t('attachment.dropBlocked')
           }
+          if (directories.size === 0 && conversation.claimFileIntake(sessionId, files)) return null
           const uploads: File[] = []
           const references: ReferenceInsert[] = []
           const cwd = sessions.list.getSnapshot().byId[sessionId]?.cwd

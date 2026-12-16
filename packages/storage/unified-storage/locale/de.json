@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Einheitlicher Speicher",
+    "description": "Mandantenautorisierte SQLite-Katalogabfragen, Migrationskoordination und begrenztes Redis-Caching."
+  }
+}

@@ -10,7 +10,7 @@ import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import type { ImageGenerationRequest, ReplyType } from '@deepseek-ai/dsh-image-generation'
 import {
   composeNanoLayerPrompt, LEGACY_NANO_LAYER_PROMPT, NANO_LAYER_OUTPUT_CONSTRAINTS,
-} from '@deepseek-ai/dsh-image-generation'
+} from '../src/nano-layer-prompt.ts'
 
 const API_KEY_ENV = 'MONO_IMAGE_TEST_KEY'
 const BASE_URL = 'https://mono-image.example'
@@ -1457,6 +1457,7 @@ describe('imageGeneration raw vendor failure body', () => {
     const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, replyType: 'async', maxAttempts: 1 }).result
     expect(snapshot.slots[0]).toMatchObject({
       status: 'failed', taskId: 'failed-task', errorCode: 'vendor-task-failed',
+      error: '图片生成任务失败',
       errorDetail: 'excessive system load', errorRaw: FAILED_BODY,
     })
   })

@@ -9,7 +9,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ResolvedMediaLibraryConfig } from './config.ts'
 import type { PersonalLibrarySource, UpsertPersonalAssetInput } from './personal-source.ts'
 import { kindFromMediaType, mediaTypeFromFilename } from './source.ts'
-import type { MediaAssetOrigin, MediaAssetRole } from './types.ts'
+import type { MediaAssetOrigin, MediaAssetOriginMeta, MediaAssetRole } from './types.ts'
 
 /** Minimal shape of a session event consumed by the media library indexer. */
 export interface IndexableSessionEvent {
@@ -54,6 +54,26 @@ function asFileRef(value: unknown): FileAttachmentRef | undefined {
   }
 }
 
+function originMetaFrom(options: {
+  readonly sessionId?: SessionId | undefined
+  readonly jobId?: string | undefined
+  readonly prompt?: string | undefined
+  readonly model?: string | undefined
+  readonly aspectRatio?: string | undefined
+  readonly resolution?: string | undefined
+  readonly durationSeconds?: number | undefined
+}): MediaAssetOriginMeta {
+  return {
+    ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
+    ...options.jobId === undefined ? {} : { jobId: options.jobId },
+    ...options.prompt === undefined ? {} : { prompt: options.prompt },
+    ...options.model === undefined ? {} : { model: options.model },
+    ...options.aspectRatio === undefined ? {} : { aspectRatio: options.aspectRatio },
+    ...options.resolution === undefined ? {} : { resolution: options.resolution },
+    ...options.durationSeconds === undefined ? {} : { durationSeconds: options.durationSeconds },
+  }
+}
+
 function imageUpsert(
   ref: ImageAttachmentRef,
   origin: MediaAssetOrigin,
@@ -83,13 +103,7 @@ function imageUpsert(
     storage: { kind: 'image-attachment', ref },
     ...options.favorite === undefined ? {} : { favorite: options.favorite },
     ...options.createdAt === undefined ? {} : { createdAt: options.createdAt },
-    originMeta: {
-      ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
-      ...options.jobId === undefined ? {} : { jobId: options.jobId },
-      ...options.prompt === undefined ? {} : { prompt: options.prompt },
-      ...options.model === undefined ? {} : { model: options.model },
-      ...options.aspectRatio === undefined ? {} : { aspectRatio: options.aspectRatio },
-    },
+    originMeta: originMetaFrom(options),
   }
 }
 
@@ -122,15 +136,7 @@ function fileUpsert(
     version: ref.attachmentId,
     storage: { kind: 'file-attachment', ref, mediaType },
     ...options.createdAt === undefined ? {} : { createdAt: options.createdAt },
-    originMeta: {
-      ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
-      ...options.jobId === undefined ? {} : { jobId: options.jobId },
-      ...options.prompt === undefined ? {} : { prompt: options.prompt },
-      ...options.model === undefined ? {} : { model: options.model },
-      ...options.aspectRatio === undefined ? {} : { aspectRatio: options.aspectRatio },
-      ...options.resolution === undefined ? {} : { resolution: options.resolution },
-      ...options.durationSeconds === undefined ? {} : { durationSeconds: options.durationSeconds },
-    },
+    originMeta: originMetaFrom(options),
   }
 }
 

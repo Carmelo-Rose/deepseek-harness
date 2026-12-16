@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Context } from '@deepseek-ai/cordis'
-import { defineDomain, domainTable, type Domain } from '@deepseek-ai/dsh-storage-domain'
+import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { ExternalJobProvider, JobEvent, JobEventListener, JobOutcome, JobSpec, JobView } from '@deepseek-ai/dsh-jobs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -11,6 +11,8 @@ import { productParametersSchema } from './parameter-history.ts'
 import { cloudMainCheckpointSchema, cloudMainClassificationSchema } from './cloud-main.ts'
 import { comfyCheckpointSchema } from './comfyui.ts'
 import { ProductJobStateFailure } from './job-state-error.ts'
+import type { CloudMainClassification } from './cloud-main-source.ts'
+import type { ProductJobsStore } from './job-store.ts'
 
 export { ProductJobStateFailure } from './job-state-error.ts'
 
@@ -80,6 +82,7 @@ export const productJobRecordSchema = z.object({
   status: z.enum(['running', 'stopping', 'completed', 'killed', 'failed']),
   finishedAt: z.number().int().optional(), detail: z.string().optional(), result: z.string().optional(),
   read: z.boolean(), noticeAck: z.boolean(), removed: z.boolean(), settledLogged: z.boolean(),
+  cleaned: z.boolean().optional(),
   ready: z.boolean(),
   settled: settledSchema.optional(), cloud: z.record(z.string(), cloudMainCheckpointSchema),
   comfy: z.record(z.string(), comfyCheckpointSchema),
@@ -178,7 +181,9 @@ export class ProductJobs implements ExternalJobProvider {
   private readonly settlementFlushes = new Map<JobId, Promise<void>>()
   private readonly cleanupRuns = new Map<JobId, Promise<void>>()
   private readonly restoreRuns = new Set<Promise<void>>()
+  private readonly pendingWrites = new Set<Promise<unknown>>()
   private closed = false
+  private writesPaused = false
   private closing?: Promise<void>
 
   /**
@@ -188,7 +193,7 @@ export class ProductJobs implements ExternalJobProvider {
    * @param notifyOnSuccess - whether succeeded settlements enter the completion outbox; path-delivery
    * deployments deliver success through the Session result card instead.
    */
-  constructor(private readonly ctx: Context, readonly domain: Domain<typeof productJobsDomain>,
+  constructor(private readonly ctx: Context, readonly store: ProductJobsStore,
     private readonly executor: ProductJobExecutor, private readonly notifyOnSuccess: boolean) {}
 
   /**
@@ -200,8 +205,9 @@ export class ProductJobs implements ExternalJobProvider {
     if (this.closed) throw new Error('product-pipeline: job storage is closing')
     this.assertOwnerActive(record.owner)
     const next: ProductJobRecord = { ...record, id: JobId('product-set-' + randomUUID()), status: 'running',
-      read: false, noticeAck: false, removed: false, settledLogged: false, ready: false, published: [], cloud: {}, comfy: {} }
-    await this.domain.table('jobs').put(next.id, next)
+      read: false, noticeAck: false, removed: false, settledLogged: false, cleaned: false,
+      ready: false, published: [], cloud: {}, comfy: {} }
+    await this.write(() => this.store.jobs.put(next.id, next))
     return next
   }
 
@@ -223,17 +229,21 @@ export class ProductJobs implements ExternalJobProvider {
    */
   async reconnect(): Promise<void> {
     if (this.closed) throw new DOMException('product backend suspended', 'ProductPipelineSuspended')
-    for (const [, record] of this.domain.table('jobs').entries()) {
+    for (const [, record] of this.store.recoveryEntries(this.notifyOnSuccess)) {
       if (record.removed) continue
+      if (terminal(record.status) && record.settledLogged && record.cleaned === true
+        && (record.noticeAck || (!this.notifyOnSuccess && record.settled?.overall === 'succeeded'))) continue
       this.emit({ type: 'registered', job: this.jobView(record) })
       if (terminal(record.status)) await this.flushSettlement(record.id)
     }
   }
 
   private async runRestore(): Promise<void> {
-    for (const [, record] of this.domain.table('jobs').entries()) {
+    for (const [, record] of this.store.recoveryEntries(this.notifyOnSuccess)) {
       if (this.closed) return
       if (record.removed) continue
+      if (terminal(record.status) && record.settledLogged && record.cleaned === true
+        && (record.noticeAck || (!this.notifyOnSuccess && record.settled?.overall === 'succeeded'))) continue
       this.emit({ type: 'registered', job: view(record) })
       if (!terminal(record.status) && (record.ready || this.executor.ownerArchived(record.owner))) this.launch(record)
       else if (!terminal(record.status)) {
@@ -258,10 +268,10 @@ export class ProductJobs implements ExternalJobProvider {
    */
   async update(id: JobId, update: (record: ProductJobRecord) => ProductJobRecord): Promise<ProductJobRecord> {
     let previousPlan: ProductJobRecord['plan']
-    const next = await this.domain.table('jobs').update(id, (current) => {
+    const next = await this.write(() => this.store.jobs.update(id, (current) => {
       previousPlan = current.plan
       return update(current)
-    })
+    }))
     if (!samePlan(previousPlan, next.plan)) this.emit({ type: 'progress', job: view(next) })
     return next
   }
@@ -271,7 +281,42 @@ export class ProductJobs implements ExternalJobProvider {
    * @param id - task identity.
    * @returns record or undefined.
    */
-  record(id: JobId): ProductJobRecord | undefined { return this.domain.table('jobs').get(id) }
+  record(id: JobId): ProductJobRecord | undefined { return this.store.jobs.get(id) }
+
+  /** Pause writes and wait for every accepted job-record commit to finish. */
+  async pauseWrites(): Promise<void> {
+    this.writesPaused = true
+    await Promise.all([...this.pendingWrites])
+  }
+
+  /** Reopen the old writer after a failed cutover. */
+  resumeWrites(): void { this.writesPaused = false }
+
+  /**
+   * Report whether any product task is running or stopping.
+   * @returns whether any product task is running or stopping.
+   */
+  hasActiveJobs(): boolean {
+    return [...this.store.recoveryEntries(false)].some(([, record]) => !record.removed && !terminal(record.status))
+  }
+
+  /**
+   * Read one cached source classification.
+   * @param key - Source classification key.
+   * @returns The cached classification, or undefined when absent.
+   */
+  classification(key: string): CloudMainClassification | undefined {
+    return this.store.classifications.get(key)
+  }
+
+  /**
+   * Save one source classification durably through the task write barrier.
+   * @param key - Source classification key.
+   * @param value - Classification to persist.
+   */
+  saveClassification(key: string, value: CloudMainClassification): Promise<void> {
+    return this.write(() => this.store.classifications.put(key, value))
+  }
 
   start(spec: JobSpec): JobId {
     if (spec.id === undefined) throw new Error('product-pipeline: start through productPipeline.start to persist inputs first')
@@ -308,9 +353,9 @@ export class ProductJobs implements ExternalJobProvider {
     })
     if (!terminal(next.status)) this.launch(next)
   }
-  has(id: JobId): boolean { return this.domain.table('jobs').get(id) !== undefined }
+  has(id: JobId): boolean { return this.store.jobs.get(id) !== undefined }
   list(caller?: SessionId): JobView[] {
-    return [...this.domain.table('jobs').entries()].flatMap(([, record]) =>
+    return [...this.store.ownerEntries(String(caller))].flatMap(([, record]) =>
       record.removed || record.owner !== caller ? [] : [this.jobView(record)])
   }
   get(id: JobId, caller?: SessionId): JobView { return this.jobView(this.access(id, caller)) }
@@ -385,7 +430,7 @@ export class ProductJobs implements ExternalJobProvider {
     return () => { this.listeners.delete(listener) }
   }
   pendingCompletions(owner: SessionId): readonly JobView[] {
-    return [...this.domain.table('jobs').entries()].flatMap(([, record]) =>
+    return [...this.store.ownerEntries(String(owner))].flatMap(([, record]) =>
       record.owner === owner && !record.noticeAck && !record.removed && terminal(record.status)
       && (this.notifyOnSuccess || record.settled?.overall !== 'succeeded') ? [view(record)] : [])
   }
@@ -427,6 +472,25 @@ export class ProductJobs implements ExternalJobProvider {
     return this.closing
   }
 
+  /** Detach an idle provider while keeping its store open for migration or rollback. */
+  async detach(): Promise<void> {
+    if (this.closed) return
+    if (this.live.size > 0) throw new Error('product-pipeline: cannot detach a provider with active tasks')
+    this.closed = true
+    this.listeners.clear()
+    await Promise.all([...this.pendingWrites])
+  }
+
+  private write<T>(run: () => Promise<T>): Promise<T> {
+    if (this.writesPaused) {
+      return Promise.reject(new DOMException('product job storage is switching; retry the operation', 'ProductPipelineSuspended'))
+    }
+    const pending = run()
+    this.pendingWrites.add(pending)
+    void pending.finally(() => { this.pendingWrites.delete(pending) }).catch(() => {})
+    return pending
+  }
+
   private async runClose(): Promise<void> {
     this.closed = true
     this.listeners.clear()
@@ -437,7 +501,8 @@ export class ProductJobs implements ExternalJobProvider {
     await Promise.all([...this.live.values()].map(live => live.done))
     await Promise.all([...this.settlementFlushes.values()])
     await Promise.all([...this.cleanupRuns.values()])
-    await this.domain.close()
+    await Promise.all([...this.pendingWrites])
+    await this.store.close()
   }
 
   private access(id: JobId, caller: SessionId | undefined): ProductJobRecord {
@@ -571,11 +636,14 @@ export class ProductJobs implements ExternalJobProvider {
   }
 
   private cleanup(record: ProductJobRecord): Promise<void> {
-    if (this.executor.cleanup === undefined) return Promise.resolve()
+    if (this.executor.cleanup === undefined || record.cleaned === true) return Promise.resolve()
     const cleanup = this.executor.cleanup.bind(this.executor)
     const inFlight = this.cleanupRuns.get(record.id)
     if (inFlight !== undefined) return inFlight
-    const pending = Promise.resolve().then(async () => { await cleanup(record) }).catch((error: unknown) => {
+    const pending = Promise.resolve().then(async () => {
+      await cleanup(record)
+      await this.update(record.id, current => current.cleaned === true ? current : { ...current, cleaned: true })
+    }).catch((error: unknown) => {
       this.reportFailure(`Product job ${record.id} is durably terminal, but staging cleanup failed. Its published output remains valid; repair storage and restart the backend to retry cleanup.`, error)
     }).finally(() => { this.cleanupRuns.delete(record.id) })
     this.cleanupRuns.set(record.id, pending)

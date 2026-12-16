@@ -248,7 +248,12 @@ it('retains the same first and restored review job across domain-open failures u
   const ctx = await boot(f.root, config, true)
   const owner = (await ctx.agents.create({ sessionId: SessionId('review-storage-owner'), agentOptions: { provider: 'product-test', model: 'idle' } })).agent
   const storageError = new DomainError('invalid-record', 'review campaign storage unavailable')
-  const open = vi.spyOn(ctx.storageDomain, 'open').mockRejectedValueOnce(storageError)
+  // Fail the review domain specifically, independent of the job store and migration marker open order.
+  const openDomain = ctx.storageDomain.open.bind(ctx.storageDomain)
+  const open = vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec) => {
+    if (spec === productTemplateReviewDomain) throw storageError
+    return openDomain(spec)
+  })
   const started = await ctx.productPipeline.start({ sessionId: owner.id, relativePath: 'sku-1', workflowId, range: 'images' })
   if (!started.ok) throw new Error('expected durable review admission: ' + JSON.stringify(started))
   const id = JobId(started.value.jobId)

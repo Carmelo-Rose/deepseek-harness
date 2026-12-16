@@ -33,6 +33,9 @@
       "path": "../../storage/storage-domain"
     },
     {
+      "path": "../../storage/unified-storage"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {

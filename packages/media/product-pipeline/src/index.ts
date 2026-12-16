@@ -28,14 +28,14 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import { bindTypertRemote, Remote } from '@deepseek-ai/dsh-typert-protocol'
 import { callerAbortError, mergeTimeout } from './abort.ts'
 import { assertProductFolder, browseChildPath, flatProductOutputName, listDirectoryEntries, listProductCandidates, ProductRootFailureError, productRootFailureText, toRootFailure } from './candidates.ts'
-import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH } from './download.ts'
+import { handleProductDownloadHttp, handleProductPreviewHttp, PRODUCT_DOWNLOAD_PATH, PRODUCT_PREVIEW_PATH, PublishedSetIndex } from './download.ts'
 import { handleProductOriginalPreviewHttp, PRODUCT_ORIGINAL_PREVIEW_PATH } from './original-preview.ts'
 import { resolveComfyClient } from './comfyui.ts'
 import { comfyLogoInpainter, LOGO_REMOVAL_PATH, LogoRemovalService, publishLogoRemovalResult } from './logo-removal.ts'
 import {
   DEFAULT_GATEWAY_USER_ID, DEFAULT_GATEWAY_WORKSPACE_ID, readGatewayToken, resolveCutoutClient,
 } from './cutout.ts'
-import { listProductTemplates } from './template.ts'
+import { authorizeTemplateRoot, listIndexedTemplates } from './public-templates.ts'
 import { PreviewRenditionCache } from './preview-cache.ts'
 import { PRODUCT_TEMPLATE_PREVIEW_PATH, TemplatePreviewStore } from './template-preview.ts'
 import { applyTemplateNames, readTemplateNames } from './template-names.ts'
@@ -61,6 +61,10 @@ import { productTemplateUsageDomain, recordProductTemplateUsage, sumProductTempl
 import { TemplateReviewLedger, productTemplateReviewDomain, type TemplateReviewConfig } from './template-review.ts'
 import type { ProductTemplateUsage, ProductTemplateUsageRequest } from './types.ts'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
+import { SqliteProductJobsStore, domainProductJobsStore } from './job-store.ts'
+import type { ProductJobsStore } from './job-store.ts'
+import { ProductJobMigration, productJobMigrationDomain, reportProductJobMigration } from './product-job-migration.ts'
+import type { UnifiedStorage, DatasetAction } from '@deepseek-ai/dsh-unified-storage'
 import type { ProductParameters, ProductParameterHistoryRequest, ProductParameterHistory, ProductParameterSaveRequest, ProductParameterVersion } from './types.ts'
 import {
   DEFAULT_ANGLE_PROTOTYPE_MIN_MARGIN,
@@ -145,6 +149,10 @@ const DEFAULT_SHADOWS_DIR = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5
 const DEFAULT_FLAT_OUTPUT_SUFFIX = '-AI'
 /** Directory operations in flight while listing product candidates. */
 const DEFAULT_CANDIDATE_SCAN_CONCURRENCY = 8
+/** Default result window for a public product catalog request. */
+const DEFAULT_CANDIDATE_PAGE_SIZE = 80
+/** Bound public result windows so one picker request stays predictable. */
+const MAX_CANDIDATE_PAGE_SIZE = 500
 /** Logo repairs in flight. 1 shares the production GPU without overlapping it. */
 const DEFAULT_LOGO_REMOVAL_CONCURRENCY = 1
 /** Sampled CPU cost of one small logo repair, used until a batch has its own timings. */
@@ -205,6 +213,8 @@ export interface Config {
   browseRoots?: string[]
   /** Concurrent directory operations during product discovery; defaults to 8. */
   candidateScanConcurrency?: number
+  /** Concurrent original rendition jobs per service, including foreground displays. Defaults to 4. */
+  originalPreviewConcurrency?: number
   /**
    * Absolute root of published 主图/SKU/images trees. No default: plugin load
    * succeeds and the first `run` fails loud.
@@ -369,6 +379,7 @@ export const Config: Schema<Config> = z.object({
   sourceRoot: z.string().description('Absolute root of product source folders. No default: unset loads fine and the first run fails loud.'),
   browseFolders: z.array(z.string()).default([]).description('Brand/business folder paths relative to sourceRoot, each with two segments; empty keeps the flat picker.'),
   browseRoots: z.array(z.string()).default([]).description('Absolute folders listed after the brand rows. Each row name is the path last segment. Opening a row lists that folder one level at a time. A child directory of 【商品套图-原图-运营】 is a product run. Other roots are not run sources.'),
+  originalPreviewConcurrency: z.number().step(1).min(1).max(8).default(4).description('Concurrent original previews per service, from 1 to 8.'),
   candidateScanConcurrency: z.number().step(1).min(1).max(32).default(DEFAULT_CANDIDATE_SCAN_CONCURRENCY).description('Concurrent filesystem operations when listing product candidates; default 8, maximum 32.'),
   detailRoot: z.string().description('Absolute root of published 主图/SKU/images trees. No default.'),
   outputFolderLayout: z.union([z.const('relative'), z.const('flat')]).default('relative').description('Use the source path or a flat product-code-and-variant name below detailRoot.'),
@@ -433,6 +444,7 @@ export interface ResolvedConfig {
   /** Last path segment of each {@link browseRoots} entry, in the same order. */
   readonly browseRootLabels: readonly string[]
   readonly candidateScanConcurrency: number
+  readonly originalPreviewConcurrency: number
   readonly detailRoot: string | undefined
   readonly outputFolderLayout: 'relative' | 'flat'
   readonly flatOutputSuffix: string
@@ -540,13 +552,16 @@ function candidateCatalog(
   browseFolders: readonly string[],
   browseRootLabels: readonly string[],
   candidates: readonly ProductPipelineCandidate[],
+  page?: Pick<ProductPipelineListCandidatesValue, 'total' | 'indexVersion' | 'nextCursor'>,
 ): ProductPipelineListCandidatesValue {
   return Object.freeze({
     browseFolders,
     ...(browseRootLabels.length === 0 ? {} : { browseRootLabels }),
     candidates: Object.freeze(candidates.map(candidate => Object.freeze({ ...candidate }))),
+    ...(page ?? {}),
   })
 }
+
 
 /**
  * Accept absolute folders the brand list can name without reading them.
@@ -593,6 +608,10 @@ function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
 function resolveConfig(config: Config): ResolvedConfig {
   const browseFolders = resolveBrowseFolders(config.browseFolders ?? [])
   const browseRoots = resolveBrowseRoots(config.browseRoots ?? [], browseFolders)
+  const originalPreviewConcurrency = config.originalPreviewConcurrency ?? 4
+  if (!Number.isInteger(originalPreviewConcurrency) || originalPreviewConcurrency < 1 || originalPreviewConcurrency > 8) {
+    throw new Error('product-pipeline: originalPreviewConcurrency must be an integer from 1 to 8')
+  }
   const candidateScanConcurrency = config.candidateScanConcurrency ?? DEFAULT_CANDIDATE_SCAN_CONCURRENCY
   if (!Number.isInteger(candidateScanConcurrency) || candidateScanConcurrency < 1 || candidateScanConcurrency > 32) {
     throw new Error('product-pipeline: candidateScanConcurrency must be an integer from 1 to 32')
@@ -667,6 +686,7 @@ function resolveConfig(config: Config): ResolvedConfig {
     browseRoots,
     browseRootLabels: Object.freeze(browseRoots.map(browseRootLabel)),
     candidateScanConcurrency,
+    originalPreviewConcurrency,
     detailRoot: config.detailRoot,
     outputFolderLayout,
     flatOutputSuffix,
@@ -960,12 +980,25 @@ export class ProductPipeline extends Service {
   static Config: Schema<Config> = Config
 
   private readonly resolved: ResolvedConfig
-  private readonly previewCache = new PreviewRenditionCache()
-  private readonly templatePreviews = new TemplatePreviewStore(this.previewCache)
+  private outputNames: { storage: UnifiedStorage; root: string; until: number; names: Promise<ReadonlySet<string>> } | undefined
+  private readonly previewCache: PreviewRenditionCache
+  private readonly templatePreviews: TemplatePreviewStore
   private templatePreviewInitialization: Promise<boolean> | undefined
   private readonly cutouts: ProductCutoutScheduler
   private readonly folders: ProductFolderGate
   private jobsReady: Promise<ProductJobs> | undefined
+  private legacyJobsStore: Promise<ProductJobsStore> | undefined
+  private tenantJobsStore: Promise<SqliteProductJobsStore> | undefined
+  private jobMigrationDomain: Promise<Domain<typeof productJobMigrationDomain>> | undefined
+  private jobMigration: Promise<ProductJobMigration> | undefined
+  private unifiedStorage: UnifiedStorage | undefined
+  private jobProviderContext: Context | undefined
+  private jobProviderDisposer: (() => void) | undefined
+  private jobProviderRevision = 0
+  private productJobsProvider: ProductJobs | undefined
+  private activeJobStore: 'legacy' | 'sqlite' = 'legacy'
+  private jobWritesPaused = false
+  private publishedSets: PublishedSetIndex | undefined
   /** Reader of the committed-settlement fold, present while its registration is live. */
   private settlementProjection: ProjectionHandle<readonly string[]> | undefined
   private jobsClosing = false
@@ -991,6 +1024,9 @@ export class ProductPipeline extends Service {
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'productPipeline')
     this.resolved = resolveConfig(config)
+    this.previewCache = new PreviewRenditionCache(undefined, undefined, undefined,
+      () => this.ctx.get('unifiedStorage'), this.resolved.originalPreviewConcurrency)
+    this.templatePreviews = new TemplatePreviewStore(this.previewCache)
     this.cutouts = new ProductCutoutScheduler({
       globalCutouts: this.resolved.globalCutouts,
       perFolderCutouts: this.resolved.perFolderCutouts,
@@ -1013,6 +1049,9 @@ export class ProductPipeline extends Service {
         this.storageContext = undefined
         this.storageClosed = true
         const pendingJobs = this.jobsReady
+        const legacyJobsStore = this.legacyJobsStore
+        const tenantJobsStore = this.tenantJobsStore
+        const jobMigrationDomain = this.jobMigrationDomain
         const parameterDomain = this.parameterDomain
         const usageDomain = this.usageDomain
         const reviewDomain = this.reviewDomain
@@ -1022,6 +1061,11 @@ export class ProductPipeline extends Service {
               this.ctx.logger('productPipeline').error('Product task storage did not initialize; its failed instance has no recoverable executor.', error)
             })
           } finally {
+            await Promise.all([
+              legacyJobsStore?.then(store => store.close()),
+              tenantJobsStore?.then(store => store.close()),
+              jobMigrationDomain?.then(domain => domain.close()),
+            ])
             await reviewDomain?.then(domain => domain.close(), (error: unknown) => {
               this.ctx.logger('productPipeline').error('Template review storage did not open; recover the retained job after restoring storage.', error)
             })
@@ -1036,6 +1080,13 @@ export class ProductPipeline extends Service {
           ])
         } finally {
           this.jobsReady = undefined
+          this.legacyJobsStore = undefined
+          this.tenantJobsStore = undefined
+          this.jobMigrationDomain = undefined
+          this.jobMigration = undefined
+          this.productJobsProvider = undefined
+          this.jobProviderContext = undefined
+          this.jobProviderDisposer = undefined
           this.parameterDomain = undefined
           this.usageDomain = undefined
           this.reviewDomain = undefined
@@ -1047,8 +1098,14 @@ export class ProductPipeline extends Service {
         projectionCtx.effect(() => () => { this.settlementProjection = undefined }, 'productPipeline.settlementProjection')
         projectionCtx.inject(['jobs', 'workspaceRegistry'], async (bridgeCtx) => {
           try {
+            this.jobProviderContext = bridgeCtx
             const jobs = await this.openProductJobs()
-            bridgeCtx.effect(() => bridgeCtx.jobs.registerExternalProvider('product-set', jobs), 'productPipeline.externalJobs')
+            const registration = bridgeCtx.effect(
+              () => bridgeCtx.jobs.registerExternalProvider('product-set', jobs),
+              'productPipeline.externalJobs',
+            )
+            this.jobProviderDisposer = () => { void registration() }
+            this.productJobsProvider = jobs
             await jobs.reconnect()
           } catch (error: unknown) {
             this.ctx.logger('productPipeline').error('Product task recovery is unavailable; no replacement jobs were submitted.', error)
@@ -1056,11 +1113,40 @@ export class ProductPipeline extends Service {
         })
       })
     })
+    this.ctx.inject(['unifiedStorage'], (unifiedCtx) => {
+      unifiedCtx.effect(() => {
+        const unifiedStorage = unifiedCtx.unifiedStorage
+        const publishedSets = new PublishedSetIndex(unifiedStorage)
+        this.unifiedStorage = unifiedStorage
+        this.publishedSets = publishedSets
+        let unregister: (() => void) | undefined
+        try {
+          unregister = unifiedStorage.registerDataset('jobs', {
+            report: () => this.reportJobMigration(),
+            run: (action: DatasetAction, batchSize: number) => this.runJobMigration(action, batchSize),
+          })
+        } catch (error: unknown) {
+          this.publishedSets = undefined
+          this.unifiedStorage = undefined
+          void publishedSets.close()
+          throw error
+        }
+        void this.restoreJobStoreSelection().catch((error: unknown) => {
+          this.ctx.logger('productPipeline').error('Product task storage selection could not be restored; job operations are unavailable until storage is repaired.', error)
+        })
+        return () => {
+          if (this.unifiedStorage === unifiedStorage) this.unifiedStorage = undefined
+          if (this.publishedSets === publishedSets) this.publishedSets = undefined
+          unregister()
+          void publishedSets.close()
+        }
+      }, 'productPipeline.unifiedJobDataset')
+    })
     this.ctx.on('session/created', (session) => {
       if (this.jobsReady === undefined) return
       void this.jobsReady.then(async (jobs) => {
         for (const job of jobs.list(session.id)) await jobs.flushSettlement(job.id)
-      }).catch((error: unknown) =>{  this.ctx.logger('productPipeline').error(error) })
+      }).catch((error: unknown) => { this.ctx.logger('productPipeline').error(error) })
     })
     this.ctx.effect(() => async () => {
       this.jobsClosing = true
@@ -1156,13 +1242,22 @@ export class ProductPipeline extends Service {
         path: PRODUCT_DOWNLOAD_PATH,
         methods: ['GET', 'HEAD'],
         requestBody: 'buffered',
-        fetch: request => handleProductDownloadHttp(request, relativePath => resolvePublishedFolder(relativePath, this.resolved)),
+        fetch: request => handleProductDownloadHttp(
+          request,
+          relativePath => resolvePublishedFolder(relativePath, this.resolved),
+          this.publishedSets,
+        ),
       }), 'productPipeline.downloadRoute')
       scope.effect(() => connection.fetch.register({
         path: PRODUCT_PREVIEW_PATH,
         methods: ['GET', 'HEAD'],
         requestBody: 'buffered',
-        fetch: request => handleProductPreviewHttp(request, relativePath => resolvePublishedFolder(relativePath, this.resolved)),
+        fetch: request => handleProductPreviewHttp(
+          request,
+          relativePath => resolvePublishedFolder(relativePath, this.resolved),
+          this.publishedSets,
+          this.previewCache,
+        ),
       }), 'productPipeline.previewRoute')
       const { sourceRoot, browseFolders } = this.resolved
       if (sourceRoot) {
@@ -1172,8 +1267,18 @@ export class ProductPipeline extends Service {
           requestBody: 'buffered',
           fetch: (request) => {
             const operationsRoot = configuredOperationsRoot(this.resolved)
+            const relativePath = new URL(request.url).searchParams.get('relativePath') ?? undefined
+            const storage = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
+            const authorize = () => {
+              if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) !== storage) throw new Error('Storage changed')
+              this.authorizeProductSource(relativePath)
+            }
+            authorize()
             return handleProductOriginalPreviewHttp(request, sourceRoot, browseFolders, {
               cache: this.previewCache,
+              storage,
+              authorize,
+              cacheImmutable: storage === undefined,
               ...(operationsRoot === undefined ? {} : { operationsRoot }),
             })
           },
@@ -1185,11 +1290,14 @@ export class ProductPipeline extends Service {
         requestBody: 'buffered',
         fetch: async (request) => {
           request.signal.throwIfAborted()
+          const authorize = () =>{  authorizeTemplateRoot(this.ctx, this.resolved.templatesDir) }
+          authorize()
           if (!this.templatePreviews.initialized && !(await this.initializeTemplatePreviews())) {
             return new Response(request.method === 'HEAD' ? null : 'product-pipeline: template catalog unavailable',
               { status: 503, headers: { 'cache-control': 'no-store' } })
           }
-          return this.templatePreviews.respond(request, this.resolved.templatesDir)
+          return this.templatePreviews.respond(request, this.resolved.templatesDir,
+            this.ctx.get('unifiedStorage') === undefined, authorize)
         },
       }), 'productPipeline.templatePreviewRoute')
       if (this.resolved.uploadFolder === undefined) return
@@ -1271,7 +1379,8 @@ export class ProductPipeline extends Service {
   templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]> {
     return this.storageOperation(async () => {
       const workspaceId = this.resolved.gatewayWorkspaceId
-      const catalog = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId)
+      const catalog = await listIndexedTemplates(this.ctx, this.resolved.templatesDir, this.resolved.templateReview?.workflowId,
+        () => '')
       const rows = new Map<string, ProductTemplateUsage>(catalog.map(template => [template.workflowId, {
         workspaceId, workflowId: template.workflowId, useCount: 0, firstUsedAt: null, lastUsedAt: null, available: true,
       }]))
@@ -1461,7 +1570,7 @@ export class ProductPipeline extends Service {
    * paths stay on the Host; callers receive only their last path segment.
    * `browseRoots` are not scanned for product folders; {@link listBrowseRoot}
    * reads one directory level when a row is opened.
-   * @param request - selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.
+   * @param request - selected business folder, optional search, and stable indexed-page cursor.
    * @returns candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured
    * folder, `root-unavailable` when a root is unreadable.
    */
@@ -1477,12 +1586,78 @@ export class ProductPipeline extends Service {
       })
     }
     try {
+      const flatShared = this.resolved.outputFolderLayout === 'flat' && this.resolved.browseFolders.length > 0
+        && this.resolved.detailRoot !== undefined && this.ctx.get('unifiedStorage') !== undefined
+      if (!flatShared) this.authorizeTenantOutput()
       if (request.browseFolder !== undefined && !this.resolved.browseFolders.includes(request.browseFolder)) {
         throw new Error('product-pipeline: browseFolder is not configured')
+      }
+      const query = request.query?.trim() || undefined
+      const limit = request.limit ?? DEFAULT_CANDIDATE_PAGE_SIZE
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CANDIDATE_PAGE_SIZE) {
+        throw new Error(`product-pipeline: candidate page limit must be from 1 to ${MAX_CANDIDATE_PAGE_SIZE}`)
+      }
+      if (request.cursor !== undefined && request.cursor.length > 4096) {
+        throw new Error('product-pipeline: candidate cursor is invalid')
+      }
+      if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined
+        && query === undefined && request.cursor === undefined) {
+        if (flatShared && this.resolved.detailRoot) {
+          this.authorizeTenantOutput()
+          // Start the shared status lookup while the operator chooses a brand and folder.
+          void this.flatOutputNames(this.resolved.detailRoot, request.refresh, true).catch(() => {
+            // A failed warmup is evicted. The folder request will retry and report any error.
+          })
+        }
+        return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, []))
+      }
+      const catalogRoot = request.browseFolder === undefined
+        ? sourceRoot : resolveContained(sourceRoot, request.browseFolder, 'sourceRoot')
+      const indexed = await this.ctx.get('unifiedStorage')?.products(catalogRoot, {
+        limit,
+        ...(request.browseFolder === undefined && this.resolved.browseFolders.length > 0
+          ? { folders: this.resolved.browseFolders } : {}),
+        ...(query === undefined ? {} : { query }), ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
+      })
+      if (indexed !== undefined) {
+        // A flat share can answer the whole page with one directory read, including negative lookups.
+        const publishedNames = indexed.items.length > 0 && this.resolved.outputFolderLayout === 'flat'
+          && this.resolved.browseFolders.length > 0 && this.resolved.detailRoot !== undefined
+          ? await this.flatOutputNames(this.resolved.detailRoot, request.refresh)
+          : undefined
+        const inspect = async (item: { relativePath: string }): Promise<ProductPipelineCandidate | undefined> => {
+          const absolute = browseChildPath(catalogRoot, item.relativePath)
+          const relativePath = path.relative(sourceRoot, absolute).split(path.sep).join('/')
+          if (relativePath === '' || relativePath === '..' || relativePath.startsWith('../') || path.isAbsolute(relativePath)) {
+            throw new Error('product-pipeline: indexed product path escaped the configured source root')
+          }
+          const folder = this.resolved.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
+          if (this.resolved.browseFolders.length > 0 && folder === undefined) return undefined
+          const child = folder === undefined ? relativePath : relativePath.slice(folder.length + 1)
+          const outputName = folder === undefined ? relativePath
+            : candidateOutputName(folder, child, this.resolved.outputFolderLayout, this.resolved.flatOutputSuffix)
+          const hasPublishedOutput = publishedNames?.has(outputName) ?? (this.resolved.detailRoot !== undefined &&
+            await this.hasPublishedDirectory(path.join(this.resolved.detailRoot, outputName)))
+          return { relativePath, hasPublishedOutput }
+        }
+        const candidates: (ProductPipelineCandidate | undefined)[] = []
+        const width = this.resolved.candidateScanConcurrency
+        for (let i = 0; i < indexed.items.length; i += width) {
+          candidates.push(...await Promise.all(indexed.items.slice(i, i + width).map(inspect)))
+        }
+        this.ctx.get('unifiedStorage')?.authorizeRoot(catalogRoot)
+        this.authorizeTenantOutput()
+        return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels,
+          candidates.filter((candidate): candidate is ProductPipelineCandidate => candidate !== undefined), {
+            total: indexed.total, indexVersion: indexed.indexVersion,
+            ...(indexed.nextCursor === undefined ? {} : { nextCursor: indexed.nextCursor }),
+          }))
       }
       if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined) {
         return success(candidateCatalog(this.resolved.browseFolders, this.resolved.browseRootLabels, []))
       }
+      if (flatShared) this.authorizeTenantOutput()
+      this.authorizeProductSource(request.browseFolder === undefined ? undefined : `${request.browseFolder}/`)
       const candidates: ProductPipelineCandidate[] = []
       const publishedNames = this.resolved.outputFolderLayout === 'flat' && this.resolved.detailRoot !== undefined
         ? await listPublishedNames(this.resolved.detailRoot)
@@ -1548,6 +1723,7 @@ export class ProductPipeline extends Service {
     if (detailRoot === undefined || detailRoot.length === 0) {
       return entries.map(entry => entry.kind === 'directory' ? { ...entry, hasPublishedOutput: false } : entry)
     }
+    this.authorizeTenantOutput()
     const flat = this.resolved.outputFolderLayout === 'flat'
     const names = await listPublishedNames(flat ? detailRoot : path.join(detailRoot, OPERATIONS_BROWSE_FOLDER))
     return entries.map((entry) => {
@@ -1577,12 +1753,16 @@ export class ProductPipeline extends Service {
       const index = this.resolved.browseRootLabels.indexOf(request.label)
       const root = index < 0 ? undefined : this.resolved.browseRoots[index]
       if (root === undefined) throw new Error('product-pipeline: browse root is not configured')
-      const entries = await listDirectoryEntries(browseChildPath(root, request.relativePath))
+      ;(this.unifiedStorage ?? this.ctx.get('unifiedStorage'))?.authorizeRoot(root)
+      const absolute = browseChildPath(root, request.relativePath)
+      const entries = await this.ctx.get('unifiedStorage')?.directory(root, request.relativePath)
+        ?? await listDirectoryEntries(absolute)
       const listed = request.label === OPERATIONS_BROWSE_FOLDER && request.relativePath === ''
         ? await this.operationsPublication(entries)
         : entries
       return success({
         entries: Object.freeze(listed.map(entry => Object.freeze({ ...entry }))),
+        ...(this.ctx.get('unifiedStorage') ? { revalidate: true } : {}),
       })
     } catch (error: unknown) {
       return this.rejectBrowseFailure(error)
@@ -1601,11 +1781,14 @@ export class ProductPipeline extends Service {
   async listTemplates(_request: ProductPipelineListTemplatesRequest): Promise<ProductPipelineListTemplatesResult> {
     try {
       const previews = this.templatePreviews.begin()
-      const templates = await listProductTemplates(this.resolved.templatesDir, this.resolved.templateReview?.workflowId, previews.url)
+      authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
+      const templates = await listIndexedTemplates(
+        this.ctx, this.resolved.templatesDir, this.resolved.templateReview?.workflowId, previews.url,
+      )
       const namesFile = this.resolved.templateNamesFile
       const named = namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile))
       if (!previews.publish(named)) throw new Error('product-pipeline: template catalog changed; retry')
-      return success({ templates: named })
+      return success({ templates: named, ...(this.ctx.get('unifiedStorage') ? { revalidate: true } : {}) })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
     }
@@ -1628,6 +1811,9 @@ export class ProductPipeline extends Service {
         parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
       }),
     })
+    authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
+    this.authorizeTenantOutput()
+    this.authorizeProductSource(request.relativePath)
     const folders = resolveRunFolders(request, this.resolved)
     const sourceKey = folderKeyOf(folders.sourceFolder)
     this.activeSources.set(sourceKey, (this.activeSources.get(sourceKey) ?? 0) + 1)
@@ -1644,6 +1830,8 @@ export class ProductPipeline extends Service {
     request: ProductPipelineRequest, { sourceFolder, originalsDir, detailFolder, outputName }: ProductRunFolders,
     record?: ProductJobRecord, executionSignal?: AbortSignal,
   ): Promise<ProductPipelineResult> {
+    authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
+    this.authorizeTenantOutput()
     this.validatePaidRange(request)
     const review = this.resolved.templateReview?.workflowId === request.workflowId
     if (review && record === undefined) throw new Error('product-pipeline: template review requires durable start, not direct run')
@@ -1680,9 +1868,9 @@ export class ProductPipeline extends Service {
             }))).then(() => {}),
         },
         classificationCache: {
-          read: (hash, key) => this.persistJobState(record.id, () => jobs.domain.table('classifications').get(hash + ':' + key)),
+          read: (hash, key) => this.persistJobState(record.id, () => jobs.classification(hash + ':' + key)),
           save: (hash, key, classification) => this.persistJobState(record.id,
-            () => jobs.domain.table('classifications').put(hash + ':' + key, classification)),
+            () => jobs.saveClassification(hash + ':' + key, classification)),
         },
       }),
       onPlan: async (plan) => {
@@ -1719,17 +1907,24 @@ export class ProductPipeline extends Service {
             if (record !== undefined) this.assertOwnerActive(record)
             await recordProductTemplateUsage(await this.openUsageDomain(), this.resolved.gatewayWorkspaceId, request.workflowId)
           }),
-          ...(record === undefined || jobs === undefined ? {} : { onPublished: (branch, fileNames) =>
-            this.persistJobState(record.id, async () => {
-              const directory = branch === 'main' ? '主图' : branch === 'sku' ? 'SKU' : 'images'
-              const published = await Promise.all(fileNames.map(async (fileName) => {
-                if (path.basename(fileName) !== fileName) throw new Error('product-pipeline: invalid published filename')
-                const bytes = await readFile(path.join(detailFolder, directory, fileName))
-                return { branch, path: directory + '/' + fileName, sha256: createHash('sha256').update(bytes).digest('hex') }
-              }))
-              await jobs.update(record.id, current => ({ ...current,
-                published: [...current.published.filter(item => !published.some(next => next.path === item.path)), ...published] }))
-            }) }),
+          ...((record === undefined || jobs === undefined) && this.publishedSets === undefined ? {} : {
+            onPublished: async (branch, fileNames) => {
+              if (record !== undefined && jobs !== undefined) {
+                await this.persistJobState(record.id, async () => {
+                  const directory = branch === 'main' ? '主图' : branch === 'sku' ? 'SKU' : 'images'
+                  const published = await Promise.all(fileNames.map(async (fileName) => {
+                    if (path.basename(fileName) !== fileName) throw new Error('product-pipeline: invalid published filename')
+                    const bytes = await readFile(path.join(detailFolder, directory, fileName))
+                    return { branch, path: directory + '/' + fileName, sha256: createHash('sha256').update(bytes).digest('hex') }
+                  }))
+                  await jobs.update(record.id, current => ({ ...current,
+                    published: [...current.published.filter(item => !published.some(next => next.path === item.path)), ...published] }))
+                })
+              }
+              this.outputNames = undefined
+              await this.publishedSets?.refresh(detailFolder)
+            },
+          }),
           ...(record === undefined ? {} : { assertSourceVersion: async () => {
             this.assertOwnerActive(record)
             const sources = await listSourceImages(originalsDir)
@@ -1886,6 +2081,56 @@ export class ProductPipeline extends Service {
     return { sourceRoot, detailRoot }
   }
 
+  // Callers authorize again before exposing any status. Cache hits never read the output share.
+  private async flatOutputNames(root: string, refresh = false, authorized = false): Promise<ReadonlySet<string>> {
+    const storage = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
+    if (!storage) return listPublishedNames(root)
+    let current = this.outputNames
+    if (refresh || !current || current.storage !== storage || current.root !== root || current.until <= performance.now()) {
+      if (!authorized) storage.authorizeOutput(root)
+      current = { storage, root, until: performance.now() + 10_000, names: listPublishedNames(root) }
+      this.outputNames = current
+    }
+    try {
+      const names = await current.names
+      if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) !== storage) throw new Error('Storage changed')
+      if (names.size > 20_000 && this.outputNames === current) this.outputNames = undefined
+      return names
+    } catch (error) {
+      if (this.outputNames === current) this.outputNames = undefined
+      throw error
+    }
+  }
+
+  /** Refuse to publish tenant results under a directory granted only for shared browsing. */
+  private authorizeTenantOutput(): void {
+    const root = this.resolved.detailRoot
+    const unified = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
+    if (root !== undefined && unified !== undefined) unified.authorizeOutput(root)
+  }
+
+  /** Recheck the configured source grant immediately before reading source files. */
+  private authorizeProductSource(relativePath?: string): void {
+    const unified = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
+    if (unified === undefined) return
+    const operationsSourceRoot = relativePath === undefined || operationsProductCode(relativePath) === undefined
+      ? undefined : operationsRoot(this.resolved)
+    const folder = relativePath === undefined ? undefined
+      : this.resolved.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
+    const root = operationsSourceRoot ?? (folder === undefined || this.resolved.sourceRoot === undefined
+      ? this.resolved.sourceRoot : resolveContained(this.resolved.sourceRoot, folder, 'sourceRoot'))
+    if (root !== undefined) unified.authorizeRoot(root)
+  }
+
+  private async hasPublishedDirectory(absolute: string): Promise<boolean> {
+    try { return (await stat(absolute)).isDirectory() }
+    catch (error: unknown) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+      if (code === 'ENOENT' || code === 'ENOTDIR') return false
+      throw toRootFailure(error, 'published output folder', absolute)
+    }
+  }
+
   private async openProductJobs(): Promise<ProductJobs> {
     if (this.jobsClosing) throw new Error('product-pipeline: backend is closing')
     if (this.jobsReady !== undefined) return await this.jobsReady
@@ -1897,39 +2142,213 @@ export class ProductPipeline extends Service {
       throw new Error('product-pipeline: persistent jobs require jobs, storageDomain, sessionProjections and workspaceRegistry')
     }
     const pending = (async () => {
-      const domain = await storage.open(productJobsDomain)
-      const jobs = new ProductJobs(this.ctx, domain, {
-        ownerArchived: (owner) => {
-          const current = this.ctx.get('workspaceRegistry')
-          if (current === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
-          return current.archivedSessionIds.includes(owner)
-        },
-        publishedFiles: record => this.publishedFiles(record),
-        run: (record, signal) => this.executeProductJob(record, signal),
-        cleanup: async (record) => {
-          const expected = path.join(path.resolve(this.jobRoots().detailRoot), '.dsh-product-jobs')
-          const stage = path.resolve(record.stagingRoot)
-          if (path.dirname(stage) !== expected || !path.basename(stage).startsWith('job-')) throw new Error('product-pipeline: retained job stage is outside the configured staging root')
-          await rm(stage, { recursive: true, force: true })
-        },
-        recordSettlement: async (record) => {
-          const session = this.ctx.sessions.get(record.owner)
-          if (session === undefined || record.settled === undefined) return false
-          const committed = this.settlementProjection?.stateOf(session)
-          if (committed === undefined) throw new Error('product-pipeline: settlement projection is unavailable')
-          if (!committed.includes(record.id)) {
-            session.append('productPipeline/job-settled', record.settled)
-          }
-          await this.flushOwnerSession(session, record.id)
-          return true
-        },
-      }, this.delivery === 'download')
-      if (this.jobsClosing || this.storageContext !== storageCtx) { await jobs.close(); throw new Error('product-pipeline: backend closed during job storage initialization') }
-      await jobs.restore()
-      return jobs
+      let jobs: ProductJobs | undefined
+      let selected: 'legacy' | 'sqlite' | undefined
+      try {
+        selected = await this.selectedJobStore()
+        const store = selected === 'sqlite' ? await this.openTenantJobsStore(false) : await this.openLegacyJobsStore()
+        jobs = this.createProductJobs(store)
+        if (this.jobsClosing || this.storageContext !== storageCtx) throw new Error('product-pipeline: backend closed during job storage initialization')
+        await jobs.restore()
+        this.activeJobStore = selected
+        this.productJobsProvider = jobs
+        return jobs
+      } catch (error: unknown) {
+        await jobs?.close()
+        if (selected === 'sqlite') this.tenantJobsStore = undefined
+        else if (selected === 'legacy') this.legacyJobsStore = undefined
+        if (jobs !== undefined) this.jobMigration = undefined
+        throw error
+      }
     })()
     this.jobsReady = pending
-    return await pending
+    try { return await pending }
+    catch (error: unknown) {
+      if (this.jobsReady === pending) this.jobsReady = undefined
+      throw error
+    }
+  }
+
+  private createProductJobs(store: ProductJobsStore): ProductJobs {
+    return new ProductJobs(this.ctx, store, {
+      ownerArchived: (owner) => {
+        const current = this.ctx.get('workspaceRegistry')
+        if (current === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+        return current.archivedSessionIds.includes(owner)
+      },
+      publishedFiles: record => this.publishedFiles(record),
+      run: (record, signal) => this.executeProductJob(record, signal),
+      cleanup: async (record) => {
+        const expected = path.join(path.resolve(this.jobRoots().detailRoot), '.dsh-product-jobs')
+        const stage = path.resolve(record.stagingRoot)
+        if (path.dirname(stage) !== expected || !path.basename(stage).startsWith('job-')) throw new Error('product-pipeline: retained job stage is outside the configured staging root')
+        await rm(stage, { recursive: true, force: true })
+      },
+      recordSettlement: async (record) => {
+        const session = this.ctx.sessions.get(record.owner)
+        if (session === undefined || record.settled === undefined) return false
+        const committed = this.settlementProjection?.stateOf(session)
+        if (committed === undefined) throw new Error('product-pipeline: settlement projection is unavailable')
+        if (!committed.includes(record.id)) session.append('productPipeline/job-settled', record.settled)
+        await this.flushOwnerSession(session, record.id)
+        return true
+      },
+    }, this.delivery === 'download')
+  }
+
+  private async openLegacyJobsStore(): Promise<ProductJobsStore> {
+    if (this.legacyJobsStore !== undefined) return await this.legacyJobsStore
+    const storage = this.storageContext?.get('storageDomain')
+    if (storage === undefined) throw new Error('product-pipeline: product jobs require storageDomain')
+    const pending = storage.open(productJobsDomain).then(domainProductJobsStore)
+    this.legacyJobsStore = pending
+    try { return await pending }
+    catch (error: unknown) { if (this.legacyJobsStore === pending) this.legacyJobsStore = undefined; throw error }
+  }
+
+  private async openTenantJobsStore(create = true): Promise<SqliteProductJobsStore> {
+    if (this.tenantJobsStore !== undefined) return await this.tenantJobsStore
+    const unified = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
+    if (unified === undefined) throw new Error('product-pipeline: active product jobs require the configured unifiedStorage tenant service')
+    const pending = SqliteProductJobsStore.open(unified.databasePath('jobs'), create)
+    this.tenantJobsStore = pending
+    try { return await pending }
+    catch (error: unknown) { if (this.tenantJobsStore === pending) this.tenantJobsStore = undefined; throw error }
+  }
+
+  private async openJobMigrationDomain(): Promise<Domain<typeof productJobMigrationDomain>> {
+    if (this.jobMigrationDomain !== undefined) return await this.jobMigrationDomain
+    const storage = this.storageContext?.get('storageDomain')
+    if (storage === undefined) throw new Error('product-pipeline: job migration requires storageDomain')
+    const pending = storage.open(productJobMigrationDomain)
+    this.jobMigrationDomain = pending
+    try { return await pending }
+    catch (error: unknown) { if (this.jobMigrationDomain === pending) this.jobMigrationDomain = undefined; throw error }
+  }
+
+  private async selectedJobStore(): Promise<'legacy' | 'sqlite'> {
+    const state = (await this.openJobMigrationDomain()).table('state').get('jobs')
+    const selected = state?.activeStore ?? 'legacy'
+    if (selected === 'sqlite' && (this.unifiedStorage ?? this.ctx.get('unifiedStorage')) === undefined) {
+      throw new Error('product-pipeline: jobs were switched to SQLite; restore the unifiedStorage tenant plugin before accepting work')
+    }
+    return selected
+  }
+
+  private async openJobMigration(): Promise<ProductJobMigration> {
+    if (this.jobMigration !== undefined) return await this.jobMigration
+    if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) === undefined) {
+      throw new Error('product-pipeline: job migration requires the optional unifiedStorage tenant service')
+    }
+    const pending = (async () => {
+      const state = await this.openJobMigrationDomain()
+      const selected = state.table('state').get('jobs')?.activeStore ?? 'legacy'
+      const [legacy, sqlite] = await Promise.all([
+        this.openLegacyJobsStore(), this.openTenantJobsStore(selected !== 'sqlite'),
+      ])
+      return new ProductJobMigration(state, legacy, sqlite, {
+        pauseWrites: async () => {
+          this.jobWritesPaused = true
+          await this.productJobsProvider?.pauseWrites()
+        },
+        resumeWrites: () => {
+          this.jobWritesPaused = false
+          this.productJobsProvider?.resumeWrites()
+        },
+        activate: store => this.replaceProductJobsProvider(store),
+        hasActiveJobs: () => {
+          if (this.productJobsProvider !== undefined) return this.productJobsProvider.hasActiveJobs()
+          const current = this.activeJobStore === 'sqlite' ? sqlite : legacy
+          return [...current.recoveryEntries(false)].some(([, record]) => record.status === 'running' || record.status === 'stopping')
+        },
+      })
+    })()
+    this.jobMigration = pending
+    try { return await pending }
+    catch (error: unknown) { if (this.jobMigration === pending) this.jobMigration = undefined; throw error }
+  }
+
+  private async runJobMigration(action: DatasetAction, batchSize: number): Promise<void> {
+    const active = await this.selectedJobStore()
+    if (active === 'sqlite' && action !== 'rollback') {
+      throw new Error('product-pipeline: only rollback is available after the SQLite job store is active')
+    }
+    if (active === 'legacy' && action === 'rollback') {
+      throw new Error('product-pipeline: job rollback requires an active SQLite cutover')
+    }
+    await (await this.openJobMigration()).run(action, batchSize)
+    if (action === 'switch' && this.activeJobStore === 'sqlite') {
+      const old = this.legacyJobsStore
+      this.legacyJobsStore = undefined
+      this.jobMigration = undefined
+      await (await old)?.close()
+    }
+  }
+
+  private async restoreJobStoreSelection(): Promise<void> {
+    const selected = await this.selectedJobStore()
+    const previous = this.activeJobStore
+    if (this.jobsReady !== undefined) {
+      await this.jobsReady
+      if (previous !== selected) await this.replaceProductJobsProvider(selected)
+    } else {
+      this.activeJobStore = selected
+    }
+  }
+
+  private async reportJobMigration() {
+    const state = await this.openJobMigrationDomain()
+    const active = state.table('state').get('jobs')?.activeStore
+    const count = active === 'sqlite'
+      ? (await this.openTenantJobsStore(false)).count('jobs')
+      : this.legacyJobsStore === undefined ? null : (await this.legacyJobsStore).count('jobs')
+    return reportProductJobMigration(state, count)
+  }
+
+  private async replaceProductJobsProvider(storeName: 'legacy' | 'sqlite'): Promise<void> {
+    const store = storeName === 'sqlite' ? await this.openTenantJobsStore(false) : await this.openLegacyJobsStore()
+    const previous = this.productJobsProvider
+    if (previous !== undefined && this.activeJobStore === storeName) return
+    const next = this.createProductJobs(store)
+    await next.restore()
+    const context = this.jobProviderContext
+    if (context === undefined) {
+      await previous?.detach()
+      this.productJobsProvider = next
+      this.jobsReady = Promise.resolve(next)
+      this.activeJobStore = storeName
+      return
+    }
+    const oldRegistration = this.jobProviderDisposer
+    oldRegistration?.()
+    let nextRegistration: (() => void) | undefined
+    try {
+      const registered = context.effect(
+        () => context.jobs.registerExternalProvider('product-set', next),
+        `productPipeline.externalJobs.${storeName}.${++this.jobProviderRevision}`,
+      )
+      nextRegistration = () => { void registered() }
+      this.jobProviderDisposer = nextRegistration
+      this.productJobsProvider = next
+      this.jobsReady = Promise.resolve(next)
+      await next.reconnect()
+      await previous?.detach()
+      this.activeJobStore = storeName
+    } catch (error: unknown) {
+      nextRegistration?.()
+      await next.detach()
+      if (previous !== undefined) {
+        const restored = context.effect(
+          () => context.jobs.registerExternalProvider('product-set', previous),
+          `productPipeline.externalJobs.restore.${++this.jobProviderRevision}`,
+        )
+        this.jobProviderDisposer = () => { void restored() }
+        this.productJobsProvider = previous
+        this.jobsReady = Promise.resolve(previous)
+        await previous.reconnect()
+      }
+      throw error
+    }
   }
 
   private async startJob(session: Session, input: ProductPipelineJobRequest): Promise<ProductPipelineStartResult> {
@@ -1970,10 +2389,14 @@ export class ProductPipeline extends Service {
   private async admitJob(session: Session, request: ProductPipelineRequest & ProductJobRecord['request']): Promise<ProductPipelineStartResult> {
     let admitted: { jobs: ProductJobs; record: ProductJobRecord } | undefined
     try {
+      if (this.jobWritesPaused) throw new Error('product-pipeline: job storage is switching; retry after the storage operation finishes')
       const folders = resolveRunFolders(request, this.resolved)
       this.validatePaidRange(request)
       const jobs = await this.openProductJobs()
       const roots = this.jobRoots()
+      authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
+      this.authorizeTenantOutput()
+      this.authorizeProductSource(request.relativePath)
       const sources = this.resolved.testMode ? [] : await listSourceImages(folders.originalsDir)
       const stageBase = path.join(path.resolve(roots.detailRoot), '.dsh-product-jobs')
       await mkdir(stageBase, { recursive: true })

@@ -49,7 +49,7 @@ export async function uploadMediaFiles(
           ...options.favorite ? { favorite: '1' } : {},
           ...options.pinnedSubject ? { pinnedSubject: '1' } : {},
         })
-        const res = await fetch(`${base}/api/media-library/upload?${params.toString()}`, {
+        const res = await fetch(`${base}api/media-library/upload?${params.toString()}`, {
           method: 'POST',
           body: file,
         })
@@ -90,6 +90,9 @@ export function mediaAssetContentUrl(
     id: asset.id,
     variant,
     v: asset.version,
+    ...variant === 'thumb' && 'posterScope' in asset && typeof asset.posterScope === 'string'
+      ? { posterScope: asset.posterScope }
+      : {},
     ...download ? { download: '1' } : {},
   })
   return `/api/media-library/content?${params.toString()}`

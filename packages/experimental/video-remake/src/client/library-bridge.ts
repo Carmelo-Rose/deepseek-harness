@@ -78,9 +78,18 @@ const ROLE_MATCH: Record<RemakeRole, string> = {
 const assetIdByFile = new WeakMap<File, string>()
 
 /**
- * Tag a browser `File` with the Library asset ID it originated from so slot matching never collides on filename.
+ * Identify an asset across all library sources.
+ * @param asset - source and asset identifiers.
+ * @returns an unambiguous key for the pair.
+ */
+export function libraryAssetKey(asset: Pick<RemakeLibraryAsset, 'sourceId' | 'id'>): string {
+  return JSON.stringify([asset.sourceId, asset.id])
+}
+
+/**
+ * Tag a browser `File` with its Library source and asset key.
  * @param file - browser `File` instance.
- * @param assetId - originating Library asset identifier.
+ * @param assetId - originating Library source and asset key.
  * @returns the same `File` instance for call-site chaining.
  */
 export function tagLibraryFile(file: File, assetId: string): File {
@@ -89,20 +98,29 @@ export function tagLibraryFile(file: File, assetId: string): File {
 }
 
 /**
- * Read the originating Library asset ID associated with a slot `File`, if it came from the Library.
+ * Read the originating Library key associated with a slot `File`, if it came from the Library.
  * @param file - browser `File` instance in the remake draft.
- * @returns originating asset ID or undefined for local uploads.
+ * @returns originating source and asset key or undefined for local uploads.
  */
 export function readLibraryFileId(file: File): string | undefined {
   return assetIdByFile.get(file)
 }
 
-/** Create a picker that only applies the most recently requested video. */
+/**
+ * Create a picker that only applies the most recently requested video.
+ * @param fetchFile - Fetches the selected asset's file bytes.
+ * @param replace - Replaces the target video slot's file.
+ * @param onPending - Reports the pending asset and failure state to the UI.
+ * @returns Picker controls to select an asset or cancel the pending selection.
+ */
 export function createLatestVideoPicker(
   fetchFile: RemakeLibraryBridge['fetchFile'],
   replace: (file: File) => void,
   onPending: (asset: RemakeLibraryAsset | undefined, failed?: boolean) => void,
-) {
+): {
+  readonly pick: (asset: RemakeLibraryAsset) => Promise<void>
+  readonly cancel: () => void
+} {
   let active: AbortController | undefined
   const cancel = (): void => {
     if (active === undefined) return
@@ -136,7 +154,12 @@ export function createLatestVideoPicker(
   return { pick, cancel }
 }
 
-/** Match a library asset to its assigned slot by the originating asset ID only. */
+/**
+ * Match a library asset to its assigned slot by its source and asset key.
+ * @param materials - Draft materials in the current remake draft.
+ * @param assetId - Originating Library source and asset key.
+ * @returns Assigned remake role, or undefined when no slot uses the asset.
+ */
 export function roleForLibraryAsset(materials: readonly DraftMaterial[], assetId: string): RemakeRole | undefined {
   for (const material of materials) {
     if (readLibraryFileId(material.file) === assetId) return material.role
@@ -226,7 +249,7 @@ export function createRemakeLibraryBridge(ctx: Context): RemakeLibraryBridge {
       if (lib?.fetchFile === undefined) {
         throw new Error('video-remake: media library service is unavailable')
       }
-      return tagLibraryFile(await lib.fetchFile(asset, signal), asset.id)
+      return tagLibraryFile(await lib.fetchFile(asset, signal), libraryAssetKey(asset))
     },
     saveSubmittedMaterials: (materials) => {
       const lib = syncBinding()
@@ -290,6 +313,9 @@ export function remakeAssetThumbUrl(asset: RemakeLibraryAsset, variant?: 'thumb'
     id: asset.id,
     variant: variant ?? (asset.kind === 'image' ? 'thumb' : 'original'),
     v: asset.version,
+    ...variant === 'thumb' && 'posterScope' in asset && typeof asset.posterScope === 'string'
+      ? { posterScope: asset.posterScope }
+      : {},
   })
   return `/api/media-library/content?${params.toString()}`
 }
@@ -305,6 +331,25 @@ export function formatTrayDuration(seconds: number | undefined): string | undefi
   const mins = Math.floor(total / 60)
   const secs = total % 60
   return `${mins}:${secs.toString().padStart(2, '0')}`
+}
+
+function matchesRemakeQuery(asset: RemakeLibraryAsset, normalized: string): boolean {
+  if (normalized.length === 0) return true
+  return [asset.name, asset.note ?? '', ...asset.tags]
+    .some(value => value.toLowerCase().includes(normalized))
+}
+
+function favoriteRank(asset: RemakeLibraryAsset): number {
+  return asset.favorite || asset.pinnedSubject ? 1 : 0
+}
+
+function compareAssetRecency(a: RemakeLibraryAsset, b: RemakeLibraryAsset): number {
+  return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+}
+
+function compareFavoriteThenRecency(a: RemakeLibraryAsset, b: RemakeLibraryAsset): number {
+  const difference = favoriteRank(b) - favoriteRank(a)
+  return difference !== 0 ? difference : compareAssetRecency(a, b)
 }
 
 /**
@@ -327,24 +372,17 @@ export function rankLibraryAssetsForSlot(
   const preferredRole = ROLE_MATCH[role]
   const normalized = query.trim().toLowerCase()
 
-  const filtered = assets.filter((asset) => {
-    if (asset.kind !== expectedKind) return false
-    if (normalized.length === 0) return true
-    if (asset.name.toLowerCase().includes(normalized)) return true
-    if (asset.note !== undefined && asset.note.toLowerCase().includes(normalized)) return true
-    return asset.tags.some(tag => tag.toLowerCase().includes(normalized))
-  })
+  const filtered = assets.filter(asset => asset.kind === expectedKind && matchesRemakeQuery(asset, normalized))
 
   return [...filtered].sort((a, b) => {
-    const aFreq = a.favorite || a.pinnedSubject ? 1 : 0
-    const bFreq = b.favorite || b.pinnedSubject ? 1 : 0
-    if (aFreq !== bFreq) return bFreq - aFreq
+    const favoriteOrder = favoriteRank(b) - favoriteRank(a)
+    if (favoriteOrder !== 0) return favoriteOrder
 
     const aRole = a.role === preferredRole ? 1 : 0
     const bRole = b.role === preferredRole ? 1 : 0
     if (aRole !== bRole) return bRole - aRole
 
-    return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
+    return compareAssetRecency(a, b)
   })
 }
 
@@ -366,34 +404,18 @@ export function rankLibraryAssetsForWall(
 ): readonly RemakeLibraryAsset[] {
   const normalized = query.trim().toLowerCase()
 
-  const filtered = assets.filter((asset) => {
-    if (asset.kind !== 'video' && asset.kind !== 'image') return false
-    if (filter !== 'all' && asset.kind !== filter) return false
-    if (normalized.length === 0) return true
-    if (asset.name.toLowerCase().includes(normalized)) return true
-    if (asset.note !== undefined && asset.note.toLowerCase().includes(normalized)) return true
-    return asset.tags.some(tag => tag.toLowerCase().includes(normalized))
-  })
+  const filtered = assets.filter(asset =>
+    (asset.kind === 'video' || asset.kind === 'image')
+    && (filter === 'all' || asset.kind === filter)
+    && matchesRemakeQuery(asset, normalized))
 
-  return [...filtered].sort((a, b) => {
-    const aFreq = a.favorite || a.pinnedSubject ? 1 : 0
-    const bFreq = b.favorite || b.pinnedSubject ? 1 : 0
-    if (aFreq !== bFreq) return bFreq - aFreq
-    return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
-  })
+  return [...filtered].sort(compareFavoriteThenRecency)
 }
 
 /** Curated asset pool and filter counts displayed on the Studio quick-pick wall. */
 export interface StudioWallSelection {
   readonly items: readonly RemakeLibraryAsset[]
   readonly counts: { readonly all: number; readonly videos: number; readonly images: number }
-}
-
-function matchesWallQuery(asset: RemakeLibraryAsset, normalized: string): boolean {
-  if (normalized.length === 0) return true
-  if (asset.name.toLowerCase().includes(normalized)) return true
-  if (asset.note !== undefined && asset.note.toLowerCase().includes(normalized)) return true
-  return asset.tags.some(tag => tag.toLowerCase().includes(normalized))
 }
 
 /**
@@ -415,14 +437,9 @@ export function selectStudioWallAssets(
 
   const pool = media
     .filter(asset => normalized.length > 0
-      ? matchesWallQuery(asset, normalized)
+      ? matchesRemakeQuery(asset, normalized)
       : asset.favorite || asset.pinnedSubject)
-    .sort((a, b) => {
-      const aFreq = a.favorite || a.pinnedSubject ? 1 : 0
-      const bFreq = b.favorite || b.pinnedSubject ? 1 : 0
-      if (aFreq !== bFreq) return bFreq - aFreq
-      return b.createdAt - a.createdAt || a.id.localeCompare(b.id)
-    })
+    .sort(compareFavoriteThenRecency)
 
   let videos = 0
   let images = 0
@@ -457,27 +474,18 @@ export function selectStudioDualTracks(
   query = '',
 ): StudioDualTrackSelection {
   const normalized = query.trim().toLowerCase()
-  const byNewest = (a: RemakeLibraryAsset, b: RemakeLibraryAsset): number =>
-    b.createdAt - a.createdAt || a.id.localeCompare(b.id)
-  const byStarThenNewest = (a: RemakeLibraryAsset, b: RemakeLibraryAsset): number => {
-    const aFreq = a.favorite || a.pinnedSubject ? 1 : 0
-    const bFreq = b.favorite || b.pinnedSubject ? 1 : 0
-    if (aFreq !== bFreq) return bFreq - aFreq
-    return byNewest(a, b)
-  }
-
   const allVideos = assets.filter(asset => asset.kind === 'video')
   const allImages = assets.filter(asset => asset.kind === 'image')
 
   if (normalized.length > 0) {
     return {
-      videos: allVideos.filter(asset => matchesWallQuery(asset, normalized)).sort(byStarThenNewest),
-      images: allImages.filter(asset => matchesWallQuery(asset, normalized)).sort(byStarThenNewest),
+      videos: allVideos.filter(asset => matchesRemakeQuery(asset, normalized)).sort(compareFavoriteThenRecency),
+      images: allImages.filter(asset => matchesRemakeQuery(asset, normalized)).sort(compareFavoriteThenRecency),
     }
   }
 
-  const starredVideos = allVideos.filter(asset => asset.favorite || asset.pinnedSubject).sort(byNewest)
-  const starredImages = allImages.filter(asset => asset.favorite || asset.pinnedSubject).sort(byNewest)
+  const starredVideos = allVideos.filter(asset => asset.favorite || asset.pinnedSubject).sort(compareAssetRecency)
+  const starredImages = allImages.filter(asset => asset.favorite || asset.pinnedSubject).sort(compareAssetRecency)
 
   return {
     videos: starredVideos,

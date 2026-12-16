@@ -2062,7 +2062,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'splitLayers\') async splitLayers(request: Image2LayerSplitRequest): Promise<Image2LayerSplitResult>',
         description: 'Decompose an existing or uploaded image and commit one layer stack to the Session.',
-        parameters: [{ name: 'request', description: 'owning Session and the image to split.' }],
+        parameters: [{ name: 'request', description: 'owning Session, the image to split, and an optional instruction.' }],
         returns: 'a start receipt when requested, the stack in back-to-front order, or a failure.',
       },
     ],
@@ -2086,9 +2086,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a handle like {@link generate}\'s; `cancel()` has nothing left to stop.',
       },
       {
-        signature: 'async splitNanoLayers(source: ImageAttachmentRef, signal?: AbortSignal): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: \'grsai\' | \'google\' }>',
+        signature: 'async splitNanoLayers( source: ImageAttachmentRef, signal?: AbortSignal, prompt: { readonly instruction: string } | { readonly useLegacyPrompt: true } = { useLegacyPrompt: true }, ): Promise<{ readonly layers: readonly ImageAttachmentRef[] readonly provider: \'grsai\' | \'google\' }>',
         description: 'Split one stored image into an opaque background and aligned transparent foregrounds. Wait for the whole stack before saving any layers. Caller cancellation also ends result collection.',
-        parameters: [{ name: 'source', description: 'admitted source image to send to Nano Banana 3.' }, { name: 'signal', description: 'optional cancellation for the request and attachment read.' }],
+        parameters: [{ name: 'source', description: 'admitted source image to send to Nano Banana 3.' }, { name: 'signal', description: 'optional cancellation for the request and attachment read.' }, { name: 'prompt', description: 'caller instruction to wrap, or the pre-wrapping English vendor prompt.' }],
         returns: 'committed layers in back-to-front order and the provider that rendered them.',
       },
     ],
@@ -2557,6 +2557,115 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register one server and expose resource tools while that scope has providers.',
         parameters: [{ name: 'server', description: 'configured server name, unique in this scope.' }, { name: 'provider', description: 'connection-owned resource operations.' }],
         returns: 'the effect disposer for this exact registration.',
+      },
+    ],
+  },
+  {
+    key: 'mediaLibrary',
+    summary: 'Host service and Typert Remote for the unified media library.',
+    description: 'Host service and Typert Remote for the unified media library.',
+    methods: [
+      {
+        signature: 'registerSource(provider: MediaLibrarySource): () => void',
+        description: 'Register an additional `MediaLibrarySource` provider (Phase 2/3 extension seam).',
+        parameters: [{ name: 'provider', description: 'source implementation.' }],
+        returns: 'disposer that unregisters the source.',
+      },
+      {
+        signature: '@Remote async sources(): Promise<readonly MediaSourceInfo[]>',
+        description: 'List all registered media library sources.',
+        parameters: [],
+        returns: 'info for the personal library and every registered source.',
+      },
+      {
+        signature: '@Remote async list(query?: MediaListQuery): Promise<MediaListResult>',
+        description: 'Query indexed media assets with filtering, sorting, and cursor pagination.',
+        parameters: [{ name: 'query', description: 'filters, sort, and page request; defaults to the personal library\'s first page.' }],
+        returns: 'the matching page together with navigation counts.',
+      },
+      {
+        signature: '@Remote async browse(request: MediaBrowseRequest): Promise<MediaBrowseResult>',
+        description: 'Browse directories and media files in a readonly shared directory source.',
+        parameters: [{ name: 'request', description: 'source, relative directory, filter, and optional cursor.' }],
+        returns: 'folders and media items for the directory, marking expired cursors.',
+      },
+      {
+        signature: '@Remote async get(request: MediaGetRequest): Promise<MediaAssetRecord | undefined>',
+        description: 'Fetch one asset record by source and ID.',
+        parameters: [{ name: 'request', description: 'source identifier and asset identifier.' }],
+        returns: 'the asset record, or undefined when the source or asset is unknown.',
+      },
+      {
+        signature: '@Remote async listCollections(): Promise<readonly MediaCollectionRecord[]>',
+        description: 'List all user collections in the personal library.',
+        parameters: [],
+        returns: 'collection records ordered by creation time.',
+      },
+      {
+        signature: 'async autoIndexAttachment(req: SaveFromAttachmentRequest): Promise<void>',
+        description: 'Index an already-admitted attachment reference into the personal library in `\'auto\'` mode (respecting dismissed suppression, notifying only on new inserts).',
+        parameters: [{ name: 'req', description: 'attachment descriptor, semantic role, origin, and session metadata.' }],
+        returns: 'resolves after the upsert settles.',
+      },
+      {
+        signature: '@Remote async saveFromAttachment(req: SaveFromAttachmentRequest): Promise<SaveAssetResult>',
+        description: 'Save or deduplicate an existing attachment reference into the personal library.',
+        parameters: [{ name: 'req', description: 'attachment descriptor, semantic role, origin, and organization fields.' }],
+        returns: 'the saved or existing record together with its deduplication flag.',
+      },
+      {
+        signature: '@Remote async importFromSource(req: ImportFromSourceRequest): Promise<SaveAssetResult>',
+        description: 'Copy one readonly source asset into the personal library.',
+        parameters: [{ name: 'req', description: 'source and asset identifiers plus optional role, favorite, pinned, and collection overrides.' }],
+        returns: 'the personal library record created for the imported content.',
+      },
+      {
+        signature: '@Remote async update(req: MediaUpdateRequest): Promise<MediaAssetRecord | undefined>',
+        description: 'Update mutable metadata on one personal library asset.',
+        parameters: [{ name: 'req', description: 'target asset id plus the fields to overwrite.' }],
+        returns: 'the updated record, or undefined when the id is not indexed.',
+      },
+      {
+        signature: '@Remote async batchUpdate(req: MediaBatchUpdateRequest): Promise<readonly MediaAssetRecord[]>',
+        description: 'Batch-update multiple personal library assets.',
+        parameters: [{ name: 'req', description: 'target asset ids plus shared flag, tag, and collection changes.' }],
+        returns: 'the updated records, omitting ids that are not indexed.',
+      },
+      {
+        signature: '@Remote async removeAssets(req: MediaRemoveRequest): Promise<MediaRemoveResult>',
+        description: 'Remove assets from the personal library index (non-destructive). The client remote namespace reserves `remove` for unmounting a method.',
+        parameters: [{ name: 'req', description: 'identifiers of the assets to remove and dismiss from auto-backfill.' }],
+        returns: 'how many records were removed.',
+      },
+      {
+        signature: '@Remote async toggleFavoriteByKey(req: MediaToggleFavoriteByKeyRequest): Promise<MediaToggleFavoriteByKeyResult>',
+        description: 'Toggle favorite state by content key.',
+        parameters: [{ name: 'req', description: 'deduplication content key and desired favorite state; omitted state flips the current value.' }],
+        returns: 'whether a matching asset exists and, when found, its updated record.',
+      },
+      {
+        signature: '@Remote async createCollection(req: { readonly name: string }): Promise<MediaCollectionRecord>',
+        description: 'Create a new collection.',
+        parameters: [{ name: 'req', description: 'display name, trimmed, truncated to 80 characters, and non-blank.' }],
+        returns: 'the persisted collection record.',
+      },
+      {
+        signature: '@Remote async renameCollection(req: { readonly id: MediaCollectionId; readonly name: string }): Promise<MediaCollectionRecord | undefined>',
+        description: 'Rename an existing collection.',
+        parameters: [{ name: 'req', description: 'target collection id and new display name.' }],
+        returns: 'the updated record, or undefined when the id is unknown.',
+      },
+      {
+        signature: '@Remote async deleteCollection(req: { readonly id: MediaCollectionId }): Promise<{ readonly deleted: boolean }>',
+        description: 'Delete a collection and unlink it from all assets.',
+        parameters: [{ name: 'req', description: 'identifier of the collection to delete.' }],
+        returns: 'whether the collection existed and was deleted.',
+      },
+      {
+        signature: '@Remote async syncNow(): Promise<MediaSyncResult>',
+        description: 'Run an idempotent backfill pass over recent sessions.',
+        parameters: [],
+        returns: 'counts of newly indexed assets and scanned sessions.',
       },
     ],
   },
@@ -3139,13 +3248,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'parameterHistory\') parameterHistory(request: ProductParameterHistoryRequest): Promise<readonly ProductParameterHistory[]>',
         description: 'Read confirmed revisions for one product or products within a brand folder.',
-        parameters: [{ name: 'request', description: 'optional product path and first-level brand folder under sourceRoot.' }],
+        parameters: [{ name: 'request', description: 'optional product path and first-level brand folder or operations label.' }],
         returns: 'newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.',
       },
       {
         signature: '@Remote(\'saveParameters\') saveParameters(request: ProductParameterSaveRequest): Promise<ProductParameterVersion>',
         description: 'Durably save changed operator facts before the composer draft is confirmed.',
-        parameters: [{ name: 'request', description: 'source-relative product folder and complete parameter snapshot.' }],
+        parameters: [{ name: 'request', description: 'brand or operations product path and complete parameter snapshot.' }],
         returns: 'the new revision, or the latest revision when its facts are identical.',
       },
       {
@@ -3163,7 +3272,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote(\'listCandidates\') async listCandidates( request: ProductPipelineListCandidatesRequest, ): Promise<ProductPipelineListCandidatesResult>',
         description: 'List product folders containing an immediate `原图/` directory, grouped by configured brand/business folders when present. Absolute browse-root paths stay on the Host; callers receive only their last path segment. `browseRoots` are not scanned for product folders; listBrowseRoot reads one directory level when a row is opened.',
-        parameters: [{ name: 'request', description: 'selected business folder; omitted returns navigation metadata without filesystem access when folders are configured.' }],
+        parameters: [{ name: 'request', description: 'selected business folder, optional search, and stable indexed-page cursor.' }],
         returns: 'candidates, browse folders, and browse-root labels, `invalid-request` for an unconfigured folder, `root-unavailable` when a root is unreadable.',
       },
       {
@@ -5187,6 +5296,93 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'unifiedStorage',
+    summary: 'Tenant-only query facility.',
+    description: 'Tenant-only query facility. The principal is bound by the launching gateway.',
+    methods: [
+      {
+        signature: 'readonly previews: Pick<PreviewFiles, \'get\' | \'put\'>',
+        description: 'Shared tenant budget. Consumers must authorize the source before accessing a rendition.',
+        parameters: [],
+      },
+      {
+        signature: 'databasePath(dataset: Dataset): string',
+        description: 'Resolve the tenant-local SQLite file for one dataset.',
+        parameters: [{ name: 'dataset', description: 'Business owner.' }],
+        returns: 'Its tenant-local SQLite path.',
+      },
+      {
+        signature: 'registerDataset(dataset: Dataset, owner: DatasetOwner): () => void',
+        description: 'Bind a live dataset owner for migration commands.',
+        parameters: [{ name: 'dataset', description: 'Business owner.' }, { name: 'owner', description: 'Live migration callbacks.' }],
+        returns: 'Unregister callback.',
+      },
+      {
+        signature: 'products(root: string, request: ProductRequest): Promise<ProductPage | undefined>',
+        description: 'Query one published product catalog page.',
+        parameters: [{ name: 'root', description: 'Configured root.' }, { name: 'request', description: 'Filters and page.' }],
+        returns: 'Public page or undefined for a private root.',
+      },
+      {
+        signature: 'browse(root: string, request: BrowseRequest): Promise<BrowsePage | undefined>',
+        description: 'Query one published media or browse catalog page.',
+        parameters: [{ name: 'root', description: 'Configured root.' }, { name: 'request', description: 'Folder and filters.' }],
+        returns: 'Public page or undefined for a private root.',
+      },
+      {
+        signature: 'directory(root: string, relativePath: string): Promise<{ name: string; kind: \'directory\' | \'file\' }[] | undefined>',
+        description: 'List one directory from a published media or browse catalog.',
+        parameters: [{ name: 'root', description: 'Authorized browse root.' }, { name: 'relativePath', description: 'Checked child path.' }],
+        returns: 'Ordered directory entries, or undefined for a private source.',
+      },
+      {
+        signature: 'originalFiles( root: string, identity: string, load: () => Promise<OriginalFilesManifest>, refresh?: boolean, ): Promise<OriginalFilesManifest | undefined>',
+        description: 'Load and cache the image names and file versions for one originals directory.',
+        parameters: [{ name: 'root', description: 'Absolute originals directory under an authorized product, media or browse source.' }, { name: 'identity', description: 'Current directory identity/version, including the directory path and modification stamp.' }, { name: 'load', description: 'Callback that validates the current directory and returns its image names and file versions.' }, { name: 'refresh', description: 'Bypass the cache and allow only this newest load to replace the entry.' }],
+        returns: 'Cached manifest, or undefined for an authorized private root without calling `load`.',
+        throws: ['{Error} when authorization is unavailable or changes, or when `load` fails.'],
+      },
+      {
+        signature: 'invalidateOriginalFiles?(root: string): void',
+        description: 'Forget this directory\'s manifests after detecting a changed file.',
+        parameters: [{ name: 'root', description: 'Absolute originals directory.' }],
+      },
+      {
+        signature: 'cached<T>(dataset: Dataset, version: string, request: unknown, load: () => Promise<T>): Promise<T>',
+        description: 'Serve one JSON query result through the shared cache.',
+        parameters: [{ name: 'dataset', description: 'Tenant dataset.' }, { name: 'version', description: 'Committed revision.' }, { name: 'request', description: 'JSON query.' }, { name: 'load', description: 'Authoritative read.' }],
+        returns: 'JSON page.',
+      },
+      {
+        signature: 'outputIndexPath(): string',
+        description: 'Resolve the tenant\'s derived product-output index path.',
+        parameters: [],
+        returns: 'Path of the tenant\'s derived product-output index.',
+      },
+      {
+        signature: 'authorizeTenant(): void',
+        description: 'Reject further private operations if the principal no longer exists.',
+        parameters: [],
+      },
+      {
+        signature: 'templates(root: string): Promise<unknown[] | undefined>',
+        description: 'Read the validated publisher payload from a template source.',
+        parameters: [{ name: 'root', description: 'Authorized template source.' }],
+        returns: 'Validated publisher payload, or undefined for a private source.',
+      },
+      {
+        signature: 'authorizeRoot(root: string): void',
+        description: 'Verify that a host-configured directory is authorized for file access.',
+        parameters: [{ name: 'root', description: 'Host-configured directory to authorize again before file access.' }],
+      },
+      {
+        signature: 'authorizeOutput(root: string): void',
+        description: 'Verify that a tenant output directory is not an authorized public catalog.',
+        parameters: [{ name: 'root', description: 'Tenant output directory, which cannot be an authorized public catalog.' }],
+      },
+    ],
+  },
+  {
     key: 'userQuestions',
     summary: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
     description: '`ctx.userQuestions`: validation plus the scoped answerer waterfall.',
@@ -6226,6 +6422,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'name', description: 'the configured `servers` key or registered name.' }, { name: 'status', description: 'the status now current for that server.' }],
   },
   {
+    name: 'media-library/changed',
+    mode: 'emit',
+    signature: '\'media-library/changed\'(payload: MediaLibraryChangedEvent): void',
+    summary: 'Emitted after personal media library records, collections, or registered sources change.',
+    description: 'Emitted after personal media library records, collections, or registered sources change.',
+    parameters: [{ name: 'payload', description: 'monotonic revision and change reason.' }],
+  },
+  {
     name: 'permission-presets/catalog-changed',
     mode: 'emit',
     signature: '\'permission-presets/catalog-changed\'(): void',
@@ -6974,6 +7178,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BrandedNumber<B extends string> = number & {\n    readonly [BRAND]: B;\n};',
   },
   {
+    name: 'BrowsePage',
+    declaration: 'export interface BrowsePage {\n    cursorExpired?: boolean;\n    folders: {\n        name: string;\n        relativePath: string;\n    }[];\n    items: {\n        name: string;\n        relativePath: string;\n        mtimeMs: number;\n        size: number;\n        fileRevision?: string | undefined;\n    }[];\n    total: number;\n    nextCursor?: string;\n}',
+  },
+  {
+    name: 'BrowseRequest',
+    declaration: 'export interface BrowseRequest extends ProductRequest {\n    relativePath: string;\n    extensions: readonly string[];\n}',
+  },
+  {
     name: 'BrowserUseProviderName',
     declaration: 'export type BrowserUseProviderName = Branded<\'BrowserUseProviderName\'>;',
   },
@@ -7590,6 +7802,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DailyScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'daily\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly time: string;\n    readonly timeZone: string;\n    readonly scheduledAt: string;\n}',
   },
   {
+    name: 'Dataset',
+    declaration: 'export type Dataset = \'media\' | \'jobs\';',
+  },
+  {
+    name: 'DatasetAction',
+    declaration: 'export type DatasetAction = \'start\' | \'pause\' | \'resume\' | \'retry\' | \'verify\' | \'switch\' | \'rollback\' | \'rebuild\';',
+  },
+  {
+    name: 'DatasetOwner',
+    declaration: 'export interface DatasetOwner {\n    report(): DatasetReport | Promise<DatasetReport>;\n    run(action: DatasetAction, batchSize: number): Promise<void>;\n}',
+  },
+  {
+    name: 'DatasetReport',
+    declaration: 'export interface DatasetReport {\n    count: number | null;\n    status: string;\n    checkpoint: string;\n    progress: number;\n    error: string | null;\n    verified: boolean;\n    backup: boolean;\n    rollbackReady: boolean;\n}',
+  },
+  {
     name: 'DeepSeekLlmApiExtensionMap',
     declaration: 'export interface DeepSeekLlmApiExtensionMap {\n}',
   },
@@ -7776,6 +8004,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EntitlementValue',
     declaration: 'export type EntitlementValue<K extends EntitlementKey> = K extends keyof EntitlementMap ? EntitlementMap[K] : unknown;',
+  },
+  {
+    name: 'Entry',
+    declaration: 'export type Entry = {\n    kind: \'receipt\';\n    payer: string;\n    payee: string;\n    date: string;\n    amount: string;\n    note: string;\n} | {\n    kind: \'invoice\';\n    buyer: string;\n    seller: string;\n    date: string;\n    amount: string;\n    number: string;\n};',
   },
   {
     name: 'EpochHeader',
@@ -8359,7 +8591,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2LayerSplitRequest',
-    declaration: 'export interface Image2LayerSplitRequest {\n    readonly returnOnStart?: boolean;\n    readonly retry?: {\n        readonly splitId: Image2SplitId;\n        readonly attempt: number;\n    };\n    readonly sessionId: SessionId;\n    readonly image: Image2GenerateImage;\n}',
+    declaration: 'export interface Image2LayerSplitRequest {\n    readonly returnOnStart?: boolean;\n    readonly retry?: {\n        readonly splitId: Image2SplitId;\n        readonly attempt: number;\n    };\n    readonly sessionId: SessionId;\n    readonly image: Image2GenerateImage;\n    readonly instruction?: string;\n}',
   },
   {
     name: 'Image2LayerSplitResult',
@@ -8367,7 +8599,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Image2LayerTask',
-    declaration: 'export interface Image2LayerTask {\n    readonly splitId: Image2SplitId;\n    readonly source: ImageAttachmentRef;\n    readonly attempt: number;\n    readonly status: \'running\' | \'failed\' | \'interrupted\';\n    readonly message?: string;\n}',
+    declaration: 'export interface Image2LayerTask {\n    readonly splitId: Image2SplitId;\n    readonly source: ImageAttachmentRef;\n    readonly attempt: number;\n    readonly status: \'running\' | \'failed\' | \'interrupted\';\n    readonly message?: string;\n    readonly instruction?: string;\n}',
   },
   {
     name: 'Image2ListRequest',
@@ -8604,6 +8836,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ImageVariantId',
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
+  },
+  {
+    name: 'ImportFromSourceRequest',
+    declaration: 'export interface ImportFromSourceRequest {\n    readonly sourceId: MediaSourceId;\n    readonly id: MediaAssetId;\n    readonly role?: MediaAssetRole;\n    readonly favorite?: boolean;\n    readonly pinnedSubject?: boolean;\n    readonly collectionIds?: readonly MediaCollectionId[];\n}',
   },
   {
     name: 'IncompatiblePlugin',
@@ -9142,6 +9378,138 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpServerRegistration = Omit<EntryInput, \'enabled\'>;',
   },
   {
+    name: 'MediaAssetId',
+    declaration: 'export type MediaAssetId = Branded<\'MediaAssetId\'>;',
+  },
+  {
+    name: 'MediaAssetKind',
+    declaration: 'export type MediaAssetKind = \'image\' | \'video\' | \'audio\' | \'file\';',
+  },
+  {
+    name: 'MediaAssetOrigin',
+    declaration: 'export type MediaAssetOrigin = \'manual-upload\' | \'shared-import\' | \'chat-upload\' | \'image2-output\' | \'image2-split\' | \'tool-image-output\' | \'video-output\' | \'video-input\' | \'tool-video-output\' | \'video-remake-delivery\' | \'external-readonly\';',
+  },
+  {
+    name: 'MediaAssetOriginMeta',
+    declaration: 'export interface MediaAssetOriginMeta {\n    readonly sessionId?: SessionId;\n    readonly jobId?: string;\n    readonly prompt?: string;\n    readonly model?: string;\n    readonly aspectRatio?: string;\n    readonly resolution?: string;\n    readonly durationSeconds?: number;\n    readonly importedFrom?: {\n        readonly sourceId: MediaSourceId;\n        readonly relativePath: string;\n    };\n}',
+  },
+  {
+    name: 'MediaAssetRecord',
+    declaration: 'export interface MediaAssetRecord {\n    readonly id: MediaAssetId;\n    readonly sourceId: MediaSourceId;\n    readonly scope: MediaSourceScope;\n    readonly kind: MediaAssetKind;\n    readonly role: MediaAssetRole;\n    readonly origin: MediaAssetOrigin;\n    readonly name: string;\n    readonly mediaType: string;\n    readonly bytes: number;\n    readonly width?: number;\n    readonly height?: number;\n    readonly durationSeconds?: number;\n    readonly contentKey: string;\n    readonly version: string;\n    readonly storage: MediaAssetStorage;\n    readonly favorite: boolean;\n    readonly pinnedSubject: boolean;\n    readonly tags: readonly string[];\n    readonly collectionIds: readonly MediaCollectionId[];\n    readonly note?: string;\n    readonly originMeta?: MediaAssetOriginMeta;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'MediaAssetRole',
+    declaration: 'export type MediaAssetRole = \'general\' | \'product\' | \'model\' | \'logo\' | \'footage\' | \'reference\' | \'output\';',
+  },
+  {
+    name: 'MediaAssetStorage',
+    declaration: 'export type MediaAssetStorage = {\n    readonly kind: \'image-attachment\';\n    readonly ref: ImageAttachmentRef;\n} | {\n    readonly kind: \'file-attachment\';\n    readonly ref: FileAttachmentRef;\n    readonly mediaType: string;\n} | {\n    readonly kind: \'video-remake-gateway\';\n    readonly jobId: string;\n    readonly filename: string;\n    readonly directory: string;\n    readonly mode: \'product\' | \'person\' | \'both\';\n} | {\n    readonly kind: \'readonly-path\';\n    readonly rootId: MediaSourceId;\n    readonly relativePath: string;\n    readonly version: string;\n};',
+  },
+  {
+    name: 'MediaAssetWithContent',
+    declaration: 'export interface MediaAssetWithContent {\n    readonly asset: MediaAssetRecord;\n    readonly content: MediaContentStreamTarget;\n}',
+  },
+  {
+    name: 'MediaBatchUpdateRequest',
+    declaration: 'export interface MediaBatchUpdateRequest {\n    readonly ids: readonly MediaAssetId[];\n    readonly role?: MediaAssetRole;\n    readonly favorite?: boolean;\n    readonly pinnedSubject?: boolean;\n    readonly addTags?: readonly string[];\n    readonly removeTags?: readonly string[];\n    readonly addCollectionIds?: readonly MediaCollectionId[];\n    readonly removeCollectionIds?: readonly MediaCollectionId[];\n}',
+  },
+  {
+    name: 'MediaBrowseRequest',
+    declaration: 'export interface MediaBrowseRequest {\n    readonly sourceId: MediaSourceId;\n    readonly relativePath?: string;\n    readonly query?: string;\n    readonly cursor?: string;\n    readonly limit?: number;\n}',
+  },
+  {
+    name: 'MediaBrowseResult',
+    declaration: 'export interface MediaBrowseResult {\n    readonly sourceId: MediaSourceId;\n    readonly relativePath: string;\n    readonly available: boolean;\n    readonly folders: readonly MediaFolderEntry[];\n    readonly items: readonly MediaAssetRecord[];\n    readonly nextCursor?: string;\n    readonly cursorExpired?: boolean;\n    readonly total: number;\n}',
+  },
+  {
+    name: 'MediaCollectionId',
+    declaration: 'export type MediaCollectionId = Branded<\'MediaCollectionId\'>;',
+  },
+  {
+    name: 'MediaCollectionRecord',
+    declaration: 'export interface MediaCollectionRecord {\n    readonly id: MediaCollectionId;\n    readonly name: string;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'MediaContentStreamTarget',
+    declaration: 'export interface MediaContentStreamTarget {\n    readonly mediaType: string;\n    readonly filename: string;\n    readonly version: string;\n    readonly hostPath?: string;\n    readonly readBytes?: (signal?: AbortSignal) => Promise<Uint8Array>;\n}',
+  },
+  {
+    name: 'MediaFolderEntry',
+    declaration: 'export interface MediaFolderEntry {\n    readonly name: string;\n    readonly relativePath: string;\n}',
+  },
+  {
+    name: 'MediaGetRequest',
+    declaration: 'export interface MediaGetRequest {\n    readonly sourceId: MediaSourceId;\n    readonly id: MediaAssetId;\n}',
+  },
+  {
+    name: 'MediaLibraryChangedEvent',
+    declaration: 'export interface MediaLibraryChangedEvent {\n    readonly revision: number;\n    readonly reason: \'upsert\' | \'update\' | \'remove\' | \'collection\' | \'backfill\' | \'sources\';\n}',
+  },
+  {
+    name: 'MediaLibraryCounts',
+    declaration: 'export interface MediaLibraryCounts {\n    readonly all: number;\n    readonly favorites: number;\n    readonly subjects: number;\n    readonly uploads: number;\n    readonly outputs: number;\n    readonly byCollection: Readonly<Record<string, number>>;\n}',
+  },
+  {
+    name: 'MediaLibrarySource',
+    declaration: 'export interface MediaLibrarySource {\n    info(): MediaSourceInfo;\n    list?(query: MediaListQuery): Promise<MediaListResult>;\n    browse?(request: MediaBrowseRequest): Promise<MediaBrowseResult>;\n    get(id: MediaAssetId): Promise<MediaAssetRecord | undefined>;\n    getWithContent?(id: MediaAssetId): Promise<MediaAssetWithContent | undefined>;\n    resolveContent?(id: MediaAssetId): Promise<MediaContentStreamTarget | undefined>;\n}',
+  },
+  {
+    name: 'MediaLibraryView',
+    declaration: 'export type MediaLibraryView = \'all\' | \'favorites\' | \'subjects\' | \'uploads\' | \'outputs\';',
+  },
+  {
+    name: 'MediaListQuery',
+    declaration: 'export interface MediaListQuery {\n    readonly sourceId?: MediaSourceId;\n    readonly view?: MediaLibraryView;\n    readonly kinds?: readonly MediaAssetKind[];\n    readonly roles?: readonly MediaAssetRole[];\n    readonly origins?: readonly MediaAssetOrigin[];\n    readonly collectionId?: MediaCollectionId;\n    readonly tag?: string;\n    readonly query?: string;\n    readonly sort?: MediaListSort;\n    readonly cursor?: string;\n    readonly limit?: number;\n}',
+  },
+  {
+    name: 'MediaListResult',
+    declaration: 'export interface MediaListResult {\n    readonly items: readonly (MediaAssetRecord & {\n        readonly posterScope?: string;\n    })[];\n    readonly nextCursor?: string;\n    readonly cursorExpired?: boolean;\n    readonly total: number;\n    readonly counts: MediaLibraryCounts;\n}',
+  },
+  {
+    name: 'MediaListSort',
+    declaration: 'export type MediaListSort = \'newest\' | \'oldest\' | \'name-asc\' | \'size-desc\';',
+  },
+  {
+    name: 'MediaRemoveRequest',
+    declaration: 'export interface MediaRemoveRequest {\n    readonly ids: readonly MediaAssetId[];\n}',
+  },
+  {
+    name: 'MediaRemoveResult',
+    declaration: 'export interface MediaRemoveResult {\n    readonly removed: number;\n}',
+  },
+  {
+    name: 'MediaSourceCapabilities',
+    declaration: 'export interface MediaSourceCapabilities {\n    readonly write: boolean;\n    readonly update: boolean;\n    readonly remove: boolean;\n    readonly organize: boolean;\n    readonly favorite: boolean;\n    readonly browseFolders: boolean;\n}',
+  },
+  {
+    name: 'MediaSourceId',
+    declaration: 'export type MediaSourceId = Branded<\'MediaSourceId\'>;',
+  },
+  {
+    name: 'MediaSourceInfo',
+    declaration: 'export interface MediaSourceInfo {\n    readonly id: MediaSourceId;\n    readonly label: string;\n    readonly scope: MediaSourceScope;\n    readonly defaultRole: MediaAssetRole;\n    readonly capabilities: MediaSourceCapabilities;\n    readonly available: boolean;\n}',
+  },
+  {
+    name: 'MediaSourceScope',
+    declaration: 'export type MediaSourceScope = \'tenant\' | \'shared-readonly\' | \'team\';',
+  },
+  {
+    name: 'MediaSyncResult',
+    declaration: 'export interface MediaSyncResult {\n    readonly indexed: number;\n    readonly scannedSessions: number;\n}',
+  },
+  {
+    name: 'MediaToggleFavoriteByKeyRequest',
+    declaration: 'export interface MediaToggleFavoriteByKeyRequest {\n    readonly contentKey: string;\n    readonly favorite?: boolean;\n}',
+  },
+  {
+    name: 'MediaToggleFavoriteByKeyResult',
+    declaration: 'export interface MediaToggleFavoriteByKeyResult {\n    readonly found: boolean;\n    readonly item?: MediaAssetRecord;\n}',
+  },
+  {
+    name: 'MediaUpdateRequest',
+    declaration: 'export interface MediaUpdateRequest {\n    readonly id: MediaAssetId;\n    readonly name?: string;\n    readonly role?: MediaAssetRole;\n    readonly favorite?: boolean;\n    readonly pinnedSubject?: boolean;\n    readonly tags?: readonly string[];\n    readonly collectionIds?: readonly MediaCollectionId[];\n    readonly note?: string;\n}',
+  },
+  {
     name: 'MediaUploadProvider',
     declaration: 'export interface MediaUploadProvider {\n    readonly id: string;\n    upload(request: MediaUploadRequest): Promise<UploadedMedia>;\n}',
   },
@@ -9422,6 +9790,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type OptionalSessionSeq = SessionSeq | null;',
   },
   {
+    name: 'OriginalFilesManifest',
+    declaration: 'export interface OriginalFilesManifest {\n    files: string[];\n    versions: Record<string, string>;\n}',
+  },
+  {
     name: 'OTelEventRecord',
     declaration: 'export interface OTelEventRecord {\n    eventName: string;\n    body: string;\n    timestamp: number;\n    severityNumber?: SeverityNumber;\n    attributes?: Record<string, OTelEventScalar | Record<string, OTelEventScalar>>;\n}',
   },
@@ -9670,6 +10042,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PreToolDecision = {\n    kind: \'allow\';\n} | {\n    kind: \'deny\';\n    reason: string;\n    info?: ToolErrorInfo;\n} | {\n    kind: \'cancel\';\n} | {\n    kind: \'ask\';\n    reason?: string;\n    displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n};',
   },
   {
+    name: 'PreviewFiles',
+    declaration: 'export class PreviewFiles {\n    constructor(private readonly cacheDir: string, private readonly maxBytes: number | (() => number));\n    async get(key: string, kind: \'webp\' | \'duration\' = \'webp\'): Promise<Buffer | undefined>;\n    async put(key: string, bytes: Buffer, kind: \'webp\' | \'duration\' = \'webp\'): Promise<void>;\n    drain(): Promise<void>;\n}',
+  },
+  {
     name: 'Principal',
     declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
   },
@@ -9688,6 +10064,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductMainBackend',
     declaration: 'export type ProductMainBackend = \'cloud\' | \'comfyui\';',
+  },
+  {
+    name: 'ProductPage',
+    declaration: 'export interface ProductPage {\n    items: {\n        relativePath: string;\n    }[];\n    total: number;\n    indexVersion: string;\n    nextCursor?: string;\n}',
   },
   {
     name: 'ProductParameterHistory',
@@ -9779,11 +10159,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineListBrowseRootValue',
-    declaration: 'export interface ProductPipelineListBrowseRootValue {\n    readonly entries: readonly ProductPipelineBrowseEntry[];\n}',
+    declaration: 'export interface ProductPipelineListBrowseRootValue {\n    readonly revalidate?: boolean;\n    readonly entries: readonly ProductPipelineBrowseEntry[];\n}',
   },
   {
     name: 'ProductPipelineListCandidatesRequest',
-    declaration: 'export interface ProductPipelineListCandidatesRequest {\n    readonly browseFolder?: string;\n}',
+    declaration: 'export interface ProductPipelineListCandidatesRequest {\n    readonly refresh?: boolean;\n    readonly browseFolder?: string;\n    readonly query?: string;\n    readonly limit?: number;\n    readonly cursor?: string;\n}',
   },
   {
     name: 'ProductPipelineListCandidatesResult',
@@ -9791,7 +10171,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineListCandidatesValue',
-    declaration: 'export interface ProductPipelineListCandidatesValue {\n    readonly browseFolders: readonly string[];\n    readonly browseRootLabels?: readonly string[];\n    readonly candidates: readonly ProductPipelineCandidate[];\n}',
+    declaration: 'export interface ProductPipelineListCandidatesValue {\n    readonly browseFolders: readonly string[];\n    readonly browseRootLabels?: readonly string[];\n    readonly candidates: readonly ProductPipelineCandidate[];\n    readonly total?: number;\n    readonly indexVersion?: string;\n    readonly nextCursor?: string;\n}',
   },
   {
     name: 'ProductPipelineListTemplatesRequest',
@@ -9799,7 +10179,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProductPipelineListTemplatesResult',
-    declaration: 'export type ProductPipelineListTemplatesResult = ProductPipelineSuccess<{\n    readonly templates: readonly ProductTemplateChoice[];\n}> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
+    declaration: 'export type ProductPipelineListTemplatesResult = ProductPipelineSuccess<{\n    readonly templates: readonly ProductTemplateChoice[];\n    readonly revalidate?: boolean;\n}> | ProductPipelineRejected<ProductPipelineInvalidRequest>;',
   },
   {
     name: 'ProductPipelineMainFailureCode',
@@ -9852,6 +10232,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProductPipelineUploadCapability',
     declaration: 'export interface ProductPipelineUploadCapability {\n    readonly folder: string;\n    readonly route: string;\n    readonly maxFileBytes: number;\n    readonly maxFiles: number;\n}',
+  },
+  {
+    name: 'ProductRequest',
+    declaration: 'export interface ProductRequest {\n    folders?: readonly string[];\n    query?: string;\n    limit: number;\n    cursor?: string;\n}',
   },
   {
     name: 'ProductTelemetryRecord',
@@ -10298,6 +10682,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SandboxPolicyRequest {\n    session?: Session;\n    mode?: SandboxMode;\n}',
   },
   {
+    name: 'SaveAssetResult',
+    declaration: 'export interface SaveAssetResult {\n    readonly item: MediaAssetRecord;\n    readonly deduplicated: boolean;\n}',
+  },
+  {
     name: 'SavedVideoInput',
     declaration: 'export type SavedVideoInput = {\n    readonly kind: \'references\';\n    readonly images: readonly ImageAttachmentRef[];\n} | {\n    readonly kind: \'frames\';\n    readonly firstFrame: ImageAttachmentRef;\n    readonly lastFrame: ImageAttachmentRef;\n} | {\n    readonly kind: \'video-reference\';\n    readonly images: readonly ImageAttachmentRef[];\n    readonly video: FileAttachmentRef;\n    readonly startSeconds: number;\n    readonly requireAudio: boolean;\n};',
   },
@@ -10308,6 +10696,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SaveFileStreamAttachment',
     declaration: 'export interface SaveFileStreamAttachment {\n    data: AsyncIterable<Uint8Array>;\n    signal?: AbortSignal;\n    name?: string;\n}',
+  },
+  {
+    name: 'SaveFromAttachmentRequest',
+    declaration: 'export interface SaveFromAttachmentRequest {\n    readonly storage: {\n        readonly kind: \'image-attachment\';\n        readonly ref: ImageAttachmentRef;\n    } | {\n        readonly kind: \'file-attachment\';\n        readonly ref: FileAttachmentRef;\n        readonly mediaType: string;\n    };\n    readonly name?: string;\n    readonly role?: MediaAssetRole;\n    readonly origin?: MediaAssetOrigin;\n    readonly favorite?: boolean;\n    readonly pinnedSubject?: boolean;\n    readonly tags?: readonly string[];\n    readonly collectionIds?: readonly MediaCollectionId[];\n    readonly note?: string;\n    readonly originMeta?: MediaAssetOriginMeta;\n}',
   },
   {
     name: 'SaveImageAttachment',

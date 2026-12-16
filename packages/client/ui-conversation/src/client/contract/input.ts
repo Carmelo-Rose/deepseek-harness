@@ -209,6 +209,12 @@ export interface SessionInput extends InputTarget {
    * @returns how many chips were removed.
    */
   removeReferences(match: (reference: { readonly source: string; readonly ref: string }) => boolean): number
+  /**
+   * Copy the current editor selection together with its draft revision.
+   * Pass the result to `insertReference` so a chip lands at the caret.
+   * @returns the revision-guarded selection.
+   */
+  captureInsertion(): TokenSpan
   /** Append ordered browser-owned attachment ids; busy admission phases refuse. */
   addAttachments(ids: readonly DraftAttachmentId[]): boolean
   /** Remove one browser-owned attachment id; busy admission phases refuse. @returns whether the id was removed. */

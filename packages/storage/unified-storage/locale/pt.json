@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Armazenamento unificado",
+    "description": "Consultas de catálogo SQLite autorizadas por locatário, coordenação de migrações e cache Redis limitado."
+  }
+}

@@ -18,20 +18,21 @@ type Load = (signal: AbortSignal) => Promise<PicksItemsReply>
 export function usePickData(load: Load, review: PickReviewStore): {
   reply: PicksItemsReply | undefined
   failed: boolean
+  refreshing: boolean
   retry: () => void
 } {
   const revision = review.useRevision()
   const [attempt, setAttempt] = useState(0)
-  const [state, setState] = useState<{ load: Load; reply?: PicksItemsReply; failed?: boolean }>()
+  const [state, setState] = useState<{ load: Load; revision: number; reply?: PicksItemsReply; failed?: boolean }>()
   useEffect(() => {
     const controller = new AbortController()
     load(controller.signal).then((reply) => {
       if (!controller.signal.aborted) {
         review.observePublication(reply.card.date, reply.latestPickId ?? reply.card.pickId)
-        setState({ load, reply })
+        setState({ load, revision, reply })
       }
     }, () => {
-      if (!controller.signal.aborted) setState({ load, failed: true })
+      if (!controller.signal.aborted) setState({ load, revision, failed: true })
     })
     return () => { controller.abort() }
   }, [load, revision, attempt, review])
@@ -39,6 +40,7 @@ export function usePickData(load: Load, review: PickReviewStore): {
   return {
     reply: current?.reply,
     failed: current?.failed === true,
+    refreshing: current?.revision !== revision,
     retry: () => { setState(undefined); setAttempt(value => value + 1) },
   }
 }

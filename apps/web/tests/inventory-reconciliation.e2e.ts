@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { strFromU8, unzipSync } from 'fflate'
-import { chromium, type Browser } from 'playwright'
+import { chromium, type Browser, type Page } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import {
@@ -22,6 +22,10 @@ const turnSnapshotDir = fileURLToPath(new URL('../../../snapshots/web/inventory-
 const turnSession = fileURLToPath(new URL('../../../snapshots/web/inventory-reconciliation-turn/session.v4.jsonl', import.meta.url))
 const turnExpectedChat = fileURLToPath(new URL('../../../snapshots/web/inventory-reconciliation-turn/ui.expected.md', import.meta.url))
 const commandSnapshotDir = fileURLToPath(new URL('../../../snapshots/web/inventory-reconciliation-command/', import.meta.url))
+
+async function chooseWorkbook(page: Page, path: string): Promise<void> {
+  await page.locator('[data-composer-seat] input[type="file"]').setInputFiles(path)
+}
 
 it('replays a saved reconciliation in the Chat timeline', async () => {
   const owned: { scaffold?: WebScaffold; browser?: Browser } = {}
@@ -83,14 +87,11 @@ it('replays a completed inventory command with its saved totals', async () => {
   await chinesePage.getByRole('treeitem').nth(1).click()
   const shortcuts = chinesePage.locator('[data-composer-shortcuts]')
   await shortcuts.getByRole('button', { name: '更多', exact: true }).click()
-  const [picker] = await Promise.all([
-    chinesePage.waitForEvent('filechooser'),
-    chinesePage.getByRole('menuitem', { name: '库存核对', exact: true }).click(),
-  ])
-  await picker.setFiles(fixture)
-  const chip = shortcuts.getByRole('button', { name: '库存核对', exact: true })
-  await chip.waitFor()
-  expect(await chip.innerText()).toBe('库存核对')
+  expect(await chinesePage.getByRole('menuitem', { name: '库存核对', exact: true }).count()).toBe(0)
+  await chinesePage.keyboard.press('Escape')
+  await chooseWorkbook(chinesePage, fixture)
+  expect(await shortcuts.getByRole('button', { name: '库存核对', exact: true }).count()).toBe(0)
+  await chinesePage.locator('[data-composer-seat]').getByText('inventory-reconciliation.xlsx', { exact: true }).waitFor()
 })
 
 it('records the workbook command and offers a download without starting a model turn', async () => {
@@ -117,10 +118,7 @@ it('records the workbook command and offers a download without starting a model 
   const scrollport = page.locator('[data-conversation-scroll]')
   const welcome = scrollport.locator('[data-conversation-hero]')
   await welcome.waitFor({ state: 'visible' })
-  await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
-  const pendingPicker = page.waitForEvent('filechooser')
-  await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
-  await (await pendingPicker).setFiles(fixture)
+  await chooseWorkbook(page, fixture)
   const composer = scrollport.locator('[data-composer-seat]')
   await composer.getByText('inventory-reconciliation.xlsx', { exact: true }).waitFor()
   const activities = scrollport.getByRole('region', { name: 'Inventory reconciliation' })
@@ -173,10 +171,7 @@ it('records the workbook command and offers a download without starting a model 
   expect(part('xl/sharedStrings.xml')).not.toContain('fixture-excluded')
   expect(uploads).toEqual([])
   await activity.locator(':scope[data-inventory-status="ready"]').waitFor()
-  await page.locator('[data-composer-shortcuts]').getByRole('button', { name: 'More', exact: true }).click()
-  const nextPicker = page.waitForEvent('filechooser')
-  await page.getByRole('menuitem', { name: 'Inventory reconciliation', exact: true }).click()
-  await (await nextPicker).setFiles(pricedFixture)
+  await chooseWorkbook(page, pricedFixture)
   expect(await activities.count()).toBe(1)
   await activity.getByText('The result is unavailable. Choose the workbook to run it again.', { exact: true }).waitFor()
   await composer.getByRole('button', { name: 'Send message', exact: true }).click()

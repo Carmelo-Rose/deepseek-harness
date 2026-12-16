@@ -5,10 +5,16 @@
  * @module @deepseek-ai/dsh-product-pipeline/download
  */
 
+import { createHash } from 'node:crypto'
 import { createReadStream, type Dirent } from 'node:fs'
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
+import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { Zip, ZipPassThrough } from 'fflate'
+import { encodePreviewWebp, matchesIfNoneMatch, PREVIEW_REVALIDATE, PREVIEW_THUMB_EDGE,
+  previewRenditionKey, type PreviewRenditionCache } from './preview-cache.ts'
+import type { PublishedSetIndex } from './published-sets.ts'
+
+export { PublishedSetIndex } from './published-sets.ts'
 
 /** Host route answering one product's deliverable ZIP. */
 export const PRODUCT_DOWNLOAD_PATH = '/api/product-pipeline/download'
@@ -155,11 +161,13 @@ export function streamProductDeliverablesZip(
  * Answer one authenticated ZIP request.
  * @param request - `GET|HEAD ?relativePath=` with the product path relative to `sourceRoot`.
  * @param resolve - maps that path to its published folder; throws for paths outside the configured roots.
+ * @param index - Optional tenant-owned output manifests.
  * @returns the ZIP, 400 for an illegal path, or 404 when nothing is published yet.
  */
 export async function handleProductDownloadHttp(
   request: Request,
   resolve: (relativePath: string) => { readonly detailFolder: string; readonly outputName: string },
+  index?: PublishedSetIndex,
 ): Promise<Response> {
   const relativePath = new URL(request.url).searchParams.get('relativePath') ?? ''
   let target
@@ -171,7 +179,12 @@ export async function handleProductDownloadHttp(
   }
   let files
   try {
-    files = await listProductDeliverables(target.detailFolder)
+    files = await (index?.list(target.detailFolder) ?? listProductDeliverables(target.detailFolder))
+    if (index) {
+      for (const file of files) {
+        if (!await listedRegularFile(target.detailFolder, file.absolute)) throw new Error('Invalid published file')
+      }
+    }
   } catch {
     // The read error names the Host output path; keep it on the Host.
     return new Response('product-pipeline: published set is unreadable', { status: 500 })
@@ -304,15 +317,19 @@ async function listedRegularFile(root: string, absolute: string): Promise<boolea
  * Answer an authenticated published-image preview request without changing product state.
  * @param request - `GET|HEAD ?relativePath=` lists image entries; `&file=` selects an exact listed entry.
  * @param resolve - validates the product path and returns its absolute published folder.
+ * @param index - Optional tenant-owned output manifests.
+ * @param cache - Shared thumbnail budget and full-resolution display validators.
  * @returns a JSON directory listing or image bytes; 400 for invalid paths, 404 for missing,
  * unlisted, non-raster, or escaping images, and 500 for unreadable output, without internal error paths.
  * A Windows drive letter, UNC path, and `\\?\` prefix for the same volume still return the image.
  * When `realpath` cannot resolve the volume, a listed regular file is returned only if no path
- * segment is a junction. All responses disable caching and sniffing; HEAD never returns a body.
+ * segment is a junction. Strip and display images require private revalidation. Direct file reads and unindexed listings disable caching.
  */
 export async function handleProductPreviewHttp(
   request: Request,
   resolve: (relativePath: string) => { readonly detailFolder: string },
+  index?: PublishedSetIndex,
+  cache?: PreviewRenditionCache,
 ): Promise<Response> {
   const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
   const respond = (body: BodyInit, status: number, mime = 'text/plain; charset=utf-8'): Response =>
@@ -332,17 +349,28 @@ export async function handleProductPreviewHttp(
     return respond('product-pipeline: invalid relativePath', 400)
   }
   const entry = params.get('file')
+  const thumb = params.get('thumb')
+  const display = params.get('display')
+  if (display !== null && (display !== '1' || entry === null || thumb !== null)) {
+    return respond('product-pipeline: invalid display request', 400)
+  }
+  if (thumb !== null && (thumb !== '1' || entry === null)) return respond('product-pipeline: invalid thumbnail', 400)
   if (entry !== null && (entry.includes('\\') || entry.includes(':') || entry.includes('\0')
     || entry.split('/').some(segment => segment === '' || segment === '.' || segment === '..'))) {
     return respond('product-pipeline: invalid image path', 400)
   }
   try {
-    const files = (await listProductDeliverables(target.detailFolder))
+    const files = (await (index?.list(target.detailFolder) ?? listProductDeliverables(target.detailFolder)))
       .filter(file => previewMime(file.entry) !== undefined)
     if (entry === null) {
       if (files.length === 0) return respond('product-pipeline: no published images', 404)
-      return respond(JSON.stringify({ directory: target.detailFolder, files: files.map(file => file.entry) }),
-        200, 'application/json; charset=utf-8')
+      const listing = JSON.stringify({ directory: target.detailFolder, files: files.map(file => file.entry) })
+      if (!index) return respond(listing, 200, 'application/json; charset=utf-8')
+      index.authorize(target.detailFolder)
+      const etag = '"' + createHash('sha256').update(listing).digest('hex') + '"'
+      const listingHeaders = { ...headers, 'content-type': 'application/json; charset=utf-8', 'cache-control': PREVIEW_REVALIDATE, etag }
+      if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) return new Response(null, { status: 304, headers: listingHeaders })
+      return new Response(request.method === 'HEAD' ? null : listing, { headers: listingHeaders })
     }
     const file = files.find(file => file.entry === entry)
     if (file === undefined) return respond('product-pipeline: image not found', 404)
@@ -362,8 +390,48 @@ export async function handleProductPreviewHttp(
         return respond('product-pipeline: image not found', 404)
       }
     }
+    if (thumb === '1' || display === '1') {
+      const handle = await open(canonical, 'r')
+      try {
+        const info = await handle.stat({ bigint: true })
+        if (!info.isFile()) return respond('product-pipeline: image not found', 404)
+        const identity = [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(':')
+        // Keep long detail sheets pixel-identical. Only the digest is retained for full images.
+        const strip = thumb === '1'
+        const key = previewRenditionKey(JSON.stringify(['output', canonical, identity]), strip ? 'thumb' : 'display')
+        const mime = strip ? 'image/webp' : previewMime(file.entry)
+        if (!mime) return respond('product-pipeline: image not found', 404)
+        const condition = request.headers.get('if-none-match')
+        const known = cache?.originalValidator(key)
+        const unchanged = known && matchesIfNoneMatch(condition, known.etag)
+        const cached = strip && !unchanged ? await cache?.get(key) : undefined
+        request.signal.throwIfAborted()
+        let bytes = cached
+        if (!unchanged && !bytes) {
+          const source = await handle.readFile({ signal: request.signal })
+          bytes = strip ? await encodePreviewWebp(source, PREVIEW_THUMB_EDGE, 75) : source
+        }
+        const current = await lstat(canonical, { bigint: true })
+        if (!current.isFile() || [current.dev, current.ino, current.size, current.mtimeNs, current.ctimeNs].join(':') !== identity
+          || !await listedRegularFile(target.detailFolder, file.absolute)) return respond('product-pipeline: image not found', 404)
+        index?.authorize(target.detailFolder)
+        request.signal.throwIfAborted()
+        const imageHeaders = { ...headers, 'content-type': mime, 'cache-control': PREVIEW_REVALIDATE, etag: known?.etag ?? '' }
+        if (!bytes) return new Response(null, { status: 304, headers: imageHeaders })
+        if (strip && !cached) await cache?.put(key, bytes)
+        request.signal.throwIfAborted()
+        index?.authorize(target.detailFolder)
+        imageHeaders.etag = '"' + createHash('sha256').update(bytes).digest('hex') + '"'
+        cache?.rememberOriginal(key, imageHeaders.etag, mime)
+        if (matchesIfNoneMatch(condition, imageHeaders.etag)) return new Response(null, { status: 304, headers: imageHeaders })
+        return new Response(request.method === 'HEAD' ? null : new Uint8Array(bytes), { headers: imageHeaders })
+      } finally {
+        await handle.close()
+      }
+    }
     // Read before returning headers so an unreadable file is a 500, not a truncated 200.
     const bytes = await readFile(canonical, { signal: request.signal })
+    index?.authorize(target.detailFolder)
     return respond(bytes, 200, previewMime(file.entry))
   } catch (error: unknown) {
     if (missingPath(error)) return respond('product-pipeline: image not found', 404)

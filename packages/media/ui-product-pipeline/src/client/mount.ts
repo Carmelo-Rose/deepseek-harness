@@ -121,9 +121,16 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   const remoteOf = (): TypertRemoteNamespace<'productPipeline'> =>
     ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
 
-  const fetchRemote = async (browseFolder?: string): Promise<ProductPipelineListCandidatesValue> => {
+  const fetchRemote = async (
+    browseFolder?: string, query?: string, cursor?: string, refresh = false,
+  ): Promise<ProductPipelineListCandidatesValue> => {
     const remoteProductPipeline = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
-    const response = await remoteProductPipeline.listCandidates(browseFolder === undefined ? {} : { browseFolder })
+    const response = await remoteProductPipeline.listCandidates({
+      ...(refresh ? { refresh: true } : {}),
+      ...(browseFolder === undefined ? {} : { browseFolder }),
+      ...(query === undefined || query === '' ? {} : { query }),
+      ...(cursor === undefined ? {} : { cursor }),
+    })
     if (!response.ok) {
       throw new Error(response.error.message)
     }
@@ -150,7 +157,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       if (!response.ok) throw new Error(response.error.message)
       if (!response.value.ok) throw new Error(response.value.error.message)
       const entries = response.value.value.entries
-      browseCached.set(key, entries)
+      if (!response.value.value.revalidate) browseCached.set(key, entries)
       return entries
     })()
     browseInflight.set(key, pending)
@@ -161,14 +168,25 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     }
   }
 
-  const listCandidates = async (force = false, browseFolder?: string): Promise<ProductPipelineListCandidatesValue> => {
-    const key = browseFolder ?? ''
+  const listCandidates = async (
+    force = false, browseFolder?: string, query?: string, cursor?: string,
+  ): Promise<ProductPipelineListCandidatesValue> => {
+    if (cursor !== undefined) return await fetchRemote(browseFolder, query, cursor)
+    const key = `${browseFolder ?? ''}\0${query ?? ''}`
     const previous = cached.get(key)
     if (!force && previous !== undefined) return previous
     const existing = inflight.get(key)
     if (existing !== undefined) return existing
-    const pending = fetchRemote(browseFolder).then((catalog) => {
-      cached.set(key, catalog)
+    const pending = fetchRemote(browseFolder, query, undefined, force).then((catalog) => {
+      if (catalog.indexVersion === undefined) {
+        cached.set(key, catalog)
+        if (query === undefined || query === '') cached.set(browseFolder ?? '', catalog)
+      } else {
+        // Public pages recheck current access on every request, even when the
+        // directory version and the visible rows have not changed.
+        cached.delete(key)
+        if (query === undefined || query === '') cached.delete(browseFolder ?? '')
+      }
       return catalog
     })
     inflight.set(key, pending)
@@ -209,8 +227,9 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
         const response = await remote.listTemplates({})
         if (!response.ok) throw new Error(response.error.message)
         if (!response.value.ok) throw new Error(response.value.error.message)
-        templates = response.value.value.templates
-        return templates
+        const result = response.value.value
+        if (!result.revalidate) templates = result.templates
+        return result.templates
       })()
       templatePending = pending
       try {
@@ -221,7 +240,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     },
     listCandidates,
     listBrowseRoot,
-    getCachedCandidates: (browseFolder?: string) => cached.get(browseFolder ?? '') ?? null,
+    getCachedCandidates: (browseFolder?: string) => cached.get(`${browseFolder ?? ''}\0`) ?? cached.get(browseFolder ?? '') ?? null,
     capabilities: () => {
       capabilities ??= Promise.resolve().then(() => remoteOf().capabilities({})).then((response) => {
         if (!response.ok) throw new Error(response.error.message)
@@ -417,9 +436,8 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     order: 40,
     locale: NS,
     // Menus that do not mount this entry (overflow, and the focused chip's
-    // tool switch) read the label and the idle chip's status capsule from here.
+    // tool switch) read the label from here.
     label: () => t('chip.label'),
-    tag: () => t('chip.beta'),
     store,
     inject: (sessionId: SessionId) => ({
       ...listing,

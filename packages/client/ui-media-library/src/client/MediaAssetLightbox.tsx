@@ -27,7 +27,7 @@ import type {
   MediaAssetRole,
 } from '@deepseek-ai/dsh-media-library/types'
 import { formatMediaDuration } from './AssetCard.tsx'
-import type { MediaLibraryMessageKey } from './locales/index.ts'
+import type { MediaLibraryMessageKey } from './locales.ts'
 import css from './MediaLibrary.module.css'
 import {
   computeLightboxMediaRect,

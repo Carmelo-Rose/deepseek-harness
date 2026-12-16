@@ -1,0 +1,15 @@
+# Apply to the standard JSON profile after business overlays. Only these two
+# legacy units get a journal. The other domains retain the original backend.
+- insert:
+    - id: unified-storage
+      name: '@deepseek-ai/dsh-unified-storage'
+      inject: [storage.backend.json]
+      config:
+        role: tenant
+- id: storage-domain
+  inject: [unifiedStorage]
+  config:
+    backend: json
+    routes:
+      media_library: unified-legacy
+      product_jobs: unified-legacy

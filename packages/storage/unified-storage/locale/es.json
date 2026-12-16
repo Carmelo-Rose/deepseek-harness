@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Almacenamiento unificado",
+    "description": "Consultas de catálogo SQLite autorizadas por inquilino, coordinación de migraciones y caché Redis acotada."
+  }
+}
