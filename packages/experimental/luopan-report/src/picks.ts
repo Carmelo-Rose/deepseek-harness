@@ -83,8 +83,8 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, r
     const report = await existingSession(ctx, brandString<SessionId>(`luopan-${lane}-${date}`))
     const received = new Set(luopanReportsOf(ctx, report).map(ref => ref.batchId))
     for (const batchId of batchIds) {
-      const provenance = pickReportScope(picksDatabase(), batchId)
-      if (provenance?.lane !== lane || !provenance.reports.every(id => received.has(id))) {
+      const scope = pickReportScope(picksDatabase(), batchId)
+      if (scope?.lane !== lane || !scope.reports.every(id => received.has(id))) {
         throw new DeliveryError(403, 'recommendation outside received reports')
       }
     }

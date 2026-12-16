@@ -211,7 +211,7 @@ export function getPickBatch(db: DatabaseSync, batchId: string): PickBatch | und
   return row === undefined ? undefined : readBatch(row)
 }
 
-/** Resolve the immutable report provenance of an algorithm batch, including withdrawals. */
+/** Resolve the lane and source report ids of an algorithm batch, including withdrawals. */
 export function pickReportScope(db: DatabaseSync, batchId: string) {
   if (!hasTable(db, 'pick_report_scope')) return undefined
   const row = db.prepare('SELECT lane, reports_json FROM pick_report_scope WHERE batch_id = ?').get(batchId)

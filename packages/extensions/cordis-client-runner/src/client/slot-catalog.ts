@@ -3047,6 +3047,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-media-library MediaLibraryPanel',
       'client-ui-plugin-manager PluginManagerPage',
       'client-ui-schedule TaskManagerPage',
+      'experimental-ui-luopan-report PicksBoard',
       'video-remake RemakeStudioPanel',
     ],
     replaceRisk: 'shadows-shipped-ui',
