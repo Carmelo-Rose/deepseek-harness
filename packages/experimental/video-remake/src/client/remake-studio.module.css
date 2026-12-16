@@ -13,8 +13,6 @@
   --studio-ink: var(--dsw-alias-button-primary-fill);
   --studio-ink-fg: var(--dsw-alias-label-primary-foreground);
   --studio-hover: var(--dsw-alias-interactive-bg-hover);
-  --studio-success: var(--dsw-alias-state-success-primary);
-  --studio-success-soft: color-mix(in srgb, var(--studio-success) 12%, transparent);
   --studio-error: var(--dsw-alias-state-error-primary);
   --studio-error-soft: color-mix(in srgb, var(--studio-error) 11%, transparent);
   --studio-tab-pill: var(--dsw-alias-bg-layer-1);
@@ -383,24 +381,9 @@
 
 .trackHeader {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.trackTitleGroup {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.trackIndex {
-  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, monospace);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  color: var(--studio-text-3);
 }
 
 .trackTitle {
@@ -409,19 +392,6 @@
   font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--studio-text);
-}
-
-.quietPill {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--studio-surface);
-  color: var(--studio-text-2);
-  font-size: 11px;
-  font-weight: 500;
 }
 
 .trackMoreBtn {
@@ -581,8 +551,9 @@
 
 .wallVideoPill {
   position: absolute;
-  top: 10px;
+  bottom: 10px;
   left: 10px;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -597,12 +568,23 @@
   font-size: 10.5px;
   font-weight: 500;
   pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+@media (hover: hover) {
+  .wallCard:hover .wallVideoPill,
+  .wallCard:focus-within .wallVideoPill {
+    opacity: 0;
+  }
 }
 
 .wallRoleBadge {
   position: absolute;
   top: 10px;
-  right: 10px;
+  left: 10px;
+  max-width: calc(100% - 54px);
+  overflow: hidden;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -617,6 +599,16 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
   pointer-events: none;
   z-index: 2;
+}
+
+.wallRoleBadge svg {
+  flex: none;
+}
+
+.wallRoleBadge span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wallHoverFooter {
@@ -675,7 +667,7 @@
 .wallStarBtn {
   position: absolute;
   top: 10px;
-  left: 10px;
+  right: 10px;
   width: 26px;
   height: 26px;
   padding: 0;
@@ -694,25 +686,25 @@
   z-index: 3;
 }
 
-.wallCardVideo .wallStarBtn {
-  top: 10px;
-  left: auto;
-  right: 10px;
-}
-
-.wallCardVideo.wallCardSelected .wallStarBtn {
-  top: 38px;
+.wallCard:focus-within .wallStarBtn,
+.wallStarBtnStarred {
+  opacity: 1;
 }
 
 @media (hover: hover) {
-  .wallCard:hover .wallStarBtn,
-  .wallCard:focus-within .wallStarBtn,
-  .wallStarBtnStarred {
+  .wallCard:hover .wallStarBtn {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .wallStarBtn {
     opacity: 1;
   }
 }
 
 .wallStarBtnStarred {
+  background: color-mix(in srgb, var(--dsw-alias-bg-mask-photo) 68%, transparent);
   color: var(--dsw-alias-state-warn-primary);
 }
 
@@ -922,7 +914,7 @@
 
 .slimNoteInput {
   flex: 0 1 auto;
-  width: 124px;
+  width: 168px;
   min-width: 96px;
   height: 32px;
   padding: 0 10px;
@@ -945,7 +937,7 @@
 
 .slimNoteInput:focus,
 .slimNoteInput[data-filled='true'] {
-  width: min(268px, 32vw);
+  width: min(280px, 34vw);
   background: var(--studio-hover);
 }
 
@@ -958,14 +950,8 @@
   color: var(--studio-text-3);
 }
 
-.slimMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
 .clearSlotsBtn {
+  flex: none;
   border: 0;
   border-radius: 999px;
   corner-shape: round;
@@ -985,35 +971,6 @@
     color: var(--studio-text);
     background: var(--studio-hover);
   }
-}
-
-.readinessPill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--studio-text-2);
-  white-space: nowrap;
-}
-
-.readinessDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--studio-text-3);
-  flex: none;
-  transition: background-color 160ms ease, box-shadow 160ms ease;
-}
-
-.readinessPillReady {
-  color: var(--studio-success);
-}
-
-.readinessPillReady .readinessDot {
-  background: var(--studio-success);
-  box-shadow: 0 0 0 3px var(--studio-success-soft);
 }
 
 .primaryCta {
@@ -1253,6 +1210,8 @@
   .wallMedia video,
   .wallScrim,
   .wallHoverFooter,
+  .wallVideoPill,
+  .wallStarBtn,
   .slimSlot,
   .pendingDot,
   .primaryCta {
