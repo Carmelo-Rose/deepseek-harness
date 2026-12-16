@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+Open **More actions → Choose colors** beside the close button to select a primary photograph or override individual images. Multi-color displays and SKUs keep their automatic choices unless individually changed. Done returns to settings. Fill the composer to review the request before sending. In the result preview, **Redo in another color** submits only the displayed image after confirmation.
+
 Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details.
 
 Existing logo-removal batches still show a result card that names incomplete images and the export path, with a ZIP download for finished images. The composer no longer offers a batch logo-removal chip; new logo removal starts from image generation.

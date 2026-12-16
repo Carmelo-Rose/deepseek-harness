@@ -7,6 +7,7 @@ import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { ExternalJobProvider, JobEvent, JobEventListener, JobOutcome, JobSpec, JobView } from '@deepseek-ai/dsh-jobs'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ProductPipelineJobId, ProductPipelineJobSettledEventData } from './types.ts'
+import { productColorsSchema } from './colors.ts'
 import { productParametersSchema } from './parameter-history.ts'
 import { cloudMainCheckpointSchema, cloudMainClassificationSchema } from './cloud-main.ts'
 import { comfyCheckpointSchema } from './comfyui.ts'
@@ -19,6 +20,8 @@ export { ProductJobStateFailure } from './job-state-error.ts'
 const requestSchema = z.object({
   relativePath: z.string(), workflowId: z.string(), mainBackend: z.enum(['cloud', 'comfyui']),
   range: z.enum(['main', 'sku', 'main-sku', 'images', 'all']).optional(),
+  colors: productColorsSchema.optional(), onlySku: z.number().int().positive().optional(),
+  redoFile: z.string().optional(), redoHash: z.string().regex(/^[a-f0-9]{64}$/u).optional(),
   parameters: productParametersSchema.optional(), onlyMain: z.array(z.string()).readonly().optional(),
   retryMain: z.boolean().optional(), onlySlots: z.array(z.string()).readonly().optional(),
 }).strict()
@@ -38,6 +41,7 @@ const cloudConfigSchema = z.object({
 }).strict()
 
 const settledSchema = z.object({
+  hasColors: z.boolean().optional(),
   jobId: z.string().transform(value => value as ProductPipelineJobId), relativePath: z.string(),
   overall: z.enum(['succeeded', 'partial-success', 'failed', 'cancelled']), mainBackend: z.enum(['cloud', 'comfyui']),
   branches: z.array(z.object({ branch: z.enum(['main', 'sku', 'images']),
@@ -574,6 +578,7 @@ export class ProductJobs implements ExternalJobProvider {
       outcome: { status: 'killed', detail: 'session-archived', result: record.request.relativePath + ' 会话已归档，商品任务已取消，已完成成品保留。' },
       settled: {
         jobId: String(record.id) as ProductPipelineJobId, relativePath: record.request.relativePath,
+        ...(record.request.colors ? { hasColors: true } : {}),
         overall: 'cancelled', mainBackend: record.request.mainBackend,
         branches: (['main', 'sku', 'images'] as const).map(branch => ({ branch,
           status: selected(branch) ? 'failed' : 'not-selected', failedSources: [] })),
@@ -594,6 +599,7 @@ export class ProductJobs implements ExternalJobProvider {
         detail: status === 'killed' ? reason ?? 'cancelled-before-submission' : 'admission-interrupted', result: message,
         settled: {
           jobId: String(current.id) as ProductPipelineJobId, relativePath: current.request.relativePath,
+          ...(current.request.colors ? { hasColors: true } : {}),
           overall: status === 'killed' ? 'cancelled' : 'failed', mainBackend: current.request.mainBackend,
           branches: (['main', 'sku', 'images'] as const).map(branch => ({ branch, status: 'not-selected', failedSources: [] })),
           publishedFiles: [], error: status === 'killed' ? null : 'admission-interrupted',

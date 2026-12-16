@@ -29,3 +29,40 @@
 .hint { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .actions .hint { margin: 0; }
+
+.redo {
+  position: absolute;
+  top: calc(var(--dsh-frame-chrome-top, 0px) + 20px);
+  right: 64px;
+  z-index: 2;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+}
+
+.redo > button {
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 50%;
+  background: var(--dsw-specific-input-major);
+  color: inherit;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+}
+
+.choices {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  padding: 12px;
+  min-width: max-content;
+  max-width: min(420px, 72vw);
+  border-radius: 12px;
+  background: var(--dsw-specific-menu);
+  box-shadow: var(--dsw-elevation-prominent);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+}
+
+.choices:has(strong) {
+  width: min(420px, 72vw);
+  min-width: 0;
+}

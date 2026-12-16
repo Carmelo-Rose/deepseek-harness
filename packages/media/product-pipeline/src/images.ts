@@ -116,6 +116,7 @@ export interface ImageSlotRecord {
   readonly qa: string
   readonly sha256: string
   readonly warning?: string
+  readonly colorId?: string
   readonly colorRank?: number
   readonly colorPresence?: number
 }
@@ -187,6 +188,8 @@ export async function runImagesBranch(input: {
   readonly parameters?: ProductParameters
   /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
   readonly onlySlots?: readonly string[]
+  readonly isolated?: boolean
+  readonly pageColors?: ReadonlyMap<string, { id: string; rank: number }>
   readonly completed?: readonly ImageSlotRecord[]
   readonly onRecord?: (record: ImageSlotRecord) => Promise<void>
   /** Resolve semantic ordering only for automatically detected detail crops; named x_ shots bypass it. */
@@ -206,7 +209,7 @@ export async function runImagesBranch(input: {
   const slotColorRank = new Map(distributed.map((slot, index) => [slot[0], allocation[index] ?? 0]))
   const completed = new Map(input.completed?.map(record => [record.slot, record]))
   for (const [id, design] of Object.entries(input.template.modelSlots)) {
-    if (design.identityFrom !== undefined && !completed.has(design.identityFrom)) completed.delete(id)
+    if (!input.isolated && design.identityFrom !== undefined && !completed.has(design.identityFrom)) completed.delete(id)
   }
   const modelSlots = paid.filter(slot => !completed.has(slot[0])
     && (input.onlySlots === undefined || input.onlySlots.includes(slot[0])))
@@ -220,11 +223,22 @@ export async function runImagesBranch(input: {
     }
     return item.skuForeground
   })
+  function layoutFor(id: string) {
+    const choice = input.pageColors?.get(id)
+    if (!choice) return { classification, tiledForegrounds, details: input.namedDetails }
+    const color = classification.colors[choice.rank]
+    const foreground = tiledForegrounds[choice.rank]
+    if (!color || !foreground) throw new Error('指定颜色素材不可用')
+    const details = classification.details.filter(item => deltaE(item.metric.lab, color.lab) < COLOR_PRESENCE_DELTA_E
+      && classification.colors.every(other => other === color || deltaE(item.metric.lab, other.lab) > deltaE(item.metric.lab, color.lab)))
+    return { classification: { ...classification, colors: [color], details }, tiledForegrounds: [foreground], details: [] }
+  }
   const detailStage = path.join(input.stagingRoot, 'images')
   const extension = detailImageExtension(input.template)
   await mkdir(detailStage, { recursive: true })
   const precomposed = new Set<string>()
   for (const slot of allSlots) {
+    if (input.isolated && !input.onlySlots?.includes(slot[0])) continue
     const tiled = input.template.detail?.tiledPages?.[slot[0]]
     const artwork = input.template.detail?.parameterPage?.artwork
     const areas = slot[3] === 'tiled' && tiled !== undefined ? [tiled.area]
@@ -233,8 +247,9 @@ export async function runImagesBranch(input: {
     if (areas === undefined || completed.has(slot[0])) continue
     signal.throwIfAborted()
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
-    await renderCompositedSlot(input.template, input.templateRoot, classification, input.namedDetails, slot,
-      output, tiledForegrounds, input.parameters, undefined)
+    const layout = layoutFor(slot[0])
+    await renderCompositedSlot(input.template, input.templateRoot, layout.classification, layout.details, slot,
+      output, layout.tiledForegrounds, input.parameters, undefined)
     if (input.template.detail?.outputFormat === 'png') {
       await assertFixedPixels(await readFile(path.join(input.templateRoot, `source-${slot[0]}.png`)), await readFile(output), areas, slot[0])
     }
@@ -242,6 +257,8 @@ export async function runImagesBranch(input: {
   }
   const records: ImageSlotRecord[] = [...completed.values()]
   const recordSuccess = async (record: ImageSlotRecord): Promise<void> => {
+    const choice = input.pageColors?.get(record.slot)
+    if (choice) record = { ...record, colorId: choice.id, colorRank: choice.rank }
     await input.onRecord?.(record)
     records.push(record)
   }
@@ -264,7 +281,7 @@ export async function runImagesBranch(input: {
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
       try {
-        const rank = slotColorRank.get(slot[0]) ?? 0
+        const rank = input.pageColors?.get(slot[0])?.rank ?? slotColorRank.get(slot[0]) ?? 0
         const color = classification.colors[rank]
         if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
         const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
@@ -319,7 +336,9 @@ export async function runImagesBranch(input: {
     slot.identityFrom === undefined ? [] : [slot.identityFrom]))
   await runWithConcurrency(modelSlots.filter(slot => identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
   await runWithConcurrency(modelSlots.filter(slot => !identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
-  const composited = input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
+  const composited = input.isolated
+    ? allSlots.filter(item => item[3] !== 'model' && input.onlySlots?.includes(item[0]) && !completed.has(item[0]))
+    : input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
     ? []
     : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   let orderedDetails: Promise<readonly string[]> | undefined
@@ -334,19 +353,21 @@ export async function runImagesBranch(input: {
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
       try {
-        if (slot[3] === 'detail' && input.namedDetails.length === 0 && classification.details.length > 0) {
+        const layout = layoutFor(slot[0])
+        const automatic = !input.pageColors?.has(slot[0])
+        if (automatic && slot[3] === 'detail' && input.namedDetails.length === 0 && classification.details.length > 0) {
           orderedDetails ??= input.orderAutomaticDetails?.()
         }
         if (!precomposed.has(slot[0])) await renderCompositedSlot(
           input.template,
           input.templateRoot,
-          classification,
-          input.namedDetails,
+          layout.classification,
+          layout.details,
           slot,
           output,
-          tiledForegrounds,
+          layout.tiledForegrounds,
           input.parameters,
-          slot[3] === 'detail' ? await orderedDetails : undefined,
+          automatic && slot[3] === 'detail' ? await orderedDetails : undefined,
         )
         await recordSuccess({
           slot: slot[0],

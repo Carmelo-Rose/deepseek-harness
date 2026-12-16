@@ -13,7 +13,7 @@ import z from '@deepseek-ai/schemastery'
 import type Schema from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-jobs'
 import type { ProductPipelineRange } from '@deepseek-ai/dsh-product-pipeline'
-import type { ProductParameters } from '@deepseek-ai/dsh-product-pipeline/types'
+import type { ProductParameters, ProductColors } from '@deepseek-ai/dsh-product-pipeline/types'
 import { DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID } from '@deepseek-ai/dsh-product-pipeline'
 import { backgroundJobToolOutputSchema, defineTool, TOOL_ABORTED } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -31,6 +31,8 @@ export const Config: Schema<Config> = z.object({})
 
 /** Arguments accepted by `product_set`. */
 export interface ProductSetArgs {
+  colors?: ProductColors
+  sourceJobId?: string
   /** Exact operator-confirmed facts; never infer missing fields from photos or history. */
   parameters?: ProductParameters
   /** Requested deliverables; omitted preserves legacy behavior. */
@@ -98,6 +100,19 @@ export function apply(ctx: Context, _config: Config): void {
       + 'job_output, do not sleep on the job, and do not set wait:true (the default wait is far '
       + 'shorter than a product-set).',
     parameters: {
+      colors: {
+        type: 'object', additionalProperties: false,
+        description: 'Copy the operator supplied colors object exactly, including every identifier. Never invent colors or translate source names. Omit for automatic selection.',
+        properties: {
+          version: { type: 'string', required: true },
+          primary: { type: 'string' },
+          overrides: { type: 'array', required: true, items: {
+            type: 'object', additionalProperties: false,
+            properties: { target: { type: 'string', required: true }, color: { type: 'string', required: true } },
+          } },
+        },
+      },
+      sourceJobId: { type: 'string', description: 'Copy sourceJobId from a failed main retry together with onlyMain to reuse its settings.' },
       range: {
         type: 'string',
         enum: ['main', 'sku', 'main-sku', 'images', 'all'],
@@ -180,6 +195,8 @@ export function apply(ctx: Context, _config: Config): void {
       const workflowId = typeof args.workflowId === 'string' && args.workflowId.trim() !== ''
         ? args.workflowId.trim() : DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID
       const started = await ctx.productPipeline.start({ sessionId: exec.agent.id, relativePath, workflowId,
+        ...(args.colors === undefined ? {} : { colors: args.colors }),
+        ...(args.sourceJobId === undefined ? {} : { sourceJobId: args.sourceJobId }),
         ...(args.parameters === undefined ? {} : { parameters: args.parameters }),
         ...(args.range === undefined ? {} : { range: args.range }),
         ...(args.mainBackend === undefined ? {} : { mainBackend: args.mainBackend }),

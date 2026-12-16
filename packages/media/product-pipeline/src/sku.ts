@@ -169,7 +169,10 @@ export async function restoreCompletedSku(
  * @returns staging file names `SKU1.png`….
  */
 export async function runSkuBranch(
-  classification: SkuVariantPlan,
+  classification: {
+    readonly groups: readonly Pick<SkuVariantPlan['groups'][number], 'rank' | 'representativeStem'>[]
+    readonly excludedDetails: SkuVariantPlan['excludedDetails']
+  },
   prepared: readonly PreparedArticleSource[],
   sources: readonly SourceImage[],
   stagingRoot: string,

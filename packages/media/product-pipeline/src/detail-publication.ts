@@ -13,7 +13,7 @@ import { AiWatermarkFailure, applyAiWatermark } from './ai-watermark.ts'
 import type { ImageSlotRecord } from './images.ts'
 import { ProductPipelineStateFailure } from './job-state-error.ts'
 import { ProductFontError } from './product-font.ts'
-import { atomicPublish } from './publish.ts'
+import { atomicPublish, publishNamedFiles } from './publish.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -31,9 +31,11 @@ async function hideOnWindows(target: string): Promise<void> {
 
 const recordSchema = z.object({
   slot: z.string().regex(/^\d{2}$/u), attempts: z.number(), qa: z.string(), sha256: z.string(),
-  warning: z.string().optional(), colorRank: z.number().optional(), colorPresence: z.number().optional(),
+  colorId: z.string().optional(), warning: z.string().optional(), colorRank: z.number().optional(), colorPresence: z.number().optional(),
 })
-const identitySchema = z.object({ workflowId: z.string(), fingerprint: z.string() })
+const identitySchema = z.object({
+  workflowId: z.string(), fingerprint: z.string(), records: z.array(recordSchema).optional(),
+})
 
 /**
  * Mark one recovery page. A font failure stops the set; any other failure is
@@ -90,6 +92,9 @@ export async function openDetailPublication(input: {
   readonly extension?: '.jpg' | '.png'
   readonly slots: readonly string[]
   readonly onlySlots?: readonly string[]
+  readonly pageColors?: Readonly<Record<string, string>>
+  /** Job-private recovery for a single published page. */
+  readonly isolatedRoot?: string
   /** Allow a first targeted review set without published metadata; omitted or false requires a matching published set. */
   readonly allowInitialPartial?: boolean
   /** Dependent page to person-source page; invalidate dependents when that source is lost. */
@@ -100,7 +105,7 @@ export async function openDetailPublication(input: {
   if (!/^[\w-]+$/u.test(workflowId) || path.basename(baseName) !== baseName || slots.some(slot => !/^\d{2}$/u.test(slot))) {
     throw new Error('product-pipeline: invalid recovery file name')
   }
-  const root = path.join(destination, '.dsh-images', workflowId)
+  const root = input.isolatedRoot ?? path.join(destination, '.dsh-images', workflowId)
   const identity = { workflowId, fingerprint }
   const stateFile = path.join(root, 'identity.json')
   const previous = await readOptional(stateFile)
@@ -110,7 +115,7 @@ export async function openDetailPublication(input: {
     throw new Error('product-pipeline: sources or template changed; generate a complete images set')
   }
   if (!samePending) {
-    // root is a child of the validated product folder and a validated template id.
+    // The caller owns an isolated job directory or a validated template directory.
     await rm(root, { recursive: true, force: true })
     await mkdir(path.join(root, 'images'), { recursive: true })
     if (onlySlots !== undefined) {
@@ -126,7 +131,10 @@ export async function openDetailPublication(input: {
           const file = `${baseName}_${slot}${extension}`
           const bytes = await readFile(path.join(destination, 'images', file))
           await writeFileAtomic(path.join(root, 'images', file), bytes, { mode: 0o644 })
-          const record: ImageSlotRecord = { slot, attempts: 0, qa: 'retained', sha256: createHash('sha256').update(bytes).digest('hex') }
+          const saved = source.records?.find(record => record.slot === slot)
+          const sha256 = createHash('sha256').update(bytes).digest('hex')
+          if (saved && saved.sha256 !== sha256) throw new Error('已发布详情页发生变化，请核对成品')
+          const record = saved ?? { slot, attempts: 0, qa: 'retained', sha256 }
           await writeFileAtomic(path.join(root, `${slot}.json`), JSON.stringify(record), { mode: 0o644 })
         }
       }
@@ -143,20 +151,25 @@ export async function openDetailPublication(input: {
     if (!parsed.success || parsed.data.slot !== slot) throw new Error(`product-pipeline: invalid recovery record ${slot}`)
     const bytes = await readOptional(path.join(root, 'images', `${baseName}_${slot}${extension}`))
     if (bytes !== undefined && createHash('sha256').update(bytes).digest('hex') === parsed.data.sha256) {
-      const { slot: id, attempts, qa, sha256, warning, colorRank, colorPresence } = parsed.data
+      const { slot: id, attempts, qa, sha256, warning, colorRank, colorPresence, colorId } = parsed.data
+      if ((!onlySlots || onlySlots.includes(slot)) && colorId !== input.pageColors?.[slot]) continue
       completed.push({ slot: id, attempts, qa, sha256,
+        ...(colorId ? { colorId } : {}),
         ...(warning === undefined ? {} : { warning }),
         ...(colorRank === undefined ? {} : { colorRank }),
         ...(colorPresence === undefined ? {} : { colorPresence }),
       })
     }
   }
-  for (const [dependent, source] of Object.entries(input.identitySources ?? {})) {
+  for (const [dependent, source] of Object.entries(input.isolatedRoot ? {} : input.identitySources ?? {})) {
     if (completed.some(record => record.slot === source)) continue
     const index = completed.findIndex(record => record.slot === dependent)
     if (index < 0) continue
     await rm(path.join(root, `${dependent}.json`), { force: true })
     completed.splice(index, 1)
+  }
+  if (input.isolatedRoot && slots.some(slot => !onlySlots?.includes(slot) && !completed.some(item => item.slot === slot))) {
+    throw new Error('保留页面不完整，请核对已发布成品')
   }
   return {
     root,
@@ -174,6 +187,7 @@ export async function openDetailPublication(input: {
       await rm(stage, { recursive: true, force: true })
       await mkdir(stage, { recursive: true })
       const failures: AiWatermarkFailure[] = []
+      const publishedRecords: ImageSlotRecord[] = []
       try {
         for (const slot of slots) {
           const file = `${baseName}_${slot}${extension}`
@@ -181,9 +195,14 @@ export async function openDetailPublication(input: {
           const bytes = await readFile(source)
           const publishedPath = path.join(destination, 'images', file)
           const existing = await readOptional(publishedPath)
+          if (input.isolatedRoot && !onlySlots?.includes(slot) && !existing?.equals(bytes)) {
+            throw new Error('成品已更新，停止替换以保留其他页面')
+          }
           // A retained page copied back from the published folder is already marked.
           const marked = existing !== undefined && existing.equals(bytes) ? bytes : await markedPage(file, bytes, failures)
           if (marked === undefined) continue
+          const record = records.find(item => item.slot === slot)
+          if (record) publishedRecords.push({ ...record, sha256: createHash('sha256').update(marked).digest('hex') })
           await writeFileAtomic(path.join(stage, file), marked, { mode: 0o644 })
         }
         if (failures.length > 0) {
@@ -192,8 +211,11 @@ export async function openDetailPublication(input: {
           if (first === undefined) throw new Error('product-pipeline: watermark failures were recorded without a page')
           throw new AiWatermarkFailure(failures.flatMap(failure => [...failure.fileNames]), first.cause)
         }
-        await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify(identity), { mode: 0o644 })
-        await atomicPublish(stage, path.join(destination, 'images'))
+        await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify({ ...identity, records: publishedRecords }), { mode: 0o644 })
+        if (input.isolatedRoot && onlySlots) {
+          const names = new Set([...onlySlots.map(id => baseName + '_' + id + extension), '.dsh-template.json'])
+          await publishNamedFiles(stage, path.join(destination, 'images'), names)
+        } else await atomicPublish(stage, path.join(destination, 'images'))
       } catch (error: unknown) {
         await rm(stage, { recursive: true, force: true })
         throw error

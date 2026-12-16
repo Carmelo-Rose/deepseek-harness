@@ -24,6 +24,7 @@ import css from './ProductPipelineChip.module.css'
 
 /** Browser-side candidate catalog with an in-memory cache for fast reopen. */
 export interface ProductPipelineCandidateListing {
+  readColors?: import('./ProductColors.tsx').ReadColors
   /** Read durable confirmations for one product or the selected brand folder. */
   parameterHistory: (request: ProductParameterHistoryRequest) => Promise<readonly ProductParameterHistory[]>
   /** Save a changed confirmation before filling the composer. */
@@ -103,7 +104,7 @@ type AllCandidatePageState =
 export function ProductPipelineChip({
   useStore, actions, inputActions, useInput, useToolFocus,
   listCandidates, listBrowseRoot, getCachedCandidates, listTemplates, listTemplateUsage,
-  parameterHistory, saveParameters, capabilities, uploadOriginals,
+  readColors, parameterHistory, saveParameters, capabilities, uploadOriginals,
   setFocus, registerReleaseHandler, registerActivation, recordUiAction = () => undefined, t,
 }: ProductPipelineChipProps) {
   const focusedId = useToolFocus(id => id)
@@ -116,6 +117,7 @@ export function ProductPipelineChip({
   const draft = useInput(state => state.draft)
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
 
+  const [confirmed, setConfirmed] = useState<ProductPipelineSelection>()
   const [panelOpen, setPanelOpen] = useState(false)
   const [releaseRequest, setReleaseRequest] = useState<ProductPipelineReleaseRequest | null>(null)
   const [parameterPageEnabled, setParameterPageEnabled] = useState<boolean | undefined>()
@@ -427,9 +429,11 @@ export function ProductPipelineChip({
         parts.push(t('prompt.parameters', { parameters: JSON.stringify(parameters) }))
       }
     }
+    if (selection.colors) parts.push(t('color.prompt', { value: JSON.stringify(selection.colors) }))
     const text = productSetUserMessage(relativePath, parts.join('\n'))
     // Confirming is the only place the store moves: everything the panel
     // showed before this point was pending.
+    setConfirmed(selection)
     actions.select(relativePath)
     actions.setRange(selection.range)
     actions.setTemplate(selection.workflowId)
@@ -504,6 +508,7 @@ export function ProductPipelineChip({
       {active && panelOpen && createPortal(
         <ProductPipelinePanel
           key={releaseRequest && releaseRequest.kind !== 'open' ? releaseRequest.templateId : undefined}
+          readColors={readColors}
           readParameterHistory={readParameterHistory}
           upload={hostCapabilities?.upload ?? null}
           onUpload={upload}
@@ -511,6 +516,8 @@ export function ProductPipelineChip({
           originalPreviewRoute={hostCapabilities?.originalPreviewRoute ?? null}
           recordUiAction={recordUiAction}
           selection={{
+            colors: confirmed && confirmed.relativePath === selectedPath && confirmed.range === range
+              && confirmed.workflowId === workflowId && !releaseRequest ? confirmed.colors : undefined,
             relativePath: selectedPath,
             range: releaseRequest?.kind === 'template' || releaseRequest?.kind === 'example' ? releaseRequest.range : range,
             workflowId: releaseRequest?.kind === 'template' || releaseRequest?.kind === 'example'

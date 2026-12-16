@@ -8,6 +8,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+Pass the optional `colors` object from the confirmed draft unchanged. Its `version` identifies the original files, `primary` selects a group and `overrides` maps individual targets to groups. Omission keeps automatic allocation. A failed main retry can supply `sourceJobId` and `onlyMain` to recover the original choices within the same Session.
+
 Generate product images as a persistent background task; a succeeded shared-directory run delivers its path on the result card without a completion notice, and other outcomes are collected once with `job_output`. The [product overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) mounts the tool, product kernel, and jobs consumer.
 
 ## Table of Contents

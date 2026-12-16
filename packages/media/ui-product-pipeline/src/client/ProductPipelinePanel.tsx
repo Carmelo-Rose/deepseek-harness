@@ -28,12 +28,15 @@ import type { ProductParameters, ProductParameterHistory, ProductParameterHistor
 import {
   OriginalWarmup, ProductOriginalLightbox, ProductOriginalThumbnail, useProductOriginalVisibility, type ProductOriginalGallery,
 } from './ProductOriginals.tsx'
+import { ColorEditor, type ReadColors } from './ProductColors.tsx'
+import type { ProductColors } from '@deepseek-ai/dsh-product-pipeline/types'
 import { ProductParametersForm, type ProductParametersDraft } from './ProductParametersForm.tsx'
 import { ProductUploadForm, type ProductUploadFormProps } from './ProductUploadForm.tsx'
 import css from './ProductPipelinePanel.module.css'
 
 /** The three choices the panel edits and the chip confirms as one. */
 export interface ProductPipelineSelection {
+  colors?: ProductColors | undefined
   /** Facts supplied only for a selected parameter-page template. */
   parameters?: ProductParameters
   /** False omits the page from this run while preserving the saved facts. */
@@ -176,6 +179,7 @@ function TemplateCard({ template, range, language, workflowId, saving, groupName
 
 /** Panel props: the confirmed selection, both catalogs, and the draft guard. */
 export interface ProductPipelinePanelProps {
+  readColors?: ReadColors | undefined
   /** Confirmed selection the panel opens on; pending edits never come from here. */
   selection: ProductPipelineSelection
   /** Product-code catalog, owned by the chip so it survives reopening. */
@@ -267,7 +271,7 @@ export function ProductPipelinePanel({
   onRequestCandidates, hasMoreCandidates, onLoadMoreCandidates, onListAllCandidates, hasMoreAllCandidates,
   onLoadMoreAllCandidates, templates, templateUses, templateUsesAggregated, templatesLoading, templatesError,
   draft, lastFilled, onConfirm, onDismiss, onRequestTemplates, onRefreshTemplates,
-  panelRef, anchorRef, t, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
+  panelRef, anchorRef, t, readColors, readParameterHistory, upload, onUpload, downloadRoute, originalPreviewRoute,
   releaseExample = false, recordUiAction = () => undefined,
 }: ProductPipelinePanelProps) {
   const groupName = useId()
@@ -281,6 +285,18 @@ export function ProductPipelinePanel({
   const [path, setPath] = useState(selection.relativePath)
   const [range, setRange] = useState(selection.range)
   const [workflowId, setWorkflowId] = useState(selection.workflowId)
+  const [menu, setMenu] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [colors, setColors] = useState(selection.colors)
+  const scope = JSON.stringify([path, range, workflowId])
+  const previousScope = useRef(scope)
+  useEffect(() => {
+    if (scope === previousScope.current) return
+    previousScope.current = scope
+    setColors(undefined)
+    setMenu(false)
+    if (!path) setEditing(false)
+  }, [scope, path])
   const [query, setQuery] = useState('')
   // Reopen inside the confirmed product's business folder: starting at the
   // brand list would leave that product outside the loaded codes, so the panel
@@ -530,6 +546,8 @@ export function ProductPipelinePanel({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || previewOpen || saving || uploadBusy) return
+      if (menu) { setMenu(false); return }
+      if (editing) { setEditing(false); return }
       if (replaceOpen) {
         setReplaceOpen(false)
         return
@@ -538,7 +556,7 @@ export function ProductPipelinePanel({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [onDismiss, previewOpen, replaceOpen, saving, uploadBusy])
+  }, [onDismiss, previewOpen, replaceOpen, saving, uploadBusy, menu, editing])
 
   // An outside press dismisses, and a preview opened on top of the panel is
   // not "outside": while the lightbox is up the guard steps aside so clicking
@@ -586,7 +604,7 @@ export function ProductPipelinePanel({
 
   const commit = (): void => {
     if (missing !== null) return
-    const selection: ProductPipelineSelection = { relativePath: path, range, workflowId,
+    const selection: ProductPipelineSelection = { relativePath: path, range, workflowId, colors,
       ...(parameterPage === undefined || parameterDraft === null ? {} : {
         parameters: normalizeProductParameters(parameterDraft.parameters),
         parameterPageEnabled: alwaysPresent || parameterDraft.enabled,
@@ -628,7 +646,7 @@ export function ProductPipelinePanel({
     const labelId = `${radioId}-label`
     return (
       <div key={relativePath} className={css.codeRow} data-selected={relativePath === path || undefined}
-        data-originals={originalPreviewRoute !== null || undefined}>
+        data-originals={editing || originalPreviewRoute !== null || undefined}>
         <input
           id={radioId}
           aria-labelledby={labelId}
@@ -891,13 +909,23 @@ export function ProductPipelinePanel({
       aria-label={t('panel.aria')}
       tabIndex={-1}
       onErrorCapture={(event) => {
-        if (!(event.target instanceof HTMLImageElement)) return
+        if (editing || !(event.target instanceof HTMLImageElement)) return
         setEnlarged(null)
         setPreviewFailed(true)
       }}
     >
       <div className={css.head}>
         <strong className={css.title}>{t('panel.title')}</strong>
+        {readColors && !editing && <div className={css.more} onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false)
+        }}>
+          <button type="button" className={css.iconButton} aria-label={t('color.more')}
+            aria-expanded={menu} disabled={saving || uploadBusy} onClick={() => { setMenu(!menu) }}>⋯</button>
+          {menu && <div className={css.moreMenu}>
+            <Button variant="ghost" size="sm" disabled={!path || (needsTemplate && !chosen)}
+              onClick={() => { setMenu(false); setReplaceOpen(false); setEditing(true) }}>{t('color.title')}</Button>
+          </div>}
+        </div>}
         <button
           type="button"
           className={css.iconButton}
@@ -908,7 +936,7 @@ export function ProductPipelinePanel({
           <IconCloseOutlineRegular size={14} />
         </button>
       </div>
-      <div className={css.body} data-originals={originalPreviewRoute !== null || undefined}>
+      <div className={css.body} data-originals={editing || originalPreviewRoute !== null || undefined}>
         <section className={`${css.section} ${css.codePane}`}>
           <div className={css.sectionHead}>
             <span className={css.browseHeading}>
@@ -992,7 +1020,10 @@ export function ProductPipelinePanel({
             {codeRows}
           </div>
         </section>
-        <div className={css.configPane}>
+        {editing && readColors && path && <ColorEditor key={scope} read={readColors} t={t} path={path}
+          template={needsTemplate ? chosen : undefined} range={range} initial={scope === previousScope.current ? colors : undefined}
+          close={() => { setEditing(false) }} save={value => { setColors(value); setEditing(false); setView('settings') }} />}
+        <div className={css.configPane} hidden={editing}>
           <div className={css.configurationTabs}>
             <SegmentedControl id={`${groupName}-view`} value={view} onChange={setView} disabled={saving}
               label={t('panel.views')} options={[
@@ -1096,7 +1127,7 @@ export function ProductPipelinePanel({
           </div>
         </div>
       </div>
-      <div className={css.footer}>
+      <div className={css.footer} hidden={editing}>
         {missing !== null ? (
           <span className={css.missing} role="status">{missing}</span>
         ) : (

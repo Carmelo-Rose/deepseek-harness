@@ -115,6 +115,7 @@ const standard = {
 
 /** Everything one bench may override; the rest comes from the fixtures above. */
 interface ChipOverrides {
+  readColors?: ProductPipelineChipProps['readColors']
   scope?: string
   focusedId?: string | null
   roster?: readonly ComposerTool[]
@@ -185,6 +186,7 @@ function renderChip(over: ChipOverrides = {}) {
     }, submit), [])
     const props = {
       ...standard,
+      ...(over.readColors ? { readColors: over.readColors } : {}),
       useStore: <T,>(selector: (value: ReturnType<typeof store.getSnapshot>) => T): T =>
         useSyncExternalStore(fn => store.subscribe(fn), () => selector(store.getSnapshot())),
       actions: store.actions,
@@ -2253,4 +2255,22 @@ describe('product-set generation settings', () => {
     expect(await screen.findByRole('link', { name: '下载 brand/456 的成品压缩包' })).toBeTruthy()
     expect(capabilities).toHaveBeenCalledTimes(2)
   })
+})
+
+it('loads photo groups only on request and keeps the pending color out of the composer until fill', async () => {
+  const readColors = vi.fn(async () => ({
+    version: 'photos', colors: [{ id: 'cream-group', name: 'cream', thumbnail: 'cream.jpg' }],
+    frames: [{ stem: 'front', thumbnail: 'front.jpg', angle: 'front' }], pages: [],
+  }))
+  const { setDraft, submit } = renderChip({ readColors, seed: { relativePath: '123', range: 'main-sku' } })
+  openPanel()
+  expect(readColors).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+  fireEvent.click(screen.getByRole('button', { name: '指定颜色' }))
+  fireEvent.click(await screen.findByText('cream'))
+  fireEvent.click(screen.getByRole('button', { name: '完成' }))
+  expect(setDraft).not.toHaveBeenCalled()
+  fireEvent.click(fill())
+  expect(setDraft).toHaveBeenCalledWith(expect.stringContaining('"primary":"cream-group"'))
+  expect(submit).not.toHaveBeenCalled()
 })

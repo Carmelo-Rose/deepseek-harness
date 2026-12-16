@@ -60,8 +60,8 @@ it('keeps an initial review page pending until every page has actually been gene
   const two = await save(resumed, '02')
   expect(await resumed.publish([...resumed.completed, two])).toBe(true)
   expect((await readdir(join(input.destination, 'images'))).sort()).toEqual(['.dsh-template.json', 'cap_01.jpg', 'cap_02.jpg'])
-  expect(JSON.parse(await readFile(join(input.destination, 'images', '.dsh-template.json'), 'utf8'))).toEqual({
-    workflowId: input.workflowId, fingerprint: input.fingerprint,
+  expect(JSON.parse(await readFile(join(input.destination, 'images', '.dsh-template.json'), 'utf8'))).toMatchObject({
+    workflowId: input.workflowId, fingerprint: input.fingerprint, records: [{ slot: '01' }, { slot: '02' }],
   })
   await expect(readFile(join(resumed.root, 'identity.json'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
@@ -217,4 +217,22 @@ it('recovers and publishes lossless managed pages by their PNG filenames', async
   await publication.save(second)
   expect(await publication.publish([record, second])).toBe(true)
   expect((await readdir(join(input.destination, 'images'))).sort()).toEqual(['.dsh-template.json', 'cap_01.png', 'cap_02.png'])
+})
+
+it('keeps an already marked page and its original colour and attempt count during a single-page redo', async () => {
+  const input = await setup()
+  const initial = await openDetailPublication(input)
+  const one = { ...await save(initial, '01'), colorId: 'cream', attempts: 2 }
+  await initial.publish([one, await save(initial, '02')])
+  const file = join(input.destination, 'images', 'cap_01.jpg')
+  const old = await readFile(file)
+  const retry = await openDetailPublication({ ...input, isolatedRoot: join(input.destination, 'private'),
+    onlySlots: ['02'], pageColors: { '02': 'black' }, identitySources: { '01': '02' } })
+  expect(retry.completed).toMatchObject([{ slot: '01', attempts: 2, colorId: 'cream' }])
+  expect(await retry.publish(retry.completed)).toBe(false)
+  expect(await readFile(file)).toEqual(old)
+  expect(await retry.publish([...retry.completed, { ...await save(retry, '02'), colorId: 'black' }])).toBe(true)
+  expect(await readFile(file)).toEqual(old)
+  const next = await openDetailPublication({ ...input, onlySlots: ['01'] })
+  expect(next.completed).toMatchObject([{ slot: '02', colorId: 'black' }])
 })

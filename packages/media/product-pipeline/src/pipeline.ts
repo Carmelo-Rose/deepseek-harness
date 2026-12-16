@@ -17,9 +17,10 @@ import type { ComfyClient } from './comfyui.ts'
 import type { CutoutClient } from './cutout.ts'
 import { runMainBranch } from './main.ts'
 import type { FailedMainFrame, MainRecord } from './main.ts'
-import { prepareFolder } from './prepare.ts'
+import { colorCatalog, colorVersion, frozenColorFrames } from './colors.ts'
+import { listSourceImages, type ProductPreparationCache, prepareFolder } from './prepare.ts'
 import type { PrepareResult } from './prepare.ts'
-import { runCloudMainBranch } from './cloud-main.ts'
+import { CLOUD_MAIN_IMAGE_VERSION, runCloudMainBranch } from './cloud-main.ts'
 import type { CloudMainRun } from './cloud-main.ts'
 import { AiWatermarkFailure } from './ai-watermark.ts'
 import { ProductFontError } from './product-font.ts'
@@ -67,6 +68,12 @@ export interface ProductPipelineResult {
 
 /** Inputs after Config URLs have been resolved into HTTP clients. */
 export interface ProductSetRun {
+  readonly colors?: import('./types.ts').ProductColors
+  readonly onlySku?: number
+  readonly redoFile?: string
+  readonly colorCache?: ProductPreparationCache
+  readonly colorTenant?: string
+  readonly resolveColorCutout?: () => CutoutClient
   readonly parameters?: ProductParameters
   readonly range?: ProductPipelineRange
   readonly sourceFolder: string
@@ -152,8 +159,8 @@ export async function runPipelineBranches(
 }
 
 /**
- * Start selected branches independently and publish each completed cloud main immediately.
- * Local preparation is shared lazily by local branches; its failure never blocks cloud mains.
+ * Automatic cloud mains publish individually without local preparation. Global colour runs
+ * share prepared frames and publish a complete angle set together when every frame succeeds.
  * @param run - resolved folder, clients, staging, and optional publish root.
  * @returns staging and publish records.
  */
@@ -175,16 +182,23 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     }
     let preparation: Promise<PrepareResult> | undefined
     const prepare = (): Promise<PrepareResult> => {
-      preparation ??= localClients().then(async ({ cutout }) => {
-        const prepared = await prepareFolder(
-          originalDir, path.join(run.stagingRoot, 'masters'), run.relativePath,
-          cutout, run.signal, run.perFolderCutouts, scheduler,
+      preparation ??= (async () => {
+        const root = path.join(run.stagingRoot, 'masters')
+        const create = async () => prepareFolder(
+          originalDir, root, run.relativePath,
+          run.resolveColorCutout?.() ?? (await localClients()).cutout, run.signal, run.perFolderCutouts, scheduler,
         )
+        if (run.colors && colorVersion(await listSourceImages(originalDir)) !== run.colors.version) {
+          throw new Error('原图已变化，请重新指定颜色')
+        }
+        const prepared = run.colors && run.colorCache
+          ? await run.colorCache.get(JSON.stringify([run.colorTenant, originalDir, run.colors.version]), root, create)
+          : await create()
         if (prepared.classification.colors.length === 0) {
           throw new Error('product-pipeline: no usable colourway; paid slots were not called')
         }
         return prepared
-      })
+      })()
       return preparation
     }
     const hasOnlySlots = run.onlySlots !== undefined && run.onlySlots.length > 0
@@ -195,6 +209,30 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     const runSku = run.range !== 'images' && run.range !== 'main' && !isTargetedRetry
     const runImages = run.paidSlotsEnabled && run.imageGeneration !== undefined && run.attachments !== undefined
       && run.range !== 'main-sku' && run.range !== 'main' && run.range !== 'sku' && (!isTargetedRetry || hasOnlySlots)
+    const choices = run.colors
+    const overrides = new Map(choices?.overrides.map(item => [item.target, item.color]))
+    const keys = [...overrides.keys()]
+    if (keys.some(key => (key.startsWith('main:') && !runMain) || (key.startsWith('images:') && !runImages)
+      || (key.startsWith('sku:') && !runSku))) throw new Error('指定颜色的图片不在本次生成范围内')
+    let catalog: Awaited<ReturnType<typeof colorCatalog>> | undefined
+    async function resolveColors() {
+      if (!choices) throw new Error('缺少配色信息')
+      const result = await colorCatalog(await prepare())
+      if (result.version !== choices.version) throw new Error('原图已变化，请重新指定颜色')
+      if (choices.primary) result.resolve(choices.primary)
+      for (const id of overrides.values()) result.resolve(id)
+      return result
+    }
+    if (choices && (runImages || runSku || run.mainBackend !== 'cloud')) catalog = await resolveColors()
+    const mainFrames = runMain && choices && (choices.primary || keys.some(key => key.startsWith('main:')))
+      ? await frozenColorFrames(run.stagingRoot, await listSourceImages(originalDir), choices.version,
+        async () => (catalog ?? await resolveColors()).plan(choices, run.onlyMain))
+      : undefined
+    if (mainFrames && !run.onlyMain?.length && [...overrides.keys()].some(key =>
+      key.startsWith('main:') && !mainFrames.some(frame => 'main:' + frame.target.stem === key))) {
+      throw new Error('主图位置已变化，请重新指定颜色')
+    }
+    const replaceMainSet = Boolean(choices?.primary && !isTargetedRetry)
     let recoveryRoot: string | undefined
 
     let mains: MainRecord[] = []
@@ -210,16 +248,19 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       branches.push({
         id: 'main',
         run: async () => {
-          if (run.mainBackend === 'cloud') {
+          const cloudFrames = run.mainBackend === 'cloud' ? mainFrames : mainFrames?.filter(frame => frame.color)
+          const localFrames = mainFrames?.filter(frame => !frame.color)
+          if (run.mainBackend === 'cloud' || cloudFrames?.length) {
             const cloudMain = run.cloudMain
             if (cloudMain === undefined) throw new Error('product-pipeline: cloud main dependencies are unavailable')
             let publicationTail = Promise.resolve()
             const main = await runCloudMainBranch({
-              ...cloudMain, originalDir, stagingRoot: run.stagingRoot,
-              onlyMain: run.onlyMain, signal: run.signal,
+              ...cloudMain, ...(cloudFrames ? { frames: cloudFrames } : {}), originalDir, stagingRoot: run.stagingRoot,
+              onlyMain: run.onlyMain, signal: run.signal, deferPublication: replaceMainSet,
+              includeUnbound: !choices?.primary && run.mainBackend === 'cloud',
               onRecord: async (record) => {
                 const publication = publicationTail.then(async () => {
-                  if (run.detailFolder !== undefined) {
+                  if (run.detailFolder !== undefined && !replaceMainSet) {
                     await run.assertSourceVersion?.()
                     try {
                       const outcome = await publishWatermarkedCopies(
@@ -251,28 +292,31 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             mains = main.records
             failedMain = main.failedMain
             mainWarnings = main.warnings
-            return
           }
-          const [prepared, clients] = await Promise.all([prepare(), localClients()])
-          const main = await runMainBranch(
-            prepared.prepared,
-            prepared.classification,
-            run.onlyMain,
-            run.stagingRoot,
-            clients.comfy,
-            run.workflowsDir,
-            run.shadowsDir,
-            clients.cutout,
-            run.relativePath,
-            run.signal,
-            run.perFolderCutouts,
-            scheduler,
-            run.angleVision,
-            run.anglePrototype,
-            clients.prototypeBank,
-          )
-          mains = [...main.records]
-          failedMain = [...main.failedMain]
+          if (run.mainBackend !== 'cloud' && (!localFrames || localFrames.length > 0)) {
+            const [prepared, clients] = await Promise.all([prepare(), localClients()])
+            const main = await runMainBranch(
+              prepared.prepared,
+              prepared.classification,
+              run.onlyMain,
+              run.stagingRoot,
+              clients.comfy,
+              run.workflowsDir,
+              run.shadowsDir,
+              clients.cutout,
+              run.relativePath,
+              run.signal,
+              run.perFolderCutouts,
+              scheduler,
+              run.angleVision,
+              run.anglePrototype,
+              clients.prototypeBank, localFrames,
+            )
+            mains.push(...main.records)
+            failedMain.push(...main.failedMain)
+          }
+          const pending = mains.filter(item => replaceMainSet || item.actualVersion !== CLOUD_MAIN_IMAGE_VERSION)
+          if (!pending.length) return
           const detailFolder = run.detailFolder
           if (detailFolder !== undefined && mains.length > 0) {
             await timeStage('publish.main', { folderKey: run.relativePath }, async () => {
@@ -280,8 +324,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               const outcome = await publishWatermarkedCopies(
                 path.join(run.stagingRoot, '主图'),
                 path.join(detailFolder, '主图'),
-                mains.map(item => item.fileName),
-                'merge',
+                pending.map(item => item.fileName),
+                replaceMainSet && !failedMain.length && pending.length === mainFrames?.length ? 'replace' : 'merge',
               )
               const reasons = new Map(outcome.failed.map(item => [item.fileName, item.reason]))
               for (const item of mains) {
@@ -290,8 +334,14 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
                 failedMain.push({ stem: item.stem, name: item.fileName, reason })
               }
               const publishedNames = new Set(outcome.published)
-              mains = mains.filter(item => publishedNames.has(item.fileName))
+              mains = mains.filter(item => !pending.includes(item) || publishedNames.has(item.fileName))
               if (outcome.published.length > 0) await run.onPublished?.('main', outcome.published)
+              const store = run.cloudMain?.checkpoint
+              if (replaceMainSet && store) for (const item of mains) {
+                if (item.actualVersion !== CLOUD_MAIN_IMAGE_VERSION) continue
+                const saved = await store.read(item.stem)
+                if (saved?.state === 'written') await store.save({ ...saved, state: 'published' })
+              }
             })
           }
         },
@@ -305,9 +355,19 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (recovered !== undefined) skus = recovered
           else {
             const [prepared, clients] = await Promise.all([prepare(), localClients()])
-            const variants = await resolveSkuVariantPlan(prepared.article, run.stagingRoot, run.resolveSkuVariants, run.signal)
+            const redoColor = run.onlySku ? overrides.get('sku:' + run.onlySku) : undefined
+            const variants = run.onlySku && catalog && redoColor
+              ? { groups: [{ rank: run.onlySku - 1, representativeStem: catalog.resolve(redoColor).representative.source.stem }],
+                excludedDetails: [] }
+              : await resolveSkuVariantPlan(prepared.article, run.stagingRoot, run.resolveSkuVariants, run.signal)
+            const groups = variants.groups.filter(group => !run.onlySku || group.rank + 1 === run.onlySku).map(group => {
+              const id = overrides.get('sku:' + (group.rank + 1))
+              return id && catalog ? { ...group, representativeStem: catalog.resolve(id).representative.source.stem } : group
+            })
+            if (!groups.length || [...overrides.keys()].some(key => key.startsWith('sku:')
+              && !groups.some(group => key === 'sku:' + (group.rank + 1)))) throw new Error('SKU 位置已变化，请重新选择')
             skus = await runSkuBranch(
-              variants,
+              { ...variants, groups },
               prepared.prepared,
               prepared.article,
               run.stagingRoot,
@@ -328,7 +388,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
                 path.join(run.stagingRoot, 'SKU'),
                 path.join(detailFolder, 'SKU'),
                 skus.map(item => item.fileName),
-                'replace',
+                run.onlySku ? 'merge' : 'replace',
               )
               const publishedNames = new Set(outcome.published)
               skus = skus.filter(item => publishedNames.has(item.fileName))
@@ -365,13 +425,24 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             }
           }
           const pages = activeTemplateSlots(template, run.parameters)
-          if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model')))) {
+          if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model' || run.redoFile !== undefined)))) {
             throw new Error('product-pipeline: retry contains an unsupported template page')
           }
+          const pageColors = new Map<string, { id: string; rank: number }>()
+          for (const [id, , , kind] of pages) {
+            if (kind === 'fixed' || kind === 'parameters') continue
+            const color = overrides.get('images:' + id) ?? (kind === 'model' || kind === 'detail' ? choices?.primary : undefined)
+            if (color && catalog) pageColors.set(id, { id: color, rank: catalog.resolve(color).group.rank })
+          }
+          if ([...overrides.keys()].some(key => key.startsWith('images:') && !pageColors.has(key.slice(7)))) {
+            throw new Error('所选页面不支持指定颜色')
+          }
+          if (run.redoFile && run.redoFile !== 'images/' + path.basename(run.sourceFolder) + '_'
+            + run.onlySlots?.[0] + detailImageExtension(template)) throw new Error('模板成品位置已变化')
           await run.onDetailsReady?.()
           const prepared = await prepare()
           // Replacing a person reference also replaces every portrait that used it.
-          const onlySlots = run.onlySlots === undefined ? undefined : [...new Set([
+          const onlySlots = run.redoFile ? run.onlySlots : run.onlySlots === undefined ? undefined : [...new Set([
             ...run.onlySlots,
             ...Object.entries(template.modelSlots).filter(([, slot]) =>
               slot.identityFrom !== undefined && run.onlySlots?.includes(slot.identityFrom)).map(([id]) => id),
@@ -387,6 +458,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               destination: run.detailFolder, workflowId: run.workflowId, fingerprint,
               baseName: path.basename(run.sourceFolder), slots: pages.map(slot => slot[0]),
               extension: detailImageExtension(template),
+              pageColors: Object.fromEntries([...pageColors].map(([slot, choice]) => [slot, choice.id])),
+              ...(run.redoFile ? { isolatedRoot: path.join(run.stagingRoot, 'redo') } : {}),
               allowInitialPartial: review !== undefined,
               identitySources: Object.fromEntries(Object.entries(template.modelSlots).flatMap(([id, slot]) =>
                 slot.identityFrom === undefined ? [] : [[id, slot.identityFrom]])),
@@ -394,6 +467,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             })
           recoveryRoot = publication?.root
           const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
+            pageColors, isolated: Boolean(run.redoFile),
             classification: prepared.classification,
             prepared: prepared.prepared,
             namedDetails: prepared.namedDetails,
@@ -434,6 +508,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             await run.assertSourceVersion?.()
             try {
               if (await publication.publish(slots)) {
+                if (run.redoFile) slots = slots.filter(item => onlySlots?.includes(item.slot))
                 recoveryRoot = undefined
                 await run.onPublished?.('images', slots.map(item => imageName(item.slot)))
               }
