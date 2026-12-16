@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/document/tool-invoice-tracking/README.md
 /:
-  en: 7401563b2f5c794a
-  zh: d0556b96bd6fcc3d
+  en: dfc59d332044635f
+  zh: 541017f0f57ec08b
 /deepseek-ai-dsh-tool-invoice-tracking:
   en: 59bada862df86dcd
   zh: 344af50f265b333c
 /deepseek-ai-dsh-tool-invoice-tracking/summary:
-  en: 300972ac62ccfb4d
-  zh: 733cb630018dc1a9
+  en: af6e6379f7c3bf07
+  zh: 4977a12c8274b7c1
 /deepseek-ai-dsh-tool-invoice-tracking/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-tool-invoice-tracking/use-this-package:
-  en: 4b1263bdfbce9f74
-  zh: c57ca5893782386f
+  en: ea374c3102a17833
+  zh: 6b981dcce1248881
 /deepseek-ai-dsh-tool-invoice-tracking/understand-the-implementation:
-  en: b32c6b4e5b944ab9
-  zh: 71a012cb037e8455
+  en: 8abd014f7bde2143
+  zh: 4d29deeb427c97b5
 /deepseek-ai-dsh-tool-invoice-tracking/further-exploration:
   en: 8e636e931d1a8e9f
   zh: 6a1660486cfc12f0
@@ -30,17 +30,17 @@
   en: e8c117800890a5c3
   zh: e8c117800890a5c3
 /deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice/what-the-model-sees:
-  en: f724c83829e74484
-  zh: 0bb133ec499ca7dc
+  en: 872cbcce141fc1bb
+  zh: bffed8fb4b5648f9
 /deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice/token-effect:
-  en: 6b3632d256d53201
-  zh: 80a71478992140ee
+  en: a0898880a178e755
+  zh: ad9bf0dcb38ec394
 /deepseek-ai-dsh-tool-invoice-tracking/model-experience/register-bank-receipt-register-supplier-invoice/kv-cache-effect:
   en: 033ce24710d90833
   zh: ea14b539eea3532f
 /deepseek-ai-dsh-tool-invoice-tracking/known-limitations-and-deferred-work:
-  en: 444aa527fa72a959
-  zh: c91957ab88b77efb
+  en: aefe7eeb3bb906a4
+  zh: 4d30f0f51688704f
 /deepseek-ai-dsh-tool-invoice-tracking/known-limitations-and-deferred-work/dev-note:
-  en: ea7e0e060bfaa051
-  zh: bd12b0673d68f827
+  en: 5da33744ed075acc
+  zh: 124a13c11f2ca5f7
