@@ -113,6 +113,11 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
   },
   {
+    file: 'experimental/ui-luopan-report/src/client/board.module.css',
+    selector: '.header',
+    markup: 'experimental/ui-luopan-report/src/client/PicksBoard.tsx',
+  },
+  {
     file: PLATFORM_OVERLAY,
     selector: '.header',
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',

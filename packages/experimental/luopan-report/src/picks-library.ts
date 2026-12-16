@@ -46,6 +46,7 @@ interface PickLibrary {
 
 /** Open on demand, and serialize first-writer selections with later removals and results.
  * @param ctx - tenant storage scope; closed on plugin disposal.
+ * @param lane - report lane that owns the library; omitted opens the legacy library that hides algorithm-origin picks.
  * @returns operations on the tenant's saved product snapshots.
  */
 export function pickLibrary(ctx: Context, lane?: 'main' | 'acc'): PickLibrary {

@@ -211,8 +211,16 @@ export function getPickBatch(db: DatabaseSync, batchId: string): PickBatch | und
   return row === undefined ? undefined : readBatch(row)
 }
 
-/** Resolve the lane and source report ids of an algorithm batch, including withdrawals. */
-export function pickReportScope(db: DatabaseSync, batchId: string) {
+/**
+ * Resolve the lane and source report ids of an algorithm batch, including withdrawals.
+ * @param db - open connection.
+ * @param batchId - batch digest.
+ * @returns the lane and report ids, or absence.
+ */
+export function pickReportScope(db: DatabaseSync, batchId: string): {
+  lane: 'main' | 'acc'
+  reports: string[]
+} | undefined {
   if (!hasTable(db, 'pick_report_scope')) return undefined
   const row = db.prepare('SELECT lane, reports_json FROM pick_report_scope WHERE batch_id = ?').get(batchId)
   if (!row) return undefined

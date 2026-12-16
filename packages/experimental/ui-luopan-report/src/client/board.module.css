@@ -387,8 +387,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .tile { transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease; }
-  .tile:hover { transform: translateY(-3px); }
   .photo img { transition: transform .36s cubic-bezier(.22, 1, .36, 1); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tile:hover { transform: translateY(-3px); }
 }
 @container (max-width: 1290px) {
   .grid { gap: 18px 14px; }

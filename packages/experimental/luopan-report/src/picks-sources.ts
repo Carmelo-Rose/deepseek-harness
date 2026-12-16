@@ -51,6 +51,7 @@ interface Observation {
  * @param date - Beijing business date, YYYY-MM-DD.
  * @param category - category of the board, e.g. 围巾 in video_acc_围巾.
  * @param tunables - scoring thresholds and the row cap.
+ * @param lane - report lane to score within; omitted scores every lane.
  * @returns selected rows, identities of their source batches, and whether the frozen rounds contain this board.
  */
 export function algorithmSelection(db: DatabaseSync, date: string, category: string, tunables: RecommendationTunables, lane?: string): {
