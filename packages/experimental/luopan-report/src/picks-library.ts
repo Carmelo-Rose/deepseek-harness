@@ -22,7 +22,12 @@ const pickItemSchema = z.object({
 
 /** Product evidence as it appeared when a tenant added the product. */
 const pickProductSchema = z.object({
-  key: text, firstPublishedAt: text, item: pickItemSchema, addedAt: text.exactOptional(), result: z.enum(PICK_RESULTS).exactOptional(), resultAt: text.exactOptional(),
+  key: text,
+  firstPublishedAt: text,
+  item: pickItemSchema,
+  addedAt: text.exactOptional(),
+  result: z.enum(PICK_RESULTS).exactOptional(),
+  resultAt: text.exactOptional(),
   sources: z.array(z.object({ sessionId: text, pickId: text, category: text, origin: z.enum(PICK_ORIGINS), item: pickItemSchema })),
 }) satisfies z.ZodType<PickProductView>
 

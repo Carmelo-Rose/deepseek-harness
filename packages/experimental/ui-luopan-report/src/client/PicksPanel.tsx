@@ -82,7 +82,7 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
       onRemove={saved ? () => { void writer.write(saved, 'remove') } : undefined}
       onSkip={() => { review.openSkip(key, row.key) }}
       onResult={async result => saved !== undefined && await writer.write(saved, { result })}
-      onAsk={() => { ask(prefill, sessionId, row, t, text => { setNote({ key: row.key, text }) }) }} />}
+      onAsk={() => { ask(prefill, sessionId, row, t, (text) => { setNote({ key: row.key, text }) }) }} />}
   </section>
 }
 

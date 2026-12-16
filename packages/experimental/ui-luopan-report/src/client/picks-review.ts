@@ -136,7 +136,9 @@ export function rowsFor(view: CardView, reply: PicksItemsReply, filters: Pick<Li
  * @param sessionId - session owning the current report.
  * @returns the visible index, falling back to the first row when there is no match.
  */
-export function selectedRowIndex(rows: readonly ReviewRow[], selected: RowKey | undefined, reply: PicksItemsReply, sessionId: string): number {
+export function selectedRowIndex(
+  rows: readonly ReviewRow[], selected: RowKey | undefined, reply: PicksItemsReply, sessionId: string,
+): number {
   const direct = rows.findIndex(row => row.key === selected)
   if (direct >= 0) return direct
   const sourceSeq = (product: PickProductView | undefined): number | undefined =>

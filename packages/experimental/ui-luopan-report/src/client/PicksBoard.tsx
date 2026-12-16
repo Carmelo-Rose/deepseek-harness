@@ -106,12 +106,14 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
           <div><h1>{t(sessionId.startsWith('luopan-picks-acc-') ? 'board.acc'
             : sessionId.startsWith('luopan-picks-main-') ? 'board.main'
               : algorithm ? 'picks.origin.algorithm' : 'picks.dailyTitle')}</h1>
-            <p>{t('picks.visibleCount', { count: visible.length })}{products?.some(p => p.ranking?.samples)
-              ? ' · ' + t('board.personal') : ''}</p>
+          <p>
+            {t('picks.visibleCount', { count: visible.length })}
+            {products?.some(p => p.ranking?.samples) ? ' · ' + t('board.personal') : ''}
+          </p>
           </div>
           <div className={css.sorts}>
             {tested > 0 && <label><input type="checkbox" checked={includeTested}
-              onChange={event => { setIncludeTested(event.target.checked) }} />{t('board.tested', { count: tested })}</label>}
+              onChange={(event) => { setIncludeTested(event.target.checked) }} />{t('board.tested', { count: tested })}</label>}
             <div role="group" aria-label={t('board.order')}>
               {(['score', 'new', 'rise'] as const).map(key => <button key={key} type="button"
                 aria-pressed={key === sort} onClick={() => { setSort(key) }}>{t(`board.sort.${key}`)}</button>)}
@@ -186,7 +188,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
               {entry.result ? t(RESULT_KEY[entry.result]) : t('board.pending')}
             </span>
             <button type="button" className={css.record} aria-expanded={overlay.edit === entry.key}
-              aria-disabled={busy} onClick={event => {
+              aria-disabled={busy} onClick={(event) => {
                 if (busy) return
                 editTrigger.current = event.currentTarget
                 if (overlay.edit === entry.key) list()
@@ -205,7 +207,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
             <button type="button" onClick={list}>{t('picks.library.cancel')}</button>
           </div>}
           {overlay.edit === entry.key && <ResultEditor entry={entry} disabled={busy} t={t}
-            onSave={async result => {
+            onSave={async (result) => {
               const trigger = editTrigger.current
               if (!await writer.write(entry, { result })) return
               setOverlay(active => active === overlay ? { kind: 'list' } : active)
@@ -224,7 +226,7 @@ function ResultEditor({ entry, disabled, t, onSave }: {
   onSave: (result: TestResult | null) => Promise<void>
 }) {
   const [draft, setDraft] = useState<TestResult | undefined>(entry.result)
-  return <form className={css.editor} onSubmit={event => {
+  return <form className={css.editor} onSubmit={(event) => {
     event.preventDefault()
     if (!disabled && draft !== undefined && draft !== entry.result) void onSave(draft)
   }}>
@@ -281,7 +283,12 @@ function ProductFacts({ item, t }: { item: PickItemView; t: T }) {
 }
 
 function SaveButton({ product, added, busy, t, onAdd, onList }: {
-  product: PickProductView; added: boolean; busy: boolean; t: T; onAdd: () => void; onList: () => void
+  product: PickProductView
+  added: boolean
+  busy: boolean
+  t: T
+  onAdd: () => void
+  onList: () => void
 }) {
   return <button type="button" className={css.add} data-added={added} disabled={busy && !added}
     title={added ? t('board.savedAction') : product.item.title} onClick={added ? onList : onAdd}>

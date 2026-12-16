@@ -1,5 +1,5 @@
 /** Daily formal recommendations, the complete source report and this tenant's saved test list. */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { PickItemView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
@@ -22,7 +22,7 @@ export interface PicksCardActions {
   sessionId: string
   loadPicks: (pickId: string, signal: AbortSignal) => Promise<PicksItemsReply>
   openPick: (pickId: string, seq: RowKey) => void
-  openBoard?: (pickId: string) => void
+  openBoard?: (pickId: string, automatic: boolean) => void
   useSelectedPick: (pickId: string) => RowKey | undefined
   review: PickReviewStore
   libraryApi?: LibraryApi
@@ -72,6 +72,12 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
   const activeKey = reply && selected !== undefined ? rows[selectedRowIndex(rows, selected, reply, sessionId)]?.key : undefined
   const saved = useMemo(() => new Set(reply?.saved?.map(product => product.key) ?? []), [reply])
   const archived = reply?.latestPickId !== undefined && reply.latestPickId !== pickId
+  const autoOpenedPickId = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (reply === undefined || archived || openBoard === undefined || autoOpenedPickId.current === pickId) return
+    autoOpenedPickId.current = pickId
+    openBoard(pickId, true)
+  }, [archived, openBoard, pickId, reply])
   const choices = useMemo(() => {
     const sources = (reply?.recommendations ?? []).flatMap(product => product.sources).filter(source => source.item.verdict === RECOMMENDED)
     return {
@@ -106,7 +112,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
           <h2 className={css.picksTitle}>{archived ? t('picks.originalNamed', { category, id: pickId }) : t('picks.dailyTitle')}</h2>
           <time className={css.pickDate} dateTime={date}>{date}</time>
           {openBoard && !archived && <button type="button" className={css.boardReturn}
-            onClick={() => { openBoard(pickId) }}>{t('board.open')}</button>}
+            onClick={() => { openBoard(pickId, false) }}>{t('board.open')}</button>}
           {archived && <button type="button" className={css.picksQuiet} onClick={() => { show('list') }}>{t('picks.collapse')}</button>}
         </header>
         {!archived && <div className={css.picksHeadActions} role="group" aria-label={t('picks.dailyTitle')}>

@@ -47,7 +47,9 @@ export function publishAlgorithmPicks(options: PublishAlgorithmOptions): ImportP
 }
 
 function freezeCategory(copy: DatabaseSync, options: PublishAlgorithmOptions, category: string, tunables: RecommendationTunables) {
-  const { rows, observed, sourceVersions, reportIds, reportLane } = algorithmSelection(copy, options.businessDate, category, tunables, options.lane)
+  const { rows, observed, sourceVersions, reportIds, reportLane } = algorithmSelection(
+    copy, options.businessDate, category, tunables, options.lane,
+  )
   if (reportLane !== 'main' && reportLane !== 'acc') return undefined
   if (rows.length === 0 && !observed) return undefined
   const sourceVersion = createHash('sha256').update(JSON.stringify(sourceVersions)).digest('hex')

@@ -162,7 +162,10 @@ export function apply(ctx: Context): void {
   const target = session === null || report === null ? undefined : parseReportAddress(`dsh-resource://luopan-report/${session}/${report}`)
   // Daily links open the board. Evidence links keep the original report and selected row.
   const pick = params.get('picks')
-  const picksTarget = session !== null && pick !== null && /^luopan-picks-(?:(?:main|acc)-)?\d{4}-\d{2}-\d{2}$/.test(session) && /^[1-9]\d{0,8}$/.test(pick)
+  const picksTarget = session !== null
+    && pick !== null
+    && /^luopan-picks-(?:(?:main|acc)-)?\d{4}-\d{2}-\d{2}$/.test(session)
+    && /^[1-9]\d{0,8}$/.test(pick)
     ? { sessionId: session, pickId: pick }
     : undefined
   const navigate = async (signal: AbortSignal): Promise<void> => {
