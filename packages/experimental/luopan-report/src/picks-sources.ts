@@ -53,19 +53,24 @@ interface Observation {
  * @param tunables - scoring thresholds and the row cap.
  * @returns selected rows, identities of their source batches, and whether the frozen rounds contain this board.
  */
-export function algorithmSelection(db: DatabaseSync, date: string, category: string, tunables: RecommendationTunables): {
+export function algorithmSelection(db: DatabaseSync, date: string, category: string, tunables: RecommendationTunables, lane?: string): {
+  reportIds: string[]
+  reportLane: string | undefined
   rows: PickRow[]
   sourceVersions: string[]
   observed: boolean
 } {
   const scored = new Map<string, Observation>()
   const sourceVersions: string[] = []
+  const reportIds: string[] = []
+  let reportLane: string | undefined
   let observed = false
   const hasTable = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?")
   const hasSnapshots = hasTable.get('products_snapshot') !== undefined
   const hasEvents = hasTable.get('ranking_event') !== undefined
   const matchesCategory = (scope: string) => scope.endsWith(`_${category}`)
   for (const batch of listPublishedReportBatches(db, date)) {
+    if (lane && batch.lane !== lane) continue
     const scopePrefix = batch.summary.scopePrefix
     if (!scopePrefix) continue
     const runIds = getReportBatchRunIds(db, batch.batchId)
@@ -76,6 +81,9 @@ export function algorithmSelection(db: DatabaseSync, date: string, category: str
       const scopes = Object.keys(countReportBatchEventsByScope(db, { batchId: batch.batchId, scopePrefix }))
       if (!scopes.some(matchesCategory)) continue
     }
+    if (reportLane && reportLane !== batch.lane) throw new Error('category belongs to multiple report lanes, specify a lane')
+    reportLane = batch.lane
+    reportIds.push(batch.batchId)
     observed ||= hasBoard
     sourceVersions.push(JSON.stringify([batch.batchId, batch.beijingTime, runIds]))
     const query = {
@@ -94,7 +102,7 @@ export function algorithmSelection(db: DatabaseSync, date: string, category: str
       || left.candidate.productId.localeCompare(right.candidate.productId))
     .slice(0, tunables.limit)
     .map((observation, index) => toAlgorithmItem(observation, date, index + 1))
-  return { rows, sourceVersions, observed }
+  return { rows, sourceVersions, observed, reportIds, reportLane }
 }
 
 const CLIMB_SIGNAL: Record<LuopanRecommendationCandidate['signal'], PickClimbSignal> = {
@@ -111,6 +119,10 @@ function toAlgorithmItem({ candidate, batchId }: Observation, date: string, seq:
     rankChange: ranks.join(' → '), filmable: '', sourceGrade: '', sourcePrice: '', sourceText: '', sourceLinks: [],
     multiple: '', peers: '', review: '', season: '', reason: `近轮榜单名次：${ranks.join(' → ')}`,
     dataDate: date, evidence: `${batchId} · ${candidate.scopeKey} · ${candidate.runId}`,
-    climb: { signal: CLIMB_SIGNAL[candidate.signal], rounds: candidate.consecutiveRounds, ranks },
+    climb: {
+      signal: CLIMB_SIGNAL[candidate.signal], rounds: candidate.consecutiveRounds, ranks,
+      baseScore: candidate.baseScore, observedAt: candidate.runId,
+      ...candidate.rankDelta === undefined ? {} : { rankDelta: candidate.rankDelta },
+    },
   }
 }
