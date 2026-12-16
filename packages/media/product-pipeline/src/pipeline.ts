@@ -355,17 +355,17 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (recovered !== undefined) skus = recovered
           else {
             const [prepared, clients] = await Promise.all([prepare(), localClients()])
-            const redoColor = run.onlySku ? overrides.get('sku:' + run.onlySku) : undefined
+            const redoColor = run.onlySku ? overrides.get(`sku:${run.onlySku}`) : undefined
             const variants = run.onlySku && catalog && redoColor
               ? { groups: [{ rank: run.onlySku - 1, representativeStem: catalog.resolve(redoColor).representative.source.stem }],
                 excludedDetails: [] }
               : await resolveSkuVariantPlan(prepared.article, run.stagingRoot, run.resolveSkuVariants, run.signal)
-            const groups = variants.groups.filter(group => !run.onlySku || group.rank + 1 === run.onlySku).map(group => {
-              const id = overrides.get('sku:' + (group.rank + 1))
+            const groups = variants.groups.filter(group => !run.onlySku || group.rank + 1 === run.onlySku).map((group) => {
+              const id = overrides.get(`sku:${group.rank + 1}`)
               return id && catalog ? { ...group, representativeStem: catalog.resolve(id).representative.source.stem } : group
             })
             if (!groups.length || [...overrides.keys()].some(key => key.startsWith('sku:')
-              && !groups.some(group => key === 'sku:' + (group.rank + 1)))) throw new Error('SKU 位置已变化，请重新选择')
+              && !groups.some(group => key === `sku:${group.rank + 1}`))) throw new Error('SKU 位置已变化，请重新选择')
             skus = await runSkuBranch(
               { ...variants, groups },
               prepared.prepared,
@@ -437,8 +437,8 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if ([...overrides.keys()].some(key => key.startsWith('images:') && !pageColors.has(key.slice(7)))) {
             throw new Error('所选页面不支持指定颜色')
           }
-          if (run.redoFile && run.redoFile !== 'images/' + path.basename(run.sourceFolder) + '_'
-            + run.onlySlots?.[0] + detailImageExtension(template)) throw new Error('模板成品位置已变化')
+          if (run.redoFile
+            && run.redoFile !== `images/${path.basename(run.sourceFolder)}_${run.onlySlots?.[0]}${detailImageExtension(template)}`) throw new Error('模板成品位置已变化')
           await run.onDetailsReady?.()
           const prepared = await prepare()
           // Replacing a person reference also replaces every portrait that used it.

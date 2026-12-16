@@ -89,7 +89,7 @@ export async function colorCatalog(prepared: PrepareResult) {
   if (prepared.warnings.length > 0) throw new Error('部分原图抠图失败，请重试后再指定颜色')
   const version = colorVersion([...prepared.article, ...prepared.namedDetails])
   const frames = prepared.prepared.filter(item => isFullArticleShot(item.metric))
-  const groups = prepared.classification.colors.map(group => {
+  const groups = prepared.classification.colors.map((group) => {
     const members = frames.filter(item => group.members.some(member => member.path === item.master))
     const representative = members.find(item => item.master === group.representative.path)
     if (!representative) throw new Error('颜色代表图不可用，请重新选择')

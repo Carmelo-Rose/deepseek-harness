@@ -51,7 +51,7 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
   useEffect(() => {
     let active = true
     setFailed(false)
-    void read({ relativePath: path, ...(workflowId ? { workflowId } : {}) }).then(value => {
+    void read({ relativePath: path, ...(workflowId ? { workflowId } : {}) }).then((value) => {
       if (active) setOptions(value)
     }, () => { if (active) setFailed(true) })
     return () => { active = false }
@@ -71,7 +71,7 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
         thumbnail: src.startsWith('api/product-pipeline/template-preview?') ? src + '&thumb=1' : src, multi: page.multi })
     }
     if (range !== 'main' && range !== 'images') options.colors.forEach((item, index) => {
-      rows.push({ target: 'sku:' + (index + 1), name: 'SKU ' + (index + 1), thumbnail: item.thumbnail, multi: true })
+      rows.push({ target: `sku:${index + 1}`, name: `SKU ${index + 1}`, thumbnail: item.thumbnail, multi: true })
     })
   }
   const selected = rows.flatMap(({ target }) => {
@@ -94,10 +94,10 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
       {options && <>
         <strong>{t('color.primary')}</strong>
         <Swatches t={t} options={options} value={primary} automatic={t('color.auto')}
-          choose={id => { setPrimary(id || undefined); setOpen('') }} />
+          choose={(id) => { setPrimary(id || undefined); setOpen('') }} />
         <p className={css.hint}>{t('color.help')}</p>
         <strong>{t('color.single')}</strong>
-        {rows.map(row => {
+        {rows.map((row) => {
           const choice = options.colors.find(item => item.id === overrides.get(row.target))
           const label = t(row.multi ? 'color.original' : 'color.follow')
           return <div key={row.target}>
@@ -110,7 +110,7 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
               </button>
             </div>
             {open === row.target && <Swatches options={options} t={t} value={choice?.id} automatic={label}
-              choose={id => {
+              choose={(id) => {
                 const next = new Map(overrides)
                 if (id) next.set(row.target, id)
                 else next.delete(row.target)

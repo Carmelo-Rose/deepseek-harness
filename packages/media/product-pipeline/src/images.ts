@@ -339,8 +339,8 @@ export async function runImagesBranch(input: {
   const composited = input.isolated
     ? allSlots.filter(item => item[3] !== 'model' && input.onlySlots?.includes(item[0]) && !completed.has(item[0]))
     : input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
-    ? []
-    : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
+      ? []
+      : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
   let orderedDetails: Promise<readonly string[]> | undefined
   for (const slot of composited) {
     if (fontStop !== undefined) {

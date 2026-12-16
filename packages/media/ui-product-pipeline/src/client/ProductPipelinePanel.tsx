@@ -916,7 +916,7 @@ export function ProductPipelinePanel({
     >
       <div className={css.head}>
         <strong className={css.title}>{t('panel.title')}</strong>
-        {readColors && !editing && <div className={css.more} onBlur={event => {
+        {readColors && !editing && <div className={css.more} onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false)
         }}>
           <button type="button" className={css.iconButton} aria-label={t('color.more')}
@@ -1022,7 +1022,7 @@ export function ProductPipelinePanel({
         </section>
         {editing && readColors && path && <ColorEditor key={scope} read={readColors} t={t} path={path}
           template={needsTemplate ? chosen : undefined} range={range} initial={scope === previousScope.current ? colors : undefined}
-          close={() => { setEditing(false) }} save={value => { setColors(value); setEditing(false); setView('settings') }} />}
+          close={() => { setEditing(false) }} save={(value) => { setColors(value); setEditing(false); setView('settings') }} />}
         <div className={css.configPane} hidden={editing}>
           <div className={css.configurationTabs}>
             <SegmentedControl id={`${groupName}-view`} value={view} onChange={setView} disabled={saving}

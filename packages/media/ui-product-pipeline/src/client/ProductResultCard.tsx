@@ -95,7 +95,7 @@ export function ProductResultCard({ node, readColors, redo, prefillRetry, readPr
   }
   // Only a failed directory read marks the card unavailable. An image error stays in the lightbox.
   // React portal focus bubbles to this card. Keep the extra controls inside the lightbox focus cycle.
-  return <section onFocusCapture={event => {
+  return <section onFocusCapture={(event) => {
     if (cursor !== null) setDialog(event.target.closest('[role="dialog"]'))
   }} className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}>
     <div className={css.location}>
@@ -181,7 +181,7 @@ function Redo({ file, result, read, redo, t }: PropsLocale<'productPipeline'> & 
   if (!target) return null
   const load = () => {
     setView('loading')
-    void read({ relativePath: result.relativePath }).then(value => {
+    void read({ relativePath: result.relativePath }).then((value) => {
       setOptions(value)
       setView('choose')
     }, () => { setView('error') })
@@ -190,7 +190,7 @@ function Redo({ file, result, read, redo, t }: PropsLocale<'productPipeline'> & 
     <button type="button" aria-label={t('color.more')} aria-expanded={view !== 'closed'}
       disabled={view === 'sending' || view === 'loading'}
       onClick={() => { setView(view === 'closed' ? 'menu' : 'closed') }}>⋯</button>
-    {view !== 'closed' && <div className={css.choices} onMouseDown={event => { event.stopPropagation() }}>
+    {view !== 'closed' && <div className={css.choices} onMouseDown={(event) => { event.stopPropagation() }}>
       {view === 'menu' && <Button variant="ghost" size="sm" onClick={load}>{t('color.redo')}</Button>}
       {view === 'loading' && <span role="status">{t('color.loading')}</span>}
       {view === 'error' && <Button size="sm" variant="ghost" onClick={load}>{t('picker.retry')}</Button>}

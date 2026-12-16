@@ -394,5 +394,6 @@ it('freezes the operator selection in a product job and refuses duplicate target
   expect(call.isError).toBe(false)
   await ctx.jobs.wait(JobId((call.value as { jobId: string }).jobId), 10_000, owner.id)
   expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-start')?.data).toMatchObject({ colors })
-  expect((await callProductSet({ ...args, colors: { ...colors, overrides: colors.overrides.concat(colors.overrides) } })).isError).toBe(true)
+  const duplicate = await callProductSet({ ...args, colors: { ...colors, overrides: colors.overrides.concat(colors.overrides) } })
+  expect(duplicate.isError).toBe(true)
 })

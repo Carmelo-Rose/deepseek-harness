@@ -87,7 +87,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   const t = ctx.locale.bind(NS)
   await ctx.remote.$mount(contribution)
   ctx.effect(() => ctx.uiConversation.events.register(productResultDefinition), 'product-pipeline: result node')
-  const readColors: NonNullable<ProductPipelineCandidateListing['readColors']> = async request => {
+  const readColors: NonNullable<ProductPipelineCandidateListing['readColors']> = async (request) => {
     const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
     const response = await remote.colorOptions(request)
     if (!response.ok) throw new Error(response.error.message)

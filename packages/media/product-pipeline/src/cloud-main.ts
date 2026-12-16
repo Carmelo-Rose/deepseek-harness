@@ -361,7 +361,8 @@ export async function runCloudMainBranch(input: CloudMainRun & {
     throw new CloudMainFailure('detail-source', 'onlyMain contains a named detail original; choose a complete article image')
   }
   const frames = new Map(input.frames?.map(frame => [frame.target.stem, frame]))
-  const selected = article.filter(source => requested.has(source.stem) && (!input.frames || input.includeUnbound || frames.has(source.stem)))
+  const selected = article.filter(source => requested.has(source.stem)
+    && (!input.frames || input.includeUnbound || frames.has(source.stem)))
   for (const frame of frames.values()) {
     for (const photo of [frame.target, frame.structure, frame.color]) {
       if (photo && !article.some(item => item.name === photo.name && item.hash === photo.hash)) {

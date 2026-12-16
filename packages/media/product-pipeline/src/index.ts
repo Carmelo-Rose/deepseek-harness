@@ -778,7 +778,7 @@ function resolveContained(root: string, relativePath: string, label: string): st
  */
 function assertRequestFields(request: ProductPipelineRequest): void {
   if (request.onlySku !== undefined && (!Number.isSafeInteger(request.onlySku) || request.onlySku < 1
-    || request.range !== 'sku' || request.redoFile !== 'SKU/SKU' + request.onlySku + '.png')) {
+    || request.range !== 'sku' || request.redoFile !== `SKU/SKU${request.onlySku}.png`)) {
     throw new Error('product-pipeline: invalid SKU redo position')
   }
   if (request.redoFile !== undefined && (!request.redoHash || !request.colors || request.colors.overrides.length !== 1)) {
@@ -2491,7 +2491,7 @@ export class ProductPipeline extends Service {
           const sku = /^SKU\/SKU([1-9]\d*)\.png$/u.exec(redoFile)?.[1]
           if ((receipt.branch === 'images' && !page) || (receipt.branch === 'sku' && !sku)
             || (receipt.branch === 'main' && !redoFile.endsWith('.png'))) throw new Error('成品位置不可用')
-          const target = receipt.branch === 'main' ? 'main:' + stem : receipt.branch === 'sku' ? 'sku:' + sku : 'images:' + page
+          const target = receipt.branch === 'main' ? `main:${stem}` : receipt.branch === 'sku' ? `sku:${sku}` : `images:${page}`
           if (override.target !== target) throw new Error('指定颜色与成品位置不一致')
           request = { ...base, range: receipt.branch, redoFile, redoHash: receipt.sha256,
             colors: { version: choice.version, primary: colors?.primary, overrides: [override] },
