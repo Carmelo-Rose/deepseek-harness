@@ -92,6 +92,17 @@ afterEach(async () => {
 })
 
 describe('character history', () => {
+  it('creates a UUID batch id when randomUUID is unavailable', () => {
+    const getRandomValues = vi.fn((bytes: Uint8Array) => {
+      bytes.fill(0)
+      return bytes
+    })
+    vi.stubGlobal('crypto', { getRandomValues })
+
+    expect(createCharacterBatchId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(getRandomValues).toHaveBeenCalledOnce()
+  })
+
   it('keeps concurrent writes without dropping earlier rows', async () => {
     await Promise.all([
       writeCharacterHistory({
