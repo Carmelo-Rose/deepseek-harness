@@ -1,4 +1,7 @@
 /** Explicit partial results and source-limited manual retries for product image jobs. */
+import { createPortal } from 'react-dom'
+import type { ProductColorOptions, ProductColors } from '@deepseek-ai/dsh-product-pipeline/types'
+import { Swatches, type ReadColors } from './ProductColors.tsx'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, ImageLightbox, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -16,6 +19,8 @@ export interface ProductResultPreview {
 
 /** Composer and published-file reads scoped to the receiving result. */
 export interface ProductResultActions {
+  readonly readColors?: ReadColors
+  readonly redo?: (path: string, job: string, file: string, colors: ProductColors) => Promise<void>
   /**
    * Read the current published directory and image list.
    * @param relativePath - source-relative product folder.
@@ -45,7 +50,7 @@ export interface ProductResultActions {
  * @param props - persistent outcome, translated copy, and a manual draft action.
  * @returns a result card whose retry request includes only safe failed main sources.
  */
-export function ProductResultCard({ node, prefillRetry, readPreview, previewHref, recordUiAction = () => undefined, t }:
+export function ProductResultCard({ node, readColors, redo, prefillRetry, readPreview, previewHref, recordUiAction = () => undefined, t }:
   Pick<PropsRuntime<'conversation.chat.node', 'product-pipeline-result'>, 'node'>
   & PropsLocale<'productPipeline'> & ProductResultActions) {
   const result: ProductPipelineJobSettledEventData = node.data
@@ -54,7 +59,8 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
   const [unavailable, setUnavailable] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [cursor, setCursor] = useState<number | null>(null)
-  const closePreview = useCallback(() => { setCursor(null) }, [])
+  const [dialog, setDialog] = useState<Element | null>(null)
+  const closePreview = useCallback(() => { setDialog(null); setCursor(null) }, [])
   const hasOutput = result.publishedFiles.length > 0
   useEffect(() => {
     const abort = new AbortController()
@@ -82,12 +88,16 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
     recordUiAction('product-pipeline', 'retry', uiActionTarget(result.jobId))
     const text = productSetUserMessage(result.relativePath, [
       t('prompt.range', { label: t('range.main'), range: 'main' }),
+      ...(result.hasColors ? [t('color.retry', { id: result.jobId })] : []),
       t('result.retry.sources', { sources: JSON.stringify(retryStems) }),
     ].join('\n'))
     setFeedback(prefillRetry(text))
   }
   // Only a failed directory read marks the card unavailable. An image error stays in the lightbox.
-  return <section className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}>
+  // React portal focus bubbles to this card. Keep the extra controls inside the lightbox focus cycle.
+  return <section onFocusCapture={(event) => {
+    if (cursor !== null) setDialog(event.target.closest('[role="dialog"]'))
+  }} className={css.card} aria-label={t('result.title')} data-product-result={result.jobId}>
     <div className={css.location}>
       <code className={css.path}>{preview?.directory ?? result.relativePath}</code>
       {hasOutput && <div className={css.controls}>
@@ -131,6 +141,8 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
       </div>}
       {feedback !== undefined && <p className={css.hint} role="status">{t(`result.prefill.${feedback}`)}</p>}
     </details>}
+    {file && dialog && redo && readColors && createPortal(
+      <Redo key={file} file={file} result={result} read={readColors} redo={redo} t={t} />, dialog)}
     {file !== undefined && cursor !== null && <ImageLightbox
       src={previewHref(result.relativePath, file) + '&display=1'} alt={file}
       labels={{
@@ -151,4 +163,49 @@ export function ProductResultCard({ node, prefillRetry, readPreview, previewHref
       } : {})}
     />}
   </section>
+}
+
+function Redo({ file, result, read, redo, t }: PropsLocale<'productPipeline'> & {
+  file: string
+  result: ProductPipelineJobSettledEventData
+  read: ReadColors
+  redo: NonNullable<ProductResultActions['redo']>
+}) {
+  const [view, setView] = useState<'closed' | 'menu' | 'loading' | 'choose' | 'sending' | 'sent' | 'failed' | 'error'>('closed')
+  const [options, setOptions] = useState<ProductColorOptions>()
+  const [color, setColor] = useState('')
+  const page = /_(\d{2})\.(?:jpg|png)$/u.exec(file)?.[1]
+  const sku = /^SKU\/SKU([1-9]\d*)\.png$/u.exec(file)?.[1]
+  const target = file.startsWith('主图/') ? 'main:' + file.slice(3, -4)
+    : sku ? 'sku:' + sku : page ? 'images:' + page : undefined
+  if (!target) return null
+  const load = () => {
+    setView('loading')
+    void read({ relativePath: result.relativePath }).then((value) => {
+      setOptions(value)
+      setView('choose')
+    }, () => { setView('error') })
+  }
+  return <div className={css.redo}>
+    <button type="button" aria-label={t('color.more')} aria-expanded={view !== 'closed'}
+      disabled={view === 'sending' || view === 'loading'}
+      onClick={() => { setView(view === 'closed' ? 'menu' : 'closed') }}>⋯</button>
+    {view !== 'closed' && <div className={css.choices} onMouseDown={(event) => { event.stopPropagation() }}>
+      {view === 'menu' && <Button variant="ghost" size="sm" onClick={load}>{t('color.redo')}</Button>}
+      {view === 'loading' && <span role="status">{t('color.loading')}</span>}
+      {view === 'error' && <Button size="sm" variant="ghost" onClick={load}>{t('picker.retry')}</Button>}
+      {view === 'choose' && options && <>
+        <strong>{t('color.redo')}</strong>
+        <Swatches options={options} value={color} choose={setColor} t={t} />
+        <Button variant="primary" size="sm" disabled={!color} onClick={() => {
+          setView('sending')
+          void redo(result.relativePath, result.jobId, file, { version: options.version, overrides: [{ target, color }] })
+            .then(() => { setView('sent') }, () => { setView('failed') })
+        }}>{t('color.submit')}</Button>
+      </>}
+      {view === 'sending' && <span role="status">{t('color.submit')}…</span>}
+      {view === 'sent' && <span role="status">{t('color.sent')}</span>}
+      {view === 'failed' && <span role="alert">{t('color.failed')}</span>}
+    </div>}
+  </div>
 }

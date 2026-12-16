@@ -4,7 +4,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { classifySources, isFullArticleShot, measureProductImage } from './classify.ts'
@@ -151,6 +151,7 @@ async function prepareArticleSource(
 ): Promise<PreparedArticleSource> {
   return await timeStage('prepare.frame', { folderKey, stem: source.stem, detail: source.name }, async () => {
     const bytes = await readFile(source.path)
+    if (createHash('sha256').update(bytes).digest('hex') !== source.hash) throw new Error('原图已变化，请重试')
     const mask = await scheduler.run(
       folderKey,
       () => requestCutoutBytes(cutout, bytes, source.name, folderKey, signal),
@@ -238,3 +239,44 @@ export async function prepareFolder(
 }
 
 export { isFullArticleShot }
+
+/** A service keeps the latest successful picker preparation until eviction or disposal. */
+export class ProductPreparationCache {
+  private current?: { key: string; result: PrepareResult; masters: Buffer[] }
+
+  /**
+   * Reuse only a complete, byte-identical folder. Copy masters into caller-owned staging.
+   * @param key - tenant, absolute folder and source inventory.
+   * @param root - private master directory.
+   * @param create - cold preparation.
+   * @returns frames and groups referring only to this caller's files.
+   */
+  async get(key: string, root: string, create: () => Promise<PrepareResult>): Promise<PrepareResult> {
+    const cached = this.current
+    if (cached?.key !== key) {
+      const result = await create()
+      if (result.warnings.length === 0) {
+        const masters = await Promise.all(result.prepared.map(item => readFile(item.master)))
+        this.current = { key, result, masters }
+      }
+      return result
+    }
+    await mkdir(root, { recursive: true })
+    const relocate = (file: string): string => path.join(root, path.basename(file))
+    const prepared = await Promise.all(cached.result.prepared.map(async (item, index) => {
+      const bytes = cached.masters[index]
+      if (!bytes) throw new Error('product-pipeline: missing cached master')
+      const master = relocate(item.master)
+      await writeFile(master, bytes)
+      return { ...item, master }
+    }))
+    const move = (item: import('./classify.ts').MeasuredSource) => ({ ...item, path: relocate(item.path) })
+    const { classification } = cached.result
+    return { ...cached.result, prepared, classification: {
+      warnings: classification.warnings, details: classification.details.map(move),
+      colors: classification.colors.map(group => ({
+        ...group, representative: move(group.representative), members: group.members.map(move),
+      })),
+    } }
+  }
+}

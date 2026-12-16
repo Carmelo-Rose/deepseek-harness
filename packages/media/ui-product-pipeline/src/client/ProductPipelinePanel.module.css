@@ -970,3 +970,20 @@
   .parameterFields { grid-template-columns: minmax(0, 1fr); }
   .parameterEditor .sectionHead { flex-wrap: wrap; }
 }
+
+.more {
+  position: relative;
+  margin-left: auto;
+}
+
+.moreMenu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  padding: 4px;
+  white-space: nowrap;
+  border-radius: 8px;
+  background: var(--dsw-specific-menu);
+  box-shadow: var(--dsw-elevation-prominent);
+}

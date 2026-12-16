@@ -87,9 +87,22 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   const t = ctx.locale.bind(NS)
   await ctx.remote.$mount(contribution)
   ctx.effect(() => ctx.uiConversation.events.register(productResultDefinition), 'product-pipeline: result node')
+  const readColors: NonNullable<ProductPipelineCandidateListing['readColors']> = async (request) => {
+    const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
+    const response = await remote.colorOptions(request)
+    if (!response.ok) throw new Error(response.error.message)
+    return response.value
+  }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'product-pipeline-result', locale: NS,
     inject: (sessionId: SessionId) => ({
+      readColors,
+      redo: async (relativePath: string, sourceJobId: string, redoFile: string,
+        colors: import('@deepseek-ai/dsh-product-pipeline/types').ProductColors) => {
+        const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
+        const response = await remote.start({ sessionId, relativePath, workflowId: 'reuse', sourceJobId, redoFile, colors })
+        if (!response.ok || !response.value.ok) throw new Error('product-pipeline: redo unavailable')
+      },
       prefillRetry: (text: string): 'filled' | 'occupied' => {
         const scope = ctx.sessions.scope(sessionId)
         if (scope === undefined) return 'occupied'
@@ -198,6 +211,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   }
 
   const listing: ProductPipelineCandidateListing = {
+    readColors,
     parameterHistory: async (request) => {
       const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
       const response = await remote.parameterHistory(request)

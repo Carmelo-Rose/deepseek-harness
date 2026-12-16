@@ -44,7 +44,11 @@ import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig,
 import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
 import { renderProductSetJobOutput, renderInterruptedProductSetJobOutput } from './job-output.ts'
 import { summarizeMainResult, summarizeInterruptedMain } from './main-outcome.ts'
-import { listSourceImages } from './prepare.ts'
+import { colorCatalog, colorVersion, colorThumbnail, productColorsSchema } from './colors.ts'
+import type { ProductColors, ProductColorOptions, ProductColorQuery } from './types.ts'
+import { loadProductTemplate } from './template.ts'
+import { templateSlots } from './images.ts'
+import { prepareFolder, ProductPreparationCache, listSourceImages } from './prepare.ts'
 import { productJobSettlementProjection } from './job-projection.ts'
 import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -480,6 +484,10 @@ export interface ResolvedConfig {
 
 /** One product-folder run. Consumers own listing and defaulting `workflowId`. */
 export interface ProductPipelineRequest {
+  readonly colors?: ProductColors
+  readonly onlySku?: number
+  readonly redoFile?: string
+  readonly redoHash?: string | undefined
   /** Overrides the deployment renderer; resolved once before admission. */
   readonly mainBackend?: 'cloud' | 'comfyui'
   /** Confirmed facts frozen at run entry; omitted skips parameter pages. */
@@ -769,6 +777,13 @@ function resolveContained(root: string, relativePath: string, label: string): st
  * @param request - caller-supplied run arguments.
  */
 function assertRequestFields(request: ProductPipelineRequest): void {
+  if (request.onlySku !== undefined && (!Number.isSafeInteger(request.onlySku) || request.onlySku < 1
+    || request.range !== 'sku' || request.redoFile !== `SKU/SKU${request.onlySku}.png`)) {
+    throw new Error('product-pipeline: invalid SKU redo position')
+  }
+  if (request.redoFile !== undefined && (!request.redoHash || !request.colors || request.colors.overrides.length !== 1)) {
+    throw new Error('product-pipeline: incomplete redo request')
+  }
   if (request.range !== undefined && !['main', 'sku', 'main-sku', 'images', 'all'].includes(request.range)) {
     throw new Error('product-pipeline: range must be main, sku, main-sku, images, or all')
   }
@@ -985,6 +1000,7 @@ export class ProductPipeline extends Service {
   private readonly templatePreviews: TemplatePreviewStore
   private templatePreviewInitialization: Promise<boolean> | undefined
   private readonly cutouts: ProductCutoutScheduler
+  private readonly colorCache = new ProductPreparationCache()
   private readonly folders: ProductFolderGate
   private jobsReady: Promise<ProductJobs> | undefined
   private legacyJobsStore: Promise<ProductJobsStore> | undefined
@@ -1437,6 +1453,56 @@ export class ProductPipeline extends Service {
   }
 
   /**
+   * Prepare whole-product swatches only when the picker opens.
+   * @param request - authorized product path and optional detail template.
+   * @returns compact photographs and real output positions.
+   */
+  @Remote('colorOptions')
+  async colorOptions(request: ProductColorQuery): Promise<ProductColorOptions> {
+    const { relativePath, workflowId } = request
+    const folders = resolveRunFolders({ relativePath, workflowId: workflowId ?? DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID }, this.resolved)
+    this.authorizeProductSource(relativePath)
+    authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
+    const signal = AbortSignal.timeout(this.resolved.timeoutMs)
+    return this.folders.run(folderKeyOf(folders.detailFolder), async () => {
+      this.authorizeProductSource(relativePath)
+      if (this.resolved.testMode) throw new Error('product-pipeline: colour preparation requires local photographs')
+      const { sourceRoot, operations } = await this.parameterSourceRoot(relativePath)
+      const canonical = await parameterRealpath(folders.originalsDir, operations)
+      resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
+      const root = await mkdtemp(path.join(tmpdir(), 'dsh-color-'))
+      try {
+        const version = colorVersion(await listSourceImages(folders.originalsDir))
+        const key = JSON.stringify([this.resolved.gatewayWorkspaceId, folders.originalsDir, version])
+        const prepared = await this.colorCache.get(key, root, () => prepareFolder(
+          folders.originalsDir, root, relativePath, resolveCutoutClient({ gatewayUrl: this.resolved.gatewayUrl,
+            token: readGatewayToken(this.resolved.gatewayTokenEnv), workspaceId: this.resolved.gatewayWorkspaceId,
+            userId: this.resolved.gatewayUserId }), signal, this.resolved.perFolderCutouts, this.cutouts,
+        ))
+        const catalog = await colorCatalog(prepared)
+        if (catalog.version !== version) throw new Error('原图已变化，请重新打开指定颜色')
+        const frames: ProductColorOptions['frames'][number][] = []
+        for (const view of catalog.views) {
+          const angle = view[0]?.source.stem
+          if (!angle) continue
+          for (const item of view) frames.push({ stem: item.source.stem, angle, thumbnail: await colorThumbnail(item) })
+        }
+        const colors = catalog.groups.map(({ id, representative }) => ({
+          id, name: representative.source.stem,
+          thumbnail: frames.find(frame => frame.stem === representative.source.stem)?.thumbnail ?? '',
+        }))
+        const pages = workflowId === undefined ? [] : templateSlots(
+          await loadProductTemplate(path.join(this.resolved.templatesDir, workflowId)),
+        ).flatMap(([id, , , kind], index) => kind === 'fixed' || kind === 'parameters' ? []
+          : [{ id, index, multi: kind === 'tiled' || kind === 'care-tiled' }])
+        return { version, colors, frames, pages }
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }, signal)
+  }
+
+  /**
    * Read confirmed revisions for one product or products within a brand folder.
    * @param request - optional product path and first-level brand folder or operations label.
    * @returns newest-first revisions; rejects unavailable storage, escaping paths or products outside the brand.
@@ -1806,7 +1872,9 @@ export class ProductPipeline extends Service {
    */
   async run(request: ProductPipelineRequest): Promise<ProductPipelineResult> {
     if (request.signal?.aborted) throw callerAbortError(request.signal)
-    request = Object.freeze({ ...request, mainBackend: request.mainBackend ?? this.resolved.mainBackend,
+    request = Object.freeze({ ...request,
+      ...(request.colors === undefined ? {} : { colors: productColorsSchema.parse(request.colors) }),
+      mainBackend: request.mainBackend ?? this.resolved.mainBackend,
       ...(request.parameters === undefined ? {} : {
         parameters: normalizeProductParameters(productParametersSchema.parse(request.parameters)),
       }),
@@ -1896,10 +1964,33 @@ export class ProductPipeline extends Service {
     return await this.folders.run(folderKey, async () => {
       const stagingRoot = record?.stagingRoot ?? await mkdtemp(path.join(tmpdir(), 'dsh-product-pipeline-'))
       try {
+        const assertTarget = async (): Promise<void> => {
+          if (!request.redoFile || !request.redoHash) return
+          const bytes = await readFile(resolveContained(detailFolder, request.redoFile, '成品'))
+          const hash = createHash('sha256').update(bytes).digest('hex')
+          if (hash !== request.redoHash && !record?.published.some(item => item.path === request.redoFile && item.sha256 === hash)) {
+            throw new Error('成品已变化，请从最新结果重新选择')
+          }
+        }
+        await assertTarget()
+        if (record && request.redoFile && record.published.some(item => item.path === request.redoFile)) {
+          return {
+            relativePath: request.relativePath, workflowId: request.workflowId, stagingRoot, publishedRoot: detailFolder,
+            ...(request.range ? { range: request.range } : {}),
+            warnings: [], mains: [], failedMain: [], skus: [], slots: [], failedSlots: [], failedBranches: [],
+          }
+        }
         return await runProductSet({
           sourceFolder, originalsDir, relativePath: request.relativePath, workflowId: request.workflowId,
           ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
           ...(request.range === undefined ? {} : { range: request.range }),
+          ...(request.colors === undefined ? {} : { colors: request.colors, colorCache: this.colorCache,
+            colorTenant: this.resolved.gatewayWorkspaceId,
+            resolveColorCutout: () => resolveCutoutClient({ gatewayUrl: this.resolved.gatewayUrl,
+              token: readGatewayToken(this.resolved.gatewayTokenEnv), workspaceId: this.resolved.gatewayWorkspaceId,
+              userId: this.resolved.gatewayUserId }) }),
+          ...(request.onlySku === undefined ? {} : { onlySku: request.onlySku }),
+          ...(request.redoFile === undefined ? {} : { redoFile: request.redoFile }),
           onlyMain: request.onlyMain, retryMain: request.retryMain === true, onlySlots: request.onlySlots,
           stagingRoot,
           onDetailsReady: () => this.storageOperation(async () => {
@@ -1926,6 +2017,7 @@ export class ProductPipeline extends Service {
             },
           }),
           ...(record === undefined ? {} : { assertSourceVersion: async () => {
+            await assertTarget()
             this.assertOwnerActive(record)
             const sources = await listSourceImages(originalsDir)
             if (sources.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
@@ -2360,6 +2452,7 @@ export class ProductPipeline extends Service {
       }
       // Capture caller-owned values before the first await, including a queued owner's wait.
       request = {
+        ...(input.colors === undefined ? {} : { colors: productColorsSchema.parse(input.colors) }),
         relativePath: input.relativePath, workflowId: input.workflowId, mainBackend: input.mainBackend ?? this.resolved.mainBackend,
         ...(input.range === undefined ? {} : { range: input.range }),
         ...(input.parameters === undefined ? {} : {
@@ -2368,6 +2461,42 @@ export class ProductPipeline extends Service {
         ...(input.onlyMain === undefined ? {} : { onlyMain: [...input.onlyMain] }),
         ...(input.retryMain === undefined ? {} : { retryMain: input.retryMain }),
         ...(input.onlySlots === undefined ? {} : { onlySlots: [...input.onlySlots] }),
+      }
+      const { sourceJobId, redoFile } = input
+      if (redoFile !== undefined && !sourceJobId) throw new Error('指定颜色重做需要原任务')
+      if (sourceJobId !== undefined) {
+        const previous = (await this.openProductJobs()).record(sourceJobId as JobId)
+        const roots = this.jobRoots()
+        if (!previous || previous.sourceRoot !== path.resolve(roots.sourceRoot) || previous.detailRoot !== path.resolve(roots.detailRoot)
+          || previous.owner !== session.id || previous.request.relativePath !== request.relativePath
+          || previous.tenant !== this.resolved.gatewayWorkspaceId || !previous.settled) throw new Error('原任务不可用')
+        const { workflowId, parameters, mainBackend, colors } = previous.request
+        const base = { relativePath: request.relativePath, workflowId, mainBackend,
+          ...(parameters === undefined ? {} : { parameters }) }
+        if (redoFile === undefined) {
+          const stems = request.onlyMain
+          if (!stems?.length || stems.some(stem => !previous.settled?.main?.failed.some(frame =>
+            frame.stem === stem && frame.retryable))) throw new Error('只能重试已确认失败的主图')
+          const mainChoices = colors?.overrides.filter(item => stems.some(stem => item.target === 'main:' + stem)) ?? []
+          request = { ...base, range: 'main', onlyMain: stems, ...(colors && (mainChoices.length || colors.primary)
+            ? { colors: { ...colors, overrides: mainChoices } } : {}) }
+        } else {
+          const receipt = previous.published.find(item => item.path === redoFile)
+          const choice = request.colors
+          const override = choice?.overrides[0]
+          if (!receipt || !choice || !override || choice.overrides.length !== 1
+            || choice.version !== colorVersion(previous.sourceManifest)) throw new Error('成品或原图已变化，请重新选择')
+          const stem = redoFile.slice(3, -4)
+          const page = /_(\d{2})\.(?:jpg|png)$/u.exec(redoFile)?.[1]
+          const sku = /^SKU\/SKU([1-9]\d*)\.png$/u.exec(redoFile)?.[1]
+          if ((receipt.branch === 'images' && !page) || (receipt.branch === 'sku' && !sku)
+            || (receipt.branch === 'main' && !redoFile.endsWith('.png'))) throw new Error('成品位置不可用')
+          const target = receipt.branch === 'main' ? `main:${stem}` : receipt.branch === 'sku' ? `sku:${sku}` : `images:${page}`
+          if (override.target !== target) throw new Error('指定颜色与成品位置不一致')
+          request = { ...base, range: receipt.branch, redoFile, redoHash: receipt.sha256,
+            colors: { version: choice.version, primary: colors?.primary, overrides: [override] },
+            ...(receipt.branch === 'main' ? { onlyMain: [stem] } : sku ? { onlySku: Number(sku) } : page ? { onlySlots: [page] } : {}) }
+        }
       }
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
@@ -2398,6 +2527,7 @@ export class ProductPipeline extends Service {
       this.authorizeTenantOutput()
       this.authorizeProductSource(request.relativePath)
       const sources = this.resolved.testMode ? [] : await listSourceImages(folders.originalsDir)
+      if (!this.resolved.testMode && request.colors && request.colors.version !== colorVersion(sources)) throw new Error('原图已变化，请重新指定颜色')
       const stageBase = path.join(path.resolve(roots.detailRoot), '.dsh-product-jobs')
       await mkdir(stageBase, { recursive: true })
       const stagingRoot = await mkdtemp(path.join(stageBase, 'job-'))
@@ -2412,6 +2542,7 @@ export class ProductPipeline extends Service {
       admitted = { jobs, record }
       session.append('productPipeline/job-start', {
         jobId: String(record.id) as ProductPipelineJobId, relativePath: request.relativePath,
+        ...(request.colors ? { colors: request.colors } : {}),
         workflowId: request.workflowId, ...(request.parameters === undefined ? {} : { parameters: request.parameters }),
         ...(request.range === undefined ? {} : { range: request.range }),
       })
@@ -2444,6 +2575,9 @@ export class ProductPipeline extends Service {
   private async executeProductJob(record: ProductJobRecord, signal: AbortSignal): Promise<ProductJobCompletion> {
     const jobId = String(record.id) as ProductPipelineJobId
     const request: ProductPipelineRequest = {
+      ...(record.request.colors ? { colors: record.request.colors } : {}),
+      ...(record.request.onlySku ? { onlySku: record.request.onlySku } : {}),
+      ...(record.request.redoFile ? { redoFile: record.request.redoFile, redoHash: record.request.redoHash } : {}),
       relativePath: record.request.relativePath, workflowId: record.request.workflowId, mainBackend: record.request.mainBackend,
       ...(record.request.range === undefined ? {} : { range: record.request.range }),
       ...(record.request.parameters === undefined ? {} : { parameters: record.request.parameters }),
@@ -2488,6 +2622,7 @@ export class ProductPipeline extends Service {
       const allFailed = !this.resolved.testMode && publishedFiles.length === 0
       const partial = allFailed || result.failedMain.length > 0 || result.failedSlots.length > 0 || result.failedBranches.length > 0
       const settled = { jobId, relativePath: record.request.relativePath,
+        ...(record.request.colors ? { hasColors: true } : {}),
         mainBackend: record.request.mainBackend, overall: allFailed ? 'failed' as const : partial ? 'partial-success' as const : 'succeeded' as const,
         branches: branchIds.map(branch => ({ branch,
           status: !selected(branch) ? 'not-selected' as const
@@ -2522,6 +2657,7 @@ export class ProductPipeline extends Service {
             href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
           } : undefined) },
         settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : partial ? 'partial-success' : 'failed',
+          ...(record.request.colors ? { hasColors: true } : {}),
           mainBackend: record.request.mainBackend,
           branches: branchIds.map(branch => ({ branch, status: selected(branch) ? 'failed' : 'not-selected', failedSources: branch === 'main' ? Object.values(current.cloud).flatMap(slot => slot.state === 'failed' || slot.state === 'unknown' ? [slot.name] : []) : [] })),
           publishedFiles, error: message, ...(main === undefined ? {} : { main }) },

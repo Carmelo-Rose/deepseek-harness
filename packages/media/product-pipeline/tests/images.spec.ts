@@ -284,3 +284,10 @@ describe('runImagesBranch composited pages', () => {
     }
   })
 })
+
+it('records the selected group only on the requested photograph', async () => {
+  const { input } = await modelFixture()
+  const result = await runImagesBranch({ ...input, pageColors: new Map([['02', { id: 'chosen', rank: 0 }]]) })
+  expect(result.records.find(item => item.slot === '02')).toMatchObject({ colorId: 'chosen', colorRank: 0 })
+  expect(result.records.find(item => item.slot === '01')).not.toHaveProperty('colorId')
+})

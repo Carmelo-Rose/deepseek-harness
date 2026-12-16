@@ -63,10 +63,10 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:productCompliance/model-input` | event | `a5e429ec56dcd335adf5b68c901e8f62810533dec5fcb69d30478da2641aa4fb` | [`{ type: "productCompliance/model-input" }`](#persistence-type-sha256-a5e429ec56dcd335adf5b68c901e8f62810533dec5fcb69d30478da2641aa4fb) |
 | `event:productCompliance/model-output` | event | `ba91f60a824033c63907e2bccb6390cc89e59ee404e1ac1840700cb66b641f7b` | [`{ type: "productCompliance/model-output" }`](#persistence-type-sha256-ba91f60a824033c63907e2bccb6390cc89e59ee404e1ac1840700cb66b641f7b) |
 | `event:productCompliance/report-published` | event | `0d294bb9cffea558a9dcf687fcde500d500af14f375f433db71e1f47bc7de81d` | [`{ type: "productCompliance/report-published" }`](#persistence-type-sha256-0d294bb9cffea558a9dcf687fcde500d500af14f375f433db71e1f47bc7de81d) |
-| `event:productPipeline/cloud-input` | event | `f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b` | [`{ type: "productPipeline/cloud-input" }`](#persistence-type-sha256-f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b) |
-| `event:productPipeline/job-end` | event | `625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462` | [`{ type: "productPipeline/job-end" }`](#persistence-type-sha256-625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462) |
-| `event:productPipeline/job-settled` | event | `ef0dbed420a55f0c426ad1e10f21c75d06ad59ac173146b32301253c17fdcfb4` | [`{ type: "productPipeline/job-settled" }`](#persistence-type-sha256-ef0dbed420a55f0c426ad1e10f21c75d06ad59ac173146b32301253c17fdcfb4) |
-| `event:productPipeline/job-start` | event | `0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d` | [`{ type: "productPipeline/job-start" }`](#persistence-type-sha256-0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d) |
+| `event:productPipeline/cloud-input` | event | `f9093706213e6c5016ab877697e339a9d03230583eb49924cba88dd0d3ccae1d` | [`{ type: "productPipeline/cloud-input" }`](#persistence-type-sha256-f9093706213e6c5016ab877697e339a9d03230583eb49924cba88dd0d3ccae1d) |
+| `event:productPipeline/job-end` | event | `74dff41ee8135e7bf1bf0e67003603d444dbe4341ef84e13208c450f5efa8084` | [`{ type: "productPipeline/job-end" }`](#persistence-type-sha256-74dff41ee8135e7bf1bf0e67003603d444dbe4341ef84e13208c450f5efa8084) |
+| `event:productPipeline/job-settled` | event | `d17b47fcb0ceaba5b0388d3dc0d5bee19ed20059f8b4255b1cac81dd703b87c7` | [`{ type: "productPipeline/job-settled" }`](#persistence-type-sha256-d17b47fcb0ceaba5b0388d3dc0d5bee19ed20059f8b4255b1cac81dd703b87c7) |
+| `event:productPipeline/job-start` | event | `5f6e49e0cddf0e7ffc148f88c682a32fd2fd345fd2a622ee7e5439b2e6b716c6` | [`{ type: "productPipeline/job-start" }`](#persistence-type-sha256-5f6e49e0cddf0e7ffc148f88c682a32fd2fd345fd2a622ee7e5439b2e6b716c6) |
 | `event:productPipeline/logo-removal` | event | `b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e` | [`{ type: "productPipeline/logo-removal" }`](#persistence-type-sha256-b6bb53444d27bd05a239715a86041dcbd62eed39fe72f935312472e6668f651e) |
 | `event:productPipeline/main-plan` | event | `bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005` | [`{ type: "productPipeline/main-plan" }`](#persistence-type-sha256-bd4ebe5a542ca852b9badc97c4fa33ddd8bcc95e27607c0fb55dd25563bbb005) |
 | `event:productPipeline/sku-input` | event | `e12ae8fee25c5495dba0c96926bf95d1aa38f779f3ba4c554ba9e8dd11604816` | [`{ type: "productPipeline/sku-input" }`](#persistence-type-sha256-e12ae8fee25c5495dba0c96926bf95d1aa38f779f3ba4c554ba9e8dd11604816) |
@@ -945,7 +945,7 @@ Source: [`packages/media/product-compliance/src/types.ts:417`](../packages/media
 'productPipeline/cloud-input': ProductPipelineCloudInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:505`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:514`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-end--log-only"></a>
 
@@ -956,7 +956,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:505`](../packages/media/p
 'productPipeline/job-end': ProductPipelineJobEndEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:503`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:512`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-settled--log-only"></a>
 
@@ -967,7 +967,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:503`](../packages/media/p
 'productPipeline/job-settled': ProductPipelineJobSettledEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:511`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:520`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinejob-start--log-only"></a>
 
@@ -978,7 +978,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:511`](../packages/media/p
 'productPipeline/job-start': ProductPipelineJobStartEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:501`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:510`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinelogo-removal--log-only"></a>
 
@@ -992,7 +992,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:501`](../packages/media/p
 'productPipeline/logo-removal': LogoRemovalPublication
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:516`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:525`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinemain-plan--log-only"></a>
 
@@ -1003,7 +1003,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:516`](../packages/media/p
 'productPipeline/main-plan': ProductPipelineMainPlanEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:507`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:516`](../packages/media/product-pipeline/src/types.ts)
 
 <a id="productpipelinesku-input--log-only"></a>
 
@@ -1014,7 +1014,7 @@ Source: [`packages/media/product-pipeline/src/types.ts:507`](../packages/media/p
 'productPipeline/sku-input': ProductPipelineSkuInputEventData
 ```
 
-Source: [`packages/media/product-pipeline/src/types.ts:509`](../packages/media/product-pipeline/src/types.ts)
+Source: [`packages/media/product-pipeline/src/types.ts:518`](../packages/media/product-pipeline/src/types.ts)
 
 ### `request/*`
 
@@ -6342,7 +6342,7 @@ Sources: [`packages/llm/llm-retry/src/types.ts:43`](../packages/llm/llm-retry/sr
 
 SHA-256: `c2b8a66402d537215bb6019823d6931f0043441d4b86c00199197e239f340a80`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:466`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:474`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6368,7 +6368,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:466`](../packages/media/
 
 SHA-256: `78ba8a1bdcf87a8aebffdb1941003f65d0c79c7530ea921fece68e54321043fa`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:453`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:461`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6795,6 +6795,24 @@ SHA-256: `1d9cb3caa96100b18b1911fa3ff8c751ef6992971a03c5f4d9aefc1a0004a345`
 
 Array of [`PresentedFile`](#persistence-type-sha256-b8fc636a2121df9d8423c242e03c9d23b7ab7c6fdce00e45746932c60b730f97).
 
+<a id="persistence-type-sha256-cee5596a9402cb631729a61867fe6fdf74f61bfd7d212d7318d9f82383624ead"></a>
+
+<a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductcolors"></a>
+
+<a id="persistence-type-productcolors"></a>
+
+### `ProductColors`
+
+SHA-256: `cee5596a9402cb631729a61867fe6fdf74f61bfd7d212d7318d9f82383624ead`
+
+Sources: [`packages/media/product-pipeline/src/types.ts:530`](../packages/media/product-pipeline/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `overrides` | required | [`{ color, target }[]`](#persistence-type-sha256-ee63afeb403e25fd51e180782bb7709753907fbaed1e9697a5b929e1e7c89634) |
+| `primary` | optional | `string` |
+| `version` | required | `string` |
+
 <a id="persistence-type-sha256-fc3b4a200858a8f4935f0930181d8d47c43fb73d4d85a730b8807b26169d1864"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductmainbackend"></a>
@@ -6832,7 +6850,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:23`](../packages/media/p
 | `name` | required | `string` |
 | `size` | required | `string` |
 
-<a id="persistence-type-sha256-f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173"></a>
+<a id="persistence-type-sha256-f3ef3ef338fc1e27f764bfa60193237331a8ed35287b17685cc793e9c60ac010"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductpipelinecloudinputeventdata"></a>
 
@@ -6840,12 +6858,14 @@ Sources: [`packages/media/product-pipeline/src/types.ts:23`](../packages/media/p
 
 ### `ProductPipelineCloudInputEventData`
 
-SHA-256: `f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173`
+SHA-256: `f3ef3ef338fc1e27f764bfa60193237331a8ed35287b17685cc793e9c60ac010`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:406`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:411`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
+| `colorHash` | optional | `string` |
+| `colorReference` | optional | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
 | `jobId` | required | `string` |
 | `kind` | required | [`union (2 variants)`](#persistence-type-sha256-8b646780f9230777290c3fb2d061924519c1389b748cd44513f61721f2384343) |
 | `model` | required | `string` |
@@ -6853,8 +6873,9 @@ Sources: [`packages/media/product-pipeline/src/types.ts:406`](../packages/media/
 | `referenceImage` | required | [`ImageAttachmentRef`](#persistence-type-sha256-b0b0eb1b16490f6bee135b2377e8f8c39227974c799ad7d49ff418af23ecbc35) |
 | `sourceHash` | required | `string` |
 | `stem` | required | `string` |
+| `structureHash` | optional | `string` |
 
-<a id="persistence-type-sha256-7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871"></a>
+<a id="persistence-type-sha256-9a405b91a78ef40c6b3928e00f01e41b8d22be8280f25dbd29b92d2945dcfd86"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductpipelinejobendeventdata"></a>
 
@@ -6862,12 +6883,13 @@ Sources: [`packages/media/product-pipeline/src/types.ts:406`](../packages/media/
 
 ### `ProductPipelineJobEndEventData`
 
-SHA-256: `7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871`
+SHA-256: `9a405b91a78ef40c6b3928e00f01e41b8d22be8280f25dbd29b92d2945dcfd86`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:394`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:399`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
+| `colors` | optional | [`ProductColors`](#persistence-type-sha256-cee5596a9402cb631729a61867fe6fdf74f61bfd7d212d7318d9f82383624ead) |
 | `error` | optional | `string` |
 | `failedSlotCount` | required | `number` |
 | `jobId` | required | `string` |
@@ -6878,7 +6900,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:394`](../packages/media/
 | `status` | required | [`ProductPipelineJobStatus`](#persistence-type-sha256-0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612) |
 | `workflowId` | required | `string` |
 
-<a id="persistence-type-sha256-ab24621b97c78aac8ae430c0370ae9e8fbf8b2d2abb702ed0666b38ea4553d8c"></a>
+<a id="persistence-type-sha256-35b29a7bc26cbd8d5f670619a78ee927db0dad06221f479039f5a513def0ed10"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductpipelinejobsettledeventdata"></a>
 
@@ -6886,14 +6908,15 @@ Sources: [`packages/media/product-pipeline/src/types.ts:394`](../packages/media/
 
 ### `ProductPipelineJobSettledEventData`
 
-SHA-256: `ab24621b97c78aac8ae430c0370ae9e8fbf8b2d2abb702ed0666b38ea4553d8c`
+SHA-256: `35b29a7bc26cbd8d5f670619a78ee927db0dad06221f479039f5a513def0ed10`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:482`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:490`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
 | `branches` | required | [`{ branch, failedSources, status }[]`](#persistence-type-sha256-aab8065b0cdf0b9bd75e35ef098356b1fda71f50cdc696ddcc047f33293bd1a2) |
 | `error` | required | [`union (2 variants)`](#persistence-type-sha256-799231ac91869a6695666505343003905638e1b4d11349bff953d4dbfe3191ba) |
+| `hasColors` | optional | `boolean` |
 | `jobId` | required | `string` |
 | `main` | optional | [`ProductPipelineMainOutcome`](#persistence-type-sha256-13e452e662bfd4859dd6d5f6f03a8adff020934fe47ad5791bceabce9676150c) |
 | `mainBackend` | required | [`ProductMainBackend`](#persistence-type-sha256-fc3b4a200858a8f4935f0930181d8d47c43fb73d4d85a730b8807b26169d1864) |
@@ -6901,7 +6924,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:482`](../packages/media/
 | `publishedFiles` | required | [`string[]`](#persistence-type-sha256-93c33d9687613293f8c95d46c4d922fe9ceae83b84c384beff5c3315abe005f2) |
 | `relativePath` | required | `string` |
 
-<a id="persistence-type-sha256-80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178"></a>
+<a id="persistence-type-sha256-90d4a34bad00d2f770201a7c058f7691269cfe9614e07dd49181b8756a8c7e6b"></a>
 
 <a id="persistence-type-packagesmediaproduct-pipelinesrctypestsproductpipelinejobstarteventdata"></a>
 
@@ -6909,12 +6932,13 @@ Sources: [`packages/media/product-pipeline/src/types.ts:482`](../packages/media/
 
 ### `ProductPipelineJobStartEventData`
 
-SHA-256: `80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178`
+SHA-256: `90d4a34bad00d2f770201a7c058f7691269cfe9614e07dd49181b8756a8c7e6b`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:377`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:381`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
+| `colors` | optional | [`ProductColors`](#persistence-type-sha256-cee5596a9402cb631729a61867fe6fdf74f61bfd7d212d7318d9f82383624ead) |
 | `jobId` | required | `string` |
 | `parameters` | optional | [`ProductParameters`](#persistence-type-sha256-f6c0610970d880447429028938c3d17d7641812c1de0c81449c9e198238162e7) |
 | `range` | optional | [`union (5 variants)`](#persistence-type-sha256-267cc246d19bbc93b07666c4591563917b46c6b4523a87df4b17ba7d03d5dbf4) |
@@ -6931,7 +6955,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:377`](../packages/media/
 
 SHA-256: `0330f9ace7f32517fb214cdf0fe9e44a9c97c8ef533a6cb3e952401a34f2c612`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:391`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:396`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 
@@ -6949,7 +6973,7 @@ One of:
 
 SHA-256: `53da66e0a274de316954a24f6f98c22eb27351324fbc5a0c4e59f0ea10407660`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:435`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:443`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -6970,7 +6994,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:435`](../packages/media/
 
 SHA-256: `c4451a2c7ec03348c635bc272efe37f3a99b24e03a1e3aaa1c8ca3c4fffa9ba2`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:431`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:439`](../packages/media/product-pipeline/src/types.ts)
 
 One of:
 
@@ -6999,7 +7023,7 @@ Array of [`ProductPipelineMainFailure`](#persistence-type-sha256-53da66e0a274de3
 
 SHA-256: `13e452e662bfd4859dd6d5f6f03a8adff020934fe47ad5791bceabce9676150c`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:446`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:454`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7017,7 +7041,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:446`](../packages/media/
 
 SHA-256: `5d995efa2cadcb074e0cf5ae307d9648ed17888cd21a4b7640d6299d52222504`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:417`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:425`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -7037,7 +7061,7 @@ Sources: [`packages/media/product-pipeline/src/types.ts:417`](../packages/media/
 
 SHA-256: `bb33437bd5d10dd3a5ba9fc92ce47fd47eaed2be090e8a39db08ad50ae6ae046`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:426`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:434`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9354,7 +9378,7 @@ Array of [`{ box, file, mediaType }`](#persistence-type-sha256-6652af3bbbafc7805
 
 SHA-256: `893797e8f698f9cac2d9e8844749498b365b22f6d211d7f448506211d120c90f`
 
-Sources: [`packages/media/product-pipeline/src/types.ts:487`](../packages/media/product-pipeline/src/types.ts)
+Sources: [`packages/media/product-pipeline/src/types.ts:496`](../packages/media/product-pipeline/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9588,6 +9612,27 @@ Sources: [`packages/core/session/src/types.ts:391`](../packages/core/session/src
 | `code` | required | `string` |
 | `name` | required | `string` |
 | `reason` | optional | `string` |
+
+<a id="persistence-type-sha256-a4cbd398e7ef6ea020d9d908b188ec7a3952341013b088ac0b9fd767c490569d"></a>
+
+### `{ color, target }`
+
+SHA-256: `a4cbd398e7ef6ea020d9d908b188ec7a3952341013b088ac0b9fd767c490569d`
+
+Sources: [`packages/media/product-pipeline/src/types.ts:533`](../packages/media/product-pipeline/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `color` | required | `string` |
+| `target` | required | `string` |
+
+<a id="persistence-type-sha256-ee63afeb403e25fd51e180782bb7709753907fbaed1e9697a5b929e1e7c89634"></a>
+
+### `{ color, target }[]`
+
+SHA-256: `ee63afeb403e25fd51e180782bb7709753907fbaed1e9697a5b929e1e7c89634`
+
+Array of [`{ color, target }`](#persistence-type-sha256-a4cbd398e7ef6ea020d9d908b188ec7a3952341013b088ac0b9fd767c490569d).
 
 <a id="persistence-type-sha256-5b6fb1f226ff56402db08a6aae82af76100b14056271875f69ec526a1ae05d51"></a>
 
@@ -12541,65 +12586,65 @@ SHA-256: `0d294bb9cffea558a9dcf687fcde500d500af14f375f433db71e1f47bc7de81d`
 | `time` | required | `number` |
 | `type` | required | `"productCompliance/report-published"` |
 
-<a id="persistence-type-sha256-f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b"></a>
+<a id="persistence-type-sha256-f9093706213e6c5016ab877697e339a9d03230583eb49924cba88dd0d3ccae1d"></a>
 
 <a id="persistence-type-eventproductpipelinecloud-input"></a>
 
 ### `{ type: "productPipeline/cloud-input" }`
 
-SHA-256: `f7b6e0364117953c50eb65eb1fef17f005d58932119a51a396429b2ea2634c4b`
+SHA-256: `f9093706213e6c5016ab877697e339a9d03230583eb49924cba88dd0d3ccae1d`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`ProductPipelineCloudInputEventData`](#persistence-type-sha256-f73292fcffc02f6ecfbd3438b0d6da9475740780c6f7b8469993cca658698173) |
+| `data` | required | [`ProductPipelineCloudInputEventData`](#persistence-type-sha256-f3ef3ef338fc1e27f764bfa60193237331a8ed35287b17685cc793e9c60ac010) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"productPipeline/cloud-input"` |
 
-<a id="persistence-type-sha256-625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462"></a>
+<a id="persistence-type-sha256-74dff41ee8135e7bf1bf0e67003603d444dbe4341ef84e13208c450f5efa8084"></a>
 
 <a id="persistence-type-eventproductpipelinejob-end"></a>
 
 ### `{ type: "productPipeline/job-end" }`
 
-SHA-256: `625eaecaefd33dbb517493022adc97a5c0fd027cdac1a27d04af8786f85e7462`
+SHA-256: `74dff41ee8135e7bf1bf0e67003603d444dbe4341ef84e13208c450f5efa8084`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`ProductPipelineJobEndEventData`](#persistence-type-sha256-7ce3e83de02d7b5dd7c873a10c1525a61667210acc9b6da492dd7a5ddee13871) |
+| `data` | required | [`ProductPipelineJobEndEventData`](#persistence-type-sha256-9a405b91a78ef40c6b3928e00f01e41b8d22be8280f25dbd29b92d2945dcfd86) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"productPipeline/job-end"` |
 
-<a id="persistence-type-sha256-ef0dbed420a55f0c426ad1e10f21c75d06ad59ac173146b32301253c17fdcfb4"></a>
+<a id="persistence-type-sha256-d17b47fcb0ceaba5b0388d3dc0d5bee19ed20059f8b4255b1cac81dd703b87c7"></a>
 
 <a id="persistence-type-eventproductpipelinejob-settled"></a>
 
 ### `{ type: "productPipeline/job-settled" }`
 
-SHA-256: `ef0dbed420a55f0c426ad1e10f21c75d06ad59ac173146b32301253c17fdcfb4`
+SHA-256: `d17b47fcb0ceaba5b0388d3dc0d5bee19ed20059f8b4255b1cac81dd703b87c7`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`ProductPipelineJobSettledEventData`](#persistence-type-sha256-ab24621b97c78aac8ae430c0370ae9e8fbf8b2d2abb702ed0666b38ea4553d8c) |
+| `data` | required | [`ProductPipelineJobSettledEventData`](#persistence-type-sha256-35b29a7bc26cbd8d5f670619a78ee927db0dad06221f479039f5a513def0ed10) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |
 | `type` | required | `"productPipeline/job-settled"` |
 
-<a id="persistence-type-sha256-0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d"></a>
+<a id="persistence-type-sha256-5f6e49e0cddf0e7ffc148f88c682a32fd2fd345fd2a622ee7e5439b2e6b716c6"></a>
 
 <a id="persistence-type-eventproductpipelinejob-start"></a>
 
 ### `{ type: "productPipeline/job-start" }`
 
-SHA-256: `0d25ba511c805a814852b57e053ef23edb3da58d17c0af0d91e1b0efba64cd9d`
+SHA-256: `5f6e49e0cddf0e7ffc148f88c682a32fd2fd345fd2a622ee7e5439b2e6b716c6`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`ProductPipelineJobStartEventData`](#persistence-type-sha256-80cf982f3322bb7e39e4248a91b6e1381673e76ab43b973c4d0c74a23ac6a178) |
+| `data` | required | [`ProductPipelineJobStartEventData`](#persistence-type-sha256-90d4a34bad00d2f770201a7c058f7691269cfe9614e07dd49181b8756a8c7e6b) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |

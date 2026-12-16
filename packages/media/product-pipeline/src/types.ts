@@ -147,6 +147,10 @@ export type ProductPipelineListTemplatesResult =
 
 /** Start one product-set run in a live Session. */
 export interface ProductPipelineStartRequest {
+  readonly colors?: ProductColors
+  /** Recover the owning job's template and choices for a targeted retry. */
+  readonly sourceJobId?: string
+  readonly redoFile?: string
   /** Overrides the deployment main renderer; omitted resolves when start is called. */
   readonly mainBackend?: ProductMainBackend
   /** Immutable facts for this run; omitted skips user-filled parameter pages. */
@@ -375,6 +379,7 @@ export type ProductPipelineCommitUploadResult =
 
 /** Data emitted when one product-set job begins. */
 export interface ProductPipelineJobStartEventData {
+  readonly colors?: ProductColors
   /** Parameter snapshot supplied at admission; absent in historical events. */
   readonly parameters?: ProductParameters
   /** Operator selection; absent in historical events. */
@@ -408,6 +413,9 @@ export interface ProductPipelineCloudInputEventData {
   readonly stem: string
   readonly sourceHash: string
   readonly referenceImage: ImageAttachmentRef
+  readonly structureHash?: string
+  readonly colorReference?: ImageAttachmentRef
+  readonly colorHash?: string
   readonly kind: 'classification' | 'generation'
   readonly model: string
   readonly prompt: string
@@ -480,6 +488,7 @@ export interface LogoRemovalPublication {
 
 /** Independent branch settlement without changing historical job-end interpretation. */
 export interface ProductPipelineJobSettledEventData {
+  readonly hasColors?: boolean | undefined
   readonly jobId: ProductPipelineJobId
   readonly relativePath: string
   readonly overall: 'succeeded' | 'partial-success' | 'failed' | 'cancelled'
@@ -515,4 +524,25 @@ declare module '@deepseek-ai/dsh-session/types' {
      */
     'productPipeline/logo-removal': LogoRemovalPublication
   }
+}
+
+/** Colour references identify the source set and the members of a colour group. */
+export interface ProductColors {
+  readonly version: string
+  readonly primary?: string | undefined
+  readonly overrides: readonly { readonly target: string; readonly color: string }[]
+}
+
+/** Operator choices prepared on demand for a single product. */
+export interface ProductColorOptions {
+  readonly version: string
+  readonly colors: readonly { readonly id: string; readonly name: string; readonly thumbnail: string }[]
+  readonly frames: readonly { readonly stem: string; readonly angle: string; readonly thumbnail: string }[]
+  readonly pages: readonly { readonly id: string; readonly index: number; readonly multi: boolean }[]
+}
+
+/** The template is omitted when selecting colours for standalone main or SKU images. */
+export interface ProductColorQuery {
+  readonly relativePath: string
+  readonly workflowId?: string
 }

@@ -604,3 +604,21 @@ describe('cloud failed task retries', () => {
     expect(entry).not.toHaveProperty('errorRaw')
   })
 })
+
+it('logs both images for a missing view and resumes without submitting a second recoloring', async () => {
+  const f = await fixture(['rear', 'target'])
+  const { listSourceImages } = await import('../src/prepare.ts')
+  const sources = await listSourceImages(f.originalDir)
+  const rear = sources.find(item => item.stem === 'rear')
+  const color = sources.find(item => item.stem === 'target')
+  if (!rear || !color) throw new Error('missing photo')
+  const run = () => runCloudMainBranch({ ...f.cloud, frames: [{ target: rear, structure: rear, color }],
+    originalDir: f.originalDir, stagingRoot: join(f.root, 'stage'), onlyMain: undefined, signal: new AbortController().signal })
+  expect((await run()).records.map(record => record.fileName)).toEqual(['rear.png'])
+  const saved = f.saved.get('rear')
+  expect(saved?.colorReference?.name).toBe(color.name)
+  expect(f.generate.mock.calls[0]?.[0].referenceImages).toEqual([saved?.structureReference, saved?.colorReference])
+  expect(f.onModelInput).toHaveBeenCalledWith(expect.objectContaining({ kind: 'generation', colorReference: saved?.colorReference }))
+  await run()
+  expect(f.generate).toHaveBeenCalledTimes(1)
+})

@@ -274,6 +274,7 @@ export interface MainBranchResult {
  * WhiteField three-strike failures go to `failedMain`. Compose/slot failures
  * write V1 bytes and record `fallbackReason`.
  * @param prepared - article frames with metrics.
+ * @param frames - optional position to same-view photograph bindings.
  * @param _classification - colourways for SKU/images; main V2.5 uses per-frame angle resolution.
  * @param onlyMain - optional stem filter.
  * @param stagingRoot - per-run staging directory.
@@ -306,6 +307,7 @@ export async function runMainBranch(
   angleVision: AngleVisionConfig = DISABLED_ANGLE_VISION_CONFIG,
   anglePrototype: AnglePrototypeConfig = DISABLED_ANGLE_PROTOTYPE_CONFIG,
   prototypeBank?: AnglePrototypeBank,
+  frames?: readonly import('./colors.ts').MainColorFrame[],
 ): Promise<MainBranchResult> {
   const eligibleShots = prepared.filter(item => isFullArticleShot(item.metric))
   if (eligibleShots.length === 0) {
@@ -314,8 +316,9 @@ export async function runMainBranch(
   const selectedStems = selectMainSourceStems(eligibleShots.map(item => item.source.stem), onlyMain)
   const byStem = new Map(eligibleShots.map(item => [item.source.stem, item]))
   const shots = selectedStems.flatMap((stem) => {
-    const item = byStem.get(stem)
-    return item === undefined ? [] : [item]
+    const frame = frames?.find(entry => entry.target.stem === stem)
+    const item = byStem.get(frame?.structure.stem ?? stem)
+    return item === undefined || (frames && !frame) ? [] : [{ item, target: frame?.target ?? item.source }]
   })
   let bundle: LoadedCalibratedShadowBundle | undefined
   let bundleFailure: string | undefined
@@ -329,11 +332,11 @@ export async function runMainBranch(
   await mkdir(stage, { recursive: true })
   const records: MainRecord[] = []
   const failedMain: FailedMainFrame[] = []
-  await runWithConcurrency(shots, concurrency, async (item) => {
+  await runWithConcurrency(shots, concurrency, async ({ item, target }) => {
     if (signal.aborted) throw new Error('product-pipeline: aborted')
     try {
       await timeStage('main.frame', { stem: item.source.stem, folderKey }, async () => {
-        const fileName = `${item.source.stem}.png`
+        const fileName = `${target.stem}.png`
         const sourceBytes = await readFile(item.source.path)
         const resolved = await resolveProductAngleAsync({
           masterPath: item.master,
@@ -398,7 +401,7 @@ export async function runMainBranch(
         }
         await writeFile(path.join(stage, fileName), image)
         records.push({
-          stem: item.source.stem,
+          stem: target.stem,
           fileName,
           attempts: frame.attempts,
           qa: frame.qa.text,
@@ -416,8 +419,8 @@ export async function runMainBranch(
       if (error instanceof ProductPipelineStateFailure) throw error
       if (signal.reason !== undefined) throw error
       failedMain.push({
-        stem: item.source.stem,
-        name: item.source.name,
+        stem: target.stem,
+        name: target.name,
         reason: error instanceof Error ? error.message : String(error),
       })
     }

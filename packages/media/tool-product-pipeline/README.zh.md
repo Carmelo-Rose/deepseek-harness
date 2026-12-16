@@ -8,6 +8,8 @@ kind: "package-reference"
 
 ## 概述
 
+将确认过的草稿中的可选 `colors` 对象原样传入。`version` 标识原图集合，`primary` 指定主色组，`overrides` 为单张目标指定颜色组。省略该对象时自动分配颜色。重试失败主图时可同时传入 `sourceJobId` 和 `onlyMain`，沿用同一会话中原任务的配色。
+
 以持久后台任务生成商品图片；共享目录交付的成功运行由结果卡交付路径，不发完成通知，其余结果用 `job_output` 收集一次。[商品 overlay](../../../examples/web-cordis/product-pipeline.cordis.yml) 挂载本工具、商品内核和任务消费者。
 
 ## 目录

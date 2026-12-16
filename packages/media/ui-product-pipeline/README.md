@@ -9,9 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browse the configured brand and business folders, then choose a product code, deliverables, and a detail template. Preview templates before selecting them, then fill the composer for review and sending. Cancelling preserves the previous selection and draft. Replacing an edited draft requires confirmation. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details.
-
-Existing logo-removal batches still show a result card that names incomplete images and the export path, with a ZIP download for finished images. The composer no longer offers a batch logo-removal chip; new logo removal starts from image generation.
+Open **More actions → Choose colors** to pick a primary photograph or override individual images; multi-colour displays and SKUs keep automatic choices unless changed. **Redo in another color** in the result preview submits only the displayed image after confirmation. Browse configured brand and business folders, then choose a product code, deliverables, and a detail template, preview it, and fill the composer for review and sending; cancelling preserves the selection and draft. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details. Existing logo-removal batches keep their result card with a finished-image ZIP download.
 
 ## Table of Contents
 

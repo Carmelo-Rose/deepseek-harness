@@ -386,3 +386,14 @@ describe('product_set on upload Hosts', () => {
     expect(renderProductSetJobOutput(settled, download)).toBe('p1 套图已完成。')
   })
 })
+
+it('freezes the operator selection in a product job and refuses duplicate targets', async () => {
+  const colors = { version: '1'.repeat(32), primary: '2'.repeat(32), overrides: [{ target: 'images:04', color: '3'.repeat(32) }] }
+  const args = { relativePath: 'sku-1', range: 'images', colors }
+  const call = await callProductSet(args)
+  expect(call.isError).toBe(false)
+  await ctx.jobs.wait(JobId((call.value as { jobId: string }).jobId), 10_000, owner.id)
+  expect(owner.session.snapshotEvents().find(event => event.type === 'productPipeline/job-start')?.data).toMatchObject({ colors })
+  const duplicate = await callProductSet({ ...args, colors: { ...colors, overrides: colors.overrides.concat(colors.overrides) } })
+  expect(duplicate.isError).toBe(true)
+})

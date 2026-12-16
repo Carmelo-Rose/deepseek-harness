@@ -1,5 +1,5 @@
 /**
- * Durable single-original cloud main refinement, independent of local GPU services.
+ * Durable cloud main refinement with optional separate color references.
  * @module @deepseek-ai/dsh-product-pipeline/cloud-main
  */
 import { createHash } from 'node:crypto'
@@ -18,6 +18,7 @@ import type { AngleVisionConfig } from './vision-angle.ts'
 import type { MainRecord, FailedMainFrame } from './main.ts'
 import type { ProductPipelineMainFailureCode } from './types.ts'
 import { selectMainSourceStems } from './main.ts'
+import type { MainColorFrame } from './colors.ts'
 import type { SourceImage } from './prepare.ts'
 import { listSourceImages, partitionSources, runWithConcurrency } from './prepare.ts'
 import { ProductFolderGate } from './scheduler.ts'
@@ -85,6 +86,8 @@ export const cloudMainCheckpointSchema = z.object({
   deadline: z.number().int().positive(),
   state: z.enum(['admitted', 'classified', 'submitting', 'accepted', 'generated', 'written', 'published', 'failed', 'unknown']),
   sourceAttachment: imageReferenceSchema,
+  structureReference: imageReferenceSchema.optional(),
+  structureHash: z.string().optional(), colorHash: z.string().optional(), colorReference: imageReferenceSchema.optional(),
   classification: cloudMainClassificationSchema.optional(),
   taskId: z.string().min(1).optional(),
   resultAttachment: imageReferenceSchema.optional(),
@@ -94,6 +97,9 @@ export const cloudMainCheckpointSchema = z.object({
   failureLog: z.array(cloudMainGenerationFailureSchema).optional(),
   manualSelection: z.boolean().optional(),
 }).strict().superRefine((value, context) => {
+  if (Boolean(value.colorReference) !== Boolean(value.colorHash) || (value.colorReference && !value.structureHash)) {
+    context.addIssue({ code: 'custom', message: 'missing colour reference identity' })
+  }
   if (value.state !== 'admitted' && value.classification === undefined) {
     context.addIssue({ code: 'custom', message: 'cloud main execution requires its saved source classification' })
   }
@@ -175,6 +181,9 @@ export interface CloudMainModelInput {
   readonly stem: string
   readonly sourceHash: string
   readonly referenceImage: ImageAttachmentRef
+  readonly structureHash?: string
+  readonly colorReference?: ImageAttachmentRef
+  readonly colorHash?: string
   readonly kind: 'classification' | 'generation'
   readonly model: string
   readonly prompt: string
@@ -299,6 +308,9 @@ async function readOriginal(source: SourceImage): Promise<Buffer> {
  * @returns independent successes, failed sources and selection diagnostics.
  */
 export async function runCloudMainBranch(input: CloudMainRun & {
+  readonly deferPublication?: boolean
+  readonly includeUnbound?: boolean
+  readonly frames?: readonly MainColorFrame[]
   readonly originalDir: string
   readonly stagingRoot: string
   readonly onlyMain: readonly string[] | undefined
@@ -348,7 +360,16 @@ export async function runCloudMainBranch(input: CloudMainRun & {
   if (explicitSelection && details.some(source => requested.has(source.stem))) {
     throw new CloudMainFailure('detail-source', 'onlyMain contains a named detail original; choose a complete article image')
   }
-  const selected = article.filter(source => requested.has(source.stem))
+  const frames = new Map(input.frames?.map(frame => [frame.target.stem, frame]))
+  const selected = article.filter(source => requested.has(source.stem)
+    && (!input.frames || input.includeUnbound || frames.has(source.stem)))
+  for (const frame of frames.values()) {
+    for (const photo of [frame.target, frame.structure, frame.color]) {
+      if (photo && !article.some(item => item.name === photo.name && item.hash === photo.hash)) {
+        throw new CloudMainFailure('source-changed', '颜色或角度参考图已变化，请重新选择')
+      }
+    }
+  }
   const stage = path.join(input.stagingRoot, '主图')
   await mkdir(stage, { recursive: true })
   const records: MainRecord[] = []
@@ -367,7 +388,10 @@ export async function runCloudMainBranch(input: CloudMainRun & {
       const saved = await committed('cloud checkpoint read for ' + source.name, async () => await input.checkpoint?.read(source.stem))
       if (saved === undefined) return
       const checkpoint = cloudMainCheckpointSchema.parse(saved)
-      if (checkpoint.sourceHash !== source.hash || checkpoint.name !== source.name) {
+      const frame = frames.get(source.stem)
+      if (checkpoint.sourceHash !== source.hash || checkpoint.name !== source.name
+        || (checkpoint.structureHash ?? source.hash) !== (frame?.structure.hash ?? source.hash)
+        || checkpoint.colorHash !== frame?.color?.hash || Boolean(checkpoint.colorReference) !== Boolean(frame?.color)) {
         throw new CloudMainFailure('source-changed', 'checkpoint refers to another original revision: ' + source.name)
       }
       existing.set(source.stem, checkpoint)
@@ -402,16 +426,34 @@ export async function runCloudMainBranch(input: CloudMainRun & {
       try {
         signal.throwIfAborted()
         checkpoint = existing.get(source.stem)
-        const original = await readOriginal(source)
+        const frame = frames.get(source.stem)
+        const structure = frame?.structure ?? source
+        const original = await readOriginal(structure)
         if (checkpoint === undefined) {
           const jpeg = await sharp(original).rotate().resize(config.referenceMaxEdge, config.referenceMaxEdge, {
             fit: 'inside', withoutEnlargement: true,
           }).flatten({ background: '#ffffff' }).jpeg({ quality: config.referenceJpegQuality }).toBuffer()
           const reference = await committed('source attachment for ' + source.name,
-            async () => await input.attachments.saveImage({ data: jpeg, mediaType: 'image/jpeg', name: source.name }))
+            async () => await input.attachments.saveImage({ data: jpeg, mediaType: 'image/jpeg', name: structure.name }))
+          const color = frame?.color
+          const targetJpeg = color && await sharp(await readOriginal(color)).rotate()
+            .resize(config.referenceMaxEdge, config.referenceMaxEdge, { fit: 'inside', withoutEnlargement: true })
+            .flatten({ background: '#ffffff' }).jpeg({ quality: config.referenceJpegQuality }).toBuffer()
+          const colorReference = color && targetJpeg && await committed('colour reference for ' + source.name,
+            () => input.attachments.saveImage({ data: targetJpeg, mediaType: 'image/jpeg', name: color.name }))
+          // Keep the original for classification. Suppress the donor palette and fine print in generation.
+          const neutral = color && await sharp(jpeg).greyscale().blur(Math.max(1, config.referenceMaxEdge / 320))
+            .jpeg({ quality: config.referenceJpegQuality }).toBuffer()
+          const structureReference = neutral && await committed('structure reference for ' + source.name,
+            () => input.attachments.saveImage({ data: neutral, mediaType: 'image/jpeg', name: structure.name }))
           checkpoint = await saveCheckpoint({
             stem: source.stem, name: source.name, sourceHash: source.hash,
-            model: config.model, promptVersion: config.promptVersion, prompt: config.prompt,
+            model: config.model,
+            ...(frame ? { structureHash: structure.hash } : {}),
+            ...(color && colorReference ? {
+              colorHash: color.hash, colorReference, structureReference, promptVersion: config.promptVersion + '-color-v1',
+              prompt: '图一仅提供同款商品的视角、结构、轮廓和部件位置。图二为唯一目标款色实拍，严格按图二的各部位颜色、材质、图案、文字与Logo制作图一角度的商品。禁止沿用图一的配色、图案和Logo，不得把图二正面标识移到背面，遮挡或不可见处不臆造标识。保持图一角度，完整单件居中，纯白背景，真实柔和接触阴影，主体占画面80%到90%，无道具、无水印。',
+            } : { promptVersion: config.promptVersion, prompt: config.prompt }),
             classificationVersion: config.classificationVersion, classifierKey,
             deadline: input.deadline, sourceAttachment: reference, state: 'admitted',
           })
@@ -420,7 +462,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
         if (classification === undefined) {
           const saved = checkpoint
           classification = await committed('source classification cache read for ' + source.name,
-            async () => await input.classificationCache?.read(source.hash, saved.classifierKey))
+            async () => await input.classificationCache?.read(structure.hash, saved.classifierKey))
           if (classification === undefined) {
             if (Date.now() >= checkpoint.deadline) {
               throw new CloudMainFailure('generation-failed', 'cloud main deadline expired: ' + source.name)
@@ -429,12 +471,13 @@ export async function runCloudMainBranch(input: CloudMainRun & {
               async () => await input.attachments.readImage(saved.sourceAttachment, signal))
             await input.onModelInput?.({
               stem: source.stem, sourceHash: source.hash, referenceImage: checkpoint.sourceAttachment,
+              ...(frame ? { structureHash: structure.hash } : {}),
               kind: 'classification', model: config.classifier.model,
               prompt: CLOUD_MAIN_CLASSIFIER_INSTRUCTION + '\n\n判断这张原图是完整商品、局部特写还是无法判断。',
             })
             if (input.classify !== undefined) {
               input.assertOwnerActive?.()
-              classification = await input.classify(source, stored.data, signal)
+              classification = await input.classify(structure, stored.data, signal)
             } else if (input.resolveClassifierCredential === undefined) {
               input.assertOwnerActive?.()
               classification = await classifyCloudMainSource(config.classifier, stored.data, signal,
@@ -448,7 +491,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
             if (classification.kind !== 'unknown') {
               const decision = classification
               await committed('source classification cache save for ' + source.name,
-                async () => { await input.classificationCache?.save(source.hash, saved.classifierKey, decision) })
+                async () => { await input.classificationCache?.save(structure.hash, saved.classifierKey, decision) })
             }
           }
           checkpoint = await saveCheckpoint({ ...checkpoint, classification, state: 'classified' })
@@ -549,8 +592,12 @@ export async function runCloudMainBranch(input: CloudMainRun & {
         if (checkpoint.taskId !== undefined) {
           run = input.vendor.resume({ taskId: checkpoint.taskId, model: checkpoint.model }, options)
         } else {
+          const structure = checkpoint.structureReference ?? checkpoint.sourceAttachment
           await input.onModelInput?.({
-            stem: source.stem, sourceHash: source.hash, referenceImage: checkpoint.sourceAttachment,
+            stem: source.stem, sourceHash: source.hash, referenceImage: structure,
+            ...(checkpoint.structureHash ? { structureHash: checkpoint.structureHash } : {}),
+            ...(checkpoint.colorReference && checkpoint.colorHash
+              ? { colorReference: checkpoint.colorReference, colorHash: checkpoint.colorHash } : {}),
             kind: 'generation', model: checkpoint.model, prompt: checkpoint.prompt,
           })
           checkpoint = await saveCheckpoint({ ...checkpoint, state: 'submitting', attempts: cloudMainAttemptCount(checkpoint) + 1 })
@@ -561,7 +608,8 @@ export async function runCloudMainBranch(input: CloudMainRun & {
             prompt: checkpoint.prompt, model: checkpoint.model, aspectRatio: '1:1',
             ...(sameModel && config.imageSize !== undefined ? { imageSize: config.imageSize } : {}),
             ...(sameModel && config.quality !== undefined ? { quality: config.quality } : {}),
-            variants: 1, referenceImages: [checkpoint.sourceAttachment],
+            variants: 1, referenceImages: checkpoint.colorReference
+              ? [structure, checkpoint.colorReference] : [structure],
             replyType: 'async', maxAttempts: 1,
           }, options)
         }
@@ -649,7 +697,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
       }
       checkpoint = await saveCheckpoint({ ...checkpoint, state: 'written', resultAttachment: image, record: cloudMainRecordSchema.parse(record) })
       await input.onRecord?.(record)
-      checkpoint = await saveCheckpoint({ ...checkpoint, state: 'published' })
+      if (!input.deferPublication) checkpoint = await saveCheckpoint({ ...checkpoint, state: 'published' })
       records.push(record)
     } catch (error: unknown) {
       preserveStateFailure(error)

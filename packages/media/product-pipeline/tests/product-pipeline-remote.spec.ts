@@ -106,7 +106,7 @@ describe('productPipeline Remote', () => {
 
     expect(mounted.ctx.productPipeline.typertRemote).toMatchObject({ serviceKey: 'productPipeline', namespace: 'productPipeline' })
     expect(remoteMethods(mounted.ctx.productPipeline).map(method => method.method)).toEqual(['capabilities',
-      'commitUpload', 'discardUpload', 'templateUsage', 'parameterHistory', 'saveParameters', 'start', 'cancel',
+      'commitUpload', 'discardUpload', 'templateUsage', 'colorOptions', 'parameterHistory', 'saveParameters', 'start', 'cancel',
       'listCandidates', 'listBrowseRoot', 'listTemplates'])
   })
 
