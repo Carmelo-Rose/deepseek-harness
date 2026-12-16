@@ -12,7 +12,8 @@ const CLASSIFIED = Object.keys(VIEWER_ENDPOINT_CLASSES)
 
 describe('viewer endpoint classification', () => {
   it.each([
-    'image2/cancel', 'image2/delete', 'image2/deleteTemplate', 'image2/detectPanels',
+    'image2/cancel', 'image2/characterCatalog', 'image2/characterGenerate', 'image2/characterReference',
+    'image2/delete', 'image2/deleteTemplate', 'image2/detectPanels',
     'image2/generate', 'image2/list', 'image2/listTemplates', 'image2/modelStatus',
     'image2/regenerate', 'image2/renameTemplate', 'image2/retrySlot', 'image2/saveTemplate',
     'image2/setFavorite', 'image2/setTemplateOrder', 'image2/splitPanels',

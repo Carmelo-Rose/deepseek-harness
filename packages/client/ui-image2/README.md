@@ -34,6 +34,8 @@ When the Host mounts [`grsai-model-status`](../../media/grsai-model-status/READM
 
 Mount the client plugin in the Web composition. The `generate_image` toolview registers unconditionally; the composer-mode pill and dock require the Host to mount `image2` and the shared locale infrastructure.
 
+**Hero image workbench** in the composer More menu opens this workbench's character desk. While it is open the conversation composer is hidden and a **Back to home** control returns to chat. It does not replace the generate-image or product-set chips. The desk chooses costumes and poses from the configured directory, accepts uploaded portraits and products, and returns pictures only to its own result area. Generation uses the workbench image API and does not open a conversation card.
+
 ### When to choose it
 
 Choose Image2 when a conversation must produce and review generated images with template, model, quality, effort, aspect, and count controls, named `@subject` references, and a persisted job history. The focused chip replaces plain attachment Rail composition for Image2 sessions; without the nested plugin the web shell still renders settled `generate_image` results through the toolview.

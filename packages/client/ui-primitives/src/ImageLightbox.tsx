@@ -1,7 +1,10 @@
 import type { HTMLAttributes } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconLoadingOutlineRegular } from './icons/index.tsx'
+import {
+  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
+  IconDownloadOutlineRegular, IconLoadingOutlineRegular,
+} from './icons/index.tsx'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -12,6 +15,8 @@ export interface ImageLightboxLabels {
   title?: string
   /** Accessible label of the close control. */
   close: string
+  /** Accessible label of the download control when download is enabled. */
+  download?: string
   /** Optional message to show when the main frame fails to load. */
   failed?: string
   /** Accessible label of the previous-image control when navigation is enabled. */
@@ -76,7 +81,7 @@ function LightboxImage({ src, alt, failedLabel, contextMenuProps, imageRef, onFa
   const [loaded, setLoaded] = useState(false)
   if (failed) return <p className={css.failure} role="alert">{failedLabel}</p>
   return <>
-    <img ref={imageRef} className={css.image} src={src} alt={alt} {...contextMenuProps}
+    <img ref={imageRef} className={css.image} src={src} alt={alt} draggable={false} {...contextMenuProps}
       onLoad={() => { setLoaded(true) }} onError={() => { onFailure(); setFailed(true) }} />
     {!loaded && <span className={css.loading} aria-hidden="true"><IconLoadingOutlineRegular size={24} /></span>}
   </>
@@ -99,9 +104,9 @@ function keepsPreviewOpen(target: EventTarget): boolean {
 
 /**
  * Document-level original-image preview opened by clicking a thumbnail.
- * Closes on Escape, the close control, or a press outside the image, and
- * restores focus to the opener on unmount. A press on the image, a control,
- * or an open image menu stays in the preview. The frame matches the rendered
+ * Closes on Escape, the close control, a press outside the image, or a click on
+ * the image that did not pan. Restores focus to the opener on unmount. A control
+ * or an open image menu keeps the preview open. The frame matches the rendered
  * image. The thumbnail strip centers frames that fit and scrolls the rest
  * inside that width, so the strip does not extend the area that stays open.
  * Rendered through a body portal: an opener inside a transformed or filtered
@@ -113,12 +118,17 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * Strip images load as each frame nears the strip; the buttons stay mounted.
  * With a failure label, an image loading indicator replaces the main image;
  * a gallery retains its previous dimensions until the next image loads.
+ * Wheel over the image zooms between 1× and 4× toward the cursor; while zoomed,
+ * drag pans the frame. Zoom and pan reset when the frame changes or scale returns to 1×.
+ * The preview image is not natively draggable so pan does not start a file drop.
+ * Optional `onDownload` with `labels.download` adds a save control beside close.
  *
  * @param props.src - the original image URL.
  * @param props.alt - the image's alt text.
  * @param props.labels - dialog and close-control strings, with optional title, failure and gallery strings.
  * @param props.contextMenuProps - optional original-image gesture bindings.
  * @param props.onClose - dismiss callback owned by the opener.
+ * @param props.onDownload - save the visible frame; omitted when the opener has no save path.
  * @param props.onPrev - go to the previous image in the owning gallery.
  * @param props.onNext - go to the next image in the owning gallery.
  * @param props.thumbnails - page-ordered frames; a strip appears only when there are two or more.
@@ -127,12 +137,13 @@ function keepsPreviewOpen(target: EventTarget): boolean {
  * @returns the modal preview dialog.
  */
 export function ImageLightbox({
-  src, alt, labels, onClose, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps,
+  src, alt, labels, onClose, onDownload, onPrev, onNext, thumbnails, thumbnailIndex, onSelectThumbnail, contextMenuProps,
 }: {
   src: string
   alt: string
   labels: ImageLightboxLabels
   onClose: () => void
+  onDownload?: () => void
   onPrev?: () => void
   onNext?: () => void
   thumbnails?: readonly ImageLightboxThumbnail[]
@@ -145,10 +156,17 @@ export function ImageLightbox({
   const restoreRef = useRef<HTMLElement | null>(null)
   const onPrevRef = useRef(onPrev)
   const onNextRef = useRef(onNext)
+  const onCloseRef = useRef(onClose)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const galleryRef = useRef<HTMLDivElement | null>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
   const [imageNode, setImageNode] = useState<HTMLImageElement | null>(null)
+  const [scale, setScale] = useState(1)
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const scaleRef = useRef(1)
+  const offsetRef = useRef({ x: 0, y: 0 })
+  scaleRef.current = scale
+  offsetRef.current = offset
   const bindImage = useCallback((node: HTMLImageElement | null) => {
     const previous = imageRef.current
     const frame = galleryRef.current
@@ -161,15 +179,117 @@ export function ImageLightbox({
   const onFailure = useCallback(() => { releaseFrame(galleryRef.current) }, [])
   onPrevRef.current = onPrev
   onNextRef.current = onNext
+  onCloseRef.current = onClose
   const gallery = thumbnails !== undefined && thumbnails.length > 1
     && onSelectThumbnail !== undefined && labels.position !== undefined
     ? { frames: thumbnails, select: onSelectThumbnail, position: labels.position }
     : undefined
   const showStrip = gallery !== undefined
+  const canDownload = onDownload !== undefined && labels.download !== undefined
   const image = labels.failed === undefined
-    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} {...contextMenuProps} onError={onFailure} />
+    ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} draggable={false} {...contextMenuProps} onError={onFailure} />
     : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps}
       imageRef={bindImage} onFailure={onFailure} />
+
+  useEffect(() => {
+    setScale(1)
+    setOffset({ x: 0, y: 0 })
+  }, [src])
+
+  useLayoutEffect(() => {
+    const node = imageNode
+    if (node === null) return
+    const idle = scale === 1 && offset.x === 0 && offset.y === 0
+    node.style.transform = idle
+      ? ''
+      : offset.x === 0 && offset.y === 0
+        ? `scale(${String(scale)})`
+        : `translate(${String(offset.x)}px, ${String(offset.y)}px) scale(${String(scale)})`
+    node.style.transformOrigin = 'center center'
+    node.style.cursor = scale > 1 ? 'grab' : ''
+  }, [imageNode, scale, offset])
+
+  useEffect(() => {
+    const node = imageNode
+    if (node === null) return
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault()
+      event.stopPropagation()
+      const current = scaleRef.current
+      const step = event.deltaY < 0 ? 0.15 : -0.15
+      const next = Math.min(4, Math.max(1, Math.round((current + step) * 100) / 100))
+      if (next === current) return
+      if (next === 1) {
+        setScale(1)
+        setOffset({ x: 0, y: 0 })
+        return
+      }
+      const rect = node.getBoundingClientRect()
+      const dx = event.clientX - (rect.left + rect.width / 2)
+      const dy = event.clientY - (rect.top + rect.height / 2)
+      const factor = next / current
+      const origin = offsetRef.current
+      setScale(next)
+      setOffset({
+        x: Math.round((origin.x + dx * (1 - factor)) * 100) / 100,
+        y: Math.round((origin.y + dy * (1 - factor)) * 100) / 100,
+      })
+    }
+    const clickSlop = 4
+    let press: {
+      pointerId: number
+      startX: number
+      startY: number
+      originX: number
+      originY: number
+      moved: boolean
+    } | null = null
+    const onPointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0) return
+      press = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        originX: offsetRef.current.x,
+        originY: offsetRef.current.y,
+        moved: false,
+      }
+      if (scaleRef.current > 1) {
+        if (typeof node.setPointerCapture === 'function') node.setPointerCapture(event.pointerId)
+        node.style.cursor = 'grabbing'
+      }
+    }
+    const onPointerMove = (event: PointerEvent): void => {
+      if (press === null || event.pointerId !== press.pointerId) return
+      const dx = event.clientX - press.startX
+      const dy = event.clientY - press.startY
+      if (!press.moved && (dx * dx + dy * dy) > clickSlop * clickSlop) press.moved = true
+      if (scaleRef.current <= 1) return
+      setOffset({
+        x: press.originX + dx,
+        y: press.originY + dy,
+      })
+    }
+    const endPress = (event: PointerEvent): void => {
+      if (press === null || event.pointerId !== press.pointerId) return
+      const { moved } = press
+      press = null
+      node.style.cursor = scaleRef.current > 1 ? 'grab' : ''
+      if (event.type === 'pointerup' && !moved) onCloseRef.current()
+    }
+    node.addEventListener('wheel', onWheel, { passive: false })
+    node.addEventListener('pointerdown', onPointerDown)
+    node.addEventListener('pointermove', onPointerMove)
+    node.addEventListener('pointerup', endPress)
+    node.addEventListener('pointercancel', endPress)
+    return () => {
+      node.removeEventListener('wheel', onWheel)
+      node.removeEventListener('pointerdown', onPointerDown)
+      node.removeEventListener('pointermove', onPointerMove)
+      node.removeEventListener('pointerup', endPress)
+      node.removeEventListener('pointercancel', endPress)
+    }
+  }, [imageNode])
 
   useLayoutEffect(() => {
     const frame = galleryRef.current
@@ -294,6 +414,7 @@ export function ImageLightbox({
       role="dialog"
       aria-modal="true"
       aria-label={labels.dialog}
+      data-image-lightbox=""
       onMouseDown={(event) => { if (!keepsPreviewOpen(event.target)) onClose() }}
     >
       <div ref={stageRef} className={css.stage} data-title={labels.title !== undefined || undefined}>
@@ -326,9 +447,14 @@ export function ImageLightbox({
             <IconChevronRightOutlineRegular size={16} />
           </button>
         )}
-        <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>
-          <IconCloseOutlineRegular size={16} />
-        </button>
+        <div className={css.actions}>
+          {canDownload && <button type="button" className={css.action} aria-label={labels.download} onClick={onDownload}>
+            <IconDownloadOutlineRegular size={16} />
+          </button>}
+          <button ref={closeRef} type="button" className={css.action} aria-label={labels.close} onClick={onClose}>
+            <IconCloseOutlineRegular size={16} />
+          </button>
+        </div>
       </div>
     </div>,
     document.body,

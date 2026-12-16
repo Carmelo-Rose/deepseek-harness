@@ -22,6 +22,8 @@ function droppedDirectories(dataTransfer: DataTransfer, files: readonly File[]):
 
 /**
  * Install one attachment view's file-drop listeners.
+ * An open original-image preview (`[data-image-lightbox]`) suppresses the overlay
+ * and intake so panning that preview cannot be read as a composer file drop.
  * @param canAcceptDrop - whether this view accepts the dropped files.
  * @param onAddFiles - attachment intake callback.
  * @param dragDepth - the view's retained nested-drag counter.
@@ -37,6 +39,8 @@ export function installDocumentDropEvents(
   readFileDrag: (transfer: DataTransfer) => File | undefined,
 ): () => void {
   const fileTransfer = (event: globalThis.DragEvent): DataTransfer | null => {
+    // Original-image preview owns pointer pans; do not treat that gesture as composer intake.
+    if (document.querySelector('[data-image-lightbox]') !== null) return null
     const dataTransfer = event.dataTransfer
     if (dataTransfer === null || (!dataTransfer.types.includes('Files') && !dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE))) return null
     if (dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE)

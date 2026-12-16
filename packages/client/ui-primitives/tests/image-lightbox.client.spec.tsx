@@ -133,6 +133,47 @@ describe('ImageLightbox', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('marks the preview so pan does not start a native file drag', () => {
+    const view = render(<ImageLightbox src="blob:original" alt="原图" labels={labels} onClose={vi.fn()} />)
+    expect(view.getByRole('dialog').hasAttribute('data-image-lightbox')).toBe(true)
+    expect(view.getByRole('img').getAttribute('draggable')).toBe('false')
+  })
+
+  it('zooms toward the cursor, pans while zoomed, and offers download beside close', () => {
+    const onDownload = vi.fn()
+    const view = render(<ImageLightbox
+      src="blob:original"
+      alt="原图"
+      labels={{ ...labels, download: '下载到本地' }}
+      onClose={vi.fn()}
+      onDownload={onDownload}
+    />)
+    const image = view.getByRole('img')
+    const rect = vi.spyOn(image, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, top: 0, left: 0, bottom: 200, right: 100, width: 100, height: 200, toJSON() { return {} },
+    })
+    try {
+      // Cursor at the visual center: scale without shifting the frame.
+      fireEvent.wheel(image, { deltaY: -120, clientX: 50, clientY: 100 })
+      expect(image.style.transform).toBe('scale(1.15)')
+      expect(image.style.cursor).toBe('grab')
+      // Cursor toward the top-left: the next zoom step pulls that corner under the pointer.
+      fireEvent.wheel(image, { deltaY: -120, clientX: 20, clientY: 40 })
+      expect(image.style.transform).toBe('translate(3.91px, 7.83px) scale(1.3)')
+      fireEvent.pointerDown(image, { button: 0, clientX: 40, clientY: 20, pointerId: 1 })
+      fireEvent.pointerMove(image, { clientX: 70, clientY: 50, pointerId: 1 })
+      expect(image.style.transform).toBe('translate(33.91px, 37.83px) scale(1.3)')
+      fireEvent.pointerUp(image, { pointerId: 1 })
+      fireEvent.wheel(image, { deltaY: 120, clientX: 50, clientY: 100 })
+      fireEvent.wheel(image, { deltaY: 120, clientX: 50, clientY: 100 })
+      expect(image.style.transform).toBe('')
+      expect(image.style.cursor).toBe('')
+    } finally { rect.mockRestore() }
+    fireEvent.click(view.getByRole('button', { name: '下载到本地' }))
+    expect(onDownload).toHaveBeenCalledOnce()
+    expect(view.getByRole('button', { name: '关闭原图预览' })).toBeTruthy()
+  })
+
   it('focuses its close control, closes by button and Escape, and restores focus', () => {
     const opener = document.createElement('button')
     document.body.appendChild(opener)
@@ -170,16 +211,18 @@ describe('ImageLightbox', () => {
     }
   })
 
-  it('closes on a mask press but not on a press over the image', () => {
+  it('closes on a mask press or a click on the image', () => {
     const onClose = vi.fn()
     const view = render(<ImageLightbox src="blob:original" alt="原图" labels={labels} onClose={onClose} />)
-    fireEvent.mouseDown(view.getByRole('img'))
-    expect(onClose).not.toHaveBeenCalled()
+    const image = view.getByRole('img')
+    fireEvent.pointerDown(image, { button: 0, clientX: 10, clientY: 10, pointerId: 1 })
+    fireEvent.pointerUp(image, { pointerId: 1, clientX: 10, clientY: 10 })
+    expect(onClose).toHaveBeenCalledTimes(1)
     const mask = document.querySelector('[aria-hidden="true"]') as HTMLElement
     fireEvent.mouseDown(mask)
-    expect(onClose).toHaveBeenCalledTimes(1)
-    fireEvent.mouseDown(view.getByRole('dialog', { name: '原图预览' }))
     expect(onClose).toHaveBeenCalledTimes(2)
+    fireEvent.mouseDown(view.getByRole('dialog', { name: '原图预览' }))
+    expect(onClose).toHaveBeenCalledTimes(3)
   })
 
   it('closes from the dim area the gallery covers, and keeps the image and strip', () => {

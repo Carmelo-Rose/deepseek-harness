@@ -96,6 +96,9 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'account/watchExpiry': 'owner-only', // owner account and sign-in; the served page never reads it
   // Media jobs, global history, saved templates, and vendor status have no viewer grants.
   'image2/cancel': 'owner-only',
+  'image2/characterCatalog': 'owner-only',
+  'image2/characterGenerate': 'owner-only',
+  'image2/characterReference': 'owner-only',
   'image2/delete': 'owner-only',
   'image2/deleteTemplate': 'owner-only',
   'image2/detectPanels': 'owner-only',

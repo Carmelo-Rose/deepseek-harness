@@ -29,6 +29,8 @@ Use the Image2 composer Remote (`ctx.image2`) to generate, re-roll, and retry im
 
 `modelStatus()` returns the latest [`grsai-model-status`](../grsai-model-status/README.md) observation without contacting the vendor, or `null` when that optional monitor is absent. The observation covers exact vendor routes, including quality-specific variants; it is Host-wide and is not persisted in Session events.
 
+`characterCatalog`, `characterReference`, and `characterGenerate` serve only the character desk inside this workbench. They read configured costume and pose catalogs, send the prompt and reference images through the image-generation kernel, and return image data URLs. Successful `characterGenerate` images are always JPEG data URLs. They do not open a conversation job, write a session event, or add a history card. Portrait catalogs are not read. Accepted ratios are `1:1`, `3:4`, `9:16`, `4:3`, and `16:9`. Accepted counts are 1, 2, and 4. The call uses the kernel's configured model.
+
 | Method | Request | Success `value` | Rejected `error.code` |
 |---|---|---|---|
 | `generate` | `{ sessionId, prompt, generationPrompt?, model?, includeReferenceModels?, referenceModels?, returnOnStart?, aspectRatio, variants, slotMasterCount?, images?, inspiration? }` | `{ jobId, snapshot }` | `session-not-found` |

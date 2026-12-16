@@ -63,6 +63,70 @@ export const IMAGE2_VARIANT_COUNTS = [1, 2, 4, 6, 8] as const
 /** One accepted parallel-slot count. */
 export type Image2VariantCount = (typeof IMAGE2_VARIANT_COUNTS)[number]
 
+/** Variant counts the in-workbench character desk accepts. */
+export const IMAGE2_CHARACTER_VARIANT_COUNTS = [1, 2, 4] as const
+
+/** One character-desk variant count. */
+export type Image2CharacterVariantCount = (typeof IMAGE2_CHARACTER_VARIANT_COUNTS)[number]
+
+/** Catalog the character desk can read. Portrait catalogs are not one of these. */
+export type Image2CharacterCatalogKind = 'costume' | 'pose-standard' | 'pose-upper'
+
+/** One catalog row the character desk can select. */
+export interface Image2CharacterCatalogItem {
+  /** Stable id from the catalog. */
+  readonly id: string
+  /** Display name. */
+  readonly name: string
+  /** Catalog group, such as a costume season or pose category. */
+  readonly group: string
+  /** Extra label, such as a pose angle. Empty when the catalog has none. */
+  readonly detail: string
+}
+
+/** Costume and pose lists for the character desk. Portrait stays empty. */
+export interface Image2CharacterCatalogValue {
+  readonly costumes: readonly Image2CharacterCatalogItem[]
+  readonly standardPoses: readonly Image2CharacterCatalogItem[]
+  readonly upperPoses: readonly Image2CharacterCatalogItem[]
+}
+
+/** Request for one catalog image. */
+export interface Image2CharacterReferenceRequest {
+  readonly kind: Image2CharacterCatalogKind
+  readonly id: string
+}
+
+/** One catalog image as a data URL. */
+export interface Image2CharacterReferenceValue {
+  readonly image: string
+}
+
+/** Generation request owned by the character desk. */
+export interface Image2CharacterGenerateRequest {
+  /** Prompt sent to the image kernel, 1..8000 characters. */
+  readonly prompt: string
+  /** Aspect ratio the image kernel already accepts. */
+  readonly aspectRatio: Image2AspectRatio
+  /** Result count. Only 1, 2, and 4. */
+  readonly variants: Image2CharacterVariantCount
+  /** Reference images as png, jpeg, or webp data URLs, at most 6. */
+  readonly images: readonly string[]
+}
+
+/** Images returned to the character desk. */
+export interface Image2CharacterGenerateValue {
+  readonly images: readonly string[]
+  /** Vendor model the kernel actually used. */
+  readonly model: string
+}
+
+/** The character desk could not read a reference or finish generation. */
+export interface Image2CharacterDeskFailure {
+  readonly code: 'character-desk-failed'
+  readonly message: string
+}
+
 /**
  * Slot count one recorded job ran with: an {@link Image2VariantCount}, or the
  * source-image count of an each-image edit, which may also be 3, 5, or 7.
@@ -1335,6 +1399,7 @@ export type Image2Failure =
   | Image2SlotNotFound
   | Image2TemplateNotFound
   | Image2LayerSplitFailure
+  | Image2CharacterDeskFailure
 
 /** Successful public operation result. */
 export interface Image2Success<T> {
@@ -1347,6 +1412,21 @@ export interface Image2Rejected<E extends Image2Failure> {
   readonly ok: false
   readonly error: E
 }
+
+/** Result returned by the character-desk catalog read. */
+export type Image2CharacterCatalogResult =
+  | Image2Success<Image2CharacterCatalogValue>
+  | Image2Rejected<Image2CharacterDeskFailure>
+
+/** Result returned by one character-desk reference read. */
+export type Image2CharacterReferenceResult =
+  | Image2Success<Image2CharacterReferenceValue>
+  | Image2Rejected<Image2CharacterDeskFailure>
+
+/** Result returned by character-desk generation. */
+export type Image2CharacterGenerateResult =
+  | Image2Success<Image2CharacterGenerateValue>
+  | Image2Rejected<Image2CharacterDeskFailure>
 
 /** Result returned by the Image2 `generate` operation. */
 export type Image2GenerateResult =

@@ -273,6 +273,9 @@ describe('Image2ModeService', () => {
     expect(ctx.image2.typertRemote).toMatchObject({ serviceKey: 'image2', namespace: 'image2' })
     expect(remoteMethods(ctx.image2)).toEqual([
       { method: 'modelStatus', invocation: { kind: 'direct' } },
+      { method: 'characterCatalog', invocation: { kind: 'direct' } },
+      { method: 'characterReference', invocation: { kind: 'direct' } },
+      { method: 'characterGenerate', invocation: { kind: 'direct' } },
       { method: 'generate', invocation: { kind: 'direct' } },
       { method: 'regenerate', invocation: { kind: 'direct' } },
       { method: 'retrySlot', invocation: { kind: 'direct' } },
@@ -293,6 +296,60 @@ describe('Image2ModeService', () => {
 
   it('reports no vendor observation while the monitor is absent', () => {
     expect(ctx.image2.modelStatus()).toBeNull()
+  })
+
+  it('returns an empty character catalog when no directory is configured', async () => {
+    const catalog = await ctx.image2.characterCatalog()
+    expect(catalog.ok && catalog.value).toEqual({ costumes: [], standardPoses: [], upperPoses: [] })
+    const missing = await ctx.image2.characterReference({ kind: 'costume', id: 'missing' })
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) expect(missing.error.message).toContain('还没有配置')
+  })
+
+  it('returns character images from the kernel without a conversation job', async () => {
+    const session = ctx.sessions.create(SessionId('character-desk'))
+    storedBytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toBuffer()
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate').mockReturnValue({
+      result: Promise.resolve({
+        slots: [{
+          index: 0, status: 'succeeded', attempt: 1,
+          image: {
+            attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`),
+            mediaType: 'image/png', bytes: storedBytes.byteLength, width: 8, height: 8,
+          },
+        }],
+        succeeded: 1, failed: 0, stopped: false, model: 'gpt-image-2.5',
+      }),
+      cancel() {},
+    })
+    const result = await ctx.image2.characterGenerate({
+      prompt: '一张人物图', aspectRatio: '3:4', variants: 1, images: ['data:image/png;base64,YQ=='],
+    })
+    expect(generate).toHaveBeenCalledTimes(1)
+    const request = generate.mock.calls[0]?.[0]
+    expect(request).not.toHaveProperty('model')
+    expect(request).toMatchObject({
+      prompt: '一张人物图', aspectRatio: '3:4', variants: 1,
+      referenceImages: ['data:image/png;base64,YQ=='],
+    })
+    expect(result.ok && result.value.images[0]).toMatch(/^data:image\/jpeg;base64,/)
+    expect(result.ok && result.value.model).toBe('gpt-image-2.5')
+    expect(session.snapshotEvents()).toEqual([])
+    const history = await ctx.image2.list({})
+    expect(history.ok && history.value.items).toEqual([])
+  })
+
+  it('refuses a character ratio and count the kernel does not accept', async () => {
+    const generate = vi.spyOn(ctx.imageGeneration, 'generate')
+    const ratio = await ctx.image2.characterGenerate({
+      prompt: '一张人物图', aspectRatio: '2:3' as '1:1', variants: 1, images: [],
+    })
+    const count = await ctx.image2.characterGenerate({
+      prompt: '一张人物图', aspectRatio: '1:1', variants: 3 as 1, images: [],
+    })
+    expect(ratio.ok).toBe(false)
+    expect(count.ok).toBe(false)
+    expect(generate).not.toHaveBeenCalled()
   })
 
   it('returns the mounted monitor observation', async () => {

@@ -1,3 +1,6 @@
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { Context } from '@deepseek-ai/cordis'
@@ -334,12 +337,52 @@ describe('imageGeneration request validation', () => {
     expect(read).toHaveBeenCalledTimes(3)
   })
 
-  it('rejects a reference that is not an http(s) or data URL', async () => {
+  it('rejects a reference that is not an http(s) or data URL or an absolute image path', async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: ['/tmp/cat.png'] }).result)
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: ['cat.png'] }).result)
+      .rejects.toThrow('http(s) or data URL')
+    await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [join(tmpdir(), 'note.txt')] }).result)
       .rejects.toThrow('http(s) or data URL')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('encodes an absolute local image as a data URL and rejects unusable files', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'image-ref-'))
+    try {
+      const file = join(dir, 'ref.png')
+      await writeFile(file, Buffer.from([1, 2, 3]))
+      const fetchMock = vi.fn(async (input: string | URL) =>
+        String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/local.png')) : pngResponse())
+      vi.stubGlobal('fetch', fetchMock)
+      const snapshot = await ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [file] }).result
+      expect(snapshot.succeeded).toBe(1)
+      expect((requestBody(fetchMock) as { images: string[] }).images).toEqual(['data:image/png;base64,AQID'])
+
+      const signaled = vi.fn(async (input: string | URL) =>
+        String(input).endsWith('/generate') ? jsonResponse(directResult('https://cdn.example/local.png')) : pngResponse())
+      vi.stubGlobal('fetch', signaled)
+      await ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [file] }, { signal: new AbortController().signal }).result
+      expect((requestBody(signaled) as { images: string[] }).images).toEqual(['data:image/png;base64,AQID'])
+
+      vi.stubGlobal('fetch', vi.fn())
+      await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [join(dir, 'missing.png')] }).result)
+        .rejects.toThrow('missing')
+      const poseDir = join(dir, 'pose.png')
+      await mkdir(poseDir)
+      await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [poseDir] }).result)
+        .rejects.toThrow('not a file')
+      const empty = join(dir, 'empty.png')
+      await writeFile(empty, Buffer.alloc(0))
+      await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [empty] }).result)
+        .rejects.toThrow('empty')
+      ctx.attachments.imageLimits.maxImageBytes = 2
+      await expect(ctx.imageGeneration.generate({ ...REQUEST, referenceImages: [file] }).result)
+        .rejects.toThrow('exceeds')
+    } finally {
+      ctx.attachments.imageLimits.maxImageBytes = 1024 * 1024
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 
