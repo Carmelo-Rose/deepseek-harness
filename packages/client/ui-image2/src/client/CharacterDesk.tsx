@@ -125,9 +125,9 @@ export function CharacterDesk({ t, generate }: CharacterDeskProps) {
   useEffect(() => {
     if (!open || !hydrated) return
     const payload: CharacterDeskDraft = {
-      portrait,
-      costume,
-      pose,
+      ...(portrait !== undefined ? { portrait } : {}),
+      ...(costume !== undefined ? { costume } : {}),
+      ...(pose !== undefined ? { pose } : {}),
       products,
       styleId,
       ratio,

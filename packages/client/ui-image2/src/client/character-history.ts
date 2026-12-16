@@ -227,9 +227,9 @@ function parseDraft(value: unknown): CharacterDeskDraft | undefined {
   if (row.costume !== undefined && costume === undefined) return undefined
   if (row.pose !== undefined && pose === undefined) return undefined
   return {
-    portrait,
-    costume,
-    pose,
+    ...(portrait !== undefined ? { portrait } : {}),
+    ...(costume !== undefined ? { costume } : {}),
+    ...(pose !== undefined ? { pose } : {}),
     products,
     styleId: row.styleId,
     ratio: row.ratio,
