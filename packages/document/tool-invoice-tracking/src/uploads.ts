@@ -84,7 +84,7 @@ export async function deliver(directory: string, data: Uint8Array, extension: st
  */
 export async function retrieve(scope: FinanceScope, source: Original, directory: string, exec: ToolExecution) {
   if (source.ext === 'pdf') throw new FinanceError('请提供取票二维码图片。')
-  const cached = await access(scope, db => {
+  const cached = await access(scope, (db) => {
     saveOriginal(db, source)
     db.prepare('INSERT OR IGNORE INTO downloads VALUES (?,NULL,?,?)').run(source.id, scope.actor, new Date().toISOString())
     const id = db.prepare('SELECT pdf FROM downloads WHERE source=?').get(source.id)?.pdf
@@ -101,7 +101,7 @@ export async function retrieve(scope: FinanceScope, source: Original, directory:
       return { source: source.id, status: '待取原件', retry: '稍后按 source 重试或补传 PDF。' }
     }
     const downloaded = pdf
-    pdf = await access(scope, db => {
+    pdf = await access(scope, (db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
         const task = db.prepare('SELECT pdf FROM downloads WHERE source=?').get(source.id)

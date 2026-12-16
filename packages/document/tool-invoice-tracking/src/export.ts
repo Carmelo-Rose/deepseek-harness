@@ -1,6 +1,6 @@
 /** Readable Excel projections of the current finance book. */
 import ExcelJS from 'exceljs'
-import type { Book, Row } from './book.ts'
+import { FinanceError, type Book, type Row } from './book.ts'
 import type { Allocation } from './matching.ts'
 
 type Column = { header: string; width: number; format?: 'money' | 'text' }
@@ -97,7 +97,11 @@ export async function exportWorkbook(book: Book): Promise<Uint8Array> {
     }
     addValues(receipts, [row.payer, row.payee, row.date, amount(row), row.bank, row.number, row.note])
     const assigned = links.get(row.id) ?? []
-    const numbers = assigned.map(link => active.get(link.invoiceId)!.number)
+    const numbers = assigned.map((link) => {
+      const invoice = active.get(link.invoiceId)
+      if (!invoice) throw new FinanceError('发票匹配记录不完整')
+      return invoice.number
+    })
     const details = assigned.map((link, index) => `${numbers[index]}：${yuan(link.cents)}`)
     addValues(tracking, [
       row.payer, row.payee, row.date, amount(row), numbers.join('\n'), details.join('\n'),

@@ -84,7 +84,7 @@ async function record(ctx: Context, { agent, signal }: ToolExecution, entry: Ent
 export function apply(ctx: Context): void {
   const scope = scopeOf(process.env)
   if (scope) {
-    ctx.inject(['invoiceTrackingAccess', 'sessionProjections', 'attachments', 'userQuestions'], async finance => {
+    ctx.inject(['invoiceTrackingAccess', 'sessionProjections', 'attachments', 'userQuestions'], async (finance) => {
       const { mountFinance } = await import('./finance.ts')
       await mountFinance(finance, scope)
     })

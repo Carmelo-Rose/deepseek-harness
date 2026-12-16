@@ -1,4 +1,5 @@
 /** Decode a local invoice QR code and retrieve its PDF in an isolated Chrome context. */
+import { Readable } from 'node:stream'
 import jsQR from 'jsqr'
 import sharp from 'sharp'
 import { chromium, type CDPSession, type Page, type Route } from 'playwright'
@@ -74,15 +75,13 @@ async function failRequest(session: CDPSession, requestId: string): Promise<void
 async function readResponse(
   session: CDPSession, requestId: string, limit: number, signal: AbortSignal, reserve: (size: number) => boolean,
 ): Promise<Buffer> {
-  const { stream } = await session.send('Fetch.takeResponseBodyAsStream', { requestId }) as { stream: string }
+  const { stream } = await session.send('Fetch.takeResponseBodyAsStream', { requestId })
   const chunks: Buffer[] = []
   let length = 0
   try {
     for (;;) {
       signal.throwIfAborted()
-      const part = await session.send('IO.read', { handle: stream, size: 64 * 1024 }) as {
-        data: string; base64Encoded?: boolean; eof: boolean
-      }
+      const part = await session.send('IO.read', { handle: stream, size: 64 * 1024 })
       const bytes = Buffer.from(part.data, part.base64Encoded ? 'base64' : 'utf8')
       length += bytes.length
       if (length > limit || !reserve(bytes.length)) throw new InvoiceQrError('税务服务返回的文件超过大小限制。')
@@ -135,7 +134,7 @@ async function guardNetwork(page: Page, signal: AbortSignal): Promise<() => Prom
       await session.send('Fetch.continueResponse', { requestId })
       return
     }
-    const mime = (headerValue(headers, 'content-type') ?? '').split(';', 1)[0]!.trim().toLowerCase()
+    const mime = (headerValue(headers, 'content-type') ?? '').split(';', 1)[0]?.trim().toLowerCase()
     const attachment = (headerValue(headers, 'content-disposition') ?? '').toLowerCase().includes('attachment')
     const pdf = mime === 'application/pdf' || mime === 'application/octet-stream' || attachment
     const limit = Math.min(pdf ? MAX_PDF_BYTES : MAX_RESOURCE_BYTES, MAX_TOTAL_BYTES - totalBytes)
@@ -144,12 +143,13 @@ async function guardNetwork(page: Page, signal: AbortSignal): Promise<() => Prom
       await failRequest(session, requestId)
       return
     }
-    const body = await readResponse(session, requestId, limit, signal, size => {
+    const body = await readResponse(session, requestId, limit, signal, (size) => {
       if (totalBytes + size > MAX_TOTAL_BYTES) return false
       totalBytes += size
       return true
     })
-    if (signal.aborted || totalBytes > MAX_TOTAL_BYTES || (pdf && !isPdf(body))) {
+    signal.throwIfAborted()
+    if (totalBytes > MAX_TOTAL_BYTES || (pdf && !isPdf(body))) {
       await failRequest(session, requestId)
       return
     }
@@ -201,7 +201,7 @@ async function fetchPdf(entry: string, signal: AbortSignal): Promise<Uint8Array>
     signal.throwIfAborted()
     const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block' })
     const page = await context.newPage()
-    await context.route('**/*', async route => {
+    await context.route('**/*', async (route) => {
       try {
         const request = route.request()
         if (signal.aborted || request.frame() !== page.mainFrame() || !isTaxOrigin(request.url())) {
@@ -213,7 +213,7 @@ async function fetchPdf(entry: string, signal: AbortSignal): Promise<Uint8Array>
         await abortRoute(route)
       }
     })
-    await context.routeWebSocket('**/*', socket => { void socket.close() })
+    await context.routeWebSocket('**/*', (socket) => { void socket.close() })
     stopGuard = await guardNetwork(page, signal)
     await page.goto(entry, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT_MS })
     const [download] = await Promise.all([
@@ -225,12 +225,13 @@ async function fetchPdf(entry: string, signal: AbortSignal): Promise<Uint8Array>
       throw new InvoiceQrError('税务服务返回了不允许的下载地址。')
     }
     const stream = await download.createReadStream()
-    if (!stream) throw new InvoiceQrError('无法读取税务服务返回的文件。')
+    if (!(stream instanceof Readable)) throw new InvoiceQrError('无法读取税务服务返回的文件。')
     const chunks: Buffer[] = []
     let length = 0
-    for await (const chunk of stream) {
+    for await (const chunk of stream as AsyncIterable<unknown>) {
       signal.throwIfAborted()
-      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array)) throw new InvoiceQrError('税务服务返回了无效的数据流')
+      const bytes = Buffer.from(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk)
       length += bytes.length
       if (length > MAX_PDF_BYTES) {
         await download.cancel().catch(() => {})

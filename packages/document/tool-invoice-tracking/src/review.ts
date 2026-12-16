@@ -45,7 +45,8 @@ export async function review(ctx: Context, exec: ToolExecution, scope: FinanceSc
   const actions = { edit: '更正单据', unlink: '撤销匹配', void: '作废记录', distinct: '保留为独立记录', merge: '合并重复记录' }
   const title = 'links' in request ? '确认分配' : actions[request.change.action]
   const changes = book.rows.flatMap((row, i) => {
-    const after = preview.rows[i]!
+    const after = preview.rows[i]
+    if (!after) throw new FinanceError('无法生成记录更正预览')
     const old = remaining(book, row)
     const next = remaining(preview, after)
     if (old === next && JSON.stringify(row) === JSON.stringify(after)) return []
@@ -65,7 +66,7 @@ export async function review(ctx: Context, exec: ToolExecution, scope: FinanceSc
     options: [{ label: '取消' }, { label: title }],
   }])
   if (answer?.id !== 'review' || answer.selected.length !== 1 || answer.selected[0] !== title || answer.custom) return '未执行变更。'
-  await access(scope, db => {
+  await access(scope, (db) => {
     exec.signal.throwIfAborted()
     changeBook(db, scope.actor, title, apply, book.revision)
   })
@@ -80,22 +81,23 @@ function decisions(book: Book, groups: Allocation[][]): Decision[] {
     if (row.state !== 'duplicate' && row.state !== 'incomplete') continue
     const options = new Map<string, (target: Book) => void>()
     if (row.state === 'duplicate') {
-      options.set('单独登记', target => correct(target, row.id, { action: 'distinct' }))
+      options.set('单独登记', (target) => { correct(target, row.id, { action: 'distinct' }) })
       for (const id of row.suspects) {
         const other = book.rows.find(item => item.id === id && item.state === 'active')
-        if (other) options.set('保留原记录并补充原件 ' + label(other), target => correct(target, row.id, { action: 'merge', other: id }))
+        if (other) options.set('保留原记录并补充原件 ' + label(other), (target) => { correct(target, row.id, { action: 'merge', other: id }) })
       }
     } else if (row.kind === 'invoice' && !row.invoiceType && row.date && row.cents && row.number && row.payer && row.payee) {
       for (const invoiceType of ['普通发票', '增值税专用发票']) {
-        options.set(invoiceType, target => correct(target, row.id, { action: 'edit', fields: { invoiceType } }))
+        options.set(invoiceType, (target) => { correct(target, row.id, { action: 'edit', fields: { invoiceType } }) })
       }
     } else continue
     result.push({ question: { id: row.id, question: row.state === 'duplicate' ? '疑似重复，如何处理？' : '请选择发票类型', detail: label(row) }, options })
   }
   const byReceipt = new Map<string, Decision>()
   for (const group of groups) {
-    if (!group.length) continue
-    const id = group[0]!.receiptId
+    const [first] = group
+    if (!first) continue
+    const id = first.receiptId
     let item = byReceipt.get(id)
     if (!item) {
       item = { question: { id, question: '选择分配方案', detail: label(findRow(book, id)) }, options: new Map() }
@@ -103,7 +105,7 @@ function decisions(book: Book, groups: Allocation[][]): Decision[] {
       result.push(item)
     }
     const option = group.map(link => describe(book, link)).join(' ＋ ')
-    item.options.set(option, target => allocate(target, group))
+    item.options.set(option, (target) => { allocate(target, group) })
   }
   return result
 }
@@ -123,15 +125,16 @@ export async function confirmBatch(ctx: Context, exec: ToolExecution, scope: Fin
     ...question, options: [...options.keys(), '暂不处理'].map(value => ({ label: value })),
   }))
   const answers = await ask(ctx, exec, questions)
-  const selected = items.flatMap(item => {
+  const selected = items.flatMap((item) => {
     const answer = answers.find(a => a.id === item.question.id)
-    const action = answer && !answer.custom && answer.selected.length === 1 ? item.options.get(answer.selected[0]!) : undefined
+    const selected = answer && !answer.custom && answer.selected.length === 1 ? answer.selected[0] : undefined
+    const action = selected === undefined ? undefined : item.options.get(selected)
     return action ? [action] : []
   })
   if (selected.length) {
-    await access(scope, db => {
+    await access(scope, (db) => {
       exec.signal.throwIfAborted()
-      changeBook(db, scope.actor, '批量确认', target => {
+      changeBook(db, scope.actor, '批量确认', (target) => {
         for (const action of selected) action(target)
       }, book.revision)
     })

@@ -74,7 +74,9 @@ export async function access<T>(scope: FinanceScope, run: (db: DatabaseSync) => 
  * @returns Entries, outstanding links and optimistic review revision.
  */
 function snapshot(db: DatabaseSync): Book {
-  const revision = Number(db.prepare('SELECT coalesce(max(rev),0) AS rev FROM history').get()!.rev)
+  const row = db.prepare('SELECT coalesce(max(rev),0) AS rev FROM history').get()
+  if (!row) throw new FinanceError('无法读取存档版本')
+  const revision = Number(row.rev)
   const rows = db.prepare('SELECT body FROM documents ORDER BY rowid').all().map(item => JSON.parse(String(item.body)) as Row)
   const links = db.prepare('SELECT receipt,invoice,cents FROM allocations').all().map(item => ({
     receiptId: String(item.receipt), invoiceId: String(item.invoice), cents: Number(item.cents),

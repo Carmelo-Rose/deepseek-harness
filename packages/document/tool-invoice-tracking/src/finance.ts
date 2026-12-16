@@ -65,7 +65,7 @@ function query(book: Book, filter: Filters) {
     && (!from || row.date >= calendar(from)) && (!to || row.date <= calendar(to))
     && (filter.status === 'pending' ? row.state === 'duplicate' || row.state === 'incomplete' || row.pendingMatch
       : filter.status === 'outstanding' ? row.state === 'active' && remaining(book, row) > 0
-      : filter.status ? status(book, row) === filter.status : !['void', 'merged'].includes(row.state)))
+        : filter.status ? status(book, row) === filter.status : !['void', 'merged'].includes(row.state)))
   const outstanding = (type: Row['kind']) => rows.reduce((sum, row) =>
     sum + (row.state === 'active' && row.kind === type ? remaining(book, row) : 0), 0)
   return {
@@ -84,7 +84,7 @@ function query(book: Book, filter: Filters) {
 export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<void> {
   const projection = await ctx.sessionProjections.register(uploads)
   const files = (exec: ToolExecution) => exec.agent ? projection.stateOf(exec.agent.session).files : []
-  const run = async (exec: ToolExecution, action: (path: string) => Promise<unknown>): Promise<string> => {
+  const run = async (exec: ToolExecution, action: (path: string) => unknown): Promise<string> => {
     try {
       const current = scopeOf(process.env)
       if (!ctx.get('invoiceTrackingAccess')?.granted || current?.root !== scope.root || current.actor !== scope.actor) {
@@ -102,9 +102,9 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   const record = async (exec: ToolExecution, kind: Row['kind'], fields: Partial<Fields>, position?: number, source?: string) => {
     if (!source && position === undefined) throw new FinanceError('请选择上传序号或取票来源。')
     const upload = position === undefined ? undefined : await readUpload(ctx, files(exec), position, exec.signal)
-    return access(scope, db => {
+    return access(scope, (db) => {
       exec.signal.throwIfAborted()
-      return changeBook(db, scope.actor, '登记单据', book => {
+      return changeBook(db, scope.actor, '登记单据', (book) => {
         const ids: string[] = []
         if (upload) {
           saveOriginal(db, upload)
@@ -133,7 +133,7 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   })
   ctx.tools.register(defineTool({
     name: 'invoice_uploads', description: '查看最近一次用户上传的附件，序号仅用于本批登记。', parameters: {}, output,
-    execute: (_, exec) => run(exec, async () => files(exec).map((file, i) => ({ index: i + 1, name: file.name, bytes: file.bytes }))),
+    execute: (_, exec) => run(exec, () => files(exec).map((file, i) => ({ index: i + 1, name: file.name, bytes: file.bytes }))),
   }))
   ctx.tools.register(defineTool({
     name: 'register_bank_receipt', description: '归档并登记一张银行回单，看不清的字段可留空待补录。',
@@ -150,18 +150,19 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   ctx.tools.register(defineTool({
     name: 'invoice_fetch_pdf', description: '从浙江税务取票截图下载 PDF 并归档。仅取票，不登记。重试时只传 source。',
     parameters: { index, source: text('上次待取原件来源编号') }, output,
-    execute: (args, exec) => run(exec, async path => {
+    execute: (args, exec) => run(exec, async (path) => {
       if (!!args.source === (args.index !== undefined)) throw new FinanceError('请提供截图序号或重试来源。')
-      const source = args.source ? await access(scope, db => {
-        if (!db.prepare('SELECT 1 FROM downloads WHERE source=?').get(args.source!)) throw new FinanceError('未找到待取原件。')
-        return loadOriginal(db, args.source!)
-      }) : await readUpload(ctx, files(exec), args.index!, exec.signal)
+      const sourceId = args.source
+      const source = sourceId ? await access(scope, (db) => {
+        if (!db.prepare('SELECT 1 FROM downloads WHERE source=?').get(sourceId)) throw new FinanceError('未找到待取原件。')
+        return loadOriginal(db, sourceId)
+      }) : await readUpload(ctx, files(exec), args.index ?? 0, exec.signal)
       return retrieve(scope, source, path, exec)
     }),
   }))
   ctx.tools.register(defineTool({
     name: 'invoice_reconcile', description: '整批登记完成后执行一次。自动匹配无冲突的一对一，返回待确认数量。', parameters: {}, output,
-    execute: (_, exec) => run(exec, () => access(scope, db => changeBook(db, scope.actor, '自动匹配', book => {
+    execute: (_, exec) => run(exec, () => access(scope, db => changeBook(db, scope.actor, '自动匹配', (book) => {
       const result = reconcile(book)
       return { count: result.automatic.length, automatic: result.automatic.slice(0, 30), alternatives: result.suggestions.length }
     }))),
@@ -194,7 +195,7 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
       const { id, other, action, ...fields } = args
       if (action === 'edit') return review(ctx, exec, scope, { id, change: { action, fields } })
       if (action === 'void' || action === 'distinct') return review(ctx, exec, scope, { id, change: { action } })
-      if ((action !== 'unlink' && action !== 'merge') || !other) throw new FinanceError('请指定关联记录。')
+      if (!other) throw new FinanceError('请指定关联记录。')
       return review(ctx, exec, scope, { id, change: { action, other } })
     }),
   }))
@@ -215,7 +216,7 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   ctx.tools.register(defineTool({
     name: 'invoice_history', description: '查询某笔记录的操作人、时间和更正前后内容。',
     parameters: { id: required('完整记录 ID'), offset: { type: 'integer', description: '从 0 开始，每页 10 次变更' } }, output,
-    execute: (args, exec) => run(exec, () => access(scope, db => {
+    execute: (args, exec) => run(exec, () => access(scope, (db) => {
       if (!/^[a-f0-9-]{36}$/.test(args.id)) throw new FinanceError('请提供完整记录 ID。')
       return db.prepare('SELECT * FROM history WHERE instr(changes,?)>0 ORDER BY rev DESC LIMIT 10 OFFSET ?').all(args.id, args.offset ?? 0)
     })),
@@ -223,14 +224,14 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   ctx.tools.register(defineTool({
     name: 'invoice_original', description: '取回共享台账中关联的归档原件，返回本工作区下载路径。',
     parameters: { file: required('查询结果中的 files 元素、source 或 pdf') }, output,
-    execute: (args, exec) => run(exec, async path => {
+    execute: (args, exec) => run(exec, async (path) => {
       const file = await access(scope, db => loadOriginal(db, args.file))
       return deliver(path, file.data, file.ext, exec.signal)
     }),
   }))
   ctx.tools.register(defineTool({
     name: 'invoice_export', description: '导出最新 Excel，含回单明细、发票明细及匹配跟踪三个工作表。', parameters: {}, output,
-    execute: (_, exec) => run(exec, async path => {
+    execute: (_, exec) => run(exec, async (path) => {
       const book = await access(scope, readBook)
       return deliver(path, await exportWorkbook(book), 'xlsx', exec.signal)
     }),

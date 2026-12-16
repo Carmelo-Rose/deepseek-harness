@@ -21,7 +21,7 @@ describe('invoice QR policy', () => {
     expect(isTaxOrigin(`${origin}/page?key=value`)).toBe(true)
     for (const value of [
       'https://example.org/', 'http://dppt.zhejiang.chinatax.gov.cn:8443/',
-      'https://dppt.zhejiang.chinatax.gov.cn/', `https://user:pass@dppt.zhejiang.chinatax.gov.cn:8443/`,
+      'https://dppt.zhejiang.chinatax.gov.cn/', 'https://user:pass@dppt.zhejiang.chinatax.gov.cn:8443/',
       `${origin}/page#fragment`, `blob:${origin}/example-id`, '/relative', 'file:///tmp/file.pdf',
     ]) expect(isTaxOrigin(value)).toBe(false)
   })

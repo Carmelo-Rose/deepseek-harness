@@ -16,7 +16,7 @@ async function fixture() {
   const scope = { root, actor: 'finance' }
   const exec = { agent: {}, signal: new AbortController().signal } as ToolExecution
   const fields = { payer: '甲', payee: '乙', date: '2026-12-01', amount: '100.00', bank: '银行' }
-  const batch = await access(scope, db => changeBook(db, scope.actor, '登记', book => {
+  const batch = await access(scope, db => changeBook(db, scope.actor, '登记', (book) => {
     const receipt = register(book, draft('receipt', { ...fields, number: '001' }, ['a']))
     for (const [number, amount] of [['01', '60'], ['02', '40']] as const) {
       register(book, draft('invoice', { ...fields, number, amount, invoiceType: '普通发票' }, [number]))

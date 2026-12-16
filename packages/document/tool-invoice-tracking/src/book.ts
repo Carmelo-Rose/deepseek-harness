@@ -30,7 +30,7 @@ export class FinanceError extends Error {}
 export function money(value: string): number {
   const match = /^(?:CNY|人民币|[¥￥])?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?元?$/iu.exec(value.replaceAll(/\s/gu, ''))
   if (!match) return 0
-  const n = Number(match[1]!.replaceAll(',', '') + (match[2] ?? '').padEnd(2, '0'))
+  const n = Number((match[1] ?? '').replaceAll(',', '') + (match[2] ?? '').padEnd(2, '0'))
   return Number.isSafeInteger(n) && n > 0 ? n : 0
 }
 
@@ -41,7 +41,7 @@ export function money(value: string): number {
 export function calendar(value: string): string {
   const parts = /^(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})日?(?:[ T]\d\d?:\d\d(?::\d\d)?)?$/.exec(value.trim())
   if (!parts) return ''
-  const day = [parts[1], parts[2]!.padStart(2, '0'), parts[3]!.padStart(2, '0')].join('-')
+  const day = [parts[1], (parts[2] ?? '').padStart(2, '0'), (parts[3] ?? '').padStart(2, '0')].join('-')
   const parsed = new Date(day)
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().startsWith(day) ? day : ''
 }
