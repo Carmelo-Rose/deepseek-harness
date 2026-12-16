@@ -889,7 +889,10 @@ export function RemakeStudioPanel({
 
           {/* Ultra-Slim Floating Command Pill Dock */}
           <div className={css.slimDockWrap}>
-            {(draft.pendingVideo !== undefined || draft.pendingImages.length > 0 || draft.problem !== undefined || draft.submitError !== undefined) && (
+            {(draft.pendingVideo !== undefined
+              || draft.pendingImages.length > 0
+              || draft.problem !== undefined
+              || draft.submitError !== undefined) && (
               <div className={css.dockStatusTray}>
                 {(draft.pendingVideo !== undefined || draft.pendingImages.length > 0) && (
                   <div className={css.pendingList}>
