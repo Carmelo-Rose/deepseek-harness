@@ -2,7 +2,7 @@
 /** Character desk IndexedDB history and draft helpers. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  clearCharacterHistory, readCharacterDraft, readCharacterHistory, writeCharacterDraft, writeCharacterHistory,
+  clearCharacterHistory, createCharacterBatchId, readCharacterDraft, readCharacterHistory, writeCharacterDraft, writeCharacterHistory,
 } from '../src/client/character-history.ts'
 
 type StoreMap = Map<IDBValidKey, unknown>
@@ -105,6 +105,19 @@ describe('character history', () => {
       { id: 'b', createdAt: 2, imageUrl: 'data:image/png;base64,AQ==', prompt: 'b', summary: 'b' },
       { id: 'a', createdAt: 1, imageUrl: 'data:image/png;base64,AA==', prompt: 'a', summary: 'a' },
     ])
+  })
+
+  it('keeps records from separate page mounts under distinct batch ids', async () => {
+    const firstMount = createCharacterBatchId()
+    const nextMount = createCharacterBatchId()
+    expect(nextMount).not.toBe(firstMount)
+    for (const [createdAt, id] of [firstMount, nextMount].entries()) {
+      await writeCharacterHistory({
+        id: `${id}:0`, createdAt, imageUrl: `data:image/png;base64,${String(createdAt)}`,
+        prompt: String(createdAt), summary: String(createdAt),
+      })
+    }
+    expect((await readCharacterHistory()).map(item => item.id)).toEqual([`${nextMount}:0`, `${firstMount}:0`])
   })
 
   it('round-trips the desk draft', async () => {

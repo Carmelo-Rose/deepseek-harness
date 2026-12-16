@@ -7,6 +7,11 @@ const DRAFT_STORE = 'draft'
 const DRAFT_KEY = 'current'
 const LIMIT = 12
 
+/** Create a durable result-batch identity that cannot restart at zero after a page reload. */
+export function createCharacterBatchId(): string {
+  return globalThis.crypto.randomUUID()
+}
+
 /** One saved desk result. */
 export interface CharacterHistoryRecord {
   readonly id: string

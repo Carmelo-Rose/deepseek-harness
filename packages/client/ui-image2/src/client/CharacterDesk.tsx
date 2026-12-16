@@ -14,7 +14,7 @@ import type {
 } from '@deepseek-ai/dsh-image2-mode/types'
 import { characterDeskWindow, closeCharacterDesk } from './character-desk-window.ts'
 import {
-  clearCharacterHistory, deleteCharacterHistory, readCharacterDraft, readCharacterHistory, writeCharacterDraft,
+  clearCharacterHistory, createCharacterBatchId, deleteCharacterHistory, readCharacterDraft, readCharacterHistory, writeCharacterDraft,
   writeCharacterHistory, type CharacterDeskDraft, type CharacterHistoryRecord,
 } from './character-history.ts'
 import { downloadImage, extensionOf } from './download-image.ts'
@@ -87,7 +87,6 @@ export function CharacterDesk({ t, generate }: CharacterDeskProps) {
   const [viewer, setViewer] = useState<ResultViewer>()
   const [notice, setNotice] = useState('')
   const [hydrated, setHydrated] = useState(false)
-  const nextBatch = useRef(0)
   /** Batch id of the run currently shown in 生成结果; older in-flight runs only notify via the form. */
   const latestBatch = useRef<string | null>(null)
 
@@ -173,8 +172,7 @@ export function CharacterDesk({ t, generate }: CharacterDeskProps) {
       return
     }
     setNotice('')
-    const batchId = String(nextBatch.current)
-    nextBatch.current += 1
+    const batchId = createCharacterBatchId()
     const summary = [portrait.name, costume.name, pose.name].filter(Boolean).join(' + ') || t('character.history.custom')
     const pending: ResultCard[] = Array.from({ length: variants }, (_, index) => ({
       id: `${batchId}:${String(index)}`,
