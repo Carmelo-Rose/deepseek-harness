@@ -9,6 +9,13 @@ const lines = ['付款人户名：' + payer + '（个体工商', '收款人户�
 const receipt: MatchEntry = { ...fields, id: 'r', kind: 'receipt', date: '2026-12-01', cents: 100, number: '01', bank: '银行' }
 const invoice: MatchEntry = { ...receipt, id: 'i', kind: 'invoice', payer }
 
+it('accepts bare role labels only with a delimiter and ignores bank and account rows', () => {
+  const rows = ['付款人账号：123456', '付款人开户行：测试开户银行', '付款人：' + payer, '收款人:测试制帽厂']
+  expect(checkReceipt({ payer: '测试母婴用具商行', payee: fields.payee }, [rows, rows])).toMatchObject({
+    fields: { payer, payee: fields.payee }, verified: ['payee'], corrected: ['payer'], review: true,
+  })
+})
+
 it('reads separate role, label and value cells only with distinct role anchors', () => {
   const cells = ['10,30,10,收款', '45,20,10,户名', '95,20,10,测试制帽厂',
     '260,30,10,付', '260,45,10,人', '300,20,10,户名', '350,20,10,测试母婴用品商行']

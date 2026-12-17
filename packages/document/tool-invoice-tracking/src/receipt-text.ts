@@ -31,7 +31,7 @@ export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
   const verified: Role[] = []
   const uncertain: Role[] = []
   for (const key of ['payer', 'payee'] as const) {
-    const label = key === 'payer' ? /^付款[人方]户名[：:·，,]?/u : /^收款[人方]户名[：:·，,]?/u
+    const label = key === 'payer' ? /^付款[人方](?:户名[：:·，,]?|[：:])/u : /^收款[人方](?:户名[：:·，,]?|[：:])/u
     const values = readings.map(lines => lines.map(name).filter(line => label.test(line)).map(line => line.replace(label, '')))
     if (values.length < 2 || values.some(group => !group.length)) continue
     const expected = name(fields[key] ?? '')
