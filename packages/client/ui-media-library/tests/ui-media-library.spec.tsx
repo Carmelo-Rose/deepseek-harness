@@ -536,4 +536,120 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     pending = true
     await expect(source.codec?.serialize(ref, req.signal)).rejects.toThrow('素材正在加载')
   })
+
+  it('confirms batch removal in place inside the batch bar without opening a modal', () => {
+    const onRemoveAssets = vi.fn()
+    const onClearSelection = vi.fn()
+    const onOpenDetail = vi.fn()
+
+    function BatchRemoveFixture(): React.ReactElement {
+      const [selectedIds, setSelectedIds] = useState<ReadonlySet<MediaAssetId>>(
+        () => new Set([sampleImage.id, sampleVideo.id]),
+      )
+      const [detailAsset, setDetailAsset] = useState<MediaAssetRecord | undefined>(sampleImage)
+
+      return (
+        <MediaLibraryPage
+          view="all"
+          sources={[]}
+          collections={[]}
+          items={[sampleImage, sampleVideo]}
+          counts={{ all: 2, favorites: 0, subjects: 1, uploads: 1, outputs: 1, byCollection: {} }}
+          loading={false}
+          hasMore={false}
+          search=""
+          kindFilter="all"
+          roleFilter="all"
+          sort="newest"
+          fit="cover"
+          multiSelect
+          selectedIds={selectedIds}
+          {...detailAsset === undefined ? {} : { detailAsset }}
+          t={t}
+          onViewChange={() => {}}
+          onSelectCollection={() => {}}
+          onCreateCollection={() => {}}
+          onSelectSharedSource={() => {}}
+          onSearchChange={() => {}}
+          onKindFilterChange={() => {}}
+          onRoleFilterChange={() => {}}
+          onSortChange={() => {}}
+          onToggleFit={() => {}}
+          onToggleMultiSelect={() => {}}
+          onToggleSelectId={(id) => {
+            setSelectedIds((current) => {
+              const next = new Set(current)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              return next
+            })
+          }}
+          onClearSelection={onClearSelection}
+          onUploadFiles={() => {}}
+          onLoadMore={() => {}}
+          onOpenDetail={(asset) => {
+            onOpenDetail(asset)
+            setDetailAsset(asset)
+          }}
+          onToggleFavorite={() => {}}
+          onImportAsset={() => {}}
+          onUpdateAsset={() => {}}
+          onRemoveAssets={onRemoveAssets}
+          onDownloadZip={() => {}}
+        />
+      )
+    }
+
+    render(<BatchRemoveFixture />)
+
+    const removeBtn = screen.getByRole('button', { name: '移出' })
+    fireEvent.click(removeBtn)
+
+    // No modal dialog should open for batch removal confirmation.
+    expect(screen.queryByRole('dialog', { name: '移出库' })).toBeNull()
+    const batchRegion = screen.getByRole('region', { name: '批量选择' })
+    const inlineHint = screen.getByText('仅从库中移出，不删原文件')
+    expect(batchRegion.contains(inlineHint)).toBe(true)
+
+    const cancelBtn = screen.getByRole('button', { name: '取消' })
+    expect(document.activeElement).toBe(cancelBtn)
+
+    // Clicking inside the batch bar keeps inline confirmation open.
+    fireEvent.pointerDown(inlineHint)
+    expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
+
+    // Canceling closes confirmation and restores focus to the remove button.
+    fireEvent.click(cancelBtn)
+    expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '移出' }))
+    expect(onRemoveAssets).not.toHaveBeenCalled()
+
+    // Clicking outside the batch bar dismisses inline confirmation.
+    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
+
+    // Changing selection while confirming resets inline confirmation automatically.
+    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
+    const selectButtons = screen.getAllByRole('button', { name: '选择' })
+    fireEvent.click(selectButtons[1]!)
+    expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
+
+    // Escape closes inline confirmation first, then clears selection on a second Escape when detail is closed.
+    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    fireEvent.click(screen.getByRole('button', { name: '确认移出' }))
+    expect(onRemoveAssets).toHaveBeenCalledWith([sampleImage.id])
+    expect(onOpenDetail).toHaveBeenCalledWith(undefined)
+
+    // Verify Escape ordering when detail is closed.
+    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
+    expect(onClearSelection).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClearSelection).toHaveBeenCalledTimes(1)
+  })
 })

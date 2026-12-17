@@ -1161,7 +1161,10 @@
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
+  max-width: 100%;
   padding: 6px 8px 6px 14px;
   border-radius: 999px;
   corner-shape: round;
@@ -1170,6 +1173,7 @@
   backdrop-filter: blur(20px);
   box-shadow: var(--dsw-elevation-prominent);
   color: var(--dsw-alias-label-primary);
+  transition: box-shadow 180ms ease;
 }
 
 .batchCount {
@@ -1202,6 +1206,45 @@
 
 .batchActionDanger {
   color: var(--dsw-alias-state-error-primary);
+}
+
+.batchPillConfirming {
+  --dsw-elevation-stroke-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 34%, transparent);
+}
+
+.batchConfirmHint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+.batchConfirmActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  animation: batchConfirmReveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes batchConfirmReveal {
+  from {
+    opacity: 0;
+    transform: translateX(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.batchActionDangerSolid {
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-on-color);
+  transition: filter 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.batchActionDangerSolid:active {
+  transform: scale(0.96);
 }
 
 .dropOverlay {
@@ -1915,28 +1958,6 @@
   }
 }
 
-.detailFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-}
-
-.detailFooterGroup {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.confirmTargetText {
-  margin: 0;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
-  word-break: break-word;
-}
-
 .detailStarActive {
   display: inline-flex;
   color: var(--dsw-alias-state-warn-primary);
@@ -1971,12 +1992,6 @@
   border-color: transparent;
   background: var(--dsw-alias-button-primary-fill);
   color: var(--dsw-alias-label-primary-foreground);
-}
-
-.buttonDangerSolid {
-  background: var(--dsw-alias-state-error-primary);
-  border-color: transparent;
-  color: var(--dsw-alias-label-on-color);
 }
 
 .tabRoot {
@@ -2534,6 +2549,11 @@
     background: var(--dsw-alias-interactive-bg-hover-danger);
   }
 
+  .batchActionDangerSolid:hover {
+    background: var(--dsw-alias-state-error-primary);
+    filter: brightness(0.92);
+  }
+
   .button:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
@@ -2560,10 +2580,6 @@
 
   .pickerFilterLink:hover:not(.pickerFilterLinkActive) {
     color: var(--dsw-alias-label-secondary);
-  }
-
-  .buttonDangerSolid:hover:not(:disabled) {
-    filter: brightness(0.92);
   }
 
   .lbPillBtn:hover:not(.lbPillPrimary) {
@@ -2607,6 +2623,7 @@
 @media (prefers-reduced-motion: reduce) {
   .skeletonCard,
   .batchDock,
+  .batchConfirmActions,
   .overlayStarPop,
   .cardPreviewing .videoLiveDot,
   .card .audioWaveBar {
@@ -2619,6 +2636,8 @@
     transition: none;
   }
 
+  .batchPill,
+  .batchActionDangerSolid,
   .searchWrap,
   .searchClear,
   .iconActionBtn,
