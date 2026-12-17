@@ -233,7 +233,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     }
     const mainFrames = runMain && choices && (choices.primary || keys.some(key => key.startsWith('main:')))
       ? await frozenColorFrames(run.stagingRoot, inventory, choices.version,
-        async () => catalog ? catalog.plan(choices, run.onlyMain) : photoColorFrames(article, overrides, photos, run.onlyMain))
+        () => Promise.resolve(catalog ? catalog.plan(choices, run.onlyMain) : photoColorFrames(article, overrides, photos, run.onlyMain)))
       : undefined
     if (mainFrames && !run.onlyMain?.length && [...overrides.keys()].some(key =>
       key.startsWith('main:') && !mainFrames.some(frame => 'main:' + frame.target.stem === key))) {

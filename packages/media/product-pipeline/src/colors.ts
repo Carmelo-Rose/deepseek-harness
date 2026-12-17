@@ -173,7 +173,7 @@ export function photoColorFrames(
 ): MainColorFrame[] {
   const targets = article.filter(item => !onlyMain?.length || onlyMain.includes(item.stem))
   if (onlyMain?.some(stem => !targets.some(item => item.stem === stem))) throw new Error('指定的主图位置不可用')
-  return targets.map(target => {
+  return targets.map((target) => {
     const id = overrides.get('main:' + target.stem)
     if (!id) return { target, structure: target }
     const color = photos.get(id)
