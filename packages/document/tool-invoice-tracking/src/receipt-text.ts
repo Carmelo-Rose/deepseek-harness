@@ -32,11 +32,17 @@ export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
   const uncertain: Role[] = []
   for (const key of ['payer', 'payee'] as const) {
     const label = key === 'payer' ? /^付款[人方](?:户名[：:·，,]?|[：:])/u : /^收款[人方](?:户名[：:·，,]?|[：:])/u
-    const values = readings.map(lines => lines.map(name).filter(line => label.test(line))
-      .map(line => line.replace(label, '').replace(/〈个体工商户\)$/u, '(个体工商户)')))
+    const extract = (lines: string[]) => lines.map(name).filter(line => label.test(line))
+      .map(line => line.replace(label, '').replace(/〈个体工商户\)$/u, '(个体工商户)'))
+    const values = readings.slice(0, 2).map(extract)
     if (values.length < 2 || values.some(group => !group.length)) continue
     const expected = name(fields[key] ?? '')
-    if (expected && values.every(group => group.length === 1 && group[0] === expected)
+    const agrees = (group: string[]) => group.length === 1 && group[0] === expected
+    // A table rule can split a name. A third view can confirm the original reading, never decide a spelling dispute.
+    const retry = readings[2]
+    const confirmed = retry && /^[\u3400-\u9fff]{5,100}$/u.test(expected) && values.some(agrees)
+      && values.some(group => group.length === 1 && /[|｜]/u.test(group[0]!)) && agrees(extract(retry))
+    if (expected && (values.every(agrees) || confirmed)
       && !/\([^)]*$/u.test(expected)) verified.push(key)
     else {
       uncertain.push(key)
@@ -124,22 +130,27 @@ function recognize(data: Buffer, signal: AbortSignal): Promise<string[]> {
 export async function readReceipt(data: Uint8Array, signal: AbortSignal): Promise<string[][]> {
   signal.throwIfAborted()
   if (process.platform !== 'win32') return []
+  const result: string[][] = []
   try {
     const { default: sharp } = await import('sharp')
     const image = sharp(data, { limitInputPixels: 24000000 }).autoOrient().flatten({ background: 'white' })
     const { width, height } = await image.metadata()
     const edge = Math.max(width, height)
-    const result: string[][] = []
-    for (const size of [Math.min(edge * 2, 2200), Math.min(edge * 3, 3200)]) {
+    const scan = async (size: number) => {
       signal.throwIfAborted()
       const png = await image.clone().resize(size, size, { fit: 'inside' }).png().toBuffer()
       signal.throwIfAborted()
       result.push(await recognize(png, signal))
     }
+    await scan(Math.min(edge * 2, 2200))
+    await scan(Math.min(edge * 3, 3200))
+    if (result.some(lines => lines.some(line => /^[付收]款[人方].*[|｜]/u.test(line)))) {
+      await scan(Math.min(Math.round(edge * 1.25), 1800))
+    }
     return result
   } catch (error) {
     signal.throwIfAborted()
     if (!(error instanceof Error)) throw error
-    return []
+    return result.length === 2 ? result : []
   }
 }

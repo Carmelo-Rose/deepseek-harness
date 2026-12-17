@@ -21,6 +21,7 @@ const instructions = [
   '发票按标题区分普通发票和增值税专用发票，用 register_supplier_invoice，金额取价税合计。保留流水号和票号前导零。',
   '分别照录原件，不要把发票字段复制到回单。付款方对应购买方，收款方对应销售方。没有依据时不要推断哪一方是我方。名称或金额不一致不得强行配对。',
   '登记结果的 corrected 列出按发票 PDF 原文或回单两次一致的识别结果订正的字段，请向用户说明并复核对应回单。review 为 true 时请核对原件，票号缺失时请用户确认后补录，不要自行补位。',
+  '回单登记结果 registered 是台账中的实际户名。复核时直接对照本轮上传图片，附件显示名不是工作区路径。确需取回原件时调用 invoice_original，file 传登记结果的 original，不能传记录 id。查记录用 invoice_query，核对后继续整批匹配和确认。',
   'partyDifferences 仅提示本批同额单据的一方名称不同。请分别重读原件并说明差异，未经财务确认不可改名或分配。',
   '仅对注明扫码下载发票的截图用 invoice_fetch_pdf。使用 office_render 查看 PDF，按返回的 source 登记，同一张票只登记一次。取票失败列为待取原件。',
   '看不清的字段留空，不猜测。先处理其余单据。整批完成后调用 invoice_reconcile，再调用 invoice_confirm_batch 集中询问本批复杂匹配、疑似重复和票种。重试取票时两步都用 sources 传本轮已登记的来源编号。仅在用户主动要求处理全部待确认时传 all=true。跳过后勿重复催问。',
@@ -154,12 +155,15 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
         }
         const row = draft(kind, checked?.fields ?? fields, ids)
         if (checked?.review && (kind === 'receipt' || row.number)) row.manual = true
-        const result = register(book, row)
+        const registration = register(book, row)
+        const stored = registration.id === row.id ? row : book.rows.find(item => item.id === registration.id)
+        const result = kind === 'receipt' && stored && upload
+          ? { ...registration, registered: { payer: stored.payer, payee: stored.payee }, original: upload.id }
+          : registration
         if (source) db.prepare('DELETE FROM downloads WHERE source=?').run(source)
         if (!checked) return result
         if (result.id !== row.id) {
-          const prior = book.rows.find(item => item.id === result.id)
-          const conflicts = (['payer', 'payee', 'number'] as const).filter(key => row[key] && prior?.[key] !== row[key])
+          const conflicts = (['payer', 'payee', 'number'] as const).filter(key => row[key] && stored?.[key] !== row[key])
           return conflicts.length ? { ...result, conflicts, review: true, message: '原记录未改写，请核对差异并由财务确认更正。' } : result
         }
         const { fields: _, ...evidence } = checked
@@ -270,7 +274,7 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   }))
   ctx.tools.register(defineTool({
     name: 'invoice_original', description: '取回共享台账中关联的归档原件，返回本工作区下载路径。',
-    parameters: { file: required('查询结果中的 files 元素、source 或 pdf') }, output,
+    parameters: { file: required('回单登记结果的 original、查询结果中的 files 元素、source 或 pdf。不要传记录 ID 或文件名。') }, output,
     execute: (args, exec) => run(exec, async (path) => {
       const file = await access(scope, db => loadOriginal(db, args.file))
       return deliver(path, file.data, file.ext, exec.signal)

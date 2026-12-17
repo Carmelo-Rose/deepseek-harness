@@ -1,6 +1,6 @@
 /** Exercise the shipped preset row through Loader, separate sessions and a real workspace. */
 import { createHash } from 'node:crypto'
-import { mkdtemp, realpath, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -96,7 +96,17 @@ it('limits gateway access to finance and shares uploaded invoices across indepen
   vi.stubEnv('DSH_FINANCE_ACTOR', 'account-b')
   const second = await boot('workspace-write', true)
   expect(second.ctx.tools.get('register_bank_receipt')).toBeDefined()
-  expect(await second.run('register_bank_receipt', { ...receipt, index: 1 })).toMatchObject({ isError: false })
+  const recorded = await second.run('register_bank_receipt', { ...receipt, index: 1 })
+  expect(recorded.isError).toBe(false)
+  const reference = JSON.parse(String('value' in recorded ? recorded.value : ''))
+  expect(reference).toMatchObject({ registered: { payer: receipt.payer, payee: receipt.payee }, original: expect.stringMatching(/^[a-f0-9]{64}$/u) })
+  const original = await second.run('invoice_original', { file: reference.original })
+  expect(original).toMatchObject({ isError: false, value: expect.stringContaining('.gif') })
+  expect(await readFile(String('value' in original ? original.value : ''), 'utf8')).toBe('GIF89aregister_bank_receipt')
+  const duplicate = await second.run('register_bank_receipt', { ...receipt, payer: '读错的户名', index: 1 })
+  expect(JSON.parse(String('value' in duplicate ? duplicate.value : ''))).toMatchObject({
+    registered: reference.registered, original: reference.original, conflicts: ['payer'], review: true,
+  })
   const reconciled = await second.run('invoice_reconcile', {}, 'register_bank_receipt')
   expect(reconciled.isError).toBe(false)
   expect('value' in reconciled ? reconciled.value : undefined).toContain('"count":1')

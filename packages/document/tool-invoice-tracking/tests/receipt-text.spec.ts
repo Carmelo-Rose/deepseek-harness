@@ -9,6 +9,19 @@ const lines = ['付款人户名：' + payer + '（个体工商', '收款人户�
 const receipt: MatchEntry = { ...fields, id: 'r', kind: 'receipt', date: '2026-12-01', cents: 100, number: '01', bank: '银行' }
 const invoice: MatchEntry = { ...receipt, id: 'i', kind: 'invoice', payer }
 
+it('rechecks a scan with a vertical rule only when two clean readings agree with the submitted name', () => {
+  const noisy = ['付款人：测式|母婴用具商行', '收款人：测试制帽厂']
+  const clean = ['付款人：' + payer, '收款人：测试制帽厂']
+  const input = { payer, payee: fields.payee }
+  expect(checkReceipt(input, [noisy, clean])).toMatchObject({ uncertain: ['payer'] })
+  expect(checkReceipt(input, [noisy, clean, [clean[0]!]])).toMatchObject({ verified: ['payer', 'payee'], review: false })
+  for (const third of [[], noisy, ['付款人：其他商行'], [...clean, clean[0]!]]) {
+    expect(checkReceipt(input, [noisy, clean, third])).toMatchObject({ uncertain: ['payer'], verified: ['payee'] })
+  }
+  expect(checkReceipt(input, [['付款人：其他商行'], clean, clean])).toMatchObject({ uncertain: ['payer'] })
+  expect(checkReceipt({ payer: '测试母婴用具商行' }, [noisy, clean, clean])).toMatchObject({ corrected: [], review: true })
+})
+
 it('accepts an OCR angle bracket only before the complete business annotation', () => {
   const first = ['付款人：' + fields.payer]
   const second = ['付款人：' + payer + '〈个体工商户）']
