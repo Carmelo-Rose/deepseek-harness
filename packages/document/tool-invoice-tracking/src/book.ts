@@ -145,19 +145,22 @@ export function allocate(book: Book, links: readonly Allocation[]): void {
 
 /** Reconcile after all documents in the batch have been registered.
  * @param book - Mutable snapshot.
+ * @param batch - Limit writes to proposals touching these rows. Omit for a full review.
  * @returns Applied and proposed allocations. Previously undone links require review.
  */
-export function reconcile(book: Book) {
+export function reconcile(book: Book, batch?: ReadonlySet<string>) {
   const active = book.rows.filter(row => row.state === 'active')
   const proposed = matchEntries(active, book.links)
   const manual = new Set(active.filter(row => row.manual).map(row => row.id))
-  const automatic = proposed.automatic.filter(link => !manual.has(link.receiptId) && !manual.has(link.invoiceId))
+  const relevant = (link: Allocation) => !batch || batch.has(link.receiptId) || batch.has(link.invoiceId)
+  const candidates = proposed.automatic.filter(relevant)
+  const automatic = candidates.filter(link => !manual.has(link.receiptId) && !manual.has(link.invoiceId))
   allocate(book, automatic)
-  const suggestions = [...proposed.suggestions, ...proposed.automatic.filter(link => !automatic.includes(link)).map(link => [link])]
+  const suggestions = [...proposed.suggestions.filter(group => group.some(relevant)), ...candidates.filter(link => !automatic.includes(link)).map(link => [link])]
   const pending = new Set(suggestions.flatMap(group => group.flatMap(link => [link.receiptId, link.invoiceId])))
   for (const row of active) {
     if (pending.has(row.id)) row.pendingMatch = true
-    else delete row.pendingMatch
+    else if (!batch || batch.has(row.id)) delete row.pendingMatch
   }
   return { automatic, suggestions }
 }

@@ -1,4 +1,5 @@
 /** Exercise the shipped preset row through Loader, separate sessions and a real workspace. */
+import { createHash } from 'node:crypto'
 import { mkdtemp, realpath, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,11 +19,13 @@ import * as Tracking from '@deepseek-ai/dsh-tool-invoice-tracking'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { invoicePdf } from './fixtures/invoice-pdf.ts'
 
 const receipt = { payer: '测试采购方', payee: '测试供应商', amount: '128.00', date: '2026-11-29' }
 const invoice = { buyer: receipt.payer, seller: receipt.payee, amount: receipt.amount, date: '2026-12-02', number: '00001234' }
 
-async function boot(mode: 'workspace-write' | 'read-only', managed = false) {
+async function boot(mode: 'workspace-write' | 'read-only', managed = false, prefix = 'GIF89a') {
+  const bytesOf = (file: string) => file === 'selectable.pdf' ? invoicePdf() : Buffer.from(prefix + file)
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-invoice-')))
   onTestFinished(() => rm(workspace, { recursive: true, force: true }))
   const ctx = new Context()
@@ -37,7 +40,7 @@ async function boot(mode: 'workspace-write' | 'read-only', managed = false) {
   if (managed) {
     ctx.provide('invoiceTrackingAccess', { granted: true })
     ctx.provide('attachments', {
-      async *readFileStream(file: { name: string }) { yield Buffer.from('%PDF-' + file.name) },
+      async *readFileStream(file: { name: string }) { yield bytesOf(file.name) },
     } as unknown as Context['attachments'])
     ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as unknown as Context['userQuestions'])
   }
@@ -53,12 +56,14 @@ async function boot(mode: 'workspace-write' | 'read-only', managed = false) {
     if (preset === 'standard') await ctx.loader.root.update(entries.map(entry => ({ ...entry, name: 'cordis:invoiceTracking' })))
   }
   await ctx.loader.await()
-  const run = async (name: string, args: Record<string, unknown>) => {
+  const run = async (name: string, args: Record<string, unknown>, filename = name) => {
     const id = SessionId(name)
     const session = Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd: workspace, isSeeded: false })
+    const data = bytesOf(filename)
+    const digest = createHash('sha256').update(data).digest('hex')
     if (managed) session.append('user/message', createUserMessage({
       source: { kind: 'user' },
-      content: [{ type: 'file', attachment: { attachmentId: 'sha256:' + 'a'.repeat(64) as never, name, bytes: 5 + name.length } }],
+      content: [{ type: 'file', attachment: { attachmentId: 'sha256:' + digest as never, name: filename, bytes: data.length } }],
     }), { surfaceOp: 'append' })
     return executeToolFixture(ctx, {
       signal: new AbortController().signal, callId: ToolCallId(name), name, arguments: args, agent: { session, options: {} } as never,
@@ -82,13 +87,17 @@ it('limits gateway access to finance and shares uploaded invoices across indepen
   vi.stubEnv('DSH_FINANCE_ACTOR', 'account-a')
   const first = await boot('workspace-write', true)
   expect(first.ctx.tools.get('register_supplier_invoice')).toBeDefined()
-  expect(await first.run('register_supplier_invoice', { ...invoice, index: 1, invoiceType: '普通发票' }))
-    .toMatchObject({ isError: false })
+  const registered = await first.run('register_supplier_invoice', {
+    ...invoice, buyer: '测试采构方', number: '0000123456789012345', index: 1, invoiceType: '普通发票',
+  }, 'selectable.pdf')
+  expect(registered).toMatchObject({ isError: false, value: expect.stringContaining('"corrected":["number","payer"]') })
+  const stored = await first.run('invoice_query', { kind: 'invoice' })
+  expect(stored).toMatchObject({ isError: false, value: expect.stringContaining('"number":"00001234567890123456"') })
   vi.stubEnv('DSH_FINANCE_ACTOR', 'account-b')
   const second = await boot('workspace-write', true)
   expect(second.ctx.tools.get('register_bank_receipt')).toBeDefined()
   expect(await second.run('register_bank_receipt', { ...receipt, index: 1 })).toMatchObject({ isError: false })
-  const reconciled = await second.run('invoice_reconcile', {})
+  const reconciled = await second.run('invoice_reconcile', {}, 'register_bank_receipt')
   expect(reconciled.isError).toBe(false)
   expect('value' in reconciled ? reconciled.value : undefined).toContain('"count":1')
   const exported = await second.run('invoice_export', {})
@@ -97,6 +106,47 @@ it('limits gateway access to finance and shares uploaded invoices across indepen
   expect(await first.run('invoice_query', {})).toMatchObject({ isError: true })
   await second.ctx.loader.resolve(Tracking.name).fiber!.dispose()
   expect(second.ctx.tools.get('invoice_query')).toBeUndefined()
+})
+
+it('keeps a prior partial match out of a new upload and offers it on explicit review', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'finance-batch-'))
+  onTestFinished(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+  vi.stubEnv('DSH_FINANCE_ENABLED', '1')
+  vi.stubEnv('DSH_FINANCE_ROOT', root)
+  vi.stubEnv('DSH_FINANCE_ACTOR', 'finance')
+  const { run } = await boot('workspace-write', true)
+  await run('register_bank_receipt', { ...receipt, index: 1 }, 'prior-receipt')
+  await run('register_supplier_invoice', { ...invoice, amount: '90', invoiceType: '普通发票', index: 1 }, 'prior-invoice')
+  await run('invoice_reconcile', {})
+  expect(await run('invoice_confirm_batch', {}, 'unrelated')).toMatchObject({
+    isError: false, value: '{"confirmed":0,"pending":0}',
+  })
+  for (const [args, file] of [[{}, 'prior-receipt'], [{ all: true }, 'unrelated']] as const) {
+    expect(await run('invoice_confirm_batch', args, file)).toMatchObject({
+      isError: false, value: '{"confirmed":0,"pending":1}',
+    })
+  }
+})
+
+it('holds unreadable PDF headers for review instead of linking two unverified readings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'finance-scan-'))
+  onTestFinished(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+  vi.stubEnv('DSH_FINANCE_ENABLED', '1')
+  vi.stubEnv('DSH_FINANCE_ROOT', root)
+  vi.stubEnv('DSH_FINANCE_ACTOR', 'finance')
+  const { run } = await boot('workspace-write', true, '%PDF-')
+  const result = await run('register_supplier_invoice', { ...invoice, invoiceType: '普通发票', index: 1 })
+  expect(result).toMatchObject({ isError: false, value: expect.stringContaining('"review":true') })
+  await run('register_bank_receipt', { ...receipt, index: 1 })
+  expect(await run('invoice_reconcile', {}, 'register_supplier_invoice')).toMatchObject({
+    isError: false, value: '{"count":0,"automatic":[],"alternatives":1}',
+  })
 })
 
 it('returns the same workbook in a new session and removes both registrations on unload', async () => {

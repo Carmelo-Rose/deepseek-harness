@@ -41,6 +41,7 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "exceljs": "4.4.0",
     "jsqr": "1.4.0",
+    "pdfjs-dist": "6.3.289",
     "playwright": "^1.49.0",
     "sharp": "0.35.5",
     "zod": "4.6.6"

@@ -75,9 +75,10 @@ export async function review(ctx: Context, exec: ToolExecution, scope: FinanceSc
 
 interface Decision { question: AskUserQuestionItem; options: Map<string, (book: Book) => void> }
 
-function decisions(book: Book, groups: Allocation[][]): Decision[] {
+function decisions(book: Book, groups: Allocation[][], rowIds?: ReadonlySet<string>): Decision[] {
   const result: Decision[] = []
   for (const row of book.rows) {
+    if (rowIds && !rowIds.has(row.id)) continue
     if (row.state !== 'duplicate' && row.state !== 'incomplete') continue
     const options = new Map<string, (target: Book) => void>()
     if (row.state === 'duplicate') {
@@ -116,10 +117,11 @@ function decisions(book: Book, groups: Allocation[][]): Decision[] {
  * @param scope - Role identity.
  * @param book - Snapshot immediately after matching.
  * @param suggestions - Full and partial alternatives.
+ * @param rowIds - Uploaded rows to review, or all rows when omitted.
  * @returns Review counts for the conversation.
  */
-export async function confirmBatch(ctx: Context, exec: ToolExecution, scope: FinanceScope, book: Book, suggestions: Allocation[][]) {
-  const items = decisions(book, suggestions)
+export async function confirmBatch(ctx: Context, exec: ToolExecution, scope: FinanceScope, book: Book, suggestions: Allocation[][], rowIds?: ReadonlySet<string>) {
+  const items = decisions(book, suggestions, rowIds)
   if (!items.length) return { confirmed: 0, pending: 0 }
   const questions = items.map(({ question, options }) => ({
     ...question, options: [...options.keys(), '暂不处理'].map(value => ({ label: value })),

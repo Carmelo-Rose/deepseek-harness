@@ -32,6 +32,10 @@ Web standard and PTC include this plugin. Configure an absolute local `finance.r
 
 A later upload can complete an earlier month. The ledger starts empty. Upload older receipts as needed. There is no scheduled reminder or spreadsheet import. Outside BC, upload a receipt first and then the invoice in the same workspace to append to `发票跟踪演示.xlsx`.
 
+The shared ledger reads the labelled invoice number and the two name columns from the PDF before checking for duplicates. It keeps leading zeros and reports fields replaced from the PDF. Verify the receipt separately. The payer corresponds to the buyer and the payee to the seller, including when your company receives payment and issues the invoice.
+
+The confirmation card covers the latest upload and related older entries, including split payments. Ask to review all pending entries to reopen unrelated cases. When two unallocated documents in the batch have equal amounts and only one party matches, the tool flags the differing side for inspection. Check both originals before approving an allocation or correcting a record.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -74,7 +78,7 @@ The declarations stay fixed while the plugin is mounted. Calls and results appen
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Retrieval** — The host needs Chrome with a desktop session. Only Zhejiang tax download codes are supported. Retry failed retrievals or upload the PDF. The upload limit is 32 MB per original and the QR flow accepts up to 20 MB.
-- **Extraction depends on the model and the document** — unrecognized or ambiguous fields require user confirmation; the tools do not measure recognition accuracy.
+- **Recognition** — PDF verification uses the first page. An unreadable number or name layout prevents automatic allocation. Registration accepts 8 or 20 digits for invoice numbers and holds other formats for correction. Image uploads still depend on model recognition. Re-uploading a file does not rewrite an existing record.
 - **Scope** — Matching does not certify tax validity or settle a bank payment. Human review can allocate combinations beyond the suggested candidates. The standalone workbook only appends rows and has no shared archive.
 
 <a id="dev-note"></a>
