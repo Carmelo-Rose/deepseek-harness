@@ -67,6 +67,9 @@
     },
     {
       "path": "../../media/grsai-model-status"
+    },
+    {
+      "path": "../../util/crypto"
     }
   ]
 }

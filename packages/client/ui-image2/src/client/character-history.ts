@@ -1,4 +1,5 @@
 /** Browser-local history and draft for the character desk. Images stay in IndexedDB, not the conversation. */
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 
 const DB_NAME = 'dsh-character-desk'
 const DB_VERSION = 2
@@ -7,19 +8,12 @@ const DRAFT_STORE = 'draft'
 const DRAFT_KEY = 'current'
 const LIMIT = 12
 
-/** Create a durable result-batch identity that cannot restart at zero after a page reload. */
+/**
+ * Create a durable result-batch identity that cannot restart at zero after a page reload.
+ * @returns a random v4 UUID string.
+ */
 export function createCharacterBatchId(): string {
-  const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
-
-  // `randomUUID` is only exposed in secure contexts; getRandomValues also
-  // works for the host's supported plain-HTTP mode.
-  const bytes = cryptoApi.getRandomValues(new Uint8Array(16))
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  view.setUint8(6, (view.getUint8(6) & 0x0f) | 0x40)
-  view.setUint8(8, (view.getUint8(8) & 0x3f) | 0x80)
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  return randomUUID()
 }
 
 /** One saved desk result. */
@@ -137,17 +131,13 @@ export async function writeCharacterHistory(record: CharacterHistoryRecord): Pro
   })
 }
 
-/**
- * Remove one saved result.
- * @param id - the record id.
- */
-export async function deleteCharacterHistory(id: string): Promise<void> {
-  await enqueueWrite(async () => {
+function mutateHistory(run: (store: IDBObjectStore) => IDBRequest<undefined>): Promise<void> {
+  return enqueueWrite(async () => {
     try {
       const db = await openDb()
       try {
         await new Promise<void>((resolve, reject) => {
-          const request = db.transaction(HISTORY_STORE, 'readwrite').objectStore(HISTORY_STORE).delete(id)
+          const request = run(db.transaction(HISTORY_STORE, 'readwrite').objectStore(HISTORY_STORE))
           request.onsuccess = () => { resolve() }
           request.onerror = () => { reject(request.error ?? new Error('character history unavailable')) }
         })
@@ -155,29 +145,25 @@ export async function deleteCharacterHistory(id: string): Promise<void> {
         db.close()
       }
     } catch (error: unknown) {
+      // Prefer keeping the on-screen list when this browser cannot use IndexedDB.
       void error
     }
   })
 }
 
-/** Remove every saved result. */
+/**
+ * Remove every saved result.
+ */
 export async function clearCharacterHistory(): Promise<void> {
-  await enqueueWrite(async () => {
-    try {
-      const db = await openDb()
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const request = db.transaction(HISTORY_STORE, 'readwrite').objectStore(HISTORY_STORE).clear()
-          request.onsuccess = () => { resolve() }
-          request.onerror = () => { reject(request.error ?? new Error('character history unavailable')) }
-        })
-      } finally {
-        db.close()
-      }
-    } catch (error: unknown) {
-      void error
-    }
-  })
+  await mutateHistory(store => store.clear())
+}
+
+/**
+ * Remove one saved result.
+ * @param id - the record id.
+ */
+export async function deleteCharacterHistory(id: string): Promise<void> {
+  await mutateHistory(store => store.delete(id))
 }
 
 /**

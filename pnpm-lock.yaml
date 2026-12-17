@@ -5124,6 +5124,9 @@ importers:
       '@deepseek-ai/dsh-ui-action-log':
         specifier: workspace:*
         version: link:../../feedback/ui-action-log
+      '@deepseek-ai/dsh-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
       '@deepseek-ai/dsh-util-values':
         specifier: workspace:*
         version: link:../../util/values

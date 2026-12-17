@@ -355,7 +355,7 @@ const snapshot: Image2JobSnapshot = {
 }
 
 describe('composer nested plugin', () => {
-  it('injects remote.image2 and registers chip, dock, attachments, node, handoff', () => {
+  it('injects remote.image2 and registers chip, dock, attachments, node, character desk, handoff', () => {
     expect(composerInject).toEqual([
       'slots', 'remote', 'remote.image2', 'conversation', 'uiConversation', 'locale', 'sessions',
       'inputTriggers', 'connection',
@@ -401,6 +401,8 @@ describe('composer nested plugin', () => {
       'conversation.chat.node',
       'conversation.chat.node',
       'tool.call.imagePrompt.actions',
+      'conversation.input.left',
+      'conversation.localActivity',
       'shell.overlay',
     ])
     // The tool row projects this label for menus that never mount the entry.

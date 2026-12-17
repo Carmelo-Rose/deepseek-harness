@@ -40,8 +40,9 @@
 }
 
 .redo > button {
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-specific-input-major);
   color: inherit;
   width: 36px;

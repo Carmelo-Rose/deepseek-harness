@@ -71,6 +71,7 @@
     "@deepseek-ai/dsh-ui-action-log": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
+    "@deepseek-ai/dsh-util-crypto": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
     "@testing-library/react": "^16.1.0",
     "fflate": "^0.8.2",
