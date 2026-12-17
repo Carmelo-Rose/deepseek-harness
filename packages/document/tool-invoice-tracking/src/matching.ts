@@ -193,5 +193,23 @@ export function matchEntries(
       if (parts.length > 1) suggestions.push(parts.map(receipt => allocation(receipt, invoice, receipt.cents)))
     }
   }
+  // A bank account annotation is evidence for review only. Keep exact matching and deduplication separate.
+  const settled = new Set(automatic.flatMap(link => [link.receiptId, link.invoiceId]))
+  for (const { receipts } of parties.values()) {
+    for (const receipt of receipts) {
+      const row = receipt.entry
+      if (receipt.allocated || settled.has(row.id)) continue
+      for (const role of ['payer', 'payee'] as const) {
+        const base = textKey(row[role]).replace(/\s*(?:（个体工商户）|\(个体工商户\))$/u, '')
+        if (base.length < 2 || base === textKey(row[role])) continue
+        const key = partyKey({ ...row, [role]: base })
+        for (const invoice of key ? parties.get(key)?.invoices ?? [] : []) {
+          if (!invoice.allocated && !settled.has(invoice.entry.id) && receipt.cents === invoice.cents) {
+            suggestions.push([allocation(receipt, invoice, receipt.cents)])
+          }
+        }
+      }
+    }
+  }
   return { automatic, suggestions }
 }

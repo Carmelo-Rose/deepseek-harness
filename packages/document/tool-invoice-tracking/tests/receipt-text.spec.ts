@@ -1,0 +1,48 @@
+import { expect, it } from 'vitest'
+import { draft, reconcile, register, type Book } from '../src/book.ts'
+import { checkReceipt } from '../src/receipt-text.ts'
+import { matchEntries, type MatchEntry } from '../src/matching.ts'
+
+const payer = '测试母婴用品商行'
+const fields = { payer: payer + '（个体工商户）', payee: '测试制帽厂' }
+const lines = ['付款人户名：' + payer + '（个体工商', '收款人户名：测试制帽厂']
+const receipt: MatchEntry = { ...fields, id: 'r', kind: 'receipt', date: '2026-12-01', cents: 100, number: '01', bank: '银行' }
+const invoice: MatchEntry = { ...receipt, id: 'i', kind: 'invoice', payer }
+
+it('keeps an uncertain receipt out of automatic allocation and exact-number merges', () => {
+  const book: Book = { revision: 0, rows: [], links: [] }
+  const data = { ...fields, bank: '银行', date: '2026-12-01', amount: '1', number: '01', invoiceType: '普通发票' }
+  const row = draft('receipt', data, ['first'])
+  row.manual = checkReceipt(fields, [lines, lines]).review
+  register(book, row)
+  register(book, draft('invoice', data, ['pdf']))
+  expect(reconcile(book).automatic).toEqual([])
+  expect(row.pendingMatch).toBe(true)
+  expect(register(book, draft('receipt', data, ['second'])).state).toBe('duplicate')
+  expect(register(book, draft('receipt', data, ['first'])).id).toBe(row.id)
+  expect(row.files).toEqual(['first'])
+})
+
+it('keeps the independently read full name and flags the obscured continuation', () => {
+  expect(checkReceipt(fields, [lines, lines])).toMatchObject({ fields, review: true, uncertain: ['payer'] })
+  expect(checkReceipt({ ...fields, payer }, [lines, lines])).toMatchObject({ review: true, uncertain: ['payer'] })
+})
+
+it('does not overwrite a conflicting name or infer roles from column order', () => {
+  const conflict = ['收款人户名：测试乙厂', '付款人户名：' + fields.payer]
+  expect(checkReceipt(fields, [conflict, conflict])).toMatchObject({ fields, review: true, uncertain: ['payee'] })
+  expect(checkReceipt(fields, [['户名：测试乙厂'], ['户名：测试乙厂']])).toMatchObject({ fields, review: false, verified: [] })
+})
+
+it('verifies labelled names independently and tolerates full-width punctuation', () => {
+  const full = ['付款人户名:' + payer + '(个体工商户)', lines[1]!]
+  expect(checkReceipt(fields, [full, full])).toMatchObject({ verified: ['payer', 'payee'], review: false })
+})
+
+it('offers a suffix-only difference for confirmation without changing the written name', () => {
+  expect(matchEntries([receipt, invoice], [])).toEqual({ automatic: [], suggestions: [[{ receiptId: 'r', invoiceId: 'i', cents: 100 }]] })
+  expect(receipt.payer).toBe(fields.payer)
+  for (const change of [{ payer: '测试母婴用具商行' }, { cents: 99 }, { payee: '另一家厂' }]) {
+    expect(matchEntries([receipt, { ...invoice, ...change }], [])).toEqual({ automatic: [], suggestions: [] })
+  }
+})

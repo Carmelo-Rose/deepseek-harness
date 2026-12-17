@@ -102,6 +102,12 @@ export function register(book: Book, row: Row) {
   const same = book.rows.find(other => other.kind === row.kind && other.state !== 'void' && other.state !== 'merged'
     && other.files.some(file => row.files.includes(file)))
   const exact = classify(row, book.rows)
+  if (!same && exact && row.kind === 'receipt' && (row.manual || exact.manual)) {
+    row.state = 'duplicate'
+    row.suspects = [exact.id]
+    book.rows.push(row)
+    return { id: row.id, result: '已登记', state: row.state }
+  }
   const target = same ?? exact
   if (target) {
     const prior = target.files.length

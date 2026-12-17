@@ -13,7 +13,11 @@ function label(row: Row): string {
 }
 
 function describe(book: Book, link: Allocation): string {
-  return [label(findRow(book, link.receiptId)), label(findRow(book, link.invoiceId)),
+  const receipt = findRow(book, link.receiptId)
+  const invoice = findRow(book, link.invoiceId)
+  const warning = receipt.payer !== invoice.payer || receipt.payee !== invoice.payee
+    ? '双方名称存在差异，请核对回单户名与开票名称。' : receipt.manual ? '请复核回单原件后再分配。' : ''
+  return [warning + label(receipt), label(invoice),
     '分配 ¥' + (link.cents / 100).toFixed(2)].join(' / ')
 }
 
