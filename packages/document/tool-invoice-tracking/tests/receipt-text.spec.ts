@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { draft, reconcile, register, type Book } from '../src/book.ts'
-import { checkReceipt } from '../src/receipt-text.ts'
+import { checkReceipt, receiptLines } from '../src/receipt-text.ts'
 import { matchEntries, type MatchEntry } from '../src/matching.ts'
 
 const payer = '测试母婴用品商行'
@@ -8,6 +8,17 @@ const fields = { payer: payer + '（个体工商户）', payee: '测试制帽厂
 const lines = ['付款人户名：' + payer + '（个体工商', '收款人户名：测试制帽厂']
 const receipt: MatchEntry = { ...fields, id: 'r', kind: 'receipt', date: '2026-12-01', cents: 100, number: '01', bank: '银行' }
 const invoice: MatchEntry = { ...receipt, id: 'i', kind: 'invoice', payer }
+
+it('reads separate role, label and value cells only with distinct role anchors', () => {
+  const cells = ['10,30,10,收款', '45,20,10,户名', '95,20,10,测试制帽厂',
+    '260,30,10,付', '260,45,10,人', '300,20,10,户名', '350,20,10,测试母婴用品商行']
+  const result = receiptLines(cells)
+  expect(result).toContain('付款人户名：测试母婴用品商行')
+  expect(result).toContain('收款人户名：测试制帽厂')
+  for (const rows of [cells.slice(1), [...cells, '360,20,10,其他户名'], cells.filter(line => !line.endsWith(',人'))]) {
+    expect(receiptLines(rows).some(line => line.includes('人户名：'))).toBe(false)
+  }
+})
 
 it('repairs a single character only where both labelled readings agree, preserving the supplied suffix', () => {
   const wrong = { payer: '测试母婴用具商行（个体工商户）', payee: '测试制冒厂' }

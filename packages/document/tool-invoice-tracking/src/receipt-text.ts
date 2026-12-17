@@ -51,6 +51,32 @@ export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
   return { fields, verified, uncertain, review: uncertain.length > 0, corrected }
 }
 
+/** Join horizontally aligned name cells only when both vertical role headings are identifiable.
+ * @param rows OCR lines prefixed with the first word's x, y and height.
+ * @returns Original lines and any unambiguous role-labelled names.
+ */
+export function receiptLines(rows: string[]) {
+  const cells = rows.flatMap(row => {
+    const parts = /^(\d+),(\d+),(\d+),(.+)$/u.exec(row)
+    return parts && Number(parts[3]) > 0 ? [{ x: Number(parts[1]), y: Number(parts[2]), h: Number(parts[3]), text: parts[4]! }] : []
+  })
+  const lines = cells.map(cell => cell.text)
+  const labels = cells.filter(cell => cell.text === '户名')
+  if (labels.length !== 2 || lines.some(line => /^[付收]款[人方]户名/u.test(line))) return lines
+  const names = new Map<string, string>()
+  for (const { x, y, h } of labels) {
+    const headings = cells.filter(cell => cell.x < x && cell.x >= x - h * 6 && cell.y >= y - h && cell.y <= y + h * 3)
+    const roles = headings.filter(cell => /^[付收]款[人方]?$/u.test(cell.text)
+      || (/^[付收]$/u.test(cell.text) && headings.some(other => other.text === '人'
+        && Math.abs(other.x - cell.x) <= h && other.y > cell.y)))
+    const values = cells.filter(cell => cell.x > x + h && cell.x < x + h * 8 && Math.abs(cell.y - y) <= h)
+    if (roles.length !== 1 || values.length !== 1) return lines
+    names.set(roles[0]!.text[0]!, values[0]!.text)
+  }
+  if (names.size === 2) for (const [role, value] of names) lines.push(role + '款人户名：' + value)
+  return lines
+}
+
 // Fixed program only. Image bytes go through stdin, never a shell argument or a temporary file.
 const script = `
 $ErrorActionPreference='Stop'
@@ -72,7 +98,10 @@ $decoder=Resolve-Operation ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsyn
 $bitmap=Resolve-Operation ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
 $result=Resolve-Operation ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
-foreach($line in $result.Lines){[Console]::WriteLine($line.Text.Replace(' ',''))}
+foreach($line in $result.Lines){
+  $w=@($line.Words)[0].BoundingRect
+  [Console]::WriteLine(("{0},{1},{2},{3}" -f [int]($w.X),[int]($w.Y),[int]($w.Height),$line.Text.Replace(' ','')))
+}
 `
 
 function recognize(data: Buffer, signal: AbortSignal): Promise<string[]> {
@@ -80,7 +109,7 @@ function recognize(data: Buffer, signal: AbortSignal): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const child = execFile(exe, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
       { windowsHide: true, timeout: 10000, maxBuffer: 128 * 1024, signal, encoding: 'utf8', cwd: process.env.SystemRoot },
-      (error, stdout) => error ? reject(error) : resolve(stdout.split(/\r?\n/u)))
+      (error, stdout) => error ? reject(error) : resolve(receiptLines(stdout.split(/\r?\n/u))))
     child.stdin?.on('error', () => child.kill())
     child.stdin?.end(data)
   })
