@@ -77,11 +77,17 @@ describe('private template samples', () => {
     const result = await runImagesBranch({ ...input, onlySlots: ['01'],
       classification: { colors: [], details: [], warnings: [] }, prepared: [],
       pageColors: new Map([['01', { id: 'selected', rank: 0, source }]]),
-      template: { ...input.template, modelSlots: { '01': {
-        framing: 'Portrait.', person: false, cropProductReferences: true, master: { asset: 'product.png', role: 'pose' },
-      } } },
+      template: {
+        ...input.template,
+        detail: { ...input.template.detail!, slots: [['01', 40, 40, 'model']] },
+        fixedSlots: {},
+        modelSlots: { '01': {
+          framing: 'Portrait.', person: false, cropProductReferences: true, master: { asset: 'product.png', role: 'pose' },
+        } },
+      },
     })
     expect(result.failedSlots).toEqual([])
+    expect(generate).toHaveBeenCalledTimes(1)
     expect(result.records.find(record => record.slot === '01')).toMatchObject({ colorId: 'selected', colorRank: 0, qa: 'passed' })
     expect(result.records.find(record => record.slot === '01')?.colorPresence).toBeUndefined()
     const request = generate.mock.calls[0]?.[0]
