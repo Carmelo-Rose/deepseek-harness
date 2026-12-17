@@ -16,7 +16,7 @@ function repair(input: string, observed: string): string | undefined {
   const evidence = suffix ? observed.replace(/\(个体工商(?:户\))?$/u, '') : observed
   if (suffix && evidence === observed) return undefined
   if (!/^[\u3400-\u9fff]{5,100}$/u.test(evidence) || !/^[\u3400-\u9fff]+$/u.test(base)
-    || evidence.length !== base.length || [...base].filter((char, i) => char !== evidence[i]).length !== 1) return undefined
+    || evidence.length !== base.length || Array.from(base).filter((char, i) => char !== evidence[i]).length !== 1) return undefined
   return evidence + suffix
 }
 
@@ -41,7 +41,7 @@ export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
     // A table rule can split a name. A third view can confirm the original reading, never decide a spelling dispute.
     const retry = readings[2]
     const confirmed = retry && /^[\u3400-\u9fff]{5,100}$/u.test(expected) && values.some(agrees)
-      && values.some(group => group.length === 1 && /[|｜]/u.test(group[0]!)) && agrees(extract(retry))
+      && values.some(group => group.length === 1 && /[|｜]/u.test(group[0] ?? '')) && agrees(extract(retry))
     if (expected && (values.every(agrees) || confirmed)
       && !/\([^)]*$/u.test(expected)) verified.push(key)
     else {
@@ -63,9 +63,9 @@ export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
  * @returns Original lines and any unambiguous role-labelled names.
  */
 export function receiptLines(rows: string[]) {
-  const cells = rows.flatMap(row => {
+  const cells = rows.flatMap((row) => {
     const parts = /^(\d+),(\d+),(\d+),(.+)$/u.exec(row)
-    return parts && Number(parts[3]) > 0 ? [{ x: Number(parts[1]), y: Number(parts[2]), h: Number(parts[3]), text: parts[4]! }] : []
+    return parts && Number(parts[3]) > 0 ? [{ x: Number(parts[1]), y: Number(parts[2]), h: Number(parts[3]), text: parts[4] ?? '' }] : []
   })
   const lines = cells.map(cell => cell.text)
   const labels = cells.filter(cell => cell.text === '户名')
@@ -78,7 +78,10 @@ export function receiptLines(rows: string[]) {
         && Math.abs(other.x - cell.x) <= h && other.y > cell.y)))
     const values = cells.filter(cell => cell.x > x + h && cell.x < x + h * 8 && Math.abs(cell.y - y) <= h)
     if (roles.length !== 1 || values.length !== 1) return lines
-    names.set(roles[0]!.text[0]!, values[0]!.text)
+    const role = roles[0]
+    const value = values[0]
+    if (!role || !value) return lines
+    names.set(role.text[0] ?? '', value.text)
   }
   if (names.size === 2) for (const [role, value] of names) lines.push(role + '款人户名：' + value)
   return lines
@@ -116,7 +119,10 @@ function recognize(data: Buffer, signal: AbortSignal): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const child = execFile(exe, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
       { windowsHide: true, timeout: 10000, maxBuffer: 128 * 1024, signal, encoding: 'utf8', cwd: process.env.SystemRoot },
-      (error, stdout) => error ? reject(error) : resolve(receiptLines(stdout.split(/\r?\n/u))))
+      (error, stdout) => {
+        if (error) reject(new Error(error.message, { cause: error }))
+        else resolve(receiptLines(stdout.split(/\r?\n/u)))
+      })
     child.stdin?.on('error', () => child.kill())
     child.stdin?.end(data)
   })

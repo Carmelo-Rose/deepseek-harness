@@ -10,12 +10,12 @@ export function invoicePdf(): Buffer {
     [30, 320, '名称：测试采购方'],
     [310, 320, '名称：测试供应商'],
   ] as const
-  const glyphs = [...new Set(lines.flatMap(([, , text]) => [...text]))]
+  const glyphs = [...new Set(lines.flatMap(([, , text]) => Array.from(text)))]
   const code = (char: string) => (65 + glyphs.indexOf(char)).toString(16)
   const map = glyphs.map(char => `<${code(char)}> <${char.charCodeAt(0).toString(16).padStart(4, '0')}>`)
   const cmap = ['begincmap', '1 begincodespacerange', '<00> <FF>', 'endcodespacerange',
     `${map.length} beginbfchar`, ...map, 'endbfchar', 'endcmap'].join('\n')
-  const content = lines.map(([x, y, text]) => `BT /F1 10 Tf ${x} ${y} Td <${[...text].map(code).join('')}> Tj ET`).join('\n')
+  const content = lines.map(([x, y, text]) => `BT /F1 10 Tf ${x} ${y} Td <${Array.from(text).map(code).join('')}> Tj ET`).join('\n')
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

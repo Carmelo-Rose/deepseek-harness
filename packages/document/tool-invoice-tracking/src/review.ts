@@ -124,7 +124,10 @@ function decisions(book: Book, groups: Allocation[][], rowIds?: ReadonlySet<stri
  * @param rowIds - Uploaded rows to review, or all rows when omitted.
  * @returns Review counts for the conversation.
  */
-export async function confirmBatch(ctx: Context, exec: ToolExecution, scope: FinanceScope, book: Book, suggestions: Allocation[][], rowIds?: ReadonlySet<string>) {
+export async function confirmBatch(
+  ctx: Context, exec: ToolExecution, scope: FinanceScope, book: Book,
+  suggestions: Allocation[][], rowIds?: ReadonlySet<string>,
+) {
   const items = decisions(book, suggestions, rowIds)
   if (!items.length) return { confirmed: 0, pending: 0 }
   const questions = items.map(({ question, options }) => ({

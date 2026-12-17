@@ -24,6 +24,10 @@ import { invoicePdf } from './fixtures/invoice-pdf.ts'
 const receipt = { payer: '测试采购方', payee: '测试供应商', amount: '128.00', date: '2026-11-29' }
 const invoice = { buyer: receipt.payer, seller: receipt.payee, amount: receipt.amount, date: '2026-12-02', number: '00001234' }
 
+function textValue(result: { isError: boolean; value?: unknown }): string {
+  return 'value' in result && typeof result.value === 'string' ? result.value : ''
+}
+
 async function boot(mode: 'workspace-write' | 'read-only', managed = false, prefix = 'GIF89a') {
   const bytesOf = (file: string) => file === 'selectable.pdf' ? invoicePdf() : file === 'receipt.png'
     ? Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
@@ -91,9 +95,9 @@ it('enlarges the uploaded receipt in chat without a path, conversion tool or led
   vi.stubEnv('DSH_FINANCE_ACTOR', 'account-a')
   const { run, workspace } = await boot('workspace-write', true)
   const preview = await run('invoice_receipt_preview', { index: 1 }, 'receipt.png')
-  expect(preview).toMatchObject({ isError: false, content: expect.arrayContaining([
-    expect.objectContaining({ type: 'image', attachment: expect.objectContaining({ width: 2, height: 2 }) }),
-  ]) })
+  expect(preview.isError).toBe(false)
+  const previewImage = preview.content.find(block => block.type === 'image')
+  expect(previewImage).toMatchObject({ type: 'image', attachment: { width: 2, height: 2 } })
   expect(await run('invoice_receipt_preview', { index: 2 }, 'receipt.png')).toMatchObject({ isError: true })
   expect(await run('invoice_receipt_preview', { index: 1 }, 'selectable.pdf')).toMatchObject({ isError: true })
   expect(await readdir(root)).toEqual([])
@@ -119,21 +123,36 @@ it('limits gateway access to finance and shares uploaded invoices across indepen
   const registered = await first.run('register_supplier_invoice', {
     ...invoice, buyer: '测试采构方', number: '0000123456789012345', index: 1, invoiceType: '普通发票',
   }, 'selectable.pdf')
-  expect(registered).toMatchObject({ isError: false, value: expect.stringContaining('"corrected":["number","payer"]') })
+  expect(registered.isError).toBe(false)
+  expect(textValue(registered)).toContain('"corrected":["number","payer"]')
   const stored = await first.run('invoice_query', { kind: 'invoice' })
-  expect(stored).toMatchObject({ isError: false, value: expect.stringContaining('"number":"00001234567890123456"') })
+  expect(stored.isError).toBe(false)
+  expect(textValue(stored)).toContain('"number":"00001234567890123456"')
   vi.stubEnv('DSH_FINANCE_ACTOR', 'account-b')
   const second = await boot('workspace-write', true)
   expect(second.ctx.tools.get('register_bank_receipt')).toBeDefined()
   const recorded = await second.run('register_bank_receipt', { ...receipt, index: 1 })
   expect(recorded.isError).toBe(false)
-  const reference = JSON.parse(String('value' in recorded ? recorded.value : ''))
-  expect(reference).toMatchObject({ registered: { payer: receipt.payer, payee: receipt.payee }, original: expect.stringMatching(/^[a-f0-9]{64}$/u) })
+  const reference = JSON.parse(textValue(recorded)) as {
+    registered: { payer: string; payee: string }
+    original: string
+  }
+  expect(reference).toMatchObject({
+    registered: { payer: receipt.payer, payee: receipt.payee },
+    original: expect.stringMatching(/^[a-f0-9]{64}$/u) as string,
+  })
   const original = await second.run('invoice_original', { file: reference.original })
-  expect(original).toMatchObject({ isError: false, value: expect.stringContaining('.gif') })
-  expect(await readFile(String('value' in original ? original.value : ''), 'utf8')).toBe('GIF89aregister_bank_receipt')
+  expect(original.isError).toBe(false)
+  expect(textValue(original)).toContain('.gif')
+  expect(await readFile(textValue(original), 'utf8')).toBe('GIF89aregister_bank_receipt')
   const duplicate = await second.run('register_bank_receipt', { ...receipt, payer: '读错的户名', index: 1 })
-  expect(JSON.parse(String('value' in duplicate ? duplicate.value : ''))).toMatchObject({
+  const duplicateReference = JSON.parse(textValue(duplicate)) as {
+    registered: { payer: string; payee: string }
+    original: string
+    conflicts: string[]
+    review: boolean
+  }
+  expect(duplicateReference).toMatchObject({
     registered: reference.registered, original: reference.original, conflicts: ['payer'], review: true,
   })
   const reconciled = await second.run('invoice_reconcile', {}, 'register_bank_receipt')
@@ -181,7 +200,8 @@ it('holds unreadable PDF headers for review instead of linking two unverified re
   vi.stubEnv('DSH_FINANCE_ACTOR', 'finance')
   const { run } = await boot('workspace-write', true, '%PDF-')
   const result = await run('register_supplier_invoice', { ...invoice, invoiceType: '普通发票', index: 1 })
-  expect(result).toMatchObject({ isError: false, value: expect.stringContaining('"review":true') })
+  expect(result.isError).toBe(false)
+  expect(textValue(result)).toContain('"review":true')
   await run('register_bank_receipt', { ...receipt, index: 1 })
   expect(await run('invoice_reconcile', {}, 'register_supplier_invoice')).toMatchObject({
     isError: false, value: '{"count":0,"automatic":[],"alternatives":1}',

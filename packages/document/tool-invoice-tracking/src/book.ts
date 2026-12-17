@@ -162,7 +162,10 @@ export function reconcile(book: Book, batch?: ReadonlySet<string>) {
   const candidates = proposed.automatic.filter(relevant)
   const automatic = candidates.filter(link => !manual.has(link.receiptId) && !manual.has(link.invoiceId))
   allocate(book, automatic)
-  const suggestions = [...proposed.suggestions.filter(group => group.some(relevant)), ...candidates.filter(link => !automatic.includes(link)).map(link => [link])]
+  const suggestions = [
+    ...proposed.suggestions.filter(group => group.some(relevant)),
+    ...candidates.filter(link => !automatic.includes(link)).map(link => [link]),
+  ]
   const pending = new Set(suggestions.flatMap(group => group.flatMap(link => [link.receiptId, link.invoiceId])))
   for (const row of active) {
     if (pending.has(row.id)) row.pendingMatch = true

@@ -18,7 +18,8 @@ export function invoiceHeader(pieces: Piece[]): Header {
   const lines: Piece[][] = []
   for (const item of items) {
     const line = lines.at(-1)
-    if (line && Math.abs(line[0]!.y - item.y) < 3) line.push(item)
+    const first = line?.[0]
+    if (line && first && Math.abs(first.y - item.y) < 3) line.push(item)
     else lines.push([item])
   }
   const header: Header = {}
@@ -30,7 +31,10 @@ export function invoiceHeader(pieces: Piece[]): Header {
     for (const match of text.matchAll(/发票号码[：:]?(\d*)/gu)) numbers.push(match[1] ?? '')
     labels.push(...line.filter(item => /^名\s*称(?:\s*[：:]|$)/u.test(item.text)))
   }
-  if (numbers.length) header.number = numbers.length === 1 && validNumber(numbers[0]!) ? numbers[0]! : ''
+  if (numbers.length) {
+    const [number] = numbers
+    header.number = numbers.length === 1 && number !== undefined && validNumber(number) ? number : ''
+  }
   if (labels.length !== 2) return header
   const [left, right] = labels.sort((a, b) => a.x - b.x)
   if (!left || !right || right.x - left.x < 100 || Math.abs(left.y - right.y) >= 3) return header

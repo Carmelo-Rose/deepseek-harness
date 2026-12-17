@@ -102,7 +102,7 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
     if (args.all) return []
     const sources = args.sources ?? []
     if (sources.some(source => !/^[a-f0-9]{64}$/.test(source))) throw new FinanceError('取票来源编号无效。')
-    const hashes = files(exec).map(file => {
+    const hashes = files(exec).map((file) => {
       const digest = /^sha256:([a-f0-9]{64})$/.exec(file.attachmentId)?.[1]
       if (!digest) throw new FinanceError('上传附件的来源编号无效，请重新上传。')
       return digest
@@ -130,7 +130,7 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
   const record = async (exec: ToolExecution, kind: Row['kind'], fields: Partial<Fields>, position?: number, source?: string) => {
     if (!source && position === undefined) throw new FinanceError('请选择上传序号或取票来源。')
     const upload = position === undefined ? undefined : await readUpload(ctx, files(exec), position, exec.signal)
-    const downloaded = source && !upload ? await access(scope, db => {
+    const downloaded = source && !upload ? await access(scope, (db) => {
       const pdf = db.prepare('SELECT pdf FROM downloads WHERE source=?').get(source)?.pdf
       if (typeof pdf !== 'string') throw new FinanceError('请先完成取票。')
       return loadOriginal(db, pdf)
