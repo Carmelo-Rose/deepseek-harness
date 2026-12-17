@@ -25,7 +25,9 @@ const receipt = { payer: '测试采购方', payee: '测试供应商', amount: '1
 const invoice = { buyer: receipt.payer, seller: receipt.payee, amount: receipt.amount, date: '2026-12-02', number: '00001234' }
 
 async function boot(mode: 'workspace-write' | 'read-only', managed = false, prefix = 'GIF89a') {
-  const bytesOf = (file: string) => file === 'selectable.pdf' ? invoicePdf() : Buffer.from(prefix + file)
+  const bytesOf = (file: string) => file === 'selectable.pdf' ? invoicePdf() : file === 'receipt.png'
+    ? Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+    : Buffer.from(prefix + file)
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-invoice-')))
   onTestFinished(() => rm(workspace, { recursive: true, force: true }))
   const ctx = new Context()
@@ -38,8 +40,14 @@ async function boot(mode: 'workspace-write' | 'read-only', managed = false, pref
   await ctx.plugin(NativeToolExecutor)
   await ctx.plugin(LocalFileSystem, { cwd: workspace })
   if (managed) {
+    ctx.provide('llm', { resolveModelInfo: async () => ({ inputModalities: ['image'] }) } as unknown as Context['llm'])
     ctx.provide('invoiceTrackingAccess', { granted: true })
     ctx.provide('attachments', {
+      imageLimits: { maxImageDimension: 1600, maxImagePixels: 2_560_000, maxImageBytes: 4_000_000, maxMessageImageBytes: 4_000_000, maxImagesPerMessage: 1, mediaTypes: ['image/png'] },
+      async saveImages([{ data }]: [{ data: Buffer }]) {
+        return [{ attachmentId: 'sha256:' + createHash('sha256').update(data).digest('hex'), mediaType: 'image/png',
+          bytes: data.length, width: data.readUInt32BE(16), height: data.readUInt32BE(20) }]
+      },
       async *readFileStream(file: { name: string }) { yield bytesOf(file.name) },
     } as unknown as Context['attachments'])
     ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as unknown as Context['userQuestions'])
@@ -66,11 +74,31 @@ async function boot(mode: 'workspace-write' | 'read-only', managed = false, pref
       content: [{ type: 'file', attachment: { attachmentId: 'sha256:' + digest as never, name: filename, bytes: data.length } }],
     }), { surfaceOp: 'append' })
     return executeToolFixture(ctx, {
-      signal: new AbortController().signal, callId: ToolCallId(name), name, arguments: args, agent: { session, options: {} } as never,
+      signal: new AbortController().signal, callId: ToolCallId(name), name, arguments: args, agent: { session, options: { provider: 'test', model: 'vision' } } as never,
     })
   }
   return { ctx, workspace, run }
 }
+
+it('enlarges the uploaded receipt in chat without a path, conversion tool or ledger write', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'finance-preview-'))
+  onTestFinished(async () => {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  })
+  vi.stubEnv('DSH_FINANCE_ENABLED', '1')
+  vi.stubEnv('DSH_FINANCE_ROOT', root)
+  vi.stubEnv('DSH_FINANCE_ACTOR', 'account-a')
+  const { run, workspace } = await boot('workspace-write', true)
+  const preview = await run('invoice_receipt_preview', { index: 1 }, 'receipt.png')
+  expect(preview).toMatchObject({ isError: false, content: expect.arrayContaining([
+    expect.objectContaining({ type: 'image', attachment: expect.objectContaining({ width: 2, height: 2 }) }),
+  ]) })
+  expect(await run('invoice_receipt_preview', { index: 2 }, 'receipt.png')).toMatchObject({ isError: true })
+  expect(await run('invoice_receipt_preview', { index: 1 }, 'selectable.pdf')).toMatchObject({ isError: true })
+  expect(await readdir(root)).toEqual([])
+  expect(await readdir(workspace)).toEqual([])
+})
 
 it('limits gateway access to finance and shares uploaded invoices across independent sessions', async () => {
   const root = await mkdtemp(join(tmpdir(), 'finance-role-'))
@@ -82,6 +110,7 @@ it('limits gateway access to finance and shares uploaded invoices across indepen
   const denied = await boot('workspace-write', true)
   expect(denied.ctx.tools.get('invoice_query')).toBeUndefined()
   expect(denied.ctx.tools.get('register_bank_receipt')).toBeUndefined()
+  expect(denied.ctx.tools.get('invoice_receipt_preview')).toBeUndefined()
   vi.stubEnv('DSH_FINANCE_ENABLED', '1')
   vi.stubEnv('DSH_FINANCE_ROOT', root)
   vi.stubEnv('DSH_FINANCE_ACTOR', 'account-a')

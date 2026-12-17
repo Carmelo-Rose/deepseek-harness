@@ -63,7 +63,7 @@ The gateway owns access and identity. SQLite stores documents, originals, alloca
 
 #### What the model sees
 
-In finance mode, `invoice_uploads` lists the last user batch. `invoice_fetch_pdf` retrieves an original. After registration, `invoice_reconcile` and `invoice_confirm_batch` separate automatic decisions from human choices. Use `invoice_allocate` and `invoice_correct` for reviewed changes. `invoice_query`, `invoice_history`, `invoice_original` and `invoice_export` provide balances, history and files. The standalone tools return a workbook path, sheet and row.
+In finance mode, `invoice_uploads` lists the last user batch. Use `invoice_receipt_preview` with the upload index to inspect a receipt image in chat without running shell commands or converting a document. `invoice_fetch_pdf` retrieves an original. After registration, `invoice_reconcile` and `invoice_confirm_batch` separate automatic decisions from human choices. Use `invoice_allocate` and `invoice_correct` for reviewed changes. `invoice_query`, `invoice_history`, `invoice_original` and `invoice_export` provide balances, history and files. The standalone tools return a workbook path, sheet and row.
 
 #### Token effect
 
