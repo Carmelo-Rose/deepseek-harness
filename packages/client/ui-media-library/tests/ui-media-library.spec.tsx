@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent, within } from '@testing-library/react'
 import { useCallback, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
@@ -602,12 +602,13 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
 
     render(<BatchRemoveFixture />)
 
-    const removeBtn = screen.getByRole('button', { name: '移出' })
+    const batchRegion = screen.getByRole('region', { name: '批量选择' })
+    const getRemoveButton = (): HTMLElement => within(batchRegion).getByRole('button', { name: '移出' })
+    const removeBtn = getRemoveButton()
     fireEvent.click(removeBtn)
 
     // No modal dialog should open for batch removal confirmation.
     expect(screen.queryByRole('dialog', { name: '移出库' })).toBeNull()
-    const batchRegion = screen.getByRole('region', { name: '批量选择' })
     const inlineHint = screen.getByText('仅从库中移出，不删原文件')
     expect(batchRegion.contains(inlineHint)).toBe(true)
 
@@ -621,30 +622,30 @@ describe('@deepseek-ai/dsh-client-ui-media-library', () => {
     // Canceling closes confirmation and restores focus to the remove button.
     fireEvent.click(cancelBtn)
     expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '移出' }))
+    expect(document.activeElement).toBe(getRemoveButton())
     expect(onRemoveAssets).not.toHaveBeenCalled()
 
     // Clicking outside the batch bar dismisses inline confirmation.
-    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    fireEvent.click(getRemoveButton())
     expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
 
     // Changing selection while confirming resets inline confirmation automatically.
-    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    fireEvent.click(getRemoveButton())
     expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
     const selectButtons = screen.getAllByRole('button', { name: '选择' })
     fireEvent.click(selectButtons[1]!)
     expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
 
     // Escape closes inline confirmation first, then clears selection on a second Escape when detail is closed.
-    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    fireEvent.click(getRemoveButton())
     fireEvent.click(screen.getByRole('button', { name: '确认移出' }))
     expect(onRemoveAssets).toHaveBeenCalledWith([sampleImage.id])
     expect(onOpenDetail).toHaveBeenCalledWith(undefined)
 
     // Verify Escape ordering when detail is closed.
-    fireEvent.click(screen.getByRole('button', { name: '移出' }))
+    fireEvent.click(getRemoveButton())
     expect(screen.getByRole('button', { name: '确认移出' })).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('button', { name: '确认移出' })).toBeNull()
