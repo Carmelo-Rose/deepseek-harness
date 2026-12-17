@@ -9,6 +9,18 @@ const lines = ['付款人户名：' + payer + '（个体工商', '收款人户�
 const receipt: MatchEntry = { ...fields, id: 'r', kind: 'receipt', date: '2026-12-01', cents: 100, number: '01', bank: '银行' }
 const invoice: MatchEntry = { ...receipt, id: 'i', kind: 'invoice', payer }
 
+it('repairs a single character only where both labelled readings agree, preserving the supplied suffix', () => {
+  const wrong = { payer: '测试母婴用具商行（个体工商户）', payee: '测试制冒厂' }
+  expect(checkReceipt(wrong, [lines, lines])).toMatchObject({
+    fields, corrected: ['payer', 'payee'], uncertain: ['payer', 'payee'], review: true,
+  })
+  expect(checkReceipt(wrong, [lines, ['付款人户名：测试母婴用具商行（个体工商', '收款人户名：测试制冒厂']]))
+    .toMatchObject({ fields: wrong, corrected: [], review: true })
+  expect(checkReceipt(wrong, [lines, [...lines, lines[0]!]])).toMatchObject({ fields: { payer: wrong.payer } })
+  expect(checkReceipt({ payer: '测试母婴用具商行' }, [lines, lines])).toMatchObject({ corrected: [] })
+  expect(wrong.payee).toBe('测试制冒厂')
+})
+
 it('keeps an uncertain receipt out of automatic allocation and exact-number merges', () => {
   const book: Book = { revision: 0, rows: [], links: [] }
   const data = { ...fields, bank: '银行', date: '2026-12-01', amount: '1', number: '01', invoiceType: '普通发票' }

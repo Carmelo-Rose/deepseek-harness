@@ -9,12 +9,25 @@ function name(value: string) {
   return value.replaceAll(/\s/gu, '').replaceAll('（', '(').replaceAll('）', ')')
 }
 
-/** Compare independent renderings without silently changing an operator's or model's reading.
- * @param fields Receipt fields supplied for registration.
+function repair(input: string, observed: string): string | undefined {
+  // The business type can wrap under a screenshot control. Never invent the continuation.
+  const suffix = input.match(/(?:（个体工商户）|\(个体工商户\))$/u)?.[0] ?? ''
+  const base = input.slice(0, input.length - suffix.length)
+  const evidence = suffix ? observed.replace(/\(个体工商(?:户\))?$/u, '') : observed
+  if (suffix && evidence === observed) return undefined
+  if (!/^[\u3400-\u9fff]{5,100}$/u.test(evidence) || !/^[\u3400-\u9fff]+$/u.test(base)
+    || evidence.length !== base.length || [...base].filter((char, i) => char !== evidence[i]).length !== 1) return undefined
+  return evidence + suffix
+}
+
+/** Report every correction and keep conflicts out of automatic allocation.
+ * @param input Receipt fields supplied for registration.
  * @param readings OCR lines from separate resolutions of the same image.
  * @returns Verified and uncertain roles. An unreadable label gives no evidence.
  */
-export function checkReceipt(fields: Partial<Fields>, readings: string[][]) {
+export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
+  const fields = { ...input }
+  const corrected: Role[] = []
   const verified: Role[] = []
   const uncertain: Role[] = []
   for (const key of ['payer', 'payee'] as const) {
@@ -24,9 +37,18 @@ export function checkReceipt(fields: Partial<Fields>, readings: string[][]) {
     const expected = name(fields[key] ?? '')
     if (expected && values.every(group => group.length === 1 && group[0] === expected)
       && !/\([^)]*$/u.test(expected)) verified.push(key)
-    else uncertain.push(key)
+    else {
+      uncertain.push(key)
+      const observed = values[0]?.[0]
+      if (!observed || !values.every(group => group.length === 1 && group[0] === observed)) continue
+      const value = repair(fields[key]?.trim() ?? '', observed)
+      if (value) {
+        fields[key] = value
+        corrected.push(key)
+      }
+    }
   }
-  return { fields, verified, uncertain, review: uncertain.length > 0, corrected: [] }
+  return { fields, verified, uncertain, review: uncertain.length > 0, corrected }
 }
 
 // Fixed program only. Image bytes go through stdin, never a shell argument or a temporary file.
