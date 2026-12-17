@@ -89,35 +89,37 @@ export async function runWithConcurrency<T>(
 /**
  * List JPG/JPEG/PNG files under `原图/`. Damaged rasters are skipped.
  * @param originalDir - absolute `原图` directory.
+ * @param preview - optional consumer of the same bytes used to identify each photo.
  * @returns sources in filesystem order before partition sorting.
  */
-export async function listSourceImages(originalDir: string): Promise<SourceImage[]> {
+export async function listSourceImages(
+  originalDir: string, preview?: (source: SourceImage, bytes: Buffer) => Promise<void>,
+): Promise<SourceImage[]> {
   const entries = await readdir(originalDir, { withFileTypes: true })
-  const taken = new Set<string>()
-  const result: SourceImage[] = []
-  for (const entry of entries) {
-    if (!entry.isFile() || originalImageType(entry.name) === undefined) continue
+  const candidates: SourceImage[] = []
+  await runWithConcurrency(entries, preview ? 4 : 1, async (entry, index) => {
+    if (!entry.isFile() || originalImageType(entry.name) === undefined) return
     const stem = path.basename(entry.name, path.extname(entry.name))
-    if (taken.has(stem.toLocaleLowerCase())) {
-      throw new Error(`product-pipeline: duplicate 原图 stem: ${stem}`)
-    }
     const filePath = path.join(originalDir, entry.name)
-    try {
-      await sharp(filePath).metadata()
-    } catch {
-      // Unreadable raster (truncated or corrupt). Skip; listing must not abort the folder.
-      continue
-    }
     const [info, bytes] = await Promise.all([stat(filePath), readFile(filePath)])
-    taken.add(stem.toLocaleLowerCase())
-    result.push({
-      path: filePath,
-      name: entry.name,
-      stem,
-      size: info.size,
-      mtimeMs: info.mtimeMs,
+    try {
+      await sharp(bytes).metadata()
+    } catch {
+      // Skip corrupt rasters without losing the other photographs.
+      return
+    }
+    const source = {
+      path: filePath, name: entry.name, stem, size: info.size, mtimeMs: info.mtimeMs,
       hash: createHash('sha256').update(bytes).digest('hex'),
-    })
+    }
+    await preview?.(source, bytes)
+    candidates[index] = source
+  })
+  const result = candidates.filter(Boolean)
+  const taken = new Set<string>()
+  for (const { stem } of result) {
+    if (taken.has(stem.toLocaleLowerCase())) throw new Error(`product-pipeline: duplicate 原图 stem: ${stem}`)
+    taken.add(stem.toLocaleLowerCase())
   }
   if (result.length === 0) throw new Error('product-pipeline: 原图 has no usable JPG/JPEG/PNG files')
   return result
@@ -240,7 +242,7 @@ export async function prepareFolder(
 
 export { isFullArticleShot }
 
-/** A service keeps the latest successful picker preparation until eviction or disposal. */
+/** A service keeps the latest successful generation preparation until eviction or disposal. */
 export class ProductPreparationCache {
   private current?: { key: string; result: PrepareResult; masters: Buffer[] }
 

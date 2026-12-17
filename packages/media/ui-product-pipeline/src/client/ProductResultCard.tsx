@@ -196,7 +196,8 @@ function Redo({ file, result, read, redo, t }: PropsLocale<'productPipeline'> & 
       {view === 'error' && <Button size="sm" variant="ghost" onClick={load}>{t('picker.retry')}</Button>}
       {view === 'choose' && options && <>
         <strong>{t('color.redo')}</strong>
-        <Swatches options={options} value={color} choose={setColor} t={t} />
+        <Swatches options={target.startsWith('sku:') || target.startsWith('images:') ? options.colors.filter(item => options.frames.some(frame => frame.stem === item.name)) : options.colors}
+          value={color} choose={setColor} label={t('color.redo')} />
         <Button variant="primary" size="sm" disabled={!color} onClick={() => {
           setView('sending')
           void redo(result.relativePath, result.jobId, file, { version: options.version, overrides: [{ target, color }] })

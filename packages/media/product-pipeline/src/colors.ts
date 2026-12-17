@@ -152,13 +152,42 @@ export async function colorCatalog(prepared: PrepareResult): Promise<ColorCatalo
   return { version, groups, views: views.map(view => view.map(({ item }) => item)), plan, resolve }
 }
 
-/**
- * Render one compact white-background JPEG preview of a prepared article.
- * @param item - prepared article.
- * @returns data-URL preview of the master image.
+/** Identify an exact photograph separately from legacy colour groups.
+ * @param source - entry from the authorized source manifest.
+ * @returns opaque per-photo choice identifier.
  */
-export async function colorThumbnail(item: PreparedArticleSource): Promise<string> {
-  const bytes = await sharp(item.master).resize(112, 112, { fit: 'contain', background: 'white' }).jpeg().toBuffer()
+export function photoColorId(source: SourceImage): string {
+  return identity(['photo', source.name, source.hash])
+}
+
+/** Bind a main image to its own view and the operator's exact colour reference.
+ * @param article - main positions in camera order.
+ * @param overrides - selected photo identifiers by output.
+ * @param photos - authenticated original photographs.
+ * @param onlyMain - optional retry positions.
+ * @returns one frame per requested position.
+ */
+export function photoColorFrames(
+  article: readonly SourceImage[], overrides: ReadonlyMap<string, string>,
+  photos: ReadonlyMap<string, SourceImage>, onlyMain?: readonly string[],
+): MainColorFrame[] {
+  const targets = article.filter(item => !onlyMain?.length || onlyMain.includes(item.stem))
+  if (onlyMain?.some(stem => !targets.some(item => item.stem === stem))) throw new Error('指定的主图位置不可用')
+  return targets.map((target) => {
+    const id = overrides.get('main:' + target.stem)
+    if (!id) return { target, structure: target }
+    const color = photos.get(id)
+    if (!color) throw new Error('原图已变化，请重新指定颜色')
+    return { target, structure: target, color }
+  })
+}
+
+/** Render a picker preview without calling the cutout service.
+ * @param original - bytes hashed for the source inventory.
+ * @returns compact JPEG data URL.
+ */
+export async function colorThumbnail(original: Buffer): Promise<string> {
+  const bytes = await sharp(original).rotate().resize(112, 112, { fit: 'contain', background: 'white' }).jpeg().toBuffer()
   return 'data:image/jpeg;base64,' + bytes.toString('base64')
 }
 
@@ -195,11 +224,11 @@ export async function frozenColorFrames(
   if (plan.version !== version || new Set(plan.frames.map(frame => frame.target)).size !== plan.frames.length) {
     throw new Error('主图恢复记录与原图不一致')
   }
-  const resolve = (name: string) => {
+  const resolve = (name: string, allowDetail = false) => {
     const source = sources.find(item => item.name === name)
-    if (!source || /^x_\d+$/iu.test(source.stem)) throw new Error('主图参考素材已失效')
+    if (!source || (!allowDetail && /^x_\d+$/iu.test(source.stem))) throw new Error('主图参考素材已失效')
     return source
   }
   return plan.frames.map(item => ({ target: resolve(item.target), structure: resolve(item.structure),
-    ...(item.color ? { color: resolve(item.color) } : {}) }))
+    ...(item.color ? { color: resolve(item.color, true) } : {}) }))
 }

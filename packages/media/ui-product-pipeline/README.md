@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Open **More actions → Choose colors** to pick a primary photograph or override individual images; multi-colour displays and SKUs keep automatic choices unless changed. **Redo in another color** in the result preview submits only the displayed image after confirmation. Browse configured brand and business folders, then choose a product code, deliverables, and a detail template, preview it, and fill the composer for review and sending; cancelling preserves the selection and draft. Result cards show the published path with copy and preview; incomplete jobs keep expandable failure details. Existing logo-removal batches keep their result card with a finished-image ZIP download.
+Choose an original photo for each main image or detail page with **More actions → Choose colors**. Rows default to Auto; multi-colour pages offer whole-product photos, while SKUs stay automatic. **Redo in another color** submits only the displayed result after confirmation. Browse configured brand and business folders to select a product code, deliverables, and detail template; preview it before filling the composer for review and sending. Cancelling preserves the selection and draft. Result cards show published paths with copy and preview; incomplete jobs retain expandable failure details. Logo-removal batches keep their result card and finished-image ZIP download.
 
 ## Table of Contents
 

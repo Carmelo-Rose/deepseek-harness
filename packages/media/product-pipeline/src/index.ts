@@ -44,11 +44,11 @@ import { CLOUD_MAIN_HAT_PROMPT, CLOUD_MAIN_PRODUCT_PROMPT, type CloudMainConfig,
 import { ProductJobs, productJobsDomain, type ProductJobCompletion, type ProductJobRecord } from './product-jobs.ts'
 import { renderProductSetJobOutput, renderInterruptedProductSetJobOutput } from './job-output.ts'
 import { summarizeMainResult, summarizeInterruptedMain } from './main-outcome.ts'
-import { colorCatalog, colorVersion, colorThumbnail, productColorsSchema } from './colors.ts'
+import { photoColorId, colorVersion, colorThumbnail, productColorsSchema } from './colors.ts'
 import type { ProductColors, ProductColorOptions, ProductColorQuery } from './types.ts'
 import { loadProductTemplate } from './template.ts'
 import { templateSlots } from './images.ts'
-import { prepareFolder, ProductPreparationCache, listSourceImages } from './prepare.ts'
+import { partitionSources, ProductPreparationCache, listSourceImages } from './prepare.ts'
 import { productJobSettlementProjection } from './job-projection.ts'
 import { ProductJobStateFailure, ProductPipelineStateFailure } from './job-state-error.ts'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -1453,7 +1453,7 @@ export class ProductPipeline extends Service {
   }
 
   /**
-   * Prepare whole-product swatches only when the picker opens.
+   * List original photographs without preparing or classifying the product.
    * @param request - authorized product path and optional detail template.
    * @returns compact photographs and real output positions.
    */
@@ -1464,42 +1464,28 @@ export class ProductPipeline extends Service {
     this.authorizeProductSource(relativePath)
     authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
     const signal = AbortSignal.timeout(this.resolved.timeoutMs)
-    return this.folders.run(folderKeyOf(folders.detailFolder), async () => {
-      this.authorizeProductSource(relativePath)
-      if (this.resolved.testMode) throw new Error('product-pipeline: colour preparation requires local photographs')
-      const { sourceRoot, operations } = await this.parameterSourceRoot(relativePath)
-      const canonical = await parameterRealpath(folders.originalsDir, operations)
-      resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
-      const root = await mkdtemp(path.join(tmpdir(), 'dsh-color-'))
-      try {
-        const version = colorVersion(await listSourceImages(folders.originalsDir))
-        const key = JSON.stringify([this.resolved.gatewayWorkspaceId, folders.originalsDir, version])
-        const prepared = await this.colorCache.get(key, root, () => prepareFolder(
-          folders.originalsDir, root, relativePath, resolveCutoutClient({ gatewayUrl: this.resolved.gatewayUrl,
-            token: readGatewayToken(this.resolved.gatewayTokenEnv), workspaceId: this.resolved.gatewayWorkspaceId,
-            userId: this.resolved.gatewayUserId }), signal, this.resolved.perFolderCutouts, this.cutouts,
-        ))
-        const catalog = await colorCatalog(prepared)
-        if (catalog.version !== version) throw new Error('原图已变化，请重新打开指定颜色')
-        const frames: ProductColorOptions['frames'][number][] = []
-        for (const view of catalog.views) {
-          const angle = view[0]?.source.stem
-          if (!angle) continue
-          for (const item of view) frames.push({ stem: item.source.stem, angle, thumbnail: await colorThumbnail(item) })
-        }
-        const colors = catalog.groups.map(({ id, representative }) => ({
-          id, name: representative.source.stem,
-          thumbnail: frames.find(frame => frame.stem === representative.source.stem)?.thumbnail ?? '',
-        }))
-        const pages = workflowId === undefined ? [] : templateSlots(
-          await loadProductTemplate(path.join(this.resolved.templatesDir, workflowId)),
-        ).flatMap(([id, , , kind], index) => kind === 'fixed' || kind === 'parameters' ? []
-          : [{ id, index, multi: kind === 'tiled' || kind === 'care-tiled' }])
-        return { version, colors, frames, pages }
-      } finally {
-        await rm(root, { recursive: true, force: true })
-      }
-    }, signal)
+    if (this.resolved.testMode) throw new Error('product-pipeline: colour preparation requires local photographs')
+    const { sourceRoot, operations } = await this.parameterSourceRoot(relativePath)
+    const canonical = await parameterRealpath(folders.originalsDir, operations)
+    resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
+    const previews = new Map<string, string>()
+    const sources = await listSourceImages(folders.originalsDir, async (source, bytes) => {
+      signal.throwIfAborted()
+      previews.set(source.name, await colorThumbnail(bytes))
+    })
+    const version = colorVersion(sources)
+    const { article, details } = partitionSources(sources)
+    const colors = [...article, ...details].map(source => ({
+      id: photoColorId(source), name: source.stem, thumbnail: previews.get(source.name) ?? '',
+    }))
+    const frames = colors.slice(0, article.length).map(({ name, thumbnail }) => ({
+      stem: name, angle: name, thumbnail,
+    }))
+    const pages = workflowId === undefined ? [] : templateSlots(
+      await loadProductTemplate(path.join(this.resolved.templatesDir, workflowId)),
+    ).flatMap(([id, , , kind], index) => kind === 'fixed' || kind === 'parameters' ? []
+      : [{ id, index, multi: kind === 'tiled' || kind === 'care-tiled' }])
+    return { version, colors, frames, pages }
   }
 
   /**
@@ -2494,7 +2480,7 @@ export class ProductPipeline extends Service {
           const target = receipt.branch === 'main' ? `main:${stem}` : receipt.branch === 'sku' ? `sku:${sku}` : `images:${page}`
           if (override.target !== target) throw new Error('指定颜色与成品位置不一致')
           request = { ...base, range: receipt.branch, redoFile, redoHash: receipt.sha256,
-            colors: { version: choice.version, primary: colors?.primary, overrides: [override] },
+            colors: { version: choice.version, overrides: [override] },
             ...(receipt.branch === 'main' ? { onlyMain: [stem] } : sku ? { onlySku: Number(sku) } : page ? { onlySlots: [page] } : {}) }
         }
       }

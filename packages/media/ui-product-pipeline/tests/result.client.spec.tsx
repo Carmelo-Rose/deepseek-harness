@@ -277,7 +277,7 @@ it('opens the colour picker on demand and submits only the displayed file', asyn
   expect(readColors).not.toHaveBeenCalled()
   fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
   fireEvent.click(screen.getByText('指定颜色重做'))
-  fireEvent.click(await screen.findByText('cream'))
+  fireEvent.click(await screen.findByRole('button', { name: 'cream' }))
   fireEvent.click(screen.getByText('只重做当前图片'))
   await screen.findByText('已提交单张重做')
   expect(redo).toHaveBeenCalledWith(result.relativePath, result.jobId, '主图/rear.png',

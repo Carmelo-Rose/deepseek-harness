@@ -27,6 +27,7 @@ kind: "package-reference"
 |---|---|
 | `run(request)` | 生成 `main`、`sku`、`main-sku`、`images` 或 `all`。`mainBackend` 默认 `cloud`；显式 `comfyui` 使用本地标定主图流程。仅主图／SKU 范围不加载详情模板。`workflowId` 在包含详情时选择详情模板。调用者取消与一个共同截止时间限制所有分支。 |
 | `start(request)` | 返回稳定 `jobId` 前持久保存请求、原图哈希、截止时间及激活状态。`onlyMain` 接受由非空源文件名词干组成的数组；省略或传入空数组会选择全部原图，其他值在准入前拒绝。原 Session 必须有持久写入服务及已就绪的 workspace registry。商品任务提供者在重启后恢复同一个逻辑任务及已接单的厂商 ID。 |
+| `colorOptions(request)` | 直接列出货号的原图缩略图，供主图和详情图逐张指定参考图。打开时跳过抠图和颜色分组。未指定的图片沿用自动配色。 |
 | `cancel(request)` | 取消指定 Session 拥有的持久任务，保留已交付成品并停止后续收集。 |
 | `listCandidates(request)` | 配置业务文件夹后，空请求只返回导航目录，不访问文件系统；传入 `browseFolder` 时只在该已配置目录内有界遍历。未配置业务文件夹时，空请求遍历 `sourceRoot`。货号文件夹直接含 `原图/` 子目录，并标注对应输出目录是否存在。选择未配置的目录以 `invalid-request` 失败；`sourceRoot`、所选目录或输出根读不到时以 `root-unavailable` 失败，`reason` 区分 `missing`／`denied`／`unavailable`，消息只说明失败种类，不带 Host 绝对路径。`browseRoots` 不在这次扫描里。 |
 | `listBrowseRoot(request)` | 列出一个已配置 `browseRoots` 目录的直接子项。`label` 是该路径的最后一段，`relativePath` 是其下以 `/` 分隔的路径；空路径列出该目录本身。目录排在文件前面。绝对路径留在 Host。未知名称或越出该目录的路径以 `invalid-request` 失败。Host 读不到该目录时以 `root-unavailable` 失败，消息只说明失败种类，不带绝对路径。列出的文件不能作为一次商品目录运行。`【商品套图-原图-运营】` 下的目录是货号文件夹；其他浏览根里的目录只是再列一层。该运营根下直接列出的目录带 `hasPublishedOutput`，对应成品目录已存在时为真。文件和其他列表都不带这个字段。 |

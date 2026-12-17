@@ -2257,20 +2257,40 @@ describe('product-set generation settings', () => {
   })
 })
 
-it('loads photo groups only on request and keeps the pending color out of the composer until fill', async () => {
+it('loads original photos on request and saves independent image choices only on fill', async () => {
   const readColors = vi.fn(async () => ({
-    version: 'photos', colors: [{ id: 'cream-group', name: 'cream', thumbnail: 'cream.jpg' }],
-    frames: [{ stem: 'front', thumbnail: 'front.jpg', angle: 'front' }], pages: [],
+    version: 'photos', colors: [
+      { id: 'opaque-front', name: 'front', thumbnail: 'front.jpg' },
+      { id: 'opaque-cream', name: 'cream', thumbnail: 'cream.jpg' },
+      { id: 'opaque-detail', name: 'x_1', thumbnail: 'detail.jpg' },
+    ],
+    frames: [{ stem: 'front', thumbnail: 'front.jpg', angle: 'front' }],
+    pages: [{ id: '01', index: 0, multi: false }, { id: '02', index: 0, multi: true }],
   }))
-  const { setDraft, submit } = renderChip({ readColors, seed: { relativePath: '123', range: 'main-sku' } })
+  const { setDraft, submit } = renderChip({ readColors, seed: {
+    relativePath: '123', range: 'all', workflowId: 'hat-it-street-style-v1',
+  } })
   openPanel()
   expect(readColors).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+  await waitFor(() => { expect(screen.getByRole('button', { name: '指定颜色' })).toHaveProperty('disabled', false) })
   fireEvent.click(screen.getByRole('button', { name: '指定颜色' }))
-  fireEvent.click(await screen.findByText('cream'))
+  const main = await screen.findByRole('group', { name: '主图 · 1' })
+  const detail = screen.getByRole('group', { name: '详情 01' })
+  const tiled = screen.getByRole('group', { name: '详情 02' })
+  expect(within(main).getByRole('button', { name: '自动' }).getAttribute('aria-pressed')).toBe('true')
+  expect(within(tiled).queryByRole('button', { name: 'x_1' })).toBeNull()
+  fireEvent.click(within(main).getByRole('button', { name: 'cream' }))
+  fireEvent.click(screen.getByRole('button', { name: '恢复自动配色' }))
+  expect(within(main).getByRole('button', { name: '自动' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(within(main).getByRole('button', { name: 'cream' }))
+  fireEvent.click(within(detail).getByRole('button', { name: 'x_1' }))
+  expect(within(main).getByRole('button', { name: 'cream' }).getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(screen.getByRole('button', { name: '完成' }))
   expect(setDraft).not.toHaveBeenCalled()
   fireEvent.click(fill())
-  expect(setDraft).toHaveBeenCalledWith(expect.stringContaining('"primary":"cream-group"'))
+  expect(setDraft).toHaveBeenCalledWith(expect.stringContaining(
+    '"overrides":[{"target":"main:front","color":"opaque-cream"},{"target":"images:01","color":"opaque-detail"}]',
+  ))
   expect(submit).not.toHaveBeenCalled()
 })
