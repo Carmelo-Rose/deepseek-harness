@@ -20,7 +20,6 @@ import {
   IconSparkleRegular,
   IconTrashOutlineRegular,
   Menu,
-  Modal,
   Tooltip,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -228,13 +227,17 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   const hasRenderedGalleryRef = useRef(false)
   const prevLayoutSigRef = useRef('')
   const activeFlipAnimsRef = useRef<Set<Animation>>(new Set())
+  const batchPillRef = useRef<HTMLDivElement | null>(null)
+  const batchRemoveBtnRef = useRef<HTMLButtonElement | null>(null)
+  const batchCancelRemoveBtnRef = useRef<HTMLButtonElement | null>(null)
+  const wasConfirmingRemoveRef = useRef(false)
 
   const [draggingFiles, setDraggingFiles] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [layoutMode, setLayoutMode] = useState<'masonry' | 'grid'>('masonry')
   const [containerWidth, setContainerWidth] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1080))
   const [measuredRatios, setMeasuredRatios] = useState<Readonly<Record<string, number>>>({})
-  const [pendingRemoveIds, setPendingRemoveIds] = useState<readonly MediaAssetId[] | null>(null)
+  const [confirmingSelection, setConfirmingSelection] = useState<ReadonlySet<MediaAssetId> | null>(null)
   const [sliderStyle, setSliderStyle] = useState<{ readonly left: number; readonly width: number }>({ left: 0, width: 0 })
 
   const sharedSources = useMemo(
@@ -249,6 +252,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   )
   const isFavoritesView = !isSharedMode && props.activeCollectionId === undefined && (props.view === 'favorites' || props.view === 'subjects')
   const hasSelection = props.selectedIds.size > 0
+  const confirmingRemove = hasSelection && !isSharedMode && confirmingSelection === props.selectedIds
   const selectionActive = props.multiSelect || hasSelection
   const hasActiveFilter = !isSharedMode && (props.kindFilter !== 'all' || props.sort !== 'newest' || props.roleFilter !== 'all')
   const hasSearch = props.search.trim().length > 0
@@ -297,12 +301,34 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   }, [measureTabSlider])
 
   useEffect(() => {
-    if (detailAsset !== undefined || filterOpen || (pendingRemoveIds !== null && pendingRemoveIds.length > 0)) return
+    if (confirmingRemove) {
+      batchCancelRemoveBtnRef.current?.focus()
+    } else if (wasConfirmingRemoveRef.current) {
+      batchRemoveBtnRef.current?.focus()
+    }
+    wasConfirmingRemoveRef.current = confirmingRemove
+  }, [confirmingRemove])
+
+  useEffect(() => {
+    if (!confirmingRemove) return
+    const onPointerDown = (event: PointerEvent): void => {
+      if (event.target instanceof Node && batchPillRef.current?.contains(event.target) === true) return
+      setConfirmingSelection(null)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    return () => { window.removeEventListener('pointerdown', onPointerDown) }
+  }, [confirmingRemove])
+
+  useEffect(() => {
+    if (detailAsset !== undefined || filterOpen) return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (isTextEditableTarget(event.target)) return
       if (event.key === '/') {
         event.preventDefault()
         searchInputRef.current?.focus()
+      } else if (event.key === 'Escape' && confirmingRemove) {
+        event.preventDefault()
+        setConfirmingSelection(null)
       } else if (event.key === 'Escape' && selectionActive) {
         event.preventDefault()
         if (props.onClearSelection !== undefined) props.onClearSelection()
@@ -317,7 +343,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   }, [
     detailAsset,
     filterOpen,
-    pendingRemoveIds,
+    confirmingRemove,
     selectionActive,
     props.multiSelect,
     props.onClearSelection,
@@ -622,10 +648,6 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
       onImport={props.onImportAsset}
     />
   )
-
-  const pendingSingleName = pendingRemoveIds?.length === 1
-    ? items.find(item => item.id === pendingRemoveIds[0])?.name
-    : undefined
 
   return (
     <div
@@ -1018,36 +1040,76 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
 
       {hasSelection && !isSharedMode && (
         <div className={css.batchDock}>
-          <div className={css.batchPill} role="region" aria-label={t('mediaLibrary.multiSelect')}>
+          <div
+            ref={batchPillRef}
+            className={clsx(css.batchPill, confirmingRemove && css.batchPillConfirming)}
+            role="region"
+            aria-label={t('mediaLibrary.multiSelect')}
+          >
             <span className={css.batchCount}>
               {`${t('mediaLibrary.selectedCount')} ${props.selectedIds.size}`}
             </span>
-            <button
-              type="button"
-              className={css.batchAction}
-              onClick={() => { props.onDownloadZip([...props.selectedIds]) }}
-            >
-              <IconDownloadOutlineRegular size={14} />
-              <span>{t('mediaLibrary.downloadZip')}</span>
-            </button>
-            <button
-              type="button"
-              className={clsx(css.batchAction, css.batchActionDanger)}
-              onClick={() => { setPendingRemoveIds([...props.selectedIds]) }}
-            >
-              <IconTrashOutlineRegular size={14} />
-              <span>{t('mediaLibrary.remove')}</span>
-            </button>
-            <Tooltip label={t('mediaLibrary.clearSelection')} side="top" portal>
-              <button
-                type="button"
-                className={css.batchAction}
-                aria-label={t('mediaLibrary.clearSelection')}
-                onClick={handleClearSelection}
-              >
-                <IconCloseOutlineRegular size={14} />
-              </button>
-            </Tooltip>
+            {confirmingRemove ? (
+              <>
+                <span className={css.batchConfirmHint} role="status" aria-live="polite">
+                  {t('mediaLibrary.removeConfirmInlineHint')}
+                </span>
+                <div className={css.batchConfirmActions}>
+                  <button
+                    ref={batchCancelRemoveBtnRef}
+                    type="button"
+                    className={css.batchAction}
+                    onClick={() => { setConfirmingSelection(null) }}
+                  >
+                    {t('mediaLibrary.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    className={clsx(css.batchAction, css.batchActionDangerSolid)}
+                    onClick={() => {
+                      const removing = [...props.selectedIds]
+                      setConfirmingSelection(null)
+                      props.onRemoveAssets(removing)
+                      if (detailAsset !== undefined && removing.includes(detailAsset.id)) {
+                        props.onOpenDetail(undefined)
+                      }
+                    }}
+                  >
+                    {t('mediaLibrary.removeConfirmAction')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={css.batchAction}
+                  onClick={() => { props.onDownloadZip([...props.selectedIds]) }}
+                >
+                  <IconDownloadOutlineRegular size={14} />
+                  <span>{t('mediaLibrary.downloadZip')}</span>
+                </button>
+                <button
+                  ref={batchRemoveBtnRef}
+                  type="button"
+                  className={clsx(css.batchAction, css.batchActionDanger)}
+                  onClick={() => { setConfirmingSelection(props.selectedIds) }}
+                >
+                  <IconTrashOutlineRegular size={14} />
+                  <span>{t('mediaLibrary.remove')}</span>
+                </button>
+                <Tooltip label={t('mediaLibrary.clearSelection')} side="top" portal>
+                  <button
+                    type="button"
+                    className={css.batchAction}
+                    aria-label={t('mediaLibrary.clearSelection')}
+                    onClick={handleClearSelection}
+                  >
+                    <IconCloseOutlineRegular size={14} />
+                  </button>
+                </Tooltip>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1081,51 +1143,6 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
           onUseAsset={props.onUseAsset}
           onImportAsset={props.onImportAsset}
         />
-      )}
-
-      {pendingRemoveIds !== null && pendingRemoveIds.length > 0 && (
-        <Modal
-          open
-          tone="warning"
-          title={t('mediaLibrary.removeConfirmTitle')}
-          description={t('mediaLibrary.removeConfirmBody')}
-          closeLabel={t('mediaLibrary.detail.close')}
-          onClose={() => { setPendingRemoveIds(null) }}
-          footer={(
-            <div className={css.detailFooter}>
-              <span />
-              <div className={css.detailFooterGroup}>
-                <button
-                  type="button"
-                  className={css.button}
-                  onClick={() => { setPendingRemoveIds(null) }}
-                >
-                  {t('mediaLibrary.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className={clsx(css.button, css.buttonDangerSolid)}
-                  onClick={() => {
-                    const removing = pendingRemoveIds
-                    setPendingRemoveIds(null)
-                    props.onRemoveAssets(removing)
-                    if (detailAsset !== undefined && removing.includes(detailAsset.id)) {
-                      props.onOpenDetail(undefined)
-                    }
-                  }}
-                >
-                  {t('mediaLibrary.removeConfirmAction')}
-                </button>
-              </div>
-            </div>
-          )}
-        >
-          <p className={css.confirmTargetText}>
-            {pendingRemoveIds.length === 1 && pendingSingleName !== undefined
-              ? pendingSingleName
-              : `${t('mediaLibrary.removeConfirmCountPrefix')}${pendingRemoveIds.length}${t('mediaLibrary.removeConfirmCountSuffix')}`}
-          </p>
-        </Modal>
       )}
     </div>
   )
