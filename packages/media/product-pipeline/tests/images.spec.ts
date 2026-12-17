@@ -1,4 +1,5 @@
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +11,7 @@ import type { SourceClassification, SourceMetric } from '../src/classify.ts'
 import { runImagesBranch } from '../src/images.ts'
 import type { PreparedArticleSource } from '../src/prepare.ts'
 import type { ProductTemplate } from '../src/template.ts'
-import { tileRects } from '../src/layouts.ts'
+import * as layouts from '../src/layouts.ts'
 import { detailPageSources, modelSlotColorRanks, nearestAspectRatio, selectModelSlots } from '../src/images.ts'
 import { ProductPipelineStateFailure } from '../src/job-state-error.ts'
 import { TemplateReviewFailure } from '../src/template-review.ts'
@@ -66,6 +67,40 @@ async function modelFixture() {
 }
 
 describe('private template samples', () => {
+  it('uses only the selected original as the product reference without requiring classification', async () => {
+    const { input, root, generate } = await modelFixture()
+    const selected = join(root, 'x_1.png')
+    const bytes = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#cc3344' } }).png().toBuffer()
+    await writeFile(selected, bytes)
+    const source = { ...input.prepared[0]!.source, path: selected, name: 'x_1.png', stem: 'x_1',
+      hash: createHash('sha256').update(bytes).digest('hex') }
+    const result = await runImagesBranch({ ...input, onlySlots: ['01'],
+      classification: { colors: [], details: [], warnings: [] }, prepared: [],
+      pageColors: new Map([['01', { id: 'selected', rank: 0, source }]]),
+      template: { ...input.template, modelSlots: { '01': {
+        framing: 'Portrait.', person: false, cropProductReferences: true, master: { asset: 'product.png', role: 'pose' },
+      } } },
+    })
+    expect(result.failedSlots).toEqual([])
+    expect(result.records.find(record => record.slot === '01')).toMatchObject({ colorId: 'selected', colorRank: 0, qa: 'passed' })
+    expect(result.records.find(record => record.slot === '01')?.colorPresence).toBeUndefined()
+    const request = generate.mock.calls[0]?.[0]
+    const expected = await sharp(bytes).jpeg({ quality: 90 }).toBuffer()
+    expect(request?.referenceImages).toHaveLength(2)
+    expect(request?.referenceImages?.[1]).toBe(`data:image/jpeg;base64,${expected.toString('base64')}`)
+    expect(request?.prompt).toContain('Use only the explicitly selected product photograph')
+  })
+
+  it('refuses a selected original that changed after selection', async () => {
+    const { input, generate } = await modelFixture()
+    const source = { ...input.prepared[0]!.source, hash: 'stale' }
+    const result = await runImagesBranch({ ...input, onlySlots: ['01'],
+      pageColors: new Map([['01', { id: 'selected', rank: 0, source }]]),
+    })
+    expect(generate).not.toHaveBeenCalled()
+    expect(result.failedSlots).toContainEqual({ slot: '01', reason: '指定原图已变化，请重新选择' })
+  })
+
   it('adds only same-colour macro references to explicitly non-person photographs', async () => {
     const { input, root, generate } = await modelFixture()
     const macro = join(root, 'macro.png')
@@ -174,7 +209,7 @@ describe('private template samples', () => {
 
 describe('layout geometry', () => {
   it('centres a short last row for three tiles', () => {
-    const rects = tileRects(3, { left: 0, top: 0, width: 100, height: 100 }, 10, 10, 1)
+    const rects = layouts.tileRects(3, { left: 0, top: 0, width: 100, height: 100 }, 10, 10, 1)
     expect(rects).toHaveLength(3)
     expect(rects[0]?.left).toBe(0)
     expect(rects[2]?.left).toBeGreaterThan(0)
@@ -217,6 +252,47 @@ describe('runImagesBranch composited pages', () => {
     edgeRatio: 0.1,
     box: { left: 0, top: 0, width: 1, height: 1 },
   }
+
+  it('uses the selected original for detail and its matching foreground for tiled pages', async () => {
+    const { input, root } = await modelFixture()
+    const original = join(root, 'selected.png')
+    const master = join(root, 'selected-master.png')
+    const bytes = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#cc3344' } }).png().toBuffer()
+    await writeFile(original, bytes)
+    await writeFile(master, bytes)
+    const source = { ...input.prepared[0]!.source, path: original, name: 'selected.png', stem: 'selected',
+      hash: createHash('sha256').update(bytes).digest('hex') }
+    const selected = { ...input.prepared[0]!, source, master, skuForeground: bytes }
+    const detail = vi.spyOn(layouts, 'renderDetailPresentation').mockImplementation(async (_hero, _grid, output) => {
+      await writeFile(output, bytes)
+    })
+    const tiled = vi.spyOn(layouts, 'renderTiledDisplay').mockImplementation(async (_sources, output) => {
+      await writeFile(output, bytes)
+    })
+    const template: ProductTemplate = { ...input.template, detail: { ...input.template.detail!,
+      slots: [['10', 40, 40, 'tiled'], ['11', 40, 40, 'detail']],
+    } }
+    const result = await runImagesBranch({ ...input, template, prepared: [...input.prepared, selected],
+      pageColors: new Map([['10', { id: 'selected', rank: 0, source }], ['11', { id: 'selected', rank: 0, source }]]),
+    })
+    expect(result.failedSlots).toEqual([])
+    expect(tiled.mock.calls[0]?.[0]).toEqual([{ path: master, metric: selected.metric }])
+    expect(tiled.mock.calls[0]?.[5]).toEqual([bytes])
+    expect(detail.mock.calls[0]?.[0]).toBe(original)
+    expect(detail.mock.calls[0]?.[1]).toEqual([original])
+  })
+
+  it('rejects an unprepared original for tiled pages', async () => {
+    const { input } = await modelFixture()
+    const source = { ...input.prepared[0]!.source, path: 'x_1.png', stem: 'x_1' }
+    const template: ProductTemplate = { ...input.template, detail: { ...input.template.detail!,
+      slots: [['10', 40, 40, 'tiled']],
+    } }
+    const result = await runImagesBranch({ ...input, template,
+      pageColors: new Map([['10', { id: 'selected', rank: 0, source }]]),
+    })
+    expect(result.failedSlots).toEqual([{ slot: '10', reason: '指定的平铺素材必须是已处理的整件商品原图' }])
+  })
 
   it('retries unpaid pages and lists them as failed when the template lacks the asset', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-images-composited-'))

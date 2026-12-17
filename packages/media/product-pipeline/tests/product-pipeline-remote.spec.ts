@@ -110,6 +110,25 @@ describe('productPipeline Remote', () => {
       'listCandidates', 'listBrowseRoot', 'listTemplates'])
   })
 
+  it('lists each original separately without sending photos to a service', async () => {
+    sourceRoot = mkdtempSync(join(tmpdir(), 'dsh-product-source-'))
+    detailRoot = mkdtempSync(join(tmpdir(), 'dsh-product-detail-'))
+    const originals = join(sourceRoot, 'sku-1', '原图')
+    mkdirSync(originals, { recursive: true })
+    const bytes = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#253350' } }).png().toBuffer()
+    for (const name of ['front10.png', 'front2.png', 'x_1.png']) writeFileSync(join(originals, name), bytes)
+    const mounted = await mount({ sourceRoot, detailRoot })
+    fiber = mounted.fiber
+    const fetch = vi.fn(() => { throw new Error('unexpected remote request') })
+    vi.stubGlobal('fetch', fetch)
+    const options = await mounted.ctx.productPipeline.colorOptions({ relativePath: 'sku-1' })
+    expect(options.colors.map(item => item.name)).toEqual(['front2', 'front10', 'x_1'])
+    expect(new Set(options.colors.map(item => item.id)).size).toBe(3)
+    expect(options.colors.every(item => item.thumbnail.startsWith('data:image/jpeg;base64,'))).toBe(true)
+    expect(options.frames.map(item => item.stem)).toEqual(['front2', 'front10'])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('returns a tagged invalid request before it admits a background job', async () => {
     const mounted = await mount({})
     fiber = mounted.fiber

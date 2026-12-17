@@ -365,7 +365,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
     && (!input.frames || input.includeUnbound || frames.has(source.stem)))
   for (const frame of frames.values()) {
     for (const photo of [frame.target, frame.structure, frame.color]) {
-      if (photo && !article.some(item => item.name === photo.name && item.hash === photo.hash)) {
+      if (photo && !(photo === frame.color ? sources : article).some(item => item.name === photo.name && item.hash === photo.hash)) {
         throw new CloudMainFailure('source-changed', '颜色或角度参考图已变化，请重新选择')
       }
     }
@@ -451,8 +451,8 @@ export async function runCloudMainBranch(input: CloudMainRun & {
             model: config.model,
             ...(frame ? { structureHash: structure.hash } : {}),
             ...(color && colorReference ? {
-              colorHash: color.hash, colorReference, structureReference, promptVersion: config.promptVersion + '-color-v1',
-              prompt: '图一仅提供同款商品的视角、结构、轮廓和部件位置。图二为唯一目标款色实拍，严格按图二的各部位颜色、材质、图案、文字与Logo制作图一角度的商品。禁止沿用图一的配色、图案和Logo，不得把图二正面标识移到背面，遮挡或不可见处不臆造标识。保持图一角度，完整单件居中，纯白背景，真实柔和接触阴影，主体占画面80%到90%，无道具、无水印。',
+              colorHash: color.hash, colorReference, structureReference, promptVersion: config.promptVersion + '-color-v2',
+              prompt: '图一确定商品视角、结构、轮廓和部件位置。图二是指定的颜色参考实拍，严格匹配图二商品各部位的色相、饱和度和明暗关系，忽略背景色。保持图一的拍摄角度、商品款式、材质、图案、文字和 Logo 位置，不照搬图二的构图或背景，不补造遮挡的标识。完整单件居中，纯白背景，真实柔和接触阴影，主体占画面80%到90%，无道具、无水印。',
             } : { promptVersion: config.promptVersion, prompt: config.prompt }),
             classificationVersion: config.classificationVersion, classifierKey,
             deadline: input.deadline, sourceAttachment: reference, state: 'admitted',

@@ -156,6 +156,12 @@ export function detailPageSources(crops: readonly string[]): { hero: string; gri
   return { hero, grid }
 }
 
+async function readSelectedSource(source: SourceImage): Promise<Buffer> {
+  const bytes = await readFile(source.path)
+  if (createHash('sha256').update(bytes).digest('hex') !== source.hash) throw new Error('指定原图已变化，请重新选择')
+  return bytes
+}
+
 /**
  * Run paid slots then unpaid layouts into `stagingRoot/images`.
  * Each missing page is attempted up to DETAIL_SLOT_ATTEMPTS times in this run
@@ -189,7 +195,7 @@ export async function runImagesBranch(input: {
   /** Paid model slots to generate; omitted generates every paid slot plus unpaid pages. */
   readonly onlySlots?: readonly string[]
   readonly isolated?: boolean
-  readonly pageColors?: ReadonlyMap<string, { id: string; rank: number }>
+  readonly pageColors?: ReadonlyMap<string, { id: string; rank: number; source?: SourceImage }>
   readonly completed?: readonly ImageSlotRecord[]
   readonly onRecord?: (record: ImageSlotRecord) => Promise<void>
   /** Resolve semantic ordering only for automatically detected detail crops; named x_ shots bypass it. */
@@ -223,9 +229,25 @@ export async function runImagesBranch(input: {
     }
     return item.skuForeground
   })
-  function layoutFor(id: string) {
-    const choice = input.pageColors?.get(id)
+  function layoutFor(slot: DetailSlot) {
+    const choice = input.pageColors?.get(slot[0])
     if (!choice) return { classification, tiledForegrounds, details: input.namedDetails }
+    const source = choice.source
+    if (source !== undefined) {
+      const selected = input.prepared.find(item => item.source.path === source.path)
+      if (selected === undefined) {
+        if (slot[3] === 'tiled' || slot[3] === 'care-tiled') {
+          throw new Error('指定的平铺素材必须是已处理的整件商品原图')
+        }
+        return { classification, tiledForegrounds: [], details: [source] }
+      }
+      const representative = { path: selected.master, metric: selected.metric }
+      const color = classification.colors[choice.rank] ?? {
+        rank: choice.rank, lab: selected.metric.lab, members: [representative], representative,
+      }
+      return { classification: { ...classification, colors: [{ ...color, representative }], details: [] },
+        tiledForegrounds: [selected.skuForeground], details: [source] }
+    }
     const color = classification.colors[choice.rank]
     const foreground = tiledForegrounds[choice.rank]
     if (!color || !foreground) throw new Error('指定颜色素材不可用')
@@ -247,7 +269,7 @@ export async function runImagesBranch(input: {
     if (areas === undefined || completed.has(slot[0])) continue
     signal.throwIfAborted()
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
-    const layout = layoutFor(slot[0])
+    const layout = layoutFor(slot)
     await renderCompositedSlot(input.template, input.templateRoot, layout.classification, layout.details, slot,
       output, layout.tiledForegrounds, input.parameters, undefined)
     if (input.template.detail?.outputFormat === 'png') {
@@ -283,19 +305,22 @@ export async function runImagesBranch(input: {
       try {
         const rank = input.pageColors?.get(slot[0])?.rank ?? slotColorRank.get(slot[0]) ?? 0
         const color = classification.colors[rank]
-        if (color === undefined) throw new Error('product-pipeline: colourway missing for model slot')
+        const source = input.pageColors?.get(slot[0])?.source
+        if (color === undefined && source === undefined) throw new Error('product-pipeline: colourway missing for model slot')
         const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
         if (photograph === undefined) {
           photograph = await requestModelPhotograph({
             template: input.template,
             templateRoot: input.templateRoot,
-            color,
+            rank,
+            ...(color === undefined ? {} : { color }),
             classification,
             slot,
             signal,
             imageGeneration: input.imageGeneration,
             attachments: input.attachments,
             masterToOriginal,
+            ...(source === undefined ? {} : { source }),
             ...(input.parameters === undefined ? {} : { parameters: input.parameters }),
             ...(identityFrom === undefined ? {} : { identityPath: path.join(detailStage, `${input.baseName}_${identityFrom}${extension}`) }),
           })
@@ -303,13 +328,13 @@ export async function runImagesBranch(input: {
         const record = await composeModelPhotograph({
           template: input.template,
           templateRoot: input.templateRoot,
-          color,
+          ...(source === undefined && color !== undefined ? { color } : {}),
           output,
           slot,
           photograph,
         })
         if (record.warning !== undefined) warnings.push(`${slot[0]}: ${record.warning}`)
-        await recordSuccess({ ...record, slot: slot[0], colorRank: color.rank })
+        await recordSuccess({ ...record, slot: slot[0], colorRank: rank })
         return
       } catch (error: unknown) {
         if (error instanceof ProductPipelineStateFailure) throw error
@@ -353,11 +378,13 @@ export async function runImagesBranch(input: {
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
       if (signal.aborted) throw new Error('product-pipeline: aborted')
       try {
-        const layout = layoutFor(slot[0])
+        const layout = layoutFor(slot)
         const automatic = !input.pageColors?.has(slot[0])
         if (automatic && slot[3] === 'detail' && input.namedDetails.length === 0 && classification.details.length > 0) {
           orderedDetails ??= input.orderAutomaticDetails?.()
         }
+        const selectedSource = input.pageColors?.get(slot[0])?.source
+        if (slot[3] === 'detail' && selectedSource !== undefined) await readSelectedSource(selectedSource)
         if (!precomposed.has(slot[0])) await renderCompositedSlot(
           input.template,
           input.templateRoot,
@@ -439,13 +466,15 @@ interface FetchedPhotograph {
 async function requestModelPhotograph(input: {
   readonly template: ProductTemplate
   readonly templateRoot: string
-  readonly color: SourceClassification['colors'][number]
+  readonly color?: SourceClassification['colors'][number]
+  readonly rank: number
   readonly classification: SourceClassification
   readonly slot: DetailSlot
   readonly signal: AbortSignal
   readonly imageGeneration: ImageSlotVendor
   readonly attachments: ImageByteStore
   readonly masterToOriginal: ReadonlyMap<string, string>
+  readonly source?: SourceImage
   readonly parameters?: ProductParameters
   readonly identityPath?: string
 }): Promise<FetchedPhotograph> {
@@ -453,32 +482,37 @@ async function requestModelPhotograph(input: {
   const photo = design?.photo
   const width = photo?.width ?? input.slot[1]
   const height = photo?.height ?? input.slot[2]
-  const prompt = buildModelPrompt(
+  const basePrompt = buildModelPrompt(
     input.template,
     input.slot[0],
-    input.color.rank,
+    input.rank,
     width,
     height,
     input.parameters,
   )
-  const productSources = input.color.members.slice(0, PRODUCT_REFERENCE_COUNT)
-  if (productSources.length < 1) throw new Error('product-pipeline: model slot is missing product references')
-  const macroSources = design?.person === false ? input.classification.details.filter((detail) => {
+  const prompt = input.source === undefined ? basePrompt : [
+    '【Selected product photograph · highest priority】\nUse only the explicitly selected product photograph for the article. Its visible colour, pattern, texture, construction and marks are authoritative. Preserve its colour exactly. Any person or master reference controls only the person or framing, never the product colour. The look instructions below govern styling only.',
+    basePrompt,
+  ].join('\n\n')
+  const productSources = input.color?.members.slice(0, PRODUCT_REFERENCE_COUNT) ?? []
+  if (input.source === undefined && productSources.length < 1) throw new Error('product-pipeline: model slot is missing product references')
+  const macroSources = input.source === undefined && design?.person === false ? input.classification.details.filter((detail) => {
     const nearest = input.classification.colors.reduce((first, second) =>
       deltaE(detail.metric.lab, first.lab) <= deltaE(detail.metric.lab, second.lab) ? first : second)
-    return nearest.rank === input.color.rank
+    return nearest.rank === input.rank
   }) : []
   const masterPaths = input.identityPath !== undefined ? [input.identityPath]
     : design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
   const referenceSources: { file: string; box?: RelativeBox }[] = [
     ...masterPaths.map(file => ({ file })),
-    ...[...productSources, ...macroSources].map(member => ({
+    ...(input.source === undefined ? [...productSources, ...macroSources].map(member => ({
       file: input.masterToOriginal.get(member.path) ?? member.path,
       ...(design?.cropProductReferences === true ? { box: member.metric.box } : {}),
-    })),
+    })) : [{ file: input.source.path }]),
   ]
   const references = await Promise.all(referenceSources.slice(0, MAX_REFERENCE_IMAGES).map(async ({ file, box }, index) => {
-    let bytes = box === undefined ? await readFile(file) : await cropToProduct(file, box, undefined, { lossless: true })
+    let bytes = input.source?.path === file ? await readSelectedSource(input.source)
+      : box === undefined ? await readFile(file) : await cropToProduct(file, box, undefined, { lossless: true })
     if (index === 0 && design?.master?.padToAspectRatio === true) {
       bytes = await padMasterReference(bytes, masterReferenceFrame(width, height, nearestAspectRatio(width, height)))
     }
@@ -505,7 +539,7 @@ async function requestModelPhotograph(input: {
 async function composeModelPhotograph(input: {
   readonly template: ProductTemplate
   readonly templateRoot: string
-  readonly color: SourceClassification['colors'][number]
+  readonly color?: SourceClassification['colors'][number]
   readonly output: string
   readonly slot: DetailSlot
   readonly photograph: FetchedPhotograph
@@ -567,8 +601,8 @@ async function composeModelPhotograph(input: {
       warning = `brand mark overlay failed: ${error instanceof Error ? error.message : String(error)}`
     }
   }
-  const presence = await measureColorPresence(input.output, input.color.lab, COLOR_PRESENCE_DELTA_E)
-  if (presence < COLOR_PRESENCE_MIN_RATIO) {
+  const presence = input.color === undefined ? undefined : await measureColorPresence(input.output, input.color.lab, COLOR_PRESENCE_DELTA_E)
+  if (presence !== undefined && presence < COLOR_PRESENCE_MIN_RATIO) {
     warning = `almost no product colour in frame (${(presence * 100).toFixed(1)}%); colourway may have been swapped — review`
   }
   const bytes = await readFile(input.output)
@@ -576,7 +610,7 @@ async function composeModelPhotograph(input: {
     attempts: input.photograph.attempt,
     qa: warning === undefined ? 'passed' : 'warning',
     ...(warning === undefined ? {} : { warning }),
-    colorPresence: Math.round(presence * 1000) / 1000,
+    ...(presence === undefined ? {} : { colorPresence: Math.round(presence * 1000) / 1000 }),
     sha256: createHash('sha256').update(bytes).digest('hex'),
   }
 }
@@ -645,8 +679,8 @@ async function renderCompositedSlot(
     return
   }
   const firstColor = classification.colors[0]
-  if (firstColor === undefined) throw new Error('product-pipeline: no colourway for detail page')
-  const fallback = classification.details.length > 0 ? classification.details : firstColor.members
+  if (firstColor === undefined && detailShots.length === 0) throw new Error('product-pipeline: no colourway for detail page')
+  const fallback = classification.details.length > 0 ? classification.details : firstColor?.members ?? []
   const crops = detailShots.length > 0
     ? detailShots.map(shot => shot.path)
     : orderedDetails ?? fallback.map(item => item.path)

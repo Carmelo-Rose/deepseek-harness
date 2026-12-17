@@ -526,7 +526,7 @@ declare module '@deepseek-ai/dsh-session/types' {
   }
 }
 
-/** Colour references identify the source set and the members of a colour group. */
+/** Colour references bind the source inventory to individual photos or historical colour groups. */
 export interface ProductColors {
   readonly version: string
   readonly primary?: string | undefined

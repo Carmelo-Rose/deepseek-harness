@@ -17,9 +17,9 @@ import type { ComfyClient } from './comfyui.ts'
 import type { CutoutClient } from './cutout.ts'
 import { runMainBranch } from './main.ts'
 import type { FailedMainFrame, MainRecord } from './main.ts'
-import { colorCatalog, colorVersion, frozenColorFrames } from './colors.ts'
-import { listSourceImages, type ProductPreparationCache, prepareFolder } from './prepare.ts'
-import type { PrepareResult } from './prepare.ts'
+import { colorCatalog, colorVersion, frozenColorFrames, photoColorFrames, photoColorId } from './colors.ts'
+import { listSourceImages, partitionSources, type ProductPreparationCache, prepareFolder } from './prepare.ts'
+import type { PrepareResult, SourceImage } from './prepare.ts'
 import { CLOUD_MAIN_IMAGE_VERSION, runCloudMainBranch } from './cloud-main.ts'
 import type { CloudMainRun } from './cloud-main.ts'
 import { AiWatermarkFailure } from './ai-watermark.ts'
@@ -214,19 +214,26 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     const keys = [...overrides.keys()]
     if (keys.some(key => (key.startsWith('main:') && !runMain) || (key.startsWith('images:') && !runImages)
       || (key.startsWith('sku:') && !runSku))) throw new Error('指定颜色的图片不在本次生成范围内')
-    let catalog: Awaited<ReturnType<typeof colorCatalog>> | undefined
-    async function resolveColors() {
-      if (!choices) throw new Error('缺少配色信息')
-      const result = await colorCatalog(await prepare())
-      if (result.version !== choices.version) throw new Error('原图已变化，请重新指定颜色')
-      if (choices.primary) result.resolve(choices.primary)
-      for (const id of overrides.values()) result.resolve(id)
-      return result
+    const inventory = choices ? await listSourceImages(originalDir) : []
+    if (choices && colorVersion(inventory) !== choices.version) throw new Error('原图已变化，请重新指定颜色')
+    const photos = new Map(inventory.map(source => [photoColorId(source), source]))
+    const { article, details } = partitionSources(inventory)
+    // Older queued jobs can still refer to a classified group instead of a photograph.
+    const legacy = choices && (choices.primary || [...overrides.values()].some(id => !photos.has(id)))
+    const catalog = legacy ? await colorCatalog(await prepare()) : undefined
+    if (choices && catalog) {
+      if (catalog.version !== choices.version) throw new Error('原图已变化，请重新指定颜色')
+      if (choices.primary) catalog.resolve(choices.primary)
+      for (const id of overrides.values()) catalog.resolve(id)
     }
-    if (choices && (runImages || runSku || run.mainBackend !== 'cloud')) catalog = await resolveColors()
+    function skuStem(id: string): string {
+      const source = photos.get(id) ?? catalog?.resolve(id).representative.source
+      if (!source || !article.some(item => item.name === source.name)) throw new Error('请选择整件商品实拍图')
+      return source.stem
+    }
     const mainFrames = runMain && choices && (choices.primary || keys.some(key => key.startsWith('main:')))
-      ? await frozenColorFrames(run.stagingRoot, await listSourceImages(originalDir), choices.version,
-        async () => (catalog ?? await resolveColors()).plan(choices, run.onlyMain))
+      ? await frozenColorFrames(run.stagingRoot, inventory, choices.version,
+        async () => catalog ? catalog.plan(choices, run.onlyMain) : photoColorFrames(article, overrides, photos, run.onlyMain))
       : undefined
     if (mainFrames && !run.onlyMain?.length && [...overrides.keys()].some(key =>
       key.startsWith('main:') && !mainFrames.some(frame => 'main:' + frame.target.stem === key))) {
@@ -356,13 +363,13 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           else {
             const [prepared, clients] = await Promise.all([prepare(), localClients()])
             const redoColor = run.onlySku ? overrides.get(`sku:${run.onlySku}`) : undefined
-            const variants = run.onlySku && catalog && redoColor
-              ? { groups: [{ rank: run.onlySku - 1, representativeStem: catalog.resolve(redoColor).representative.source.stem }],
+            const variants = run.onlySku && redoColor
+              ? { groups: [{ rank: run.onlySku - 1, representativeStem: skuStem(redoColor) }],
                 excludedDetails: [] }
               : await resolveSkuVariantPlan(prepared.article, run.stagingRoot, run.resolveSkuVariants, run.signal)
             const groups = variants.groups.filter(group => !run.onlySku || group.rank + 1 === run.onlySku).map((group) => {
               const id = overrides.get(`sku:${group.rank + 1}`)
-              return id && catalog ? { ...group, representativeStem: catalog.resolve(id).representative.source.stem } : group
+              return id ? { ...group, representativeStem: skuStem(id) } : group
             })
             if (!groups.length || [...overrides.keys()].some(key => key.startsWith('sku:')
               && !groups.some(group => key === `sku:${group.rank + 1}`))) throw new Error('SKU 位置已变化，请重新选择')
@@ -428,11 +435,14 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model' || run.redoFile !== undefined)))) {
             throw new Error('product-pipeline: retry contains an unsupported template page')
           }
-          const pageColors = new Map<string, { id: string; rank: number }>()
+          const pageColors = new Map<string, { id: string; rank: number; source?: SourceImage }>()
           for (const [id, , , kind] of pages) {
             if (kind === 'fixed' || kind === 'parameters') continue
             const color = overrides.get('images:' + id) ?? (kind === 'model' || kind === 'detail' ? choices?.primary : undefined)
-            if (color && catalog) pageColors.set(id, { id: color, rank: catalog.resolve(color).group.rank })
+            if (!color) continue
+            const source = photos.get(color)
+            if (source) pageColors.set(id, { id: color, rank: 0, source })
+            else if (catalog) pageColors.set(id, { id: color, rank: catalog.resolve(color).group.rank })
           }
           if ([...overrides.keys()].some(key => key.startsWith('images:') && !pageColors.has(key.slice(7)))) {
             throw new Error('所选页面不支持指定颜色')
@@ -440,13 +450,28 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           if (run.redoFile
             && run.redoFile !== `images/${path.basename(run.sourceFolder)}_${run.onlySlots?.[0]}${detailImageExtension(template)}`) throw new Error('模板成品位置已变化')
           await run.onDetailsReady?.()
-          const prepared = await prepare()
           // Replacing a person reference also replaces every portrait that used it.
           const onlySlots = run.redoFile ? run.onlySlots : run.onlySlots === undefined ? undefined : [...new Set([
             ...run.onlySlots,
             ...Object.entries(template.modelSlots).filter(([, slot]) =>
               slot.identityFrom !== undefined && run.onlySlots?.includes(slot.identityFrom)).map(([id]) => id),
           ])]
+          const direct = pageColors.size > 0 && pages.every(([id, , , kind]) => {
+            const skipped = onlySlots !== undefined && !onlySlots.includes(id)
+            if (skipped && (run.redoFile || kind === 'model')) return true
+            if (kind === 'fixed' || kind === 'parameters') return true
+            return (kind === 'model' || kind === 'detail') && pageColors.get(id)?.source !== undefined
+          })
+          const prepared: PrepareResult = direct
+            ? { article, namedDetails: details, prepared: [], classification: { colors: [], details: [], warnings: [] }, warnings: [] }
+            : await prepare()
+          for (const [id, choice] of pageColors) {
+            if (!choice.source) continue
+            const item = prepared.prepared.find(frame => frame.source.name === choice.source?.name)
+            const group = item && prepared.classification.colors.find(candidate =>
+              candidate.members.some(member => member.path === item.master))
+            if (group) pageColors.set(id, { ...choice, rank: group.rank })
+          }
           const fingerprint = createHash('sha256')
             .update(await readFile(path.join(templateRoot, 'manifest.json')))
             .update(template.detail?.slots.some(slot => slot[3] === 'parameters') || template.promptProductFacts === true
