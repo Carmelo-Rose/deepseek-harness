@@ -9,6 +9,22 @@ const lines = ['付款人户名：' + payer + '（个体工商', '收款人户�
 const receipt: MatchEntry = { ...fields, id: 'r', kind: 'receipt', date: '2026-12-01', cents: 100, number: '01', bank: '银行' }
 const invoice: MatchEntry = { ...receipt, id: 'i', kind: 'invoice', payer }
 
+it('accepts an OCR angle bracket only before the complete business annotation', () => {
+  const first = ['付款人：' + fields.payer]
+  const second = ['付款人：' + payer + '〈个体工商户）']
+  const input = { payer: '测试母婴用具商行（个体工商户）' }
+  expect(checkReceipt(input, [first, second])).toMatchObject({ fields: { payer: fields.payer }, corrected: ['payer'], review: true })
+  expect(checkReceipt(input, [first, ['付款人：' + payer + '〈其他说明）']])).toMatchObject({ fields: input, corrected: [] })
+})
+
+it('compares parenthesis widths without dropping content or changing the source', () => {
+  const other = { ...invoice, payer: payer + '(个体工商户)' }
+  expect(matchEntries([receipt, other], []).automatic).toHaveLength(1)
+  expect(matchEntries([receipt, { ...other, payer: payer + '(分店)' }], []).automatic).toHaveLength(0)
+  expect(matchEntries([receipt, other, { ...other, id: 'i2', payer: fields.payer }], []).automatic).toHaveLength(0)
+  expect(other.payer).toBe(payer + '(个体工商户)')
+})
+
 it('accepts bare role labels only with a delimiter and ignores bank and account rows', () => {
   const rows = ['付款人账号：123456', '付款人开户行：测试开户银行', '付款人：' + payer, '收款人:测试制帽厂']
   expect(checkReceipt({ payer: '测试母婴用具商行', payee: fields.payee }, [rows, rows])).toMatchObject({

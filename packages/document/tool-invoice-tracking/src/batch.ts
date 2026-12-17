@@ -1,6 +1,6 @@
 /** Select review items from uploaded originals without narrowing their allocation alternatives. */
 import type { Book } from './book.ts'
-import type { Allocation } from './matching.ts'
+import { partyName, type Allocation } from './matching.ts'
 
 /** Flag same-batch conflicts for inspection without generating allocation options.
  * @param book - Ledger after automatic matching.
@@ -16,8 +16,8 @@ export function partyDifferences(book: Book, rowIds: ReadonlySet<string>) {
     if (receipt.kind !== 'receipt') continue
     for (const invoice of invoices) {
       if (receipt.cents !== invoice.cents) continue
-      const buyer = receipt.payer === invoice.payer
-      const seller = receipt.payee === invoice.payee
+      const buyer = partyName(receipt.payer) === partyName(invoice.payer)
+      const seller = partyName(receipt.payee) === partyName(invoice.payee)
       if (buyer === seller) continue
       differences.push({ receiptId: receipt.id, invoiceId: invoice.id, field: buyer ? 'payee' : 'payer' })
       if (differences.length === 10) return differences

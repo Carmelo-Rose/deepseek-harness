@@ -23,9 +23,17 @@ function textKey(value: string): string {
   return value.trim().replace(/\s+/gu, ' ')
 }
 
+/** Compare names without changing the archived punctuation or stripping annotations.
+ * @param value Original party name.
+ * @returns Matching key with consistent round parentheses.
+ */
+export function partyName(value: string): string {
+  return textKey(value).replaceAll('（', '(').replaceAll('）', ')')
+}
+
 function partyKey(entry: MatchEntry): string | undefined {
-  const payer = textKey(entry.payer)
-  const payee = textKey(entry.payee)
+  const payer = partyName(entry.payer)
+  const payee = partyName(entry.payee)
   return payer && payee ? JSON.stringify([payer, payee]) : undefined
 }
 
