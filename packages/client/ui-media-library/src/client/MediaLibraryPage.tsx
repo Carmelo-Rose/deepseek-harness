@@ -379,6 +379,15 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
     composerRef.current?.stageAsset(asset, cardEl)
   }, [getCardElement, props.onUseAsset])
 
+  const handleUseLightboxAsset = useCallback((asset: MediaAssetRecord): void => {
+    if (props.onUseAsset !== undefined) {
+      props.onUseAsset(asset)
+    } else {
+      props.onOpenDetail(undefined)
+      composerRef.current?.stageAsset(asset, getCardElement(asset))
+    }
+  }, [getCardElement, props.onOpenDetail, props.onUseAsset])
+
   const groups = useMemo(
     () => groupAssetsByTime(items, props.sort),
     [items, props.sort],
@@ -1168,14 +1177,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
             props.onRemoveAssets([id])
             props.onOpenDetail(adjacent)
           }}
-          onUseAsset={(asset) => {
-            if (props.onUseAsset !== undefined) {
-              props.onUseAsset(asset)
-            } else {
-              props.onOpenDetail(undefined)
-              composerRef.current?.stageAsset(asset, getCardElement(asset))
-            }
-          }}
+          onUseAsset={handleUseLightboxAsset}
           onImportAsset={props.onImportAsset}
         />
       )}
