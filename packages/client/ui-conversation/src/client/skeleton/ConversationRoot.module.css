@@ -681,8 +681,8 @@
   min-height: auto;
 }
 
-.root[data-phase='active'] .composerSeat,
-.embeddedBody[data-content-phase='active'] .composerSeat,
+.root[data-phase='active'] :where(:scope, *) .composerSeat,
+.embeddedBody[data-content-phase='active'] :where(:scope, *) .composerSeat,
 .body[data-content-phase='hero'] :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden]))) > .composerSeat {
   position: sticky;
   bottom: 0;

@@ -594,6 +594,24 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
       selected={entry.id === selectedId || selectedIds?.includes(entry.id) === true}
       selection={selection} submenu={submenu} onSelect={onSelect} />
   }
+  const rows = <>
+    <div ref={viewportRef} className={css.viewport} role="presentation">
+      {items.map(entry => renderEntry(entry, itemColumns))}
+      {children}
+    </div>
+    {footer !== undefined && footer.length > 0 && (
+      <div className={css.footer} role="presentation">
+        {footer.map(entry => renderEntry(entry, footerColumns))}
+      </div>
+    )}
+  </>
+  const visible = exiting === undefined && !submenu.page
+  // The search view nests its rows in one scroll box, so that box only carries the menu role when a row exists.
+  const searchRowsRole = visible && (items.length > 0 || children != null || !!footer?.length) ? 'menu' : undefined
+  const cardStyle: CSSProperties & { '--dsh-menu-visible-rows'?: number } = {
+    positionAnchor: portal ? anchorName : undefined,
+    ...(maxVisibleRows === undefined ? {} : { '--dsh-menu-visible-rows': maxVisibleRows }),
+  }
   const updateSearch = useCallback((value: string): void => {
     if (viewportRef.current !== null) viewportRef.current.scrollTop = 0
     search?.onChange(value)
@@ -618,12 +636,6 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   const collapseFromHover = useCallback((event: ReactPointerEvent<HTMLDivElement>): void => {
     if (menuHoverAllowed(event)) submenu.collapseFrom(event)
   }, [submenu])
-
-  const visible = exiting === undefined && !submenu.page
-  const cardStyle: CSSProperties & { '--dsh-menu-visible-rows'?: number } = {
-    positionAnchor: portal ? anchorName : undefined,
-    ...(maxVisibleRows === undefined ? {} : { '--dsh-menu-visible-rows': maxVisibleRows }),
-  }
 
   const list = open && positioned && (
     <MenuSurface compact={compact} id={contextual ? menuId : undefined}
@@ -656,18 +668,22 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
           {header}
         </div>
       )}
-      {search !== undefined && <SearchField inputRef={searchRef} rootRef={searchFieldRef} role="searchbox"
-        placeholder={search.label} value={search.value} onChange={updateSearch}
-        clearLabel={search.clearLabel} onClear={clearSearch} />}
-      <div ref={searchRowsRef} className={css.viewport} role={hasSearch && visible ? 'menu' : 'presentation'}>
-        {items.map(entry => renderEntry(entry, itemColumns))}
-        {children}
-      </div>
-      {footer !== undefined && footer.length > 0 && (
-        <div className={css.footer} role="presentation">
-          {footer.map(entry => renderEntry(entry, footerColumns))}
-        </div>
-      )}
+      {search === undefined ? rows : <>
+        <SearchField
+          inputRef={searchRef}
+          rootRef={searchFieldRef}
+          className={css.search}
+          role="searchbox"
+          aria-label={search.label}
+          placeholder={search.label}
+          value={search.value}
+          onChange={updateSearch}
+          clearLabel={search.clearLabel}
+          onClear={clearSearch}
+        />
+        {search.emptyMessage !== undefined && items.length === 0 && <div role="status" className={css.searchStatus}>{search.emptyMessage}</div>}
+        <div ref={searchRowsRef} className={css.searchRows} role={searchRowsRole}>{rows}</div>
+      </>}
     </MenuSurface>
   )
 

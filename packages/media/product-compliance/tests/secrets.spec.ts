@@ -23,9 +23,16 @@ describe('committed WeCom credentials', () => {
   // The scan reads every tracked source file, which needs more than the five-second default.
   it('does not commit a corp id or an app secret value', async () => {
     const hits: string[] = []
-    for (const path of await files(ROOT)) {
-      const text = await readFile(path, 'utf8')
-      if (corpId.test(text) || assigned.test(text)) hits.push(relative(ROOT, path))
+    // Bound concurrent reads so Windows can overlap file opens without retaining the entire tree.
+    const paths = await files(ROOT)
+    const batchSize = 16
+    for (let offset = 0; offset < paths.length; offset += batchSize) {
+      const batch = paths.slice(offset, offset + batchSize)
+      const results = await Promise.all(batch.map(async path => {
+        const text = await readFile(path, 'utf8')
+        return corpId.test(text) || assigned.test(text) ? relative(ROOT, path) : undefined
+      }))
+      for (const hit of results) if (hit !== undefined) hits.push(hit)
     }
     expect(hits).toEqual([])
   }, 120_000)

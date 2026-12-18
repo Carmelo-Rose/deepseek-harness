@@ -4,7 +4,7 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
-import { AttachmentError } from '@deepseek-ai/dsh-attachment'
+import { AttachmentError, type ImageDisplayPolicy } from '@deepseek-ai/dsh-attachment'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -32,6 +32,7 @@ declare module '@deepseek-ai/dsh-llm' {
 
 async function commandHarness(
   childMode?: 'continuable' | 'seeded-continuable' | 'seed-only' | 'one-shot' | 'unknown' | 'corrupt',
+  displayImage: ImageDisplayPolicy = DEFAULT_DISPLAY_IMAGE_POLICY,
 ): Promise<{
   ctx: Context
   controller: SessionCommandController
@@ -121,7 +122,7 @@ async function commandHarness(
   vi.spyOn(agents, 'composeAgent').mockResolvedValue({ setup: () => {} })
   return {
     ctx,
-    controller: new SessionCommandController(ctx, agents, '/workspace', DEFAULT_DISPLAY_IMAGE_POLICY),
+    controller: new SessionCommandController(ctx, agents, '/workspace', displayImage),
     agent,
     inbox,
     steer,
@@ -410,8 +411,11 @@ describe('Session attachment reads', () => {
     }
   })
 
-  it('derives the display version under the deployment policy and reports its own media type', async () => {
-    const { ctx, controller, agent } = await commandHarness()
+  it.each([
+    { name: 'default', policy: DEFAULT_DISPLAY_IMAGE_POLICY, edge: 512 },
+    { name: 'custom', policy: { shortEdge: 320, maxPixels: 40_000, maxBytes: 48_000 }, edge: 200 },
+  ])('derives the display version under the $name policy and reports its own media type', async ({ policy, edge }) => {
+    const { ctx, controller, agent } = await commandHarness(undefined, policy)
     const ref: ImageAttachmentRef = {
       attachmentId: brandString<AttachmentId>('display-source'), mediaType: 'image/png', bytes: 90_000, width: 4096, height: 4096,
     }
@@ -427,9 +431,10 @@ describe('Session attachment reads', () => {
       await expect(controller.attachment({ sessionId: agent.id, attachment: ref, variant: 'display' }))
         .resolves.toEqual({ attachment: ref, mediaType: 'image/webp', data: 'CQk=' })
       expect(readImageRequest).toHaveBeenCalledExactlyOnceWith(ref, {
-        width: DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge,
-        height: DEFAULT_DISPLAY_IMAGE_POLICY.shortEdge,
-        maxBytes: DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes,
+        width: edge,
+        height: edge,
+        maxImageBytes: policy.maxBytes,
+        imageTargetBytes: policy.maxBytes,
       })
       expect(readImage).not.toHaveBeenCalled()
       expect(observe).not.toHaveBeenCalled()

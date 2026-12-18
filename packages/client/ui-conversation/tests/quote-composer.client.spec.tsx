@@ -231,10 +231,13 @@ describe('QuoteNode composer lifecycle', () => {
     shell.paste('\n\n')
     shell.insertQuote('fourth')
     shell.paste('\nnext\ncontinue')
+    const draft = shell.draftSnapshot
+    expect(draft.quotes).toHaveLength(4)
     shell.submit('queue')
     expect(sink).toHaveBeenCalledWith(
       '> first\n\nanswer\n\n\n> second\n\n\n> third\n\n\n\n> fourth\n\n\nnext\ncontinue',
-      [], 'queue', expect.any(AbortSignal), expect.any(Function),
+      [], 'queue', expect.any(AbortSignal),
+      expect.objectContaining({ draftText: draft.text, references: [] }), expect.any(Function),
     )
   })
 

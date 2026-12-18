@@ -5,6 +5,7 @@ import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconDownloadOutlineRegular, IconLoadingOutlineRegular,
 } from './icons/index.tsx'
+import { menuPopupSelector } from './useModalLayer.ts'
 import css from './ImageLightbox.module.css'
 
 /** Lightbox strings the owner resolves from its own locale namespace. */
@@ -410,7 +411,7 @@ export function ImageLightbox({
     closeRef.current?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       // A portaled image menu owns Escape and Tab until it returns focus.
-      if (event.defaultPrevented || document.activeElement?.closest('[role="menu"]')) return
+      if (event.defaultPrevented || document.activeElement?.closest(menuPopupSelector)) return
       if (event.key === 'Escape') {
         event.stopPropagation()
         onClose()

@@ -8,9 +8,9 @@ import { packageFiles, parseRules } from './stylesheet-scan.ts'
  * repo-relative suffix.
  */
 const EXEMPT_FILES: Record<string, string> = {
-  'packages/client/ui-primitives/src/FileTypeIcon.module.css': 'file-type artwork palette',
-  'packages/client/ui-primitives/src/FileTypeIcon.tsx': 'file-type artwork palette',
-  'packages/client/ui-primitives/src/ansi.ts': 'ANSI SGR palette mapping',
+  'packages/client/ui-primitives/src/client/FileTypeIcon.module.css': 'file-type artwork palette',
+  'packages/client/ui-primitives/src/client/FileTypeIcon.tsx': 'file-type artwork palette',
+  'packages/client/ui-primitives/src/client/ansi.ts': 'ANSI SGR palette mapping',
   'packages/client/web/src/base.css': 'shell fallbacks before ui-theme loads',
   'packages/client/ui-gateway-account/src/client/AccountAction.module.css': 'generated avatar hue palette',
   'packages/client/ui-generate-video/src/client/GenerateVideoRow.module.css': 'video letterbox behind the contained frame',

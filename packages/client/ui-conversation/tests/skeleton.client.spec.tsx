@@ -786,6 +786,7 @@ describe('ConversationRoot resident composer', () => {
   })
 
   it('passes the main home headline text to headline layers and keeps the preview badge beside them', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
     const b = mount(sessionSnapshotOf({ blank: true }))
     const headline = b.view.getByTestId('hero-headline')
     expect(headline.textContent).toBe('探索未至之境')
@@ -793,6 +794,7 @@ describe('ConversationRoot resident composer', () => {
   })
 
   it('keeps an embedded home headline out of the headline slot', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { embedded: true })
     expect(b.view.getByText('探索未至之境')).toBeTruthy()
     expect(b.view.queryByTestId('hero-headline')).toBeNull()
