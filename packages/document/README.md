@@ -28,6 +28,7 @@ Each package owns its configuration and lifetime rules; the subsystem reference 
 |---|---|---|
 | [office-kit](office-kit/README.md) | Authorized Office bytes to complete PDFs, PNG images, converted files, and recalculated workbooks with bounded queues and caching; the provider resolves its own Kit entry, engine manifests, and ASAR-unpacked engine paths | `ctx.officeKit` |
 | [tool-document](tool-document/README.md) | `document_render`, `document_convert`, and `document_recalculate`, declared after an Office skill loads: render pages as images in the tool result, convert documents, and recalculate workbooks | — |
+| [tool-invoice-tracking](tool-invoice-tracking/README.md) | Share receipts and invoices, review matches, archive originals and export three Excel sheets. Standalone sessions retain the local workbook demo | — |
 
 -----
 

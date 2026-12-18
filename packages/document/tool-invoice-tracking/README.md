@@ -1,5 +1,5 @@
 ---
-description: "Record bank receipts and supplier invoices in a two-sheet Excel workbook shared by sessions in one workspace."
+description: "Register receipts and invoices, review allocations and export a shared finance ledger."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Upload a bank payment receipt in one conversation and its supplier invoice in another conversation in the same local workspace. The model reads the documents. Two tools append the extracted fields to separate sheets in `发票跟踪演示.xlsx`. The workbook stays in the workspace between uploads.
+Finance members share a ledger and archived originals across accounts. Upload receipts, invoice PDFs or Zhejiang tax download screenshots in any order. The standalone local preset retains its two-sheet demonstration workbook.
 
 ## Table of Contents
 
@@ -25,12 +25,16 @@ Upload a bank payment receipt in one conversation and its supplier invoice in an
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web standard and PTC presets include this plugin. Use a dedicated, writable local workspace with redacted samples and an image-capable model. Scanned PDFs also require a working Office renderer.
+Web standard and PTC include this plugin. Configure an absolute local `finance.root` outside the BC tenant tree and assign the finance role. The gateway supplies `DSH_FINANCE_ENABLED=1`, `DSH_FINANCE_ROOT` and `DSH_FINANCE_ACTOR`. Managed accounts without a grant get no ledger tools. Use an image-capable model, Office rendering and a writable local workspace.
 
-1. Upload a bank receipt. Open the linked workbook and compare the payer, payee, transaction time, amount and note in `回单明细` with the original.
-2. Start another conversation in the same directory and upload only the invoice. Check the invoice number, date, buyer, seller and total in `发票明细`. The first sheet retains the receipt.
+1. Upload the batch. Check the invoice title, parties, date and total. Clear one-to-one amounts match automatically. Review splits, combinations, partial payments and suspected duplicates after registration. Skipping a choice leaves balances unchanged.
+2. Ask for outstanding receipts by supplier or date, download an original, or export `回单明细`, `发票明细` and `匹配跟踪` in one Excel snapshot. Confirm edits, reversals and voids in the conversation. Local edits to exports do not update the ledger.
 
-If the invoice tool cannot find the workbook, check the workspace and filename. It cannot create a substitute. After an uncertain result, inspect the workbook before retrying because each successful call appends a row.
+A later upload can complete an earlier month. The ledger starts empty. Upload older receipts as needed. There is no scheduled reminder or spreadsheet import. Outside BC, upload a receipt first and then the invoice in the same workspace to append to `发票跟踪演示.xlsx`.
+
+The shared ledger reads the labelled invoice number and the two name columns from the PDF before checking for duplicates. It keeps leading zeros and reports fields replaced from the PDF. Verify the receipt separately. The payer corresponds to the buyer and the payee to the seller, including when your company receives payment and issues the invoice.
+
+The confirmation card covers the latest upload and related older entries, including split payments. Ask to review all pending entries to reopen unrelated cases. When two unallocated documents in the batch have equal amounts and only one party matches, the tool flags the differing side for inspection. Check both originals before approving an allocation or correcting a record.
 
 -----
 
@@ -40,7 +44,7 @@ If the invoice tool cannot find the workbook, check the workspace and filename. 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The session directory determines the file path. Neither tool accepts a path. The plugin refuses read-only sessions and remote filesystems. The workbook holds the records across sessions, so no running task or access to another conversation’s attachments is required.
+The gateway owns access and identity. SQLite stores documents, originals, allocations in integer fen and before/after audit entries in `invoices.sqlite`. Review waits outside the transaction. A stale revision requires a fresh decision. Archive data survives session deletion. Restrict the directory with host permissions and back it up as a database. Processes with unrestricted access under the same operating system identity share that trust boundary.
 
 </details>
 
@@ -59,11 +63,11 @@ The session directory determines the file path. Neither tool accepts a path. The
 
 #### What the model sees
 
-The prompt routes receipt uploads to `register_bank_receipt` and invoice uploads to `register_supplier_invoice` unless the user requests another action. Both tools return the workbook path, sheet name and row number. The model must ask about unreadable required fields.
+In finance mode, `invoice_uploads` lists the last user batch. Use `invoice_receipt_preview` with the upload index to inspect a receipt image in chat without running shell commands or converting a document. `invoice_fetch_pdf` retrieves an original. After registration, `invoice_reconcile` and `invoice_confirm_batch` separate automatic decisions from human choices. Use `invoice_allocate` and `invoice_correct` for reviewed changes. `invoice_query`, `invoice_history`, `invoice_original` and `invoice_export` provide balances, history and files. The standalone tools return a workbook path, sheet and row.
 
 #### Token effect
 
-Two tool declarations and one routing instruction add fixed context. The input documents and extracted fields determine the remaining token cost.
+The active role determines the fixed tool declarations. Document content, unresolved choices and query pages determine the variable cost.
 
 #### KV Cache effect
 
@@ -73,9 +77,9 @@ The declarations stay fixed while the plugin is mounted. Calls and results appen
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Single workbook per directory** — each workspace keeps one `发票跟踪演示.xlsx`; anyone with file access can read its records.
-- **Extraction depends on the model and the document** — unrecognized or ambiguous fields require user confirmation; the tools do not measure recognition accuracy.
-- **No tax or reconciliation checks** — the tools do not verify tax data, reconcile payments, suppress duplicate entries or monitor email.
+- **Retrieval** — The host needs Chrome with a desktop session. Only Zhejiang tax download codes are supported. Retry failed retrievals or upload the PDF. The upload limit is 32 MB per original and the QR flow accepts up to 20 MB.
+- **Recognition** — PDF verification uses the first page. An unreadable number or name layout prevents automatic allocation. Registration accepts 8 or 20 digits for invoice numbers and holds other formats for correction. On Windows with Chinese OCR, two enlarged views of a receipt cross-check explicitly labelled payer and payee names. If a vertical rule interrupts one reading, a third view can confirm the submitted name only when two clean readings agree with it. Receipt registration returns the stored names in `registered` and the file key for `invoice_original` in `original`. When both readings agree on a single Chinese character correction in an otherwise identical name, registration reports the correction and retains the supplied business annotation. Conflicting or truncated readings require review. Other layouts and hosts rely on the model. A bank name ending in the individual business annotation “（个体工商户）” can prompt a same-amount review when all other names agree. It never authorizes automatic matching across that difference. Re-uploading a file does not rewrite an existing record.
+- **Scope** — Matching does not certify tax validity or settle a bank payment. Human review can allocate combinations beyond the suggested candidates. The standalone workbook only appends rows and has no shared archive.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -83,6 +87,6 @@ The declarations stay fixed while the plugin is mounted. Calls and results appen
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The [preset integration test](../../bundle/web-app/tests/invoice-tracking.spec.ts) exercises two sessions with supplied fields. It does not measure document recognition.
+The [preset integration test](../../bundle/web-app/tests/invoice-tracking.spec.ts) supplies extracted fields. Package tests cover reconciliation, SQLite transactions, exports and QR restrictions. They do not establish recognition accuracy or availability of the live tax site.
 
 </details>
