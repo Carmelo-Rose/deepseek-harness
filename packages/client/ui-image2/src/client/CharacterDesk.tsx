@@ -12,6 +12,7 @@ import type {
   Image2AspectRatio, Image2CharacterGenerateRequest, Image2CharacterGenerateResult,
   Image2CharacterVariantCount,
 } from '@deepseek-ai/dsh-image2-mode/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { characterDeskWindow, closeCharacterDesk } from './character-desk-window.ts'
 import {
   clearCharacterHistory, createCharacterBatchId, deleteCharacterHistory, readCharacterDraft, readCharacterHistory, writeCharacterDraft,
@@ -28,7 +29,10 @@ export interface CharacterDeskInject {
 }
 
 /** Props of the character desk panel. */
-export type CharacterDeskProps = PropsLocale<'image2'> & CharacterDeskInject
+export type CharacterDeskProps = PropsLocale<'image2'> & CharacterDeskInject & {
+  /** Session this mounted desk belongs to. */
+  sessionId: SessionId
+}
 
 interface PickedImage {
   readonly id: string
@@ -54,16 +58,18 @@ interface ResultViewer {
 }
 
 /**
- * Render the hero-image workbench above the conversation while it is open.
- * While open, the resident composer is hidden and the desk offers a home exit.
- * @param props - locale and host calls.
- * @returns the desk, or nothing when it is closed.
+ * Render the hero-image workbench in the session that opened it.
+ * While open, that session's composer is hidden and the desk offers a home exit.
+ * Another session renders nothing and keeps its composer.
+ * @param props - locale, host calls, and the mounted session.
+ * @returns the desk, or nothing when it is closed or belongs to another session.
  */
-export function CharacterDesk({ t, generate }: CharacterDeskProps) {
-  const open = useSyncExternalStore(
+export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
+  const owner = useSyncExternalStore(
     listener => characterDeskWindow.subscribe(listener),
     () => characterDeskWindow.getSnapshot(),
   )
+  const open = owner === sessionId
 
   useEffect(() => {
     if (!open) return

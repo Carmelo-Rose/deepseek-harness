@@ -17,8 +17,8 @@ export type CharacterDeskChipProps =
  * @param props - locale and the shortcut activation registry.
  * @returns a ModeChip used only while the shortcut row measures entries.
  */
-export function CharacterDeskChip({ t, registerActivation }: CharacterDeskChipProps) {
-  const activate = useCallback(() => { toggleCharacterDesk() }, [])
+export function CharacterDeskChip({ t, registerActivation, sessionId }: CharacterDeskChipProps) {
+  const activate = useCallback(() => { toggleCharacterDesk(sessionId) }, [sessionId])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   return (
     <ModeChip>
