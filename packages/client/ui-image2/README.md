@@ -34,7 +34,7 @@ When the Host mounts [`grsai-model-status`](../../media/grsai-model-status/READM
 
 Mount the client plugin in the Web composition. The `generate_image` toolview registers unconditionally; the composer-mode pill and dock require the Host to mount `image2` and the shared locale infrastructure.
 
-**Hero image workbench** in the composer More menu opens this workbench's character desk. While it is open the conversation composer is hidden and a **Back to home** control returns to chat. It does not replace the generate-image or product-set chips. The desk chooses costumes and poses from the configured directory, accepts uploaded portraits and products, and returns pictures only to its own result area. Generation uses the workbench image API and does not open a conversation card.
+**Hero image workbench** in the composer More menu opens this workbench's character desk for the current session only. While it is open that session's composer is hidden and a **Back to home** control returns to chat. Other sessions keep their own transcript and composer. It does not replace the generate-image or product-set chips. The desk chooses costumes and poses from the configured directory, accepts uploaded portraits and products, and returns pictures only to its own result area. Generation uses the workbench image API and does not open a conversation card.
 
 ### When to choose it
 
