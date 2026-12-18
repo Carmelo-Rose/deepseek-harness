@@ -10,6 +10,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
 import { createLiveSession, prepareStoredSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import { buildSessionHeader, SESSION_FORMAT_VERSION, type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
@@ -20,6 +21,8 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSessionTestRemote, mountTestPersistence, storeSession } from './test-remote.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
+
+type JobId = SessionEvent<'job/registered'>['data']['jobId']
 
 /** Booted contexts and their temp roots, torn down after each test. */
 const contexts: Context[] = []
@@ -224,7 +227,7 @@ function registeredJob(seq: number, owner: SessionId): SessionEvent {
   return {
     type: 'job/registered', seq: SessionSeq(seq), time: 1,
     data: {
-      jobId: JobId('product-compliance-1'), owner, kind: 'product-compliance',
+      jobId: brandString<JobId>('product-compliance-1'), owner, kind: 'product-compliance',
       label: 'Product compliance report', startedAt: 1,
     },
   } as never
@@ -369,7 +372,7 @@ describe('session.create reuse of a live blank Session', () => {
   })
 
   it('does not reuse a live Session after a direct human message without a turn', async () => {
-    const draft = SessionId('human-message-only')
+    const draft = brandString<SessionId>('human-message-only')
     const { ctx, remote } = await harness({ presets: ['standard'] })
     await remote.create({ sessionId: draft })
     ctx.sessions.get(draft)?.append('user/message', createUserMessage({
@@ -383,11 +386,11 @@ describe('session.create reuse of a live blank Session', () => {
   })
 
   it('does not reuse a live Session after an owned job registers without a turn', async () => {
-    const draft = SessionId('job-only-live')
+    const draft = brandString<SessionId>('job-only-live')
     const { ctx, remote } = await harness({ presets: ['standard'] })
     await remote.create({ sessionId: draft })
     ctx.sessions.get(draft)?.append('job/registered', {
-      jobId: JobId('product-compliance-1'), owner: draft, kind: 'product-compliance',
+      jobId: brandString<JobId>('product-compliance-1'), owner: draft, kind: 'product-compliance',
       label: 'Product compliance report', startedAt: 1,
     })
 
@@ -642,7 +645,7 @@ describe('session.create reuse of a stored blank Session', () => {
   })
 
   it('creates a new Session instead of resuming accepted background work without a turn', async () => {
-    const draft = SessionId('stored-job-only')
+    const draft = brandString<SessionId>('stored-job-only')
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
     tempDirs.push(cwd)
     const { ctx, remote, resumed } = await harness({
@@ -737,7 +740,7 @@ describe('session.create reuse of a stored blank Session', () => {
   })
 
   it('rechecks background activity written after observation before reusing the Session', async () => {
-    const draft = SessionId('overtaken-job')
+    const draft = brandString<SessionId>('overtaken-job')
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
     tempDirs.push(cwd)
     const { ctx, remote, resumed } = await harness({

@@ -45,6 +45,14 @@ export function OpenInAppAction(props: OpenInAppActionProps): React.JSX.Element 
     return key === undefined ? [] : [{ id, name: t(key), icon: props.iconUrl(id) }]
   })
   const preferred = apps.find(app => app.id === choice) ?? apps[0]
+  const execute = useCallback(async (gesture: OpenTargetOperation): Promise<OpenInAppOutcome> => {
+    /* v8 ignore next -- the control renders only when an application can open the directory */
+    if (preferred === undefined) return { kind: 'skipped' }
+    const id = gesture.kind === 'application' ? gesture.id : preferred.id
+    const outcome = await launch(id, absolutePath)
+    if (outcome.kind === 'opened' && gesture.kind === 'application') choose(id)
+    return outcome
+  }, [absolutePath, choose, launch, preferred])
   if (!developerAccess || preferred === undefined) return null
   return (
     <OpenTargetButton

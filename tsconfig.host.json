@@ -10,6 +10,8 @@
   "include": [
     "snapshots/session/headless.snapshot.ts",
     "apps/web/product-isolation.ts",
+    "apps/web/document-title.ts",
+    "apps/web/preview-boot-phase.ts",
     "apps/web/katex-fonts.ts",
     "apps/web/scripts/**/*.ts",
     "apps/web/tests/**/*.ts",

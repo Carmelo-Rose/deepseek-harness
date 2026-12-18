@@ -79,7 +79,7 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
           variant="primary"
           className={css.primary}
           disabled={state.status === 'saving'}
-          onClick={onAcknowledge}
+          onClick={() => { void acknowledge() }}
         >
           {t('welcomeContinue')}
         </Button>

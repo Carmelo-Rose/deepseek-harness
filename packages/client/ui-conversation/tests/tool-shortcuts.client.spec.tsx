@@ -86,7 +86,7 @@ it('shows a composer-tool tag beside the settings name and leaves untagged tools
   ])
   render(<ToolShortcutsSection {...props} />)
   const video = screen.getByText('Video').closest('li')
-  const image = screen.getByText('Image 2').closest('li')
+  const image = screen.getByRole('switch', { name: 'Remove Image 2 from the composer' }).closest('li')
   if (video === null || image === null) throw new Error('expected a settings row for each tool')
   expect(within(video).getByText('Beta')).toBeTruthy()
   expect(within(image).queryByText('Beta')).toBeNull()
@@ -127,4 +127,33 @@ describe('ToolShortcutsNotice', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
     expect(clear).toHaveBeenCalledWith(2)
   })
+})
+
+it('shows only mounted pins, allows unpinning in preview and excludes focused tools', () => {
+  const { props, setPinned } = tabFixture(undefined, [
+    { id: 'image2', label: 'Image 2' }, { id: 'inventory', label: 'Inventory', focusedOnly: true },
+  ])
+  render(<ToolShortcutsSection {...props} />)
+  expect(screen.queryByText('Inventory')).toBeNull()
+  expect(screen.getByText('1 pinned')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Image 2 from the composer' }))
+  expect(setPinned).toHaveBeenCalledWith('image2', false)
+})
+
+it('restores the two conversation features and pins without changing answer style', async () => {
+  const { props, reset } = tabFixture()
+  const change = vi.fn().mockResolvedValue('applied')
+  const features = {
+    read: vi.fn().mockResolvedValue([
+      { name: '@deepseek-ai/dsh-timeline', enabled: true },
+      { name: '@deepseek-ai/dsh-experimental-session-titles-bundle', enabled: false },
+    ]),
+    change, preview: vi.fn(),
+  }
+  render(<ToolShortcutsSection {...props} features={features} />)
+  const timeline = await screen.findByRole('switch', { name: en['shortcuts.timeline'] })
+  expect(timeline.getAttribute('aria-checked')).toBe('true')
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['shortcuts.restoreDefaults'] })) })
+  expect(change.mock.calls).toEqual([['timeline', false], ['titles', true]])
+  expect(reset).toHaveBeenCalledOnce()
 })

@@ -5,7 +5,7 @@
  * @see [Collapse behavior](../../README.md#collapse-behavior)
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import clsx from 'clsx'
 import {
   IconAppsAddOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
@@ -265,7 +265,10 @@ export function SidebarRoot({
         css.root, !wide && css.collapsed, !wide && animateRail.current && css.railIn,
         !drawer && collapsed && wide && css.fading, !pointerInside && css.quietBars,
       )}
-      style={wide ? { width: !drawer && collapsed ? lastWideWidth.current : width } : undefined}
+      style={{
+        '--sidebar-scrollbar-linger': `${SCROLLBAR_LINGER_MS}ms`,
+        ...wide ? { width: !drawer && collapsed ? lastWideWidth.current : width } : {},
+      } as CSSProperties}
       data-sidebar-animating={animating || undefined}
       onPointerEnter={trackPointer}
       onPointerMove={trackPointer}
@@ -375,7 +378,10 @@ export function SidebarRoot({
                   label={t('panels.more')}
                   entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
                     .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
-                  onOpen={openPanel}
+                  onOpen={(id) => {
+                    const panel = panels.find(item => item.id === id)
+                    if (panel !== undefined) selectPanel(panel.id)
+                  }}
                   onPinnedChange={setPinned}
                   trackEntryClick={trackEntryClick}
                   renderSlot={renderSlot}

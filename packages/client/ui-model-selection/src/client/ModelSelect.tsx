@@ -160,7 +160,7 @@ export function ModelSelect(
   useEffect(() => {
     if (state.selectionEnabled === true) return
     setOpen(false)
-    setPane('root')
+    setPane(ROOT_PANE)
     setQuery('')
     setHighlightedIndex(null)
   }, [state.selectionEnabled])

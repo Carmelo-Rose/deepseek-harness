@@ -22,7 +22,7 @@ it('activates without Host behavior', async () => {
   // The Host half injects `webServer`, so the plugin applies only once that
   // service exists; a structural stub is enough to exercise the injection.
   ctx.provide('webServer', { register: () => () => {} } as never)
-  const config = Config({ office: { maxCachedEntries: 2 } })
+  const config = { office: { maxCachedEntries: 2 } }
   const fiber = ctx.plugin(host, config)
   await fiber.await()
   await fiber.dispose()

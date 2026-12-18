@@ -2,6 +2,8 @@
 
 /** Simplified Chinese inventory reconciliation copy. */
 export const zh = {
+  'intake.pending': '正在识别工作簿，请稍后发送',
+  'intake.mixed': '请将库存工作簿与普通附件分开发送',
   title: '库存往来核对',
   shortcut: '库存核对',
   select: '选择库存工作簿',
@@ -58,6 +60,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** English and fallback inventory reconciliation copy. */
 export const en = {
+  'intake.pending': 'Checking workbooks. Send again in a moment.',
+  'intake.mixed': 'Send inventory workbooks separately from other attachments.',
   title: 'Inventory reconciliation',
   shortcut: 'Inventory reconciliation',
   select: 'Choose inventory workbook',
@@ -105,6 +109,8 @@ export const en = {
 
 /** Japanese inventory reconciliation copy. */
 export const ja = {
+  'intake.pending': 'ブックを確認中です。少し待って送信してください。',
+  'intake.mixed': '在庫ブックと他の添付ファイルは別々に送信してください。',
   title: '在庫照合',
   shortcut: '在庫照合',
   select: '在庫ワークブックを選択',
@@ -152,6 +158,8 @@ export const ja = {
 
 /** Spanish inventory reconciliation copy. */
 export const es = {
+  'intake.pending': 'Revisando los libros. Vuelve a enviar en un momento.',
+  'intake.mixed': 'Envía los libros de inventario por separado.',
   title: 'Conciliación de inventario',
   shortcut: 'Conciliación de inventario',
   select: 'Elegir libro de inventario',
@@ -199,6 +207,8 @@ export const es = {
 
 /** French inventory reconciliation copy. */
 export const fr = {
+  'intake.pending': 'Vérification en cours. Réessayez dans un instant.',
+  'intake.mixed': 'Envoyez les classeurs de stock séparément.',
   title: 'Rapprochement des stocks',
   shortcut: 'Rapprochement des stocks',
   select: 'Choisir le classeur de stock',
@@ -246,6 +256,8 @@ export const fr = {
 
 /** German inventory reconciliation copy. */
 export const de = {
+  'intake.pending': 'Arbeitsmappen werden geprüft. Bitte gleich erneut senden.',
+  'intake.mixed': 'Bestandsdateien bitte getrennt senden.',
   title: 'Bestandsabgleich',
   shortcut: 'Bestandsabgleich',
   select: 'Bestandsarbeitsmappe auswählen',
@@ -293,6 +305,8 @@ export const de = {
 
 /** Russian inventory reconciliation copy. */
 export const ru = {
+  'intake.pending': 'Проверка книг. Повторите отправку чуть позже.',
+  'intake.mixed': 'Отправьте книги учета запасов отдельно.',
   title: 'Сверка запасов',
   shortcut: 'Сверка запасов',
   select: 'Выбрать книгу запасов',
@@ -340,6 +354,8 @@ export const ru = {
 
 /** Portuguese inventory reconciliation copy. */
 export const pt = {
+  'intake.pending': 'Verificando as planilhas. Tente enviar em instantes.',
+  'intake.mixed': 'Envie as planilhas de estoque separadamente.',
   title: 'Conciliação de inventário',
   shortcut: 'Conciliação de inventário',
   select: 'Escolher pasta de trabalho de inventário',

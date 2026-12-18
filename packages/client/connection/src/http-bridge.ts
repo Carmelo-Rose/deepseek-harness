@@ -58,7 +58,8 @@ export async function bridge(
   )
   const bodyMode = apiHandler.requestBodyMode({ method, url })
   const upperMethod = method.toUpperCase()
-  const streamingBody = bodyMode === 'streaming' && upperMethod !== 'GET' && upperMethod !== 'HEAD'
+  const bodylessMethod = upperMethod === 'GET' || upperMethod === 'HEAD'
+  const streamingBody = bodyMode === 'streaming' && !bodylessMethod
   let request: Request
   if (bodyMode === 'buffered' || bodylessMethod) {
     const declaredLength = req.headers['content-length']

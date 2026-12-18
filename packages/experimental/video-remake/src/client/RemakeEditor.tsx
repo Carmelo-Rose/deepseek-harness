@@ -46,8 +46,8 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
   const [busy, setBusy] = useState(false)
   const [unavailable, setUnavailable] = useState(false)
   const [rebased, setRebased] = useState(false)
-  const request = useRef<AbortController>()
-  const editId = useRef<string>()
+  const request = useRef<AbortController | undefined>(undefined)
+  const editId = useRef<string | undefined>(undefined)
   const modeField = useRef<HTMLInputElement>(null)
   const mode = modeChange ?? base.mode
   const notes = notesChange ?? base.notes

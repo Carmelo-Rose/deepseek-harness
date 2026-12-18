@@ -6,7 +6,7 @@
  * `body` rows sit at the start of the body and `body-end` rows sit at the end,
  * matching `renderIndexInjections`.
  */
-import type { IndexInjection, IndexInjectionPlacement } from '@deepseek-ai/dsh-host-webserver'
+import type { IndexInjection, IndexInjectionPlacement } from '@deepseek-ai/dsh-host-webserver/types'
 
 function assertNever(row: never): never {
   throw new Error(`web boot: unknown index injection row ${JSON.stringify(row)}`)

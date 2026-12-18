@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Generate experimental session titles from the conversation's eligible human prompts. This replaces the first-prompt title provider and applies across presets. It ships switched off in Web and Desktop. Select it in Plugins to enable it.
+Generate experimental session titles from the conversation's eligible human prompts. This replaces the first-prompt title provider and applies across presets. New gateway member Web profiles enable it when available. Existing profiles keep their selection. Preferences can switch it on or off. Title requests allow 4096 output tokens including reasoning.
 
 ## Table of Contents
 

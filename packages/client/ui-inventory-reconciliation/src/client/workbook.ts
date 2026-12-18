@@ -2,8 +2,8 @@
 import ExcelJS, { type Cell, type CellValue, type Row, type Worksheet } from 'exceljs'
 import { InventoryWorkbookError, type InventoryRunResult } from './protocol.ts'
 import { InventoryOverflowError, PROJECTS, reconcile, type InventoryRow, type Project, type Reconciliation } from './reconcile.ts'
+import { INVENTORY_SHEETS as SOURCE_SHEETS } from './archive.ts'
 
-const SOURCE_SHEETS = ['进货表', '出库表'] as const
 const OPENING_SHEET = '期初库存'
 const PRICE_SHEET = '单价表'
 const DETAIL_SHEETS = ['往来明细', '待核差额', '库存结余'] as const

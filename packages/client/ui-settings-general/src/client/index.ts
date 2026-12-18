@@ -84,8 +84,8 @@ export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settin
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.slots.inject('settings.general.item', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
-    name: 'settings.general.item', id: 'developer-tools', order: 15, locale: NS,
+  ctx.slots.inject('settings.general.group.display.item', () => registerWhileUnlocked(ctx.configForms.memberGeneralLocked, () => ctx.slots.register({
+    name: 'settings.general.group.display.item', id: 'developer-tools', order: 15, locale: NS,
     inject: (): DeveloperToolsRowInjected => ({
       hooks: { developerTools: ctx.configForms.developerTools.enabled },
       setEnabled: async (enabled) => {
@@ -111,8 +111,17 @@ export function apply(ctx: ClientContext): void {
     inject: interactionPreferenceInjected,
   }, InteractionPreferenceRow))))
   // Version information follows the core preferences.
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,
+  const inactiveChannel = createSnapshotStore<DesktopChannelSnapshot>({ failed: false })
+  let channel: DesktopChannelSource | undefined
+  ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
+    name: 'settings.general.group.updates.item', id: 'current-version', order: 101, locale: NS,
+    inject: (): CurrentVersionRowInjected => {
+      const desktopChannel = channel
+      return {
+        hooks: { channel: desktopChannel?.store ?? inactiveChannel },
+        ...(desktopChannel === undefined ? {} : { unlock: () => desktopChannel.unlockNightly() }),
+      }
+    },
   }, CurrentVersionRow))
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
@@ -335,7 +344,7 @@ export function apply(ctx: ClientContext): void {
       let version = -1
       let revision = -1
       let groups: readonly { id: string; label: string }[] = []
-      return { hooks: { groups: {
+      return { hooks: { memberView: ctx.configForms.memberGeneralLocked, groups: {
         getSnapshot: () => {
           const nextVersion = slots.getVersion('settings.general.group')
           const nextRevision = locale.getSnapshot().revision

@@ -22,7 +22,7 @@
     { "path": "../ui-input-trigger" },
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
-    { "path": "../ui-tool" },
+    { "path": "../ui-tool/tsconfig.client.json" },
     { "path": "../../util/values" },
     { "path": "../../feedback/ui-action-log" }
   ]

@@ -472,6 +472,23 @@ async function installGhDouble(directory: string): Promise<{ command: string; sc
   return { command, script }
 }
 
+/** Install a GitLab CLI double with the hosts this launch is signed in to. */
+async function installGlabDouble(directory: string, hosts: readonly string[]): Promise<string> {
+  const script = join(directory, 'glab.mjs')
+  await writeFile(script, GLAB)
+  await writeFile(join(directory, 'sign-ins.json'), JSON.stringify({
+    hosts: hosts.map(host => ({ host, state: 'success' })),
+  }))
+  const command = join(directory, process.platform === 'win32' ? 'glab.cmd' : 'glab')
+  if (process.platform === 'win32') {
+    await writeFile(command, '@echo off\r\n"' + process.execPath + '" "' + script + '" %*\r\n')
+  } else {
+    await writeFile(command, GLAB)
+    await chmod(command, 0o755)
+  }
+  return command
+}
+
 /** Head commit of pull request 7 in the GitHub CLI double. */
 const HEAD7 = 'a'.repeat(40)
 
@@ -700,6 +717,8 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
     if (failures.length > 0) throw new AggregateError(failures, 'Forge panel teardown failed')
   })
   const { command: gh } = await installGhDouble(root)
+  const glab = options.glab === "missing" ? join(root, "missing-glab")
+    : options.glab ? await installGlabDouble(root, options.signedIn ?? []) : undefined
   await writeFile(join(root, 'pr-7.diff'), PR7_DIFF)
   await writeFile(join(root, 'pr-9.diff'), PR9_DIFF)
   const panelText = `${Array.from({ length: 20 }, (_, index) => panelLine(index + 1, 'new')).join('\n')}\n`
@@ -985,10 +1004,18 @@ it.skipIf(MODE === 'record')('automatically shows a numbered PR when gh JSON omi
   }
   const events = await readPersistedEvents(scaffold, sessionId)
   const request = events.find(event => event.type === 'request/header')
-  expect(request?.data.header.tools?.filter(tool => tool.name === 'create_worktree')).toHaveLength(1)
+  expect(request?.data.header.tools?.filter(tool => tool.name === 'enter_worktree')).toHaveLength(1)
   const toolOutput = events.flatMap(event => event.type === 'tool/result'
     ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : []).join('\n')
   expect(JSON.parse(toolOutput)).toEqual({ number: 7, title: 'Add the pull request panel' })
+  await expectNumberedReference({ scaffold, page, project, tripwire }, sessionId)
+})
+
+/** Verify the shared UI and CLI evidence for a numbered pull-request reference. */
+async function expectNumberedReference(
+  { scaffold, page, project, tripwire }: Pick<Awaited<ReturnType<typeof launchPanel>>, 'scaffold' | 'page' | 'project' | 'tripwire'>,
+  sessionId: SessionId,
+): Promise<void> {
   const session = scaffold.ctx.sessions.get(sessionId)
   if (session === undefined) throw new Error('The numbered-reference Session must stay loaded')
   expect(scaffold.ctx.forgeSession.changeRequests(session).map(({ url, origin }) => [url, origin])).toEqual([[PULL, 'referenced']])
@@ -1019,19 +1046,6 @@ it.skipIf(MODE === 'record')('automatically shows a numbered PR when gh JSON omi
   expect(tripwire.warnings).toEqual([])
 }
 
-it.skipIf(MODE === 'record')('automatically shows a numbered PR when gh JSON omits its URL', async () => {
-  const launch = await launchPanel('web-e2e-forge-numbered-reference', 'reference')
-  const { settled } = await sendPrompt(launch.page, launch.scaffold)
-  const sessionId = await settled
-  const events = await readPersistedEvents(launch.scaffold, sessionId)
-  const request = events.find(event => event.type === 'request/header')
-  expect(request?.data.header.tools?.filter(tool => tool.name === 'enter_worktree')).toHaveLength(1)
-  const toolOutput = events.flatMap(event => event.type === 'tool/result'
-    ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : []).join('\n')
-  expect(toolOutput).toContain('Add the pull request panel')
-  await expectNumberedReference(launch, sessionId)
-})
-
 it.skipIf(MODE === 'record')('automatically shows a numbered PR that a PTC program views when gh JSON omits its URL', async () => {
   const launch = await launchPanel('web-e2e-forge-ptc-reference', 'ptc-reference')
   const { settled } = await sendPrompt(launch.page, launch.scaffold)
@@ -1040,7 +1054,7 @@ it.skipIf(MODE === 'record')('automatically shows a numbered PR that a PTC progr
   expect(events.find(event => event.type === 'request/header')?.data.header.tools?.map(tool => tool.name)).toEqual(['run_code'])
   expect(events.flatMap(event => event.type === 'tool/call' ? [event.data.name] : [])).toEqual(['run_code'])
   const dispatches = events.flatMap(event => event.type === 'tool/ptc-dispatch' ? [event.data] : [])
-  expect(dispatches.map(dispatch => [dispatch.name, dispatch.isError])).toEqual([['bash', false]])
+  expect(dispatches.map(dispatch => [dispatch.name, dispatch.isError])).toEqual([[process.platform === 'win32' ? 'pwsh' : 'bash', false]])
   expect(dispatches[0]?.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')).toContain('Add the pull request panel')
   await expectNumberedReference(launch, sessionId)
 })

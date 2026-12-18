@@ -78,7 +78,7 @@ function installSessionResolver(ctx: Context): void {
   ctx.typert.resources.register('session', { resolve: resolveSessionResource })
 }
 
-function failureCode(run: () => unknown): string {
+async function failureCode(run: () => unknown): Promise<string> {
   try {
     await run()
   } catch (error) {

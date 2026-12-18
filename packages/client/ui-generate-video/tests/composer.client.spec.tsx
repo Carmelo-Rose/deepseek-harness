@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { responsiveHooks, themeHooks, allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { OwnerOf, StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -31,6 +31,7 @@ const catalog: VideoModelCatalog = {
   defaultModel: videoModel('minimax-h3').id, configured: true,
 }
 const standard: StandardPropsOf<'conversation.input.left'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: sid, useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(sid))),
   useContextMenu: contextMenuHook(),
   useProjection: () => undefined, useConversation: unused, useInput: bindSnapshotSelector(createSnapshotStore(input)),

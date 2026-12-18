@@ -19,7 +19,7 @@
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-slots" },
-    { "path": "../../client/ui-workspace" },
+    { "path": "../../client/ui-workspace/tsconfig.client.json" },
     { "path": "../../core/session" },
     { "path": "../../session/session-projection" },
     { "path": "../../util/crypto" }

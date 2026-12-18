@@ -190,13 +190,7 @@ export function AgentPresetSection({
     })}
     {guide === null ? null : <PresetGuideDialog guide={guide.content} initialPage={guide.page} t={t} onClose={closeGuide} />}
     <Modal open={viewed !== null} onClose={closeViewer} closeLabel={t('close')}
-      onKeyDownCapture={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          event.stopPropagation()
-          closeViewer()
-        } else trapPresetReaderTab(event)
-      }}
+      onKeyDownCapture={viewKeyDown}
       title={viewed === null ? '' : `${t('view')} · ${viewedTitle}`} className={css.dialog}
       footer={<Button variant="outline" autoFocus onClick={closeViewer}>{t('close')}</Button>}>
       {viewed === null ? null : <pre className={css.viewerCode}>{viewed.content}</pre>}

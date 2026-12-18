@@ -56,3 +56,13 @@
 .card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot] > [data-slot-error]:where(:not(:has(~ [data-slot-error], ~ [data-slot-item] > *))) {
   border-bottom: none;
 }
+
+/* A member card may contain several individually selected outlets. Hide it
+   when every provider is absent or has declined to render (e.g. no import access). */
+.group[data-member-view]:not(:has(.card > [data-slot] > [data-slot-item] > [data-slot] > [data-slot-item] > *, [data-slot-error])) {
+  display: none;
+}
+
+.group[data-member-view] .card > [data-slot] > [data-slot-item] > [data-slot]:has(~ [data-slot] > [data-slot-item] > *) > [data-slot-item] > :last-child {
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}

@@ -240,7 +240,7 @@ export const zh = {
 /** The productPipeline namespace key union. */
 export type ProductPipelineKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The product-pipeline surface copy. */
     productPipeline: ProductPipelineKey

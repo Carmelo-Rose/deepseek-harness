@@ -66,7 +66,7 @@ function scripted<Item>(generations: Generation<Item>[], opened?: () => void) {
 function supervisor<Item>(
   connection: Pick<ConnectionHandle, 'generation'>,
   generations: Generation<Item>[],
-  carrierFailed?: (error: RemoteStreamCarrierError) => void,
+  carrierFailed?: (error: RemoteStreamCarrierFailure) => void,
 ): RemoteStream<Item> {
   return new RemoteStream(connection, {
     name: 'fixture stream',
@@ -103,7 +103,7 @@ describe('RemoteStream', () => {
     const source = hostSource(true)
     const first = new RemoteStreamCarrierError('first carrier failure')
     const repeated = new RemoteStreamCarrierError('isolated retry failed')
-    const carrierFailed = vi.fn<(error: RemoteStreamCarrierError) => void>()
+    const carrierFailed = vi.fn<(error: RemoteStreamCarrierFailure) => void>()
     const stream = supervisor(source.connection, [
       { terminal: first },
       { terminal: repeated },

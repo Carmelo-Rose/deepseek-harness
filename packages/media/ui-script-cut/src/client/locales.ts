@@ -72,7 +72,7 @@ export const en = {
   'request.stop.trim': 'Stop the spoken-pause trim with script_cut stop: taskId={id}.',
   'request.retry.trim': 'Spoken-pause trim is retired. Do not call trim for taskId={id}. Published versions remain readable with view.',
 } satisfies Record<ScriptCutKey, string>
-declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { scriptCut: ScriptCutKey } }
+declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface LocaleNamespaceMap { scriptCut: ScriptCutKey } }
 
 /** English fallback for Japanese until a translation lands. */
 export const ja = { ...en }

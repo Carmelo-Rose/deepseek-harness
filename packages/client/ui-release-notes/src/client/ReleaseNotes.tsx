@@ -1,7 +1,7 @@
 /** Startup release-note dialog and the General settings changelog. */
 import { useEffect, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { Button, Modal, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconChevronRightOutlineRegular, Modal, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -41,7 +41,7 @@ export interface ReleaseNotesInjected {
 
 type OverlayProps = PropsRuntime<'shell.overlay'> & PropsStore<Store>
   & InjectFace<ReleaseNotesInjected> & PropsLocale<'release-notes'>
-type RowProps = PropsRuntime<'settings.general.item'> & PropsStore<Store>
+type RowProps = PropsRuntime<'settings.general.group.updates.item'> & PropsStore<Store>
   & InjectFace<ReleaseNotesInjected> & PropsLocale<'release-notes'>
 
 const GROUPS: readonly ReleaseNoteGroup[] = ['features', 'improvements', 'fixes']
@@ -310,7 +310,9 @@ export function ReleaseNotesRow({ actions, t, settings, closeSettings }: RowProp
   }, [settings, closeSettings])
   return (
     <div className={css.row}>
-      <button type="button" className={css.entry} onClick={actions.openHistory}>{t('entry')}</button>
+      <button type="button" className={css.entry} onClick={actions.openHistory}>
+        {t('entry')}<IconChevronRightOutlineRegular size={16} aria-hidden="true" />
+      </button>
     </div>
   )
 }

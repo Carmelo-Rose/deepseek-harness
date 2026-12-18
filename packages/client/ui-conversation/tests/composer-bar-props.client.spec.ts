@@ -21,7 +21,7 @@ it('accepts props supplied by existing composer bar registrations', () => {
     'conversation.input.right': { kind: 'list', scope: 'session' },
   } satisfies ChildrenDecl
 
-  const ExistingBar = ({ renderSlot }: ComposerBarProps) => renderSlot('conversation.input.left', {})
+  const ExistingBar = ({ renderSlot }: ComposerBarProps) => renderSlot('conversation.input.left', { registerActivation: () => () => {}, pickAttachments: () => {} })
   slots.register({
     name: 'conversation.composer.bar',
     locale: 'conversation',

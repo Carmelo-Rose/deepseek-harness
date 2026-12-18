@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, bindSnapshotSelector, contextMenuHook, responsiveHooks, themeHooks, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ComposerAttachment, DraftAttachmentId, InputState } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -18,7 +18,7 @@ const unused = (): never => { throw new Error('unused framework seat') }
 const plain: InputState = { draft: '', attachmentIds: [], draftRev: 0, phase: 'plain', occurrences: [], queue: [] }
 const standard: StandardPropsOf<'conversation.input.left'> = {
   sessionId: sid, useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(sid))),
-  useContextMenu: contextMenuHook(),
+  ...responsiveHooks(), ...themeHooks(), useContextMenu: contextMenuHook(),
   useProjection: () => undefined, useConversation: unused, useInput: bindSnapshotSelector(createSnapshotStore(plain)),
   inputActions: {
     captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }), insertText: () => false, insertQuote: () => false,

@@ -535,7 +535,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     // portaled to body.
     const sessionRow = await seededSessionRow()
     const title = sessionRow.locator('[class*="title"]')
-    await scaffold.ctx.sessionController.rename({ sessionId: SessionId(SEED_ID), title: 'Hover card target' })
+    await scaffold.ctx.sessionController.rename({ sessionId: brandString<SessionId>(SEED_ID), title: 'Hover card target' })
     await expect.poll(() => title.innerText()).toBe('Hover card target')
     const rowTitle = await title.innerText()
     await sessionRow.hover()

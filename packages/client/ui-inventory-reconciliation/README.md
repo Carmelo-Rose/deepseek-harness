@@ -38,7 +38,7 @@ The workbook opens on `最终`. The summary matrix reads from the owing project 
 
 #### What the model sees
 
-The browser claims a draft when every file is `.xlsx` and no other tool is focused. The entry registers in `conversation.input.left` and stays hidden until a workbook is staged. Deleting the workbook name leaves the mode. The browser computes each workbook separately, and each session command records only that file name and its totals, or the failure category when that workbook cannot be reconciled. Command records are for conversation display and do not enter model context. Workbook bytes remain in the browser.
+For an all-`.xlsx` batch without another tool in focus, the browser inspects sheet names locally. A workbook containing either `进货表` or `出库表` stays local, including incomplete templates. Other workbooks are normal chat attachments and can accompany text. Send the two kinds separately. The entry registers in `conversation.input.left` and stays hidden until a workbook is staged. Deleting the workbook name leaves the mode. The browser computes each workbook separately, and each session command records only that file name and its totals, or the failure category when that workbook cannot be reconciled. Command records are for conversation display and do not enter model context. Workbook bytes remain in the browser.
 
 #### Token effect
 

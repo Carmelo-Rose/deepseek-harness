@@ -1,7 +1,7 @@
 /** The side tab: retained child reference, embedded Chat content, live title, notices and row dialogs. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconCheckOutlineRegular, IconQueueOutlineRegular, IconQuoteOutlineRegular, StateDot, Toast, Tooltip,
+  IconCheckOutlineRegular, IconQueueOutlineRegular, IconEditOutlineRegular, StateDot, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { MessageId } from '@deepseek-ai/dsh-api-remotes/client'
@@ -138,7 +138,7 @@ export function SidechatInsertAction({
   return (
     <Tooltip label={label} side="bottom">
       <button type="button" className={css.assistantAction} aria-label={label} onClick={onInsert}>
-        {inserted ? <IconCheckOutlineRegular /> : <IconQuoteOutlineRegular />}
+        {inserted ? <IconCheckOutlineRegular /> : <IconEditOutlineRegular />}
       </button>
     </Tooltip>
   )

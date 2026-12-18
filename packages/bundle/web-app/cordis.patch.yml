@@ -19,6 +19,7 @@
     # The shipped harness identity opener names DeepSeek Harness; this deployment
     # replaces it with the Baoluo product identity carried in the persona prefix.
     includeHarnessIdentity: false
+    interactionPreference: minimal
     personaPrefix: >-
       You are an AI coding agent powered by Baoluo Harness and the {{model}} model.
 

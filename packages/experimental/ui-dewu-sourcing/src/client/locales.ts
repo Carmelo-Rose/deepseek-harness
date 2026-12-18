@@ -57,7 +57,7 @@ export const zh = {
 /** The dewuSourcing namespace key union. */
 export type DewuSourcingKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Dewu sourcing composer copy. */
     dewuSourcing: DewuSourcingKey

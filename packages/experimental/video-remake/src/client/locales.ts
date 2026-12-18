@@ -283,7 +283,7 @@ export const ru = { ...en }
 /** English fallback for Portuguese until a translation lands. */
 export const pt = { ...en }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Manual video remake intake and delivery. */
     videoRemake: keyof typeof zh

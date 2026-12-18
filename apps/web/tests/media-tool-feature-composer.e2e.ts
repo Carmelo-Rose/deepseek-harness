@@ -42,7 +42,7 @@ async function send(page: Page, scaffold: WebScaffold, feature: string | undefin
     const agent = scaffold.ctx.agents.get(SessionId(envelope.payload.args.request.sessionId))
     if (agent === undefined) throw new Error('Browser Send has no live Agent')
     await agent.whenIdle()
-    expect(scaffold.ctx.tools.schemas(agent).map(tool => tool.name).filter(name => MEDIA.has(name))).toEqual([])
+    expect(scaffold.ctx.tools.getAll(agent).map(tool => tool.name).filter(name => MEDIA.has(name))).toEqual([])
   } finally {
     clearTimeout(timer)
     off()

@@ -10,7 +10,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/session" },
-    { "path": "../../host/webserver" },
+    { "path": "../../host/webserver/tsconfig.host.json" },
     { "path": "../../interaction/commands" },
     { "path": "../../session/session-projection-cache" },
     { "path": "../../session/session-title" },

@@ -545,7 +545,7 @@ describe('WorkspaceRegistry create and lookup', () => {
     const pool = new MemoryMediaPool()
     const first = await harness({ pool, sessions: [header('filtered-session', dir)] })
     const workspace = await first.registry.create(dir)
-    await workspace.attachSession(SessionId('filtered-session'))
+    await workspace.attachSession(brandString<SessionId>('filtered-session'))
     await first.fiber.dispose()
 
     const restarted = await harness({ pool, sessions: [] })
@@ -1561,7 +1561,7 @@ describe('manual session placement', () => {
     expect(a.sessionIds).toEqual(['s2', 's1'])
     expect(b.sessionIds).toEqual(['b1'])
 
-    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
 
     expect(b.sessionIds).toEqual(['b1', 's1'])
     expect(a.sessionIds).toEqual(['s2'])
@@ -1574,24 +1574,24 @@ describe('manual session placement', () => {
 
   it('lands before an anchor, and moving within the target reorders without another placement', async () => {
     const { result, b } = await twoWorkspaces()
-    await result.registry.moveSession(SessionId('s1'), b.id)
-    await result.registry.moveSession(SessionId('s2'), b.id, SessionId('b1'))
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
+    await result.registry.moveSession(brandString<SessionId>('s2'), b.id, brandString<SessionId>('b1'))
     expect(b.sessionIds).toEqual(['s2', 'b1', 's1'])
 
-    await result.registry.moveSession(SessionId('s1'), b.id, SessionId('s2'))
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id, brandString<SessionId>('s2'))
     expect(b.sessionIds).toEqual(['s1', 's2', 'b1'])
     expect(result.registry.placements).toEqual({ s1: b.id, s2: b.id })
 
-    await expect(result.registry.moveSession(SessionId('s1'), b.id, SessionId('ghost-anchor')))
+    await expect(result.registry.moveSession(brandString<SessionId>('s1'), b.id, brandString<SessionId>('ghost-anchor')))
       .rejects.toBeInstanceOf(WorkspaceMoveInvalidError)
     expect(b.sessionIds).toEqual(['s1', 's2', 'b1'])
   })
 
   it('moving a session home drops its placement and restores the native account', async () => {
     const { result, a, b } = await twoWorkspaces()
-    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
 
-    await result.registry.moveSession(SessionId('s1'), a.id)
+    await result.registry.moveSession(brandString<SessionId>('s1'), a.id)
 
     expect(result.registry.placements).toEqual({})
     expect(a.sessionIds).toContain('s1')
@@ -1602,7 +1602,7 @@ describe('manual session placement', () => {
 
   it('keeps the placement across restarts', async () => {
     const { result, pool, sessions, dirA, dirB, b } = await twoWorkspaces()
-    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
     await result.fiber.dispose()
 
     const restarted = await harness({ pool, sessions })
@@ -1614,16 +1614,16 @@ describe('manual session placement', () => {
 
   it('rejects unknown sessions and unknown target workspaces without writing', async () => {
     const { result, a } = await twoWorkspaces()
-    await expect(result.registry.moveSession(SessionId('ghost'), a.id))
+    await expect(result.registry.moveSession(brandString<SessionId>('ghost'), a.id))
       .rejects.toThrow(/cannot move session 'ghost'/)
-    await expect(result.registry.moveSession(SessionId('s1'), WorkspaceId('no-such-workspace')))
+    await expect(result.registry.moveSession(brandString<SessionId>('s1'), brandString<WorkspaceId>('no-such-workspace')))
       .rejects.toThrow(/unknown workspace 'no-such-workspace'/)
     expect(result.registry.placements).toEqual({})
   })
 
   it('deleting the target workspace drops the placement so its sessions fall out of every workspace', async () => {
     const { result, a, b } = await twoWorkspaces()
-    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
 
     await result.registry.delete(b.id)
 
@@ -1634,7 +1634,7 @@ describe('manual session placement', () => {
   it('ungroups a session so it leaves its native workspace and stays out across restarts', async () => {
     const { result, pool, sessions, dirA, dirB, a, b } = await twoWorkspaces()
 
-    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.ungroupSession(brandString<SessionId>('s1'))
 
     expect(a.sessionIds).toEqual(['s2'])
     expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
@@ -1642,7 +1642,7 @@ describe('manual session placement', () => {
     expect(storedRecord(pool, a.id).sessionIds).toEqual(['s2'])
     expect(result.open).not.toHaveBeenCalled()
     // Idempotent: a second call neither duplicates the mark nor fails.
-    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.ungroupSession(brandString<SessionId>('s1'))
     expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
 
     await result.fiber.dispose()
@@ -1656,9 +1656,9 @@ describe('manual session placement', () => {
 
   it('ungroups a manually placed session, dropping its placement', async () => {
     const { result, a, b } = await twoWorkspaces()
-    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
 
-    await result.registry.ungroupSession(SessionId('s1'))
+    await result.registry.ungroupSession(brandString<SessionId>('s1'))
 
     expect(result.registry.placements).toEqual({})
     expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
@@ -1668,15 +1668,15 @@ describe('manual session placement', () => {
 
   it('filing an ungrouped session under a workspace lifts the mark, native or not', async () => {
     const { result, a, b } = await twoWorkspaces()
-    await result.registry.ungroupSession(SessionId('s1'))
-    await result.registry.moveSession(SessionId('s1'), a.id)
+    await result.registry.ungroupSession(brandString<SessionId>('s1'))
+    await result.registry.moveSession(brandString<SessionId>('s1'), a.id)
 
     expect(result.registry.ungroupedSessionIds).toEqual([])
     expect(a.sessionIds).toContain('s1')
     expect(storedState(result.pool)).not.toHaveProperty('ungroupedSessionIds')
 
-    await result.registry.ungroupSession(SessionId('s1'))
-    await result.registry.moveSession(SessionId('s1'), b.id)
+    await result.registry.ungroupSession(brandString<SessionId>('s1'))
+    await result.registry.moveSession(brandString<SessionId>('s1'), b.id)
     expect(result.registry.ungroupedSessionIds).toEqual([])
     expect(result.registry.placements).toEqual({ s1: b.id })
     expect(b.sessionIds).toContain('s1')
@@ -1685,7 +1685,7 @@ describe('manual session placement', () => {
 
   it('rejects ungrouping an unknown session without writing', async () => {
     const { result } = await twoWorkspaces()
-    await expect(result.registry.ungroupSession(SessionId('ghost')))
+    await expect(result.registry.ungroupSession(brandString<SessionId>('ghost')))
       .rejects.toThrow(/cannot ungroup session 'ghost'/)
     expect(result.registry.ungroupedSessionIds).toEqual([])
   })
@@ -1697,13 +1697,13 @@ describe('manual session placement', () => {
       ['wa', record(dirA, ['s1'], now)],
     ], {
       initialized: true,
-      workspaceIds: [WorkspaceId('wa')],
-      ungroupedSessionIds: [SessionId('s1')],
+      workspaceIds: [brandString<WorkspaceId>('wa')],
+      ungroupedSessionIds: [brandString<SessionId>('s1')],
     })
 
     const result = await harness({ pool, sessions: [header('s1', dirA, 100)] })
 
-    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(result.registry.get(brandString<WorkspaceId>('wa'))!.sessionIds).toEqual([])
     expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
     expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
     expect(storedState(pool).ungroupedSessionIds).toEqual(['s1'])
@@ -1718,14 +1718,14 @@ describe('manual session placement', () => {
       ['wb', record(dirB, ['b1', 's1'], now)],
     ], {
       initialized: true,
-      workspaceIds: [WorkspaceId('wa'), WorkspaceId('wb')],
-      ungroupedSessionIds: [SessionId('s1')],
+      workspaceIds: [brandString<WorkspaceId>('wa'), brandString<WorkspaceId>('wb')],
+      ungroupedSessionIds: [brandString<SessionId>('s1')],
     })
 
     const result = await harness({ pool, sessions: [header('s1', dirA, 100), header('b1', dirB, 200)] })
 
-    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
-    expect(result.registry.get(WorkspaceId('wb'))!.sessionIds).toEqual(['b1'])
+    expect(result.registry.get(brandString<WorkspaceId>('wa'))!.sessionIds).toEqual([])
+    expect(result.registry.get(brandString<WorkspaceId>('wb'))!.sessionIds).toEqual(['b1'])
     expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
     expect(storedRecord(pool, 'wb').sessionIds).toEqual(['b1'])
     expect(result.registry.ungroupedSessionIds).toEqual(['s1'])
@@ -1736,7 +1736,7 @@ describe('manual session placement', () => {
     const pool = storedPool([], {
       initialized: true,
       workspaceIds: [],
-      ungroupedSessionIds: [SessionId('s1'), SessionId('gone')],
+      ungroupedSessionIds: [brandString<SessionId>('s1'), brandString<SessionId>('gone')],
     })
 
     const result = await harness({ pool, sessions: [header('s1', dir, 100)] })
@@ -1753,12 +1753,12 @@ describe('manual session placement', () => {
       ['wa', record(dir, ['s1'], now)],
     ], {
       initialized: true,
-      workspaceIds: [WorkspaceId('wa')],
+      workspaceIds: [brandString<WorkspaceId>('wa')],
     })
 
     const result = await harness({ pool, sessions: [header('s1', dir, 100)] })
 
-    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual(['s1'])
+    expect(result.registry.get(brandString<WorkspaceId>('wa'))!.sessionIds).toEqual(['s1'])
     expect(result.registry.ungroupedSessionIds).toEqual([])
     expect(storedState(pool)).not.toHaveProperty('ungroupedSessionIds')
     // Version stays 2, so a reader from before this field can still open the unit.
@@ -1770,18 +1770,18 @@ describe('manual session placement', () => {
     const dirB = await makeDir('crash-b')
     const now = new Date().toISOString()
     const pool = storedPool([
-      ['wa', { path: dirA, title: 'a', sessionIds: [SessionId('s1')], createdAt: now, updatedAt: now }],
-      ['wb', { path: dirB, title: 'b', sessionIds: [SessionId('b1')], createdAt: now, updatedAt: now }],
+      ['wa', { path: dirA, title: 'a', sessionIds: [brandString<SessionId>('s1')], createdAt: now, updatedAt: now }],
+      ['wb', { path: dirB, title: 'b', sessionIds: [brandString<SessionId>('b1')], createdAt: now, updatedAt: now }],
     ], {
       initialized: true,
-      workspaceIds: [WorkspaceId('wa'), WorkspaceId('wb')],
-      placements: { s1: WorkspaceId('wb') },
+      workspaceIds: [brandString<WorkspaceId>('wa'), brandString<WorkspaceId>('wb')],
+      placements: { s1: brandString<WorkspaceId>('wb') },
     })
 
     const result = await harness({ pool, sessions: [header('s1', dirA, 100), header('b1', dirB, 200)] })
 
-    expect(result.registry.get(WorkspaceId('wb'))!.sessionIds).toEqual(['b1', 's1'])
-    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual([])
+    expect(result.registry.get(brandString<WorkspaceId>('wb'))!.sessionIds).toEqual(['b1', 's1'])
+    expect(result.registry.get(brandString<WorkspaceId>('wa'))!.sessionIds).toEqual([])
     expect(storedRecord(pool, 'wa').sessionIds).toEqual([])
   })
 
@@ -1789,17 +1789,17 @@ describe('manual session placement', () => {
     const dirA = await makeDir('dangling-a')
     const now = new Date().toISOString()
     const pool = storedPool([
-      ['wa', { path: dirA, title: 'a', sessionIds: [SessionId('s1')], createdAt: now, updatedAt: now }],
+      ['wa', { path: dirA, title: 'a', sessionIds: [brandString<SessionId>('s1')], createdAt: now, updatedAt: now }],
     ], {
       initialized: true,
-      workspaceIds: [WorkspaceId('wa')],
-      placements: { s1: WorkspaceId('gone'), missing: WorkspaceId('wa') },
+      workspaceIds: [brandString<WorkspaceId>('wa')],
+      placements: { s1: brandString<WorkspaceId>('gone'), missing: brandString<WorkspaceId>('wa') },
     })
 
     const result = await harness({ pool, sessions: [header('s1', dirA, 100)] })
 
     expect(result.registry.placements).toEqual({})
-    expect(result.registry.get(WorkspaceId('wa'))!.sessionIds).toEqual(['s1'])
+    expect(result.registry.get(brandString<WorkspaceId>('wa'))!.sessionIds).toEqual(['s1'])
   })
 })
 

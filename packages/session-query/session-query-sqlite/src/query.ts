@@ -225,6 +225,35 @@ export function quoteFtsData(query: string): string {
 }
 
 /**
+ * Separate Han characters for the FTS5 unicode61 tokenizer.
+ * @param text - original searchable text.
+ * @returns text with each Han character separated from its neighbors.
+ */
+export function segmentHan(text: string): string {
+  return text.replace(/\p{Script=Han}/gu, ' $& ')
+}
+
+/** @param text - text to inspect. @returns whether it contains a Han character. */
+export function hasHan(text: string): boolean {
+  return /\p{Script=Han}/u.test(text)
+}
+
+/**
+ * Mark a literal Han query in the original document for snippet positioning.
+ * SQLite's built-in lower() folds ASCII characters only.
+ * @param text - original document text.
+ * @param query - literal query accepted by the index.
+ * @returns the original text with the matching range marked.
+ */
+export function markHanMatch(text: string, query: string): string {
+  const lowerAscii = (value: string): string => value.replace(/[A-Z]/g, letter => letter.toLowerCase())
+  const start = lowerAscii(text).indexOf(lowerAscii(query))
+  if (start < 0) return text
+  const end = start + query.length
+  return text.slice(0, start) + FTS_HIGHLIGHT_START + text.slice(start, end) + FTS_HIGHLIGHT_END + text.slice(end)
+}
+
+/**
  * Remove reserved marker collisions before text enters FTS5 or MATCH.
  * @param text - extracted document text or normalized caller query.
  * @returns text with reserved noncharacters mapped to replacement characters.

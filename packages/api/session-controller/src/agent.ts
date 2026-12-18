@@ -662,7 +662,11 @@ export class ApiSessionAgentController {
     return recorded === requested || (recorded !== undefined && recorded === await this.canonical(requested))
   }
 
-  private agentOptions(): AgentOptions {
+  /**
+   * Options used when creating or resuming an Agent for this Session.
+   * @returns live accessors for the effective default selection.
+   */
+  agentOptions(): AgentOptions {
     const read = (): AgentModelSelection => this.effectiveSelection()
     // A Session that records no selection or request follows this route, including a later catalog refresh.
     return {

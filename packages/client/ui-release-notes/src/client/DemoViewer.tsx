@@ -130,7 +130,7 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
     })
     return () => { current = false }
   }, [access, action, page])
-  const pending = useRef<AbortController>()
+  const pending = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => { pending.current?.abort() }, [])
   function move(next: number) {
     setAvailablePage(undefined)

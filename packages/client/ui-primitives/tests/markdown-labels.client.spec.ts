@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { markdownLabels } from '../src/index.ts'
+import { markdownLabels } from '../src/client/markdown/labels.ts'
 
 describe('markdownLabels', () => {
   it('maps caller locale keys to MarkdownText labels and defers named-image translation', () => {

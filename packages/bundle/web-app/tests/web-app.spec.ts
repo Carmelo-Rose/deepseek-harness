@@ -24,12 +24,13 @@ afterEach(() => {
 })
 
 /** Supply a distribution owned by this test without invoking a frontend build. */
-function stageDist(): void {
+function stageDist(): string {
   dist = mkdtempSync(join(tmpdir(), 'dsh-web-app-'))
   mkdirSync(join(dist, 'dist'))
   const index = join(dist, 'dist', 'index.html')
   writeFileSync(index, '<head></head><body>shell</body>')
   internals.resolveDistIndex = () => index
+  return index
 }
 
 /** Web carrier without a network listener; address formatting follows production. */
@@ -77,15 +78,13 @@ describe('web-app runtime glue', () => {
     writeFileSync(join(folder, 'clip.mp4'), 'abcdef')
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
-    const { server } = fakeHttpServer()
+    const server = fakeHttpServer()
     const resources: WebResource[] = []
     server.registerFallback = (fallback) => {
-      if (typeof fallback !== 'function') resources.push(fallback.resource)
+      if (typeof fallback !== 'function' && 'resource' in fallback) resources.push(fallback.resource)
       return () => {}
     }
     ctx.provide('webServer', server)
-    provideConnection(ctx)
-    provideLoader(ctx)
     apply(ctx, new Config({ releaseMediaDir, openBrowser: false, printUrl: false, surfaceContext: false }))
     await vi.waitFor(() => { expect(resources).toHaveLength(1) })
     const resource = resources[0]

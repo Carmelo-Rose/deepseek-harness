@@ -127,7 +127,7 @@
    the reservation (`scrollbar-gutter: stable` on the list) stays in force, so
    revealing the thumb never reflows a row. Rebinding contract and the two
    rendering paths it reaches: ui-theme's README.
-   The thumb stays drawn for 500ms after the pointer leaves, then fades out
+   The thumb stays drawn for the configured delay after the pointer leaves, then fades out
    linearly over 200ms; an eased or shorter fade of this pale thumb completes
    most of its change in a few frames and reads as a cut. Only the quiet state
    carries the transition, so a reveal is immediate and a pointer that returns
@@ -137,8 +137,8 @@
   --dsh-scrollbar-thumb: transparent;
   --dsh-scrollbar-thumb-hover: transparent;
   transition:
-    --dsh-scrollbar-thumb 200ms linear 500ms,
-    --dsh-scrollbar-thumb-hover 200ms linear 500ms;
+    --dsh-scrollbar-thumb 200ms linear var(--sidebar-scrollbar-linger, 500ms),
+    --dsh-scrollbar-thumb-hover 200ms linear var(--sidebar-scrollbar-linger, 500ms);
 }
 
 /* The width follows the frame's track easing, which its owner props report. */

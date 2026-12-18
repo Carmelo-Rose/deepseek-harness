@@ -124,6 +124,12 @@ export interface UiWorkspace {
    */
   unarchiveSession(sessionId: SessionId): Promise<void>
   /**
+   * Archive every Session in a Workspace and clear the current selection when it is among them.
+   * @param workspaceId - Workspace whose Sessions are archived.
+   * @returns the Sessions archived by the Host.
+   */
+  archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]>
+  /**
    * Pin a Session on the Host, then lead it in its accounts' saved orders
    * (its Workspace group or Ungrouped, and the flat list). The order write
    * reads the memberships current at completion, so reorders that landed
@@ -192,6 +198,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     readonly agentPreset: string | undefined
     readonly attempt: Promise<SessionId>
   }>()
+  private readonly recentViews: RecentSessionViews
   private readonly lifetime = new AbortController()
   private readonly selection = createSnapshotStore<MainSelection>(
     {}, { persist: { name: 'dsh.sessions.current' } },
@@ -649,6 +656,15 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.view.pinSessionOrder(
       sessionId,
       pinOrderAccounts(items, sessionId),
+      pinOrderSource(items, this.sessions.list.getSnapshot(), { pinnedSessionIds, archivedSessionIds }),
+    )
+  }
+
+  /** Keep a fork beside its source in each manually ordered account. */
+  private placeFork(childId: SessionId, sourceId: SessionId): void {
+    const { items, pinnedSessionIds, archivedSessionIds } = this.workspaces.list.getSnapshot()
+    this.view.placeForkOrder(
+      childId, sourceId, pinOrderAccounts(items, sourceId),
       pinOrderSource(items, this.sessions.list.getSnapshot(), { pinnedSessionIds, archivedSessionIds }),
     )
   }

@@ -1,10 +1,10 @@
 import { fixtureLive, fixturePrepared, fixtureRestored, fixtureSession } from './fixtures.ts'
-import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import {
-  type SessionId,
+  SessionId,
   SessionLogOffset,
   SessionSeq,
 } from '@deepseek-ai/dsh-session'
@@ -35,12 +35,12 @@ describe('Session store membership', () => {
   it('drains session work before its creating fiber detaches it', async () => {
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
-    let session: Session | undefined
+    const created: { session?: SessionInterface } = {}
     const fiber = await ctx.plugin({
       inject: ['sessions'],
-      apply(scope) {
-        session = scope.sessions.create(SessionId('session-work'))
-        const live = session
+      async apply(scope) {
+        const live = await createLiveSession(scope, { id: SessionId('session-work') })
+        created.session = live
         live.registerDisposalTask(async () => {
           entered.resolve(undefined)
           await release.promise
@@ -48,8 +48,8 @@ describe('Session store membership', () => {
         })
       },
     })
-    if (session === undefined) throw new Error('session was not created')
-    const activeSession = session
+    const activeSession = created.session
+    if (activeSession === undefined) throw new Error('session was not created')
     const closing = fiber.dispose()
     try {
       await entered.promise
@@ -66,7 +66,7 @@ describe('Session store membership', () => {
   })
 
   it('waits for every disposal task and reports failures', async () => {
-    const session = ctx.sessions.create(SessionId('session-work-failure'))
+    const session = await fixtureSession(ctx, SessionId('session-work-failure'))
     const gate = Promise.withResolvers<undefined>()
     const failure = new Error('task failed')
     let finished = false

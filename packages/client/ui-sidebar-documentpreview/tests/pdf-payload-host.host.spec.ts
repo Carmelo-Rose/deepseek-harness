@@ -10,7 +10,7 @@ import { IncomingMessage, ServerResponse } from 'node:http'
 import type { OutgoingHttpHeader, OutgoingHttpHeaders } from 'node:http'
 import { Socket } from 'node:net'
 import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import { Config } from '../src/config.ts'
+import { Config } from '../src/index.ts'
 import { PDF_PAYLOAD_PATH } from '../src/pdf-payload-path.ts'
 import { apply, inject, name } from '../src/index.ts'
 

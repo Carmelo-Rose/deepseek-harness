@@ -93,7 +93,7 @@ it('updates directory launch actions with business access while retaining path, 
   expect(workspace.source.getSnapshot()).toEqual([])
   expect(directory.source.getSnapshot().map(item => item.id)).toEqual(['open-in-app.directory/copyPath'])
   expect(h.directoryFetch).not.toHaveBeenCalled()
-  expect(h.remote.session.canOpenWorkspacePath).not.toHaveBeenCalled()
+  expect(h.remote.desktopFiles.canOpen).not.toHaveBeenCalled()
 
   h.developerAccess.set(true)
   await vi.waitFor(() => {
@@ -107,7 +107,7 @@ it('updates directory launch actions with business access while retaining path, 
   })
   workspace.select('open-in-app.workspace/reveal')
   directory.select('open-in-app.directory/reveal')
-  expect(h.remote.session.openWorkspacePath).not.toHaveBeenCalled()
+  expect(h.remote.desktopFiles.open).not.toHaveBeenCalled()
   expect(h.directoryFetch).toHaveBeenCalledTimes(1)
 
   await h.choose({ kind: 'directory', value: { sessionId, path: 'src' } }, 'open-in-app.directory/copyPath')
@@ -116,8 +116,8 @@ it('updates directory launch actions with business access while retaining path, 
   await h.choose({ kind: 'image', value: { sessionId, path: 'file.svg', url: 'https://example.com/file.svg' } }, 'open-in-app.image/reveal')
   await h.choose({ kind: 'url', value: { sessionId, url: 'https://example.com/page' } }, 'open-in-app.url/copy')
   expect(h.writeText).toHaveBeenLastCalledWith('https://example.com/page')
-  expect(h.remote.session.openWorkspacePath).toHaveBeenCalledWith({ path: '/workspace/file.svg', application: 'preview' })
-  expect(h.remote.session.openWorkspacePath).toHaveBeenCalledWith({ path: '/workspace/file.svg', action: 'reveal' })
+  expect(h.remote.desktopFiles.open).toHaveBeenCalledWith({ path: '/workspace/file.svg', application: 'preview' })
+  expect(h.remote.desktopFiles.open).toHaveBeenCalledWith({ path: '/workspace/file.svg', action: 'reveal' })
 })
 
 it('withdraws directory actions when business access changes before availability settles', async () => {
@@ -125,11 +125,11 @@ it('withdraws directory actions when business access changes before availability
   let finishDirectory!: (response: Response) => void
   h.directoryFetch.mockImplementationOnce(() => new Promise((resolve) => { finishDirectory = resolve }))
   let finishDesktop!: (result: { ok: true; value: boolean }) => void
-  h.remote.session.canOpenWorkspacePath.mockImplementationOnce(() => new Promise((resolve) => { finishDesktop = resolve }))
+  h.remote.desktopFiles.canOpen.mockImplementationOnce(() => new Promise((resolve) => { finishDesktop = resolve }))
   const workspace = h.registry.resolve({ kind: 'workspace', value: { workspaceId: 'workspace' as never, path: '/workspace', displayTitle: 'Workspace' } })
   const directory = h.registry.resolve({ kind: 'directory', value: { sessionId, path: 'src' } })
   expect(h.directoryFetch).toHaveBeenCalledOnce()
-  expect(h.remote.session.canOpenWorkspacePath).toHaveBeenCalledOnce()
+  expect(h.remote.desktopFiles.canOpen).toHaveBeenCalledOnce()
   h.developerAccess.set(false)
   finishDirectory(new Response(JSON.stringify({ apps: ['finder'] })))
   finishDesktop({ ok: true, value: true })
@@ -138,7 +138,7 @@ it('withdraws directory actions when business access changes before availability
   expect(directory.source.getSnapshot().map(item => item.id)).toEqual(['open-in-app.directory/copyPath'])
   workspace.select('open-in-app.workspace/reveal')
   directory.select('open-in-app.directory/reveal')
-  expect(h.remote.session.openWorkspacePath).not.toHaveBeenCalled()
+  expect(h.remote.desktopFiles.open).not.toHaveBeenCalled()
   expect(h.directoryFetch).toHaveBeenCalledOnce()
 })
 
@@ -486,10 +486,10 @@ it('offers only folder reveal and path copy, retaining the captured directory', 
   const menu = await h.resolve(target)
   expect(menu.source.getSnapshot().map(item => item.id)).toEqual(['open-in-app.directory/reveal', 'open-in-app.directory/copyPath'])
   expect(h.remote.workspaceFiles.stat).not.toHaveBeenCalled()
-  h.sessions.set({ byId: { [sessionId]: { cwd: '/changed' } }, projectionsBySession: {} })
+  h.sessions.set({ byId: { [sessionId]: { cwd: '/changed' } } })
   menu.select('open-in-app.directory/reveal')
   await vi.waitFor(() => { expect(h.remote.desktopFiles.open).toHaveBeenCalledWith({ path: '/workspace/src', action: 'reveal' }) })
-  h.sessions.set({ byId: { [sessionId]: { cwd: '/workspace' } }, projectionsBySession: {} })
+  h.sessions.set({ byId: { [sessionId]: { cwd: '/workspace' } } })
   await h.choose(target, 'open-in-app.directory/copyPath')
   expect(h.writeText).toHaveBeenLastCalledWith('/workspace/src')
   h.paths.desktop.set(false)

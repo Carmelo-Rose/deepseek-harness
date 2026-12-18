@@ -41,7 +41,7 @@ it('adds the fixed logo to one, several, and more than six images', async () => 
     let completed = 0
     for (const count of [1, 2, 10]) {
       const files = Array.from({ length: count }, (_, index) => ({
-        name: `source-${String(index + 1)}.png`, mimeType: 'image/png', buffer: [square, wide, tall][index % 3],
+        name: `source-${String(index + 1)}.png`, mimeType: 'image/png', buffer: [square, wide, tall][index % 3]!,
       }))
       await input.setInputFiles(files)
       await expect.poll(() => page.getByText(`已选 ${String(count)} 张，将处理 ${String(count)} 张`, { exact: true }).count()).toBe(1)
@@ -51,7 +51,7 @@ it('adds the fixed logo to one, several, and more than six images', async () => 
       for (let index = 0; index < count; index += 1) {
         const preview = await tiles.nth(completed + index).locator('[data-image2-open="thumbnail"]').boundingBox()
         expect(preview).not.toBeNull()
-        const ratio = [1, 2, 1 / 3][index % 3]
+        const ratio = [1, 2, 1 / 3][index % 3]!
         expect(Math.abs(preview!.width / preview!.height - ratio)).toBeLessThan(0.02)
       }
       if (count === 1) {
@@ -95,7 +95,7 @@ it('adds the fixed logo to one, several, and more than six images', async () => 
         for (let row = 0; row < info.height; row += 1) {
           for (let col = 0; col < info.width; col += 1) {
             const at = (row * info.width + col) * info.channels
-            if (data[at] > 180 && data[at + 1] < 100 && data[at + 2] < 100) {
+            if (data[at]! > 180 && data[at + 1]! < 100 && data[at + 2]! < 100) {
               minX = Math.min(minX, col)
               minY = Math.min(minY, row)
               maxX = Math.max(maxX, col)

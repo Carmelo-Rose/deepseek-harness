@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -73,7 +73,7 @@ const chipSeats: Omit<DewuSourcingChipProps, 'inputActions' | 'useInput' | 'useT
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
-  useContextMenu: contextMenuHook(),
+  ...responsiveHooks(), ...themeHooks(), useContextMenu: contextMenuHook(),
   t,
 }
 

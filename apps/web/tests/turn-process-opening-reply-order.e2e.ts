@@ -1,9 +1,12 @@
 /** DOM order of the Turn control and the group holding its coalesced opening reply. */
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
+import { Context } from '@deepseek-ai/cordis'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { ToolCallId, createAssistantMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-user-questions/types'
 import { launchWebScaffold, seedSession, watchConsole, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
@@ -30,7 +33,7 @@ const FLOW_ROWS = [
  * anchors on. The control therefore sorts after the opening reply, which is the exact
  * input `conversation-nodes/README.md#process-grouping` orders as control, then group.
  */
-function orderFixture(): string {
+async function orderFixture(): Promise<string> {
   const reply = createUserMessage({
     content: [{
       type: 'text',
@@ -42,42 +45,46 @@ function orderFixture(): string {
     source: { kind: 'user-question-reply', callId: REPLY_CALL_ID, outcome: 'answered' },
   })
   const argumentsJson = JSON.stringify({ command: 'pwd', description: 'Print the workspace' })
-  const session = Session.create(SessionId('turn-process-opening-reply-order'))
-  session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [reply] })
-  session.append('turn/start', { turn: 1 })
-  session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
-  session.append('step/start', { turn: 1, step: 1 })
-  session.append('user/message', reply, { surfaceOp: 'append' })
-  session.append('assistant/message', {
-    stream: [], turn: 1, step: 1,
-    message: createAssistantMessage({
-      content: [{ type: 'tool-call', id: TOOL_CALL_ID, name: 'bash', arguments: argumentsJson }],
-      source: { provider: 'fixture', model: 'fixture' },
-    }),
-  }, { surfaceOp: 'append' })
-  const call = session.append('tool/call', {
-    turn: 1, step: 1, callId: TOOL_CALL_ID, name: 'bash', arguments: argumentsJson,
-  })
-  session.append('tool/result', {
-    turn: 1, step: 1,
-    message: createToolResultMessage({
-      callId: TOOL_CALL_ID, content: [{ type: 'text', text: '/tmp/workspace' }], isError: false,
-    }),
-  }, { surfaceOp: 'append', sourceEventSeqs: [call.seq] })
-  session.append('step/end', { turn: 1, step: 1 })
-  session.append('step/start', { turn: 1, step: 2 })
-  session.append('assistant/message', {
-    stream: [], turn: 1, step: 2,
-    message: createAssistantMessage({
-      content: [{ type: 'text', text: 'ORDER_DONE' }], source: { provider: 'fixture', model: 'fixture' },
-    }),
-  }, { surfaceOp: 'append' })
-  session.append('step/end', { turn: 1, step: 2 })
-  session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-  return [
-    JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: '{{sessionId}}', createdAt: 0, cwd: '{{cwd}}', isSeeded: false, delegationDepth: 0 }),
-    ...session.snapshotEvents().map(event => JSON.stringify(event)), '',
-  ].join('\n')
+  const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
+  try {
+    const session = await createUnpublishedSession(ctx, { id: brandString<SessionId>('turn-process-opening-reply-order') })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [reply] })
+    session.append('turn/start', { turn: 1 })
+    session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('user/message', reply, { surfaceOp: 'append' })
+    session.append('assistant/message', {
+      stream: [], turn: 1, step: 1,
+      message: createAssistantMessage({
+        content: [{ type: 'tool-call', id: TOOL_CALL_ID, name: 'bash', arguments: argumentsJson }],
+        source: { provider: 'fixture', model: 'fixture' },
+      }),
+    }, { surfaceOp: 'append' })
+    const call = session.append('tool/call', {
+      turn: 1, step: 1, callId: TOOL_CALL_ID, name: 'bash', arguments: argumentsJson,
+    })
+    session.append('tool/result', {
+      turn: 1, step: 1,
+      message: createToolResultMessage({
+        callId: TOOL_CALL_ID, content: [{ type: 'text', text: '/tmp/workspace' }], isError: false,
+      }),
+    }, { surfaceOp: 'append', sourceEventSeqs: [call.seq] })
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('step/start', { turn: 1, step: 2 })
+    session.append('assistant/message', {
+      stream: [], turn: 1, step: 2,
+      message: createAssistantMessage({
+        content: [{ type: 'text', text: 'ORDER_DONE' }], source: { provider: 'fixture', model: 'fixture' },
+      }),
+    }, { surfaceOp: 'append' })
+    session.append('step/end', { turn: 1, step: 2 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    return [
+      JSON.stringify({ type: 'session', version: SESSION_FORMAT_VERSION, id: '{{sessionId}}', createdAt: 0, cwd: '{{cwd}}', isSeeded: false, delegationDepth: 0 }),
+      ...session.snapshotEvents().map(event => JSON.stringify(event)), '',
+    ].join('\n')
+  } finally { await ctx.fiber.dispose() }
 }
 
 describe('web e2e: Turn control before its opening-reply group', () => {
@@ -88,7 +95,7 @@ describe('web e2e: Turn control before its opening-reply group', () => {
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
-    await seedSession(scaffold, orderFixture(), 'turn-process-opening-reply-order')
+    await seedSession(scaffold, await orderFixture(), 'turn-process-opening-reply-order')
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
     tripwire = watchConsole(page)

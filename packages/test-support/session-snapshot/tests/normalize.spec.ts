@@ -1133,10 +1133,10 @@ describe('tokenizeSessionFixtureCwd', () => {
       }] } }),
       '',
     ].join('\n')
-    const output = tokenizeSessionFixtureCwd(raw, workspace)
+    const output = tokenizeSessionFixtureCwd(raw, { sessionIds: [], cwd: workspace })
     expect(output).toContain('"cwd":"{{cwd}}/recipient"')
     expect(output).toContain('Recipient directory: {{cwd}}/recipient; sender directory: {{cwd}}')
-    expect(tokenizeSessionFixtureCwd(output, '{{cwd}}')).toBe(output)
+    expect(tokenizeSessionFixtureCwd(output, { sessionIds: [], cwd: '{{cwd}}' })).toBe(output)
   })
 
   it('rejects a log without a session cwd', () => {

@@ -643,7 +643,7 @@ describe('ModelSelect reasoning effort', () => {
 
   it.each([null, false] as const)('hides model selection until the Host confirms it is available (%s)', (selectionEnabled) => {
     const load = vi.fn()
-    render(<ModelSelect renderSlot={renderLabel}
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel}
       locked={false}
       available
       directory={createSnapshotStore(state({ selectionEnabled }))}

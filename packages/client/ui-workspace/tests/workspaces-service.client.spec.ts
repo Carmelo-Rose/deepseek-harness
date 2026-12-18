@@ -11,7 +11,7 @@ import type {
   IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ClientRemote, DirectoryListing } from '@deepseek-ai/dsh-api-remotes/client'
-import { RemoteError, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
+import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { LayoutController } from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -2038,6 +2038,7 @@ describe('UiWorkspaceService', () => {
       sessions,
       view.actions,
       vi.fn(),
+      createSnapshotStore<number | undefined>(undefined),
     )
     ctx.provide('remote.directoryPicker', directoryPicker.remote as never)
 
@@ -2056,6 +2057,7 @@ describe('UiWorkspaceService', () => {
       sessions,
       view.actions,
       vi.fn(),
+      createSnapshotStore<number | undefined>(undefined),
     )
 
     await expect(uiWorkspace.pickDirectory())

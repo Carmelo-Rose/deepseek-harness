@@ -1,4 +1,4 @@
-/** Persona prefix and suffix read from volatile configuration at each assembly. */
+/** Persona and answer-style configuration read at each assembly. */
 
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -8,7 +8,11 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 
-async function boot(config: { personaPrefix?: string; personaSuffix?: string }) {
+async function boot(config: {
+  personaPrefix?: string
+  personaSuffix?: string
+  interactionPreference?: 'default' | 'concise' | 'minimal'
+}) {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(MemorySessionDataService)
@@ -54,5 +58,31 @@ it('sends a changed persona to a Session as a replacement of that section and no
   }])
 
   await live.update({ personaPrefix: 'Second persona.' })
+  expect(await admit()).toEqual([])
+})
+
+it('withdraws progress and restores it when a Session changes answer style', async () => {
+  const { ctx, live } = await boot({ interactionPreference: 'default' })
+  ctx.systemPrompt.section({ name: 'behavior:progress-updates', order: 100, text: 'Report each checkpoint.' })
+  const session = await createUnpublishedSession(ctx, { id: SessionId('answer-style') })
+  session.append('turn/start', { turn: 1 })
+  session.append('step/start', { turn: 1, step: 1 })
+  const admit = async (): Promise<string[]> => {
+    const updates = (await ctx.systemPrompt.assemble({ session })).systemUpdates(false)
+    for (const { message, intent } of updates) session.append('system/message', { turn: 1, step: 1, message }, intent)
+    return updates.flatMap(({ message }) => message.content.flatMap(block => block.type === 'text' ? [block.text] : []))
+  }
+
+  expect(await admit()).toContain('Report each checkpoint.')
+  await live.update({ interactionPreference: 'minimal' })
+  const minimal = await admit()
+  expect(minimal).toContain('The earlier instructions from behavior:progress-updates no longer apply.')
+  expect(minimal.some(text => text.includes('By default, give the direct conclusion in one sentence'))).toBe(true)
+  expect(await admit()).toEqual([])
+
+  await live.update({ interactionPreference: 'default' })
+  const standard = await admit()
+  expect(standard).toContain('Report each checkpoint.')
+  expect(standard).toContain('The earlier instructions from harness:interaction-preference no longer apply.')
   expect(await admit()).toEqual([])
 })

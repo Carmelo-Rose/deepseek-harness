@@ -19,7 +19,7 @@ import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
 } from '../src/agent.ts'
-import { attachStoredSession, installSessionReadTestServices, mountTestPersistence, storeSession } from './test-remote.ts'
+import { attachStoredSession, installSessionReadTestServices, mountTestPersistence, storeSession, testBlankOf } from './test-remote.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const roots: Context[] = []

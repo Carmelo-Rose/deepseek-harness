@@ -63,7 +63,7 @@ function RoleSizeRow({ shares, role, expander, setFontSize }: {
  * @param props - composed slot props.
  * @returns the text size row and, when expanded, the font rows.
  */
-export function FontSettingsGroup({ setFontFamily, setFontSize, ...shared }: FontSettingsGroupProps) {
+export function FontSettingsGroup({ setFontFamily, setFontSize, memberView, ...shared }: FontSettingsGroupProps) {
   const [open, setOpen] = useState(false)
   const regionId = useId()
   const family = (role: FontRole) => (
@@ -74,8 +74,8 @@ export function FontSettingsGroup({ setFontFamily, setFontSize, ...shared }: Fon
   )
   return (
     <div className={css.group}>
-      {size('text', { open, controls: regionId, onToggle: () => { setOpen(value => !value) } })}
-      {open && (
+      {size('text', memberView ? undefined : { open, controls: regionId, onToggle: () => { setOpen(value => !value) } })}
+      {!memberView && open && (
         <div id={regionId}>
           {family('text')}
           {family('code')}

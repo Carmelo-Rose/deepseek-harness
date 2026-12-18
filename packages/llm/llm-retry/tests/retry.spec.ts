@@ -391,7 +391,7 @@ describe('provider-routed retry policy', () => {
       maxElapsedMs: 1_000,
       backoff: { initialDelayMs: 600, maxDelayMs: 600 },
     }) }))
-    const agent = await context.agentLoop.create(SessionId('retry-elapsed-budget'), { provider: 'mock', model: 'mock' })
+    const agent = await context.agentLoop.create(brandString<SessionId>('retry-elapsed-budget'), { provider: 'mock', model: 'mock' })
     const scheduled = waitForRetry(context, agent, 1)
     const idle = waitForIdle(context, agent)
 
@@ -415,7 +415,7 @@ describe('provider-routed retry policy', () => {
       maxElapsedMs: 100,
       backoff: { initialDelayMs: 500, maxDelayMs: 500 },
     }) }))
-    const agent = await context.agentLoop.create(SessionId('retry-elapsed-no-fit'), { provider: 'mock', model: 'mock' })
+    const agent = await context.agentLoop.create(brandString<SessionId>('retry-elapsed-no-fit'), { provider: 'mock', model: 'mock' })
     const idle = waitForIdle(context, agent)
 
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))

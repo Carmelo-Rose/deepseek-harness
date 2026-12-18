@@ -23,7 +23,8 @@
     "scripts",
     "document-title.ts",
     "preview-boot-phase.ts",
-    "tests/**/*.client.*"
+    "tests/**/*.client.*",
+    "tests/release-notes-latest-id.ts"
   ],
   "references": [
     { "path": "../../packages/experimental/auto-review" },

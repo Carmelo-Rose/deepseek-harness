@@ -71,7 +71,7 @@ async function mounted(plugin: boolean, notes: readonly ReleaseNote[] = [], lang
   runtime.slots.installLocale(locale)
   await runtime.declare({
     'shell.overlay': { kind: 'list', scope: 'root' },
-    'settings.general.item': { kind: 'list', scope: 'root' },
+    'settings.general.group.updates.item': { kind: 'list', scope: 'root' },
   })
   if (plugin) {
     await runtime.mount({ inject: [...inject], apply })
@@ -90,11 +90,11 @@ async function mounted(plugin: boolean, notes: readonly ReleaseNote[] = [], lang
       name: 'shell.overlay', id: 'release-notes', locale: 'release-notes', store, inject: injected,
     }, ReleaseNotesOverlay)
     runtime.slots.register({
-      name: 'settings.general.item', id: 'release-notes', order: 101, locale: 'release-notes', store, inject: injected,
+      name: 'settings.general.group.updates.item', id: 'release-notes', order: 102, locale: 'release-notes', store, inject: injected,
     }, ReleaseNotesRow)
   }
   runtime.renderSlot('shell.overlay', {})
-  runtime.renderSlot('settings.general.item', {})
+  runtime.renderSlot('settings.general.group.updates.item', {})
   return { runtime, locale }
 }
 
@@ -437,5 +437,5 @@ it('removes both registrations when the plugin stops', async () => {
   await runtime.dispose()
   runtimes.length = 0
   expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
-  expect(runtime.slots.entries('settings.general.item')).toHaveLength(0)
+  expect(runtime.slots.entries('settings.general.group.updates.item')).toHaveLength(0)
 })

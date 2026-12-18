@@ -63,6 +63,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-entitlement-policy': [
     'entitlementMeteringDomainSpec', 'entitlementMeteringStateSchema', 'entitlementOperationId',
     'entitlementUsageDomainSpec', 'entitlementUsageKey', 'entitlementUsageRowSchema',
+  ],
   '@deepseek-ai/dsh-cua-macos': ['GUIDANCE'],
   '@deepseek-ai/dsh-exec-host': [
     'EXEC_HOST_DAEMON_UPGRADE_REQUIRED', 'SANDBOX_DENIED', 'SANDBOX_UNAVAILABLE',

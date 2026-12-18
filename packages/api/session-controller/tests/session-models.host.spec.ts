@@ -29,6 +29,7 @@ import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { createSessionTestRemote } from './test-remote.ts'
+import { buildModelCatalog } from '../src/catalog.ts'
 
 function request<P>(payload: P): P {
   return payload
@@ -488,16 +489,18 @@ describe('Web session model selection', () => {
     ctx.agents.setFactory({
       async createAgent(ownerCtx, options) {
         const cwd = options.meta?.cwd
-        const session = ctx.sessions.create(options.sessionId, cwd === undefined ? {} : { meta: { cwd } })
+        const session = await createLiveSession(ownerCtx, { id: options.sessionId, ...(cwd === undefined ? {} : { meta: { cwd } }) })
         const agentOptions = options.agentOptions ?? {}
         const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
         const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
         const agent: Agent = { ...template, id: session.id, session, ctx: ownerCtx, options: agentOptions, model }
-        await options.setup?.(ownerCtx, agent)
-        await ctx.agents.register(agent)
-        return { agent, dispose: () => Promise.resolve() }
+        const commit = await options.setup?.(ownerCtx, agent)
+        commit?.commit()
+        const unregister = await registerTestAgent(ownerCtx, agent)
+        return { agent, dispose: async () => { await unregister() } }
       },
       resume: () => Promise.reject(new Error('unexpected resume')),
+      createFromData: () => Promise.reject(new Error('unexpected createFromData')),
     })
     const created = expectValue(await remote.create({ cwd: '/tmp' }))
     expectValue(await remote.modelCatalog())

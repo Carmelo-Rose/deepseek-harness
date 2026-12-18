@@ -37,18 +37,48 @@ function contributed(assembly: PromptAssembly): PromptAssembly['sections'] {
 }
 
 describe('SystemPrompt', () => {
-  it('appends the selected concise preference after a complete prompt', async () => {
+  it.each([
+    ['concise', 'Answer concisely.'],
+    ['minimal', 'By default, give the direct conclusion in one sentence with only essential numbers.'],
+  ] as const)('appends the selected %s preference after a complete prompt', async (style, instruction) => {
     const ctx = new Context()
     try {
       await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry)
-      await ctx.plugin(SystemPrompt, { interactionPreference: 'concise' })
+      await ctx.plugin(SystemPrompt, { interactionPreference: style })
       ctx.systemPrompt.section({ name: 'complete', order: 10, text: 'Only this.', complete: true })
       const assembly = await ctx.systemPrompt.assemble()
       expect(assembly.sections.map(section => section.name)).toEqual(['complete', 'harness:interaction-preference'])
-      expect(renderPrompt(assembly)).toContain('Only this.\n\nAnswer concisely.')
+      expect(renderPrompt(assembly)).toContain(`Only this.\n\n${instruction}`)
     } finally {
       await ctx.fiber.dispose()
+    }
+  })
+
+  it('withdraws progress narration after the waterfall in minimal mode only', async () => {
+    for (const style of ['default', 'concise', 'minimal'] as const) {
+      const ctx = new Context()
+      try {
+        await ctx.plugin(PersistedSessionDataService)
+        await ctx.plugin(SessionProjectionRegistry)
+        await ctx.plugin(SystemPrompt, { interactionPreference: style })
+        ctx.systemPrompt.section({ name: 'behavior:progress-updates', order: 100, text: 'Report each checkpoint.' })
+        ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+          const result = await next()
+          return { ...result, sections: result.sections.map(section =>
+            section.name === 'behavior:progress-updates' ? { ...section, text: 'Report every step.' } : section) }
+        })
+        const assembly = await ctx.systemPrompt.assemble()
+        expect(assembly.sections.find(section => section.name === 'behavior:progress-updates')?.text)
+          .toBe(style === 'minimal' ? '' : 'Report every step.')
+        if (style === 'minimal') {
+          expect(renderPrompt(assembly)).toContain('Do not narrate progress, use tables, restate the request')
+          expect(renderPrompt(assembly)).toContain('Follow explicit requests')
+          expect(renderPrompt(assembly)).toContain('necessary safety information')
+        }
+      } finally {
+        await ctx.fiber.dispose()
+      }
     }
   })
 

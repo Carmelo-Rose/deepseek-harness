@@ -7,10 +7,12 @@
   },
   "files": [
     "src/index.ts",
-    "src/config.ts",
+    "src/defaults.ts",
+    "src/types.ts",
     "src/pdf-payload-path.ts"
   ],
   "references": [
+    { "path": "../../host/webserver/tsconfig.host.json" },
     {
       "path": "../../../vendor/cordis"
     },

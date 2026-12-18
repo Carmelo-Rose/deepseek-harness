@@ -24,7 +24,7 @@ export interface ProductOriginalGallery {
  * @param margin - Vertical distance in pixels to start loading before a tile scrolls into view.
  * @returns Registers a tile until it unmounts, reporting entry and exit.
  */
-export function useProductOriginalVisibility(root: RefObject<HTMLDivElement>, enabled: boolean, margin = 96): WatchOriginal {
+export function useProductOriginalVisibility(root: RefObject<HTMLDivElement | null>, enabled: boolean, margin = 96): WatchOriginal {
   const observerRef = useRef<IntersectionObserver | null>(null)
   const listeners = useRef(new Map<Element, (near: boolean) => void>())
 

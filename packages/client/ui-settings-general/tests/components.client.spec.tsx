@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -121,13 +119,13 @@ it('shows only the supported interaction preferences and keeps the accepted choi
   const setPreference = vi.fn().mockRejectedValue(new Error('write failed'))
   render(<InteractionPreferenceRow {...kit} t={t} usePreference={bindSnapshotSelector(form)} setPreference={setPreference} />)
   const trigger = screen.getByRole('button', { name: 'Answer style' })
-  expect(trigger.textContent).toBe('Default')
+  expect(trigger.textContent).toBe('Standard')
   fireEvent.click(trigger)
-  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Default', 'Concise'])
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Concise' }))
-  expect(setPreference).toHaveBeenCalledWith('concise')
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Minimal', 'Concise', 'Standard'])
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Minimal' }))
+  expect(setPreference).toHaveBeenCalledWith('minimal')
   await waitFor(() => { expect(screen.getByText(en['interactionPreference.error'])).toBeTruthy() })
-  expect(trigger.textContent).toBe('Default')
+  expect(trigger.textContent).toBe('Standard')
 })
 
 describe('chrome content', () => {
@@ -152,6 +150,24 @@ describe('chrome content', () => {
 })
 
 describe('General group bodies', () => {
+  it('renders only the member controls, in their intended groups', () => {
+    const renderSlot = vi.fn(() => null)
+    render(<>
+      <GeneralGroup {...kit} memberView renderSlot={renderSlot} />
+      <InteractionGroup {...kit} memberView renderSlot={renderSlot} />
+      <DataGroup {...kit} memberView renderSlot={renderSlot} />
+      <UpdatesGroup {...kit} memberView renderSlot={renderSlot} />
+    </>)
+    expect(renderSlot.mock.calls).toEqual([
+      ['settings.general.item', {}, { only: 'appearance' }],
+      ['settings.general.item', { memberView: true }, { only: 'font-size' }],
+      ['settings.general.group.interaction.item', {}, { only: 'shortcuts' }],
+      ['settings.general.group.data.item', { memberView: true }, { only: 'deepseek-chat-import' }],
+      ['settings.general.group.updates.item', {}, { only: 'current-version' }],
+      ['settings.general.group.updates.item', {}, { only: 'release-notes' }],
+    ])
+  })
+
   it.each([
     [GeneralGroup, 'settings.general.item'],
     [DisplayGroup, 'settings.general.group.display.item'],
@@ -168,24 +184,32 @@ describe('General group bodies', () => {
 })
 
 describe('GeneralSection', () => {
-  function mount(groups: readonly { id: string; label: string }[]) {
+  function mount(groups: readonly { id: string; label: string }[], member = false) {
     const source = createSnapshotStore(groups)
     const renderSlot = vi.fn(
       ((key: string, _owner: object, options?: { only?: string }) => <div data-testid={`slot-${key}-${options?.only}`} />) as GeneralSectionComponentProps['renderSlot'],
     )
     const props: GeneralSectionComponentProps = {
-      ...kit, t, renderSlot, close: vi.fn(), useGroups: bindSnapshotSelector(source),
+      ...kit, t, renderSlot, close: vi.fn(), useMemberView: bindSnapshotSelector(createSnapshotStore(member)), useGroups: bindSnapshotSelector(source),
     }
     const view = render(<GeneralSection {...props} />)
     return { view, renderSlot, source }
   }
 
-  it('renders the item slot as the section body', () => {
-    const { renderSlot } = mount()
+  it('limits gateway members to the four approved groups even when another plugin adds a group', () => {
+    const ids = ['general', 'display', 'interaction', 'notifications', 'data', 'updates', 'extra']
+    const { renderSlot } = mount(ids.map(id => ({ id, label: id })), true)
+    expect(renderSlot).toHaveBeenCalledTimes(4)
+    for (const id of ['general', 'interaction', 'data', 'updates']) {
+      expect(renderSlot).toHaveBeenCalledWith('settings.general.group', { memberView: true }, { only: id })
+    }
+  })
+
+  it('renders the registered group as the section body', () => {
+    const { renderSlot } = mount([{ id: 'general', label: 'Preferences' }])
     expect(renderSlot).toHaveBeenCalledTimes(1)
-    expect(renderSlot.mock.calls[0]?.[0]).toBe('settings.general.item')
-    expect(typeof renderSlot.mock.calls[0]?.[1]?.closeSettings).toBe('function')
-    expect(screen.getByTestId('slot-settings.general.item')).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('settings.general.group', {}, { only: 'general' })
+    expect(screen.getByTestId('slot-settings.general.group-general')).toBeTruthy()
   })
 })
 

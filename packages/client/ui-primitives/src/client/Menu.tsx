@@ -138,12 +138,12 @@ function MenuEntryRow({ entry, reserveIcon, selected, selection, submenu, onSele
   }, [entry.id, submenu])
   const activate = useCallback((event: ReactMouseEvent<HTMLButtonElement>): void => {
     if (hasSub) submenu.openChild(entry.id, event.currentTarget, true)
-    else onSelect?.(entry.id)
-  }, [entry.id, hasSub, onSelect, submenu])
+    if (!hasSub || entry.selectableWithSubmenu === true) onSelect?.(entry.id)
+  }, [entry.id, entry.selectableWithSubmenu, hasSub, onSelect, submenu])
   return (
     <MenuRow icon={entry.icon} reserveIcon={reserveIcon}
       disabled={entry.disabled} danger={entry.danger} shortcut={entry.shortcut}
-      selected={selected} selection={selection}
+      selected={selected} selection={selection} tag={entry.tag}
       aria-haspopup={hasSub ? 'menu' : undefined}
       aria-expanded={hasSub ? submenu.entry?.id === entry.id && !submenu.hidden : undefined}
       wrapperProps={hasSub ? { onPointerEnter: enter, onPointerLeave: leave } : undefined}
@@ -590,25 +590,9 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
   const footerColumns = menuIconColumns(footer ?? [], contextual)
   const renderEntry = (entry: MenuEntry, columns: ReadonlySet<MenuEntry>) => {
     if ('type' in entry) return renderMenuDecoration(entry)
-    const hasSub = entry.submenu !== undefined && entry.submenu.length > 0
-    return <MenuRow key={entry.id} icon={entry.icon} reserveIcon={columns.has(entry)}
-      disabled={entry.disabled} danger={entry.danger} shortcut={entry.shortcut} tag={entry.tag}
-      selected={entry.id === selectedId || selectedIds?.includes(entry.id) === true} selection={selection}
-      aria-haspopup={hasSub ? 'menu' : undefined}
-      aria-expanded={hasSub ? submenu.entry?.id === entry.id && !submenu.hidden : undefined}
-      wrapperProps={hasSub ? {
-        onPointerEnter: (event) => {
-          if (!menuHoverAllowed(event) || entry.disabled) return
-          const trigger = event.currentTarget.querySelector<HTMLButtonElement>('button')
-          if (trigger !== null) submenu.openChild(entry.id, trigger)
-        },
-        onPointerLeave: (event) => { if (menuHoverAllowed(event)) submenu.leave() },
-      } : undefined}
-      onFocus={hasSub ? (event) => { submenu.focusParent(entry.id, event.currentTarget) } : undefined}
-      onClick={(event) => {
-        if (hasSub && entry.selectableWithSubmenu !== true) submenu.openChild(entry.id, event.currentTarget, true)
-        else onSelect?.(entry.id)
-      }}>{entry.label}</MenuRow>
+    return <MenuEntryRow key={entry.id} entry={entry} reserveIcon={columns.has(entry)}
+      selected={entry.id === selectedId || selectedIds?.includes(entry.id) === true}
+      selection={selection} submenu={submenu} onSelect={onSelect} />
   }
   const updateSearch = useCallback((value: string): void => {
     if (viewportRef.current !== null) viewportRef.current.scrollTop = 0
@@ -672,7 +656,10 @@ export function Menu({ open, anchor, items = [], children, submenuBackLabel, sel
           {header}
         </div>
       )}
-      <div className={css.viewport} role="presentation">
+      {search !== undefined && <SearchField inputRef={searchRef} rootRef={searchFieldRef} role="searchbox"
+        placeholder={search.label} value={search.value} onChange={updateSearch}
+        clearLabel={search.clearLabel} onClear={clearSearch} />}
+      <div ref={searchRowsRef} className={css.viewport} role={hasSearch && visible ? 'menu' : 'presentation'}>
         {items.map(entry => renderEntry(entry, itemColumns))}
         {children}
       </div>

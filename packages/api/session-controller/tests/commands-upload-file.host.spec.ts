@@ -17,7 +17,7 @@ import type { MessageSource, UserMessage } from '@deepseek-ai/dsh-llm'
 import { type SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
-import { createScope, scopeOf } from '@deepseek-ai/dsh-scope'
+import { createScope } from '@deepseek-ai/dsh-scope'
 import FileUploads from '@deepseek-ai/dsh-client-file-upload'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -98,6 +98,7 @@ async function uploadHarness(
     model: new AgentModel(() => projection.stateOf(session), session, options),
     inbox,
     status: 'idle',
+    wakePending: () => {},
     ctx,
     steer: vi.fn((message: UserMessage) => { accept('next-step', message) }),
     followup,

@@ -373,12 +373,30 @@ function SourcesDialog({ state, t, face }: {
           </ul>
         )}
         <form className={css.sourceForm} onSubmit={(event) => { event.preventDefault(); face.addSource() }}>
-          <Input className={css.grow} value={state.draft} placeholder={t('sourcePlaceholder')} aria-label={t('sourceUrl')}
-            aria-invalid={state.sourceFailure !== null} data-modal-autofocus onChange={(event) => { face.editDraft(event.target.value) }} />
-          <Button type="submit" variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />}
-            disabled={state.saving || state.draft.trim() === ''}>
-            {t('addSource')}
-          </Button>
+          <label className={css.sourceField}>
+            {t('sourceUrl')}
+            <Input value={state.draft} placeholder={t(git ? 'sourceRepositoryPlaceholder' : 'sourcePlaceholder')}
+              aria-invalid={state.sourceFailure !== null} disabled={state.saving} autoComplete="off" spellCheck={false}
+              data-modal-autofocus onChange={editDraft} />
+          </label>
+          {git ? <>
+            <label className={css.sourceField}>
+              {t('sourcePath')}
+              <Input value={state.sourceOptions.path} placeholder={t('sourcePathPlaceholder')} disabled={state.saving}
+                spellCheck={false} onChange={editPath} />
+            </label>
+            <label className={css.sourceField}>
+              {t('sourceRef')}
+              <Input value={state.sourceOptions.ref} placeholder={t('sourceDefaultRef')} disabled={state.saving}
+                spellCheck={false} onChange={editRef} />
+            </label>
+          </> : null}
+          <div className={css.sourceActions}>
+            <Button type="submit" variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />}
+              disabled={state.saving || state.draft.trim() === ''}>
+              {t('addSource')}
+            </Button>
+          </div>
         </form>
         {state.sourceFailure === null ? null : <p className={css.error} role="alert">{sourceFailureText(state.sourceFailure, t)}</p>}
         <p className={css.notice} role="note">
@@ -683,7 +701,7 @@ function Browser({ state, listing, t, face, hooks, language, onInstall, onUpdate
             </Button>
           )} />
         <Input className={css.search} type="search" icon={<IconSearchOutlineRegular size={14} />} value={text}
-          placeholder={t('search')} aria-label={t('search')} onChange={(event) => { setText(event.target.value) }} />
+          placeholder={t('search')} aria-label={t('search')} onChange={editText} />
         {declarations.labels.length === 0 ? null : (
           <Menu open={menu === 'filter'} onClose={closeMenu} portal autoFocus align="end" selectedIds={query.labels}
             items={declarations.labels.map(item => ({ id: item.id, label: item.title }))}

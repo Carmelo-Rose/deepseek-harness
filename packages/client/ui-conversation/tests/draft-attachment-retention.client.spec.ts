@@ -93,7 +93,7 @@ describe('draft attachments across a Session switch', () => {
     const revoked = vi.spyOn(URL, 'revokeObjectURL')
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const drafts = b.root.createDrafts(sessionId(), [draftFile(), new File([Uint8Array.of(9)], 'pic.png', { type: 'image/png' })], true)
+      const drafts = b.root.createDrafts(sessionId(), [draftFile(), new File([Uint8Array.of(9)], 'pic.png', { type: 'image/png' })], { upload: 'immediate' })
       expect(b.shell.addAttachments(drafts.map(draft => draft.id))).toBe(true)
       await vi.waitFor(() => {
         for (const draft of drafts) expect(b.root.fileUploads.getSnapshot()[draft.id]?.status).toBe('ready')
@@ -115,7 +115,7 @@ describe('draft attachments across a Session switch', () => {
   it('releases the hold once the draft has no attachments', async () => {
     const b = await bench()
     try {
-      const [draft] = b.root.createDrafts(sessionId(), [new File([Uint8Array.of(9)], 'pic.png', { type: 'image/png' })], true)
+      const [draft] = b.root.createDrafts(sessionId(), [new File([Uint8Array.of(9)], 'pic.png', { type: 'image/png' })], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       await b.switchAway()
@@ -136,7 +136,7 @@ describe('draft attachments across a Session switch', () => {
         finish = resolve
         ;(args[2] as AbortSignal).addEventListener('abort', () => { resolve({ ok: false, error: new Error('aborted') }) })
       }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile('big.bin')], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile('big.bin')], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       await vi.waitFor(() => { expect(b.root.fileUploads.getSnapshot()[draft.id]?.status).toBe('uploading') })
@@ -155,7 +155,7 @@ describe('draft attachments across a Session switch', () => {
     const b = await bench()
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.reject(new Error('network lost')))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile('big.bin')], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile('big.bin')], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       await vi.waitFor(() => { expect(b.root.fileUploads.getSnapshot()[draft.id]?.status).toBe('error') })
@@ -176,7 +176,7 @@ describe('removed Sessions', () => {
     const b = await bench()
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       await b.switchAway()
@@ -193,7 +193,7 @@ describe('removed Sessions', () => {
     const b = await bench()
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       await b.runtime.sessions.remove(SESSION)
@@ -210,7 +210,7 @@ describe('page unload report', () => {
     const first = await bench()
     try {
       first.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = first.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = first.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       first.shell.addAttachments([draft.id])
       window.dispatchEvent(new Event('pagehide'))
@@ -232,7 +232,7 @@ describe('page unload report', () => {
     const b = await bench()
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       window.dispatchEvent(new Event('pagehide'))
@@ -257,7 +257,7 @@ describe('page unload report', () => {
     })
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       window.dispatchEvent(new Event('pagehide'))
@@ -274,7 +274,7 @@ describe('submitted attachments', () => {
     const b = await bench()
     try {
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       await vi.waitFor(() => { expect(b.root.fileUploads.getSnapshot()[draft.id]?.status).toBe('ready') })
@@ -300,7 +300,7 @@ describe('submitted attachments', () => {
       const triggers = { adjudicate, lexicon, track: vi.fn() }
       b.runtime.ctx.provide('inputTriggers', { sessionOf: () => triggers } as never)
       b.behavior().uploadFile = vi.fn(() => Promise.resolve({ ok: true, value: uploadValue('notes.txt') }))
-      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], true)
+      const [draft] = b.root.createDrafts(sessionId(), [draftFile()], { upload: 'immediate' })
       if (draft === undefined) throw new Error('draft missing')
       b.shell.addAttachments([draft.id])
       b.shell.setDraft('/review this file')

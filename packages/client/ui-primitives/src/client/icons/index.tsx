@@ -759,3 +759,30 @@ export const IconRemoteConnectionOutlineRegular = productIcon('remote-connection
 
 /** Medium remote connection phone artwork; both weights preserve its filled contours. */
 export const IconRemoteConnectionOutlineMedium = productIcon('remote-connection-outline', 'medium')
+
+/** Regular product agents outline icon. */
+export const IconAgentsOutlineRegular = productIcon('agents-outline', 'regular')
+
+/** Medium product agents outline icon. */
+export const IconAgentsOutlineMedium = productIcon('agents-outline', 'medium')
+
+/** Regular product cursor outline icon. */
+export const IconCursorOutlineRegular = productIcon('cursor-outline', 'regular')
+
+/** Medium product cursor outline icon. */
+export const IconCursorOutlineMedium = productIcon('cursor-outline', 'medium')
+
+/** Regular product terminal outline icon. */
+export const IconTerminalOutlineRegular = productIcon('terminal-outline', 'regular')
+
+/** Medium product terminal outline icon. */
+export const IconTerminalOutlineMedium = productIcon('terminal-outline', 'medium')
+
+export const IconKeyboardOutlineRegular = productIcon('keyboard-outline', 'regular')
+export const IconKeyboardOutlineMedium = productIcon('keyboard-outline', 'medium')
+export const IconScreenshotOutlineRegular = productIcon('screenshot-outline', 'regular')
+export const IconScreenshotOutlineMedium = productIcon('screenshot-outline', 'medium')
+export const IconWindowOutlineRegular = productIcon('window-outline', 'regular')
+export const IconWindowOutlineMedium = productIcon('window-outline', 'medium')
+export const IconQuoteOutlineRegular = productIcon('quote-outline', 'regular')
+export const IconQuoteOutlineMedium = productIcon('quote-outline', 'medium')

@@ -201,7 +201,7 @@ export const ru = { ...en }
 /** English fallback for Portuguese until a translation lands. */
 export const pt = { ...en }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Task cards in the video remake operator workspace. */
     videoRemakeOperator: keyof typeof zh

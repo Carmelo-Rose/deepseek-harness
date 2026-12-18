@@ -830,15 +830,11 @@ export const inputBarChildren = {
 } as const satisfies ChildrenDecl
 
 /** Composer bar props for a registration's child keys. The default preserves the original child slots. */
-export type ComposerBarProps<K extends keyof ChildrenDecl = keyof typeof baseComposerChildren> =
+export type ComposerBarProps<
+  K extends keyof ChildrenDecl = Exclude<keyof typeof baseComposerChildren, 'conversation.input.tools'> | 'conversation.input.left',
+> =
   PropsRuntime<'conversation.composer.bar'>
-  & PropsRenderSlots<
-    | 'conversation.input.attachments' | 'conversation.input.overlay'
-    | 'conversation.input.permission'
-    | 'conversation.input.tools' | 'conversation.input.plan'
-    | 'conversation.input.right' | 'conversation.input.model' | 'conversation.input.activity'
-    | 'conversation.composer.dock'
-  >
+  & PropsRenderSlots<K>
   & InjectFace<ComposerBarInjected>
   & PropsLocale<'conversation'>
 
@@ -869,7 +865,7 @@ export interface HeroBrandMarkOwnerProps {
   /** Requested square edge in pixels. */
   size: number
   /** Optional host layout class for the mark. */
-  className?: string
+  className?: string | undefined
 }
 
 /** Full props of the resident optional-Session Conversation shell. */

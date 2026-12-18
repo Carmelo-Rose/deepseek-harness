@@ -135,7 +135,7 @@ it.skipIf(MODE === 'record')('delivers Web Session messages through the Session 
       expected = redactSessionSnapshotIds(stabilizeFixtureMessageIds(raw.map((log, index) =>
         tokenizeSessionFixtureCwd(scrubSessionSnapshot(stabilizeRefreshLog(
           prepareSessionSnapshotFixtureForComparison(log), expected[index]!, replacements, context,
-        )), scaffold.workspaceCwd).split(scaffold.harnessHome).join('{{harnessHome}}')), expected))
+        )), context).split(scaffold.harnessHome).join('{{harnessHome}}')), expected))
       const writes: Promise<void>[] = expected.map((log, index) =>
         writeFile(recordedSessionFixturePath(paths[index]!, ordered[index]!.header.version), log))
       if (promptSidecar.owned) writes.push(writeFile(promptSidecar.path, promptSnapshot))

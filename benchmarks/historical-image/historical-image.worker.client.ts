@@ -69,11 +69,11 @@ async function sample(bytes: number, seed: number): Promise<HistoricalImageSampl
   }
   // Encoded as the Host's SessionCommandController.attachment encodes stored bytes.
   const data = Buffer.from(payload(bytes, seed)).toString('base64')
-  const session = new Session(brandString<SessionId>('historical-image'), attachmentRemote({ attachment, data }))
+  const session = new Session(brandString<SessionId>('historical-image'), attachmentRemote({ attachment, data, mediaType: attachment.mediaType }))
   try {
     const cpuStart = process.cpuUsage()
     const start = performance.now()
-    const result = await session.readAttachment(attachment)
+    const result = await session.readAttachment(attachment, 'display')
     const ms = performance.now() - start
     const cpu = process.cpuUsage(cpuStart)
     if (!result.ok) throw new Error(`readAttachment failed: ${result.error.code}`)

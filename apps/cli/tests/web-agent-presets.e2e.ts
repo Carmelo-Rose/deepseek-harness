@@ -260,7 +260,7 @@ async function bootWeb(
 /** Tools an Agent's next step can call, directly or from programs; without an Agent, the deployment root's entries. */
 const toolNames = async (ctx: Context, agent?: Agent): Promise<string[]> => agent === undefined
   ? ctx.tools.getAll().map(tool => tool.name).sort()
-  : stepToolNames(await ctx.systemPrompt.assemble({ scope: agent, agent, toolStep: ToolStep.capture(ctx.tools, agent) }))
+  : stepToolNames(await ctx.systemPrompt.assemble({ scope: agent, toolStep: ToolStep.capture(ctx.tools, agent) }))
 
 /** Model-facing schemas of the tools one Agent sees, without execution callbacks. */
 const toolSchemas = (ctx: Context, agent: Agent) => ctx.tools.getAll(agent).map(tool => projectToolSchema(tool, true))
@@ -328,8 +328,6 @@ describe('the shipped Web composition', () => {
         await handle.dispose()
       }
     }
-  })
-
   })
 
   it('keeps the token meter and its context-meter projections on the host plane', async () => {
@@ -557,7 +555,7 @@ describe('the shipped Web composition', () => {
         { name: 'deployment:persona-prefix', order: 0, text: MINIMAL_PROMPT, complete: true },
       ])
       expect(assembly.tools.map(tool => tool.name)).toEqual([PLATFORM_SHELL_TOOL, 'read_image', 'working_directory'])
-      expect(assembly.tools.find(tool => tool.name === 'bash')?.description).toBe(MINIMAL_BASH_DESCRIPTION)
+      expect(assembly.tools.find(tool => tool.name === PLATFORM_SHELL_TOOL)?.description).toBe(MINIMAL_SHELL_DESCRIPTION)
       expect(ctx.commands.find(handle.agent, 'goal')).toBeUndefined()
       // serviceFor reports preset-owned providers; unisolated consumers inherit the host fs.
       expect(ctx.agentPresets.serviceFor(handle.agent, 'fs')).toBeUndefined()
@@ -1078,7 +1076,7 @@ describe('feature-scoped media deployment overlays', () => {
         expect(activeCtx.tools.hasFeature('generate_image', handle.agent)).toBe(generation)
         expect(activeCtx.tools.hasFeature('generate_video', handle.agent)).toBe(generation)
         const result = await executeToolFixture(activeCtx, {
-          callId: ToolCallId('overlay-dormant-media'), name: 'image_to_prompt', arguments: {},
+          callId: brandString<ToolCallId>('overlay-dormant-media'), name: 'image_to_prompt', arguments: {},
           signal: new AbortController().signal, agent: handle.agent,
         })
         expect(result).toMatchObject({ isError: true, error: { info: { code: 'UNKNOWN_TOOL' } } })

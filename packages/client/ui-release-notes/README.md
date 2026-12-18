@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-client-ui-release-notes` shows confirmed release notes that ship with the client. A new confirmed version opens once per browser and gateway account as a text dialog or Web presentation. Closing it records the version id in localStorage. General settings lists every confirmed version. The version id is the date written in the notes file. No runtime invariant companion is published.
+`dsh-client-ui-release-notes` shows confirmed release notes that ship with the client. A new confirmed version opens once per browser and gateway account as a text dialog or Web presentation. Closing it records the version id in localStorage. The changelog row in General settings opens every confirmed version, including on builds that omit the current version row. The version id is the date written in the notes file. No runtime invariant companion is published.
 
 ## Table of Contents
 

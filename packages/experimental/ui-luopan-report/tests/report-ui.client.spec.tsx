@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -105,7 +105,7 @@ const standardSeat: Omit<PanelProps, 'useTabInfo' | 'api' | 'prefill' | 't'> = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
-  useContextMenu: contextMenuHook(),
+  ...responsiveHooks(), ...themeHooks(), useContextMenu: contextMenuHook(),
 }
 
 /** The tab body share `sidebar.right.pane.tab` dispatches for one opened report. */
@@ -142,11 +142,13 @@ describe('Luopan report Chat card', () => {
       t,
       openFile: unused,
       inspectCall: unused,
+      inspectRequest: undefined,
       forkAt: unused,
       loadImage: () => Promise.reject(new Error('the report card loads no image')),
       useTurnData: () => undefined,
       useDisclosure: unused,
       useGroupAction: () => { throw new Error('unused group action') },
+      usePresentation: () => { throw new Error('unused presentation') },
     }
     render(<ReportCard {...props} />)
 
@@ -611,11 +613,13 @@ describe('Luopan picks Chat card', () => {
       t,
       openFile: unused,
       inspectCall: unused,
+      inspectRequest: undefined,
       forkAt: unused,
       loadImage: () => Promise.reject(new Error('the picks card loads no image')),
       useTurnData: () => undefined,
       useDisclosure: unused,
       useGroupAction: () => { throw new Error('unused group action') },
+      usePresentation: () => { throw new Error('unused presentation') },
       ...extra,
     }
     return render(<PicksCard {...props} />)

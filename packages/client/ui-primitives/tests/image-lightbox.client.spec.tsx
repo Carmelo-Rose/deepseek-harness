@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 
 import { readFileSync } from 'node:fs'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
-import { ImageLightbox } from '../src/ImageLightbox.tsx'
+import { ImageLightbox } from '../src/client/ImageLightbox.tsx'
+import { Menu } from '../src/client/Menu.tsx'
 
 afterEach(cleanup)
 
@@ -11,7 +13,7 @@ const labels = { dialog: '原图预览', close: '关闭原图预览' }
 
 /** Gallery width rules, read from the repo root. The thread-safe pool does not give this file a file-scheme URL. */
 function lightboxCss(): string {
-  return readFileSync('packages/client/ui-primitives/src/ImageLightbox.module.css', 'utf8')
+  return readFileSync('packages/client/ui-primitives/src/client/ImageLightbox.module.css', 'utf8')
 }
 
 function cssRule(selector: string): string {

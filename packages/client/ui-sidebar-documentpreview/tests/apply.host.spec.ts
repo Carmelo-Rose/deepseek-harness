@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { apply, inject } from '../src/index.ts'
+import { apply, Config, inject } from '../src/index.ts'
 import { PDF_PAYLOAD_PATH } from '../src/pdf-payload-path.ts'
 
 describe('ui-sidebar-documentpreview host apply', () => {
@@ -16,10 +16,10 @@ describe('ui-sidebar-documentpreview host apply', () => {
     const fiber = ctx.plugin({
       inject,
       apply: (hostCtx: Context) => {
-        apply(hostCtx, {
+        apply(hostCtx, Config({
           office: { maxCachedEntries: 8, maxCachedBytes: 64 * 1024 * 1024, maxPending: 8, maxReaders: 32 },
           excel: { maxBytes: 16 * 1024 * 1024, maxCells: 250_000, timeoutMs: 15_000 },
-        })
+        }))
       },
     })
     onTestFinished(async () => { await fiber.dispose() })

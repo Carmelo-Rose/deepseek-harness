@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** Browser workbook staging and model-free conversation command submission. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
+import { strToU8, zipSync } from 'fflate'
 import { onTestFinished, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ComposerSubmitRequest } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -65,6 +66,11 @@ function mount() {
           if (index !== -1) claims.splice(index, 1)
         }
       },
+      createDrafts: (_id: SessionId, files: readonly File[]) => files.map((file) => {
+        const id = `upload-${drafts.size}`
+        drafts.set(id, file)
+        return { id, file }
+      }),
       resolveDraftAttachments: (ids: readonly string[]) => ids.flatMap((id) => {
         const file = drafts.get(id)
         return file === undefined ? [] : [{ kind: 'file' as const, id, file }]
@@ -483,12 +489,43 @@ it('leaves inventory mode when the workbook reference is removed', async () => {
   expect(app.shell.state.getSnapshot().occurrences).toEqual([])
 })
 
-it('claims a batch only when every file is a workbook and no other tool is focused', async () => {
+function workbookFile(name: string, ...sheets: string[]): File {
+  const xml = '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets>'
+    + sheets.map(sheet => `<sheet name="${sheet}"/>`).join('') + '</sheets></workbook>'
+  const bytes = zipSync({ 'xl/workbook.xml': strToU8(xml) })
+  return Object.assign(new File([new Uint8Array(bytes)], name), { arrayBuffer: async () => new Uint8Array(bytes).buffer })
+}
+
+it.each(['before', 'after'])('keeps a quote workbook as a chat attachment with instructions typed %s the pick', async (order) => {
   const app = mount()
-  const book = new File(['a'], '甲.xlsx')
+  const quote = workbookFile('冬季手套模拟报价.xlsx', '手套报价')
+  if (order === 'before') app.shell.actions.setDraft('帮我选供应商')
+  expect(app.claim(sid, [quote])).toBe(true)
+  await waitFor(() => { expect(app.shell.state.getSnapshot().attachmentIds).toHaveLength(1) })
+  if (order === 'after') app.shell.actions.setDraft('帮我选供应商')
+  expect(app.shell.state.getSnapshot().draft).toBe('帮我选供应商')
+  expect([...app.drafts.values()]).toEqual([quote])
+  expect(app.focus.storeFor(sid).getSnapshot()).toBeNull()
+  const { composerFocus: _focus, ...request } = await app.request()
+  await expect(app.chip.submit(request)).resolves.toBeNull()
+  expect(app.execute).not.toHaveBeenCalled()
+})
+
+it('keeps a mixed inventory and ordinary workbook batch local', async () => {
+  const app = mount()
+  expect(app.claim(sid, [workbookFile('报价.xlsx', '报价'), workbookFile('库存.xlsx', '进货表')])).toBe(true)
+  await waitFor(() => { expect(app.shell.notices.getSnapshot()).toMatchObject({ text: zh['intake.mixed'] }) })
+  expect(app.drafts.size).toBe(0)
+  expect(app.shell.state.getSnapshot().occurrences).toHaveLength(0)
+})
+
+it('keeps inventory workbooks local without taking focus from another tool', async () => {
+  const app = mount()
+  const book = workbookFile('甲.xlsx', '进货表', '出库表')
   expect(app.claim(sid, [book])).toBe(true)
   expect(app.shell.state.getSnapshot().draft).toBe('')
-  await Promise.resolve()
+  await waitFor(() => { expect(app.focus.storeFor(sid).getSnapshot()).toBe(INVENTORY_TOOL_ID) })
+  expect(app.drafts.size).toBe(0)
   expect(app.shell.state.getSnapshot().draft).toContain('甲.xlsx')
   expect(app.focus.storeFor(sid).getSnapshot()).toBe(INVENTORY_TOOL_ID)
   app.chip.clear()

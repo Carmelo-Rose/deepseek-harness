@@ -49,7 +49,7 @@ export function createReportUpdates(refresh: (reportId: ComplianceReportId) => v
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface ResourceProtocolMap {
     /** The latest authorized snapshot of one inspection report. */
     'product-compliance': ComplianceReport

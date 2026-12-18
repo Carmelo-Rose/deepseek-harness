@@ -254,7 +254,7 @@ it.skipIf(MODE === 'record')('isolates media tools for each recorded Web prompt 
     expect(scaffold.ctx.get(service), `${service} remains mounted`).toBeDefined()
   }
   for (const feature of MEDIA_TOOLS) expect(scaffold.ctx.tools.hasFeature(feature)).toBe(true)
-  expect(scaffold.ctx.tools.schemas().map(tool => tool.name).filter(name => MEDIA_TOOLS.some(media => media === name))).toEqual([])
+  expect(scaffold.ctx.tools.getAll().map(tool => tool.name).filter(name => MEDIA_TOOLS.some(media => media === name))).toEqual([])
   const created = await remote<{ sessionId: string }>(scaffold, 'session/create', { request: { cwd: scaffold.workspaceCwd } })
   const sessionId = SessionId(created.sessionId)
   await remote(scaffold, 'session/selectModel', { request: { sessionId, provider: 'deepseek-official', model: MODEL } })
@@ -263,7 +263,7 @@ it.skipIf(MODE === 'record')('isolates media tools for each recorded Web prompt 
   for (const prompt of await scenarioPrompts()) {
     await submit(scaffold, sessionId, prompt)
     await agent.whenIdle()
-    expect(scaffold.ctx.tools.schemas(agent).map(tool => tool.name).filter(name => MEDIA_TOOLS.some(media => media === name))).toEqual([])
+    expect(scaffold.ctx.tools.getAll(agent).map(tool => tool.name).filter(name => MEDIA_TOOLS.some(media => media === name))).toEqual([])
   }
   expect(requests).toEqual([[], ['image_to_prompt'], [], ['video_to_prompt'], []])
   expect(received.map(request => request.path)).toEqual(['/image/chat/completions', '/video/chat/completions'])

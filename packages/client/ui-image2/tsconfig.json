@@ -63,7 +63,7 @@
       "path": "../ui-slots"
     },
     {
-      "path": "../ui-tool"
+      "path": "../ui-tool/tsconfig.client.json"
     },
     {
       "path": "../../media/grsai-model-status"

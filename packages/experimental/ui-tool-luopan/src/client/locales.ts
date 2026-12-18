@@ -33,7 +33,7 @@ export const zh = {
 /** The luopan namespace key union. */
 export type LuopanKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The luopan events and board list-card copy. */
     luopan: LuopanKey

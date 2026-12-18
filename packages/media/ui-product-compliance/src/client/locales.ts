@@ -327,7 +327,7 @@ export const en: Record<ComplianceKey, string> = {
   'forward.close': 'Close',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Product compliance intake and saved reports. */
     productCompliance: ComplianceKey

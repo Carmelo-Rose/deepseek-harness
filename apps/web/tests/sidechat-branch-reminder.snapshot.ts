@@ -141,7 +141,7 @@ it.skipIf(MODE === 'record')('admits the read-only sidechat:policy prompt sectio
       expected = reconcileCatalogCreationTimes(redactSessionSnapshotIds(stabilizeFixtureMessageIds(raw.map((log, index) =>
         tokenizeSessionFixtureCwd(scrubSessionSnapshot(stabilizeRefreshLog(
           prepareSessionSnapshotFixtureForComparison(log), expected[index]!, replacements, context,
-        )), scaffold.workspaceCwd).split(scaffold.harnessHome).join('{{harnessHome}}')), expected)), 'preserve-headers')
+        )), context).split(scaffold.harnessHome).join('{{harnessHome}}')), expected)), 'preserve-headers')
       await Promise.all([
         ...expected.map((log, index) => writeFile(
           recordedSessionFixturePath(paths[index]!, sessions[index]!.header.version), log,

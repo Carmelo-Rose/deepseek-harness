@@ -1,6 +1,6 @@
 /** Closing-reply review entry derived from the Turn's settled script_cut results. */
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ConversationMatch, ConversationStartMatch, ConversationTurnDataMap, TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -31,7 +31,7 @@ const standard: GlobalStandardProps & SessionStandardProps = {
   useAccess: () => true,
   useSessionAccess: () => true,
   useWorkspaceAccess: () => true,
-  useContextMenu: contextMenuHook(),
+  ...responsiveHooks(), ...themeHooks(), useContextMenu: contextMenuHook(),
 }
 
 const update = (event: SessionEvent): ConversationMatch => ({ event, role: 'update', location: { kind: 'unresolved' } })

@@ -23,16 +23,14 @@ export const inject = ['slots', 'locale', 'remote', 'remote.account']
  * so `ui-settings-account` keeps the DeepSeek account surface Desktop-only.
  * @param ctx - client plugin context sharing the account owner's existing state stream.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config: SyncedConfig<AccountNotificationsConfig>): void {
   ctx.inject(['accountUi'], (accountCtx) => {
-    const page = globalThis as Partial<Record<typeof NOTIFICATIONS_CONFIG_GLOBAL, unknown>>
-    const config = Config(page[NOTIFICATIONS_CONFIG_GLOBAL] ?? {})
     accountCtx.effect(() => accountCtx.locale.register('account.notifications', { en, zh, ja, es, fr, de, ru, pt }), 'notifications: dictionaries')
     let snapshot: readonly AccountNotice[] = []
     const listeners = new Set<() => void>()
     const controller = createNotificationController({
       locale: accountCtx.locale.getSnapshot().active,
-      pollIntervalMs: config.notificationPollIntervalMs,
+      pollIntervalMs: () => config.notificationPollIntervalMs.get() ?? ABSENT_POLL_INTERVAL_MS,
       read: async (locale) => {
         const result = await accountCtx.remote.account.getNotifications(accountCtx.accountUi.clientMetadata(locale))
         if (!result.ok) throw new Error('account notification read failed')

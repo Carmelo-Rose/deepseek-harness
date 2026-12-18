@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession, unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import type { JobEvent } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
@@ -17,6 +20,8 @@ afterEach(async () => { await Promise.all(contexts.splice(0).map(ctx => ctx.fibe
 async function setup(maxConcurrentJobsPerOwner?: number) {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(PersistedSessionData)
+  await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalJobRegistry, maxConcurrentJobsPerOwner === undefined ? {} : { maxConcurrentJobsPerOwner })
@@ -26,13 +31,15 @@ async function setup(maxConcurrentJobsPerOwner?: number) {
 
 async function owner(ctx: Context) {
   const fiber = ctx.plugin(() => {})
-  const id = SessionId('owner')
+  const id = brandString<SessionId>('owner')
+  const session = await createLiveSession(ctx, { id })
   const agent: Agent = {
-    id, ctx: createScope(fiber.ctx, {}).ctx, options: {}, model: unsupportedModel(), session: Session.create(id), inbox: unsupportedInbox(), status: 'idle',
+    id, ctx: createScope(fiber.ctx, {}).ctx, options: {}, model: unsupportedModel(), session, inbox: unsupportedInbox(), status: 'idle',
     send() {}, wakePending() {}, followup() {}, inject() {}, steer() {}, cancel() {}, whenIdle: () => Promise.resolve(),
     runMaintenance: task => task(new AbortController().signal),
   }
-  const detach = await ctx.agents.register(agent)
+  const detach = ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { agent, dispose: async () => { await detach(); await fiber.dispose() } }
 }
 

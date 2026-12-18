@@ -42,7 +42,7 @@
       "path": "../../client/ui-sidebar-right"
     },
     {
-      "path": "../../client/ui-workspace"
+      "path": "../../client/ui-workspace/tsconfig.client.json"
     },
     {
       "path": "../../client/ui-layout"

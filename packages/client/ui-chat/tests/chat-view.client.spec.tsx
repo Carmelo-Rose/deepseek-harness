@@ -314,7 +314,7 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 }
 
 function HarnessChatNode({
-  standard, owner, hookContext, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
+  standard, owner, hookContext, usePerformanceUsage, compaction, toolOwners, fallback, renderAssistantSlot, renderUserChain, renderUserActions,
   turnErrorOffer, memberLock,
 }: {
   readonly standard: HarnessStandardProps
@@ -326,6 +326,7 @@ function HarnessChatNode({
   readonly fallback: React.ReactNode
   readonly renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot']
   readonly renderUserChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
+  readonly renderUserActions: PropsRenderSlots<'conversation.chat.user-actions'>['renderSlot']
   readonly turnErrorOffer?: (failure: { code?: string }) => Promise<readonly {
     kind: 'switch' | 'restore' | 'retry'
     name: string
@@ -503,7 +504,7 @@ function makeHarness(
     return <HarnessChatNode compaction={compaction} standard={props} owner={owner}
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
-      renderUserChain={renderUserChain} memberLock={memberLock}
+      renderUserChain={renderUserChain} renderUserActions={renderUserActions} memberLock={memberLock}
       {...turnErrorOffer === undefined ? {} : { turnErrorOffer }} />
   }
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {

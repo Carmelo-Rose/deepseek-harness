@@ -21,7 +21,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import { MemorySessionDataService, unsupportedModel, createInboxStub, createLiveSession, createUnpublishedSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { installSessionReadTestServices } from './test-remote.ts'
+import { installSessionReadTestServices, testBlankOf } from './test-remote.ts'
+import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -361,8 +362,8 @@ describe('Session attachment reads', () => {
     const snapshot = vi.spyOn(agent.session, 'snapshotEvents').mockImplementation(failHistory)
     const observe = vi.spyOn(ctx.sessionQuery, 'observeSession').mockImplementation(failHistory)
     try {
-      await expect(controller.attachment({ sessionId: brandString<SessionId>(id), attachment: ref }))
-        .resolves.toEqual({ attachment: ref, data: 'AQI=' })
+      await expect(controller.attachment({ sessionId: brandString<SessionId>(id), attachment: ref, variant: 'original' }))
+        .resolves.toEqual({ attachment: ref, mediaType: ref.mediaType, data: 'AQI=' })
       expect(readImage).toHaveBeenCalledExactlyOnceWith(ref)
       expect(get).not.toHaveBeenCalled()
       expect(snapshot).not.toHaveBeenCalled()
@@ -386,7 +387,7 @@ describe('Session attachment reads', () => {
     try {
       await expect(controller.attachment({
         sessionId: brandString<SessionId>('unopened'),
-        attachment: { attachmentId: brandString<AttachmentId>('requested'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+        attachment: { attachmentId: brandString<AttachmentId>('requested'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 }, variant: 'original',
       }))
         .rejects.toMatchObject({ code: 'session/attachment-invalid', details: { reason } })
     } finally {
@@ -401,7 +402,7 @@ describe('Session attachment reads', () => {
     try {
       await expect(controller.attachment({
         sessionId: brandString<SessionId>('unopened'),
-        attachment: { attachmentId: brandString<AttachmentId>('requested'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+        attachment: { attachmentId: brandString<AttachmentId>('requested'), mediaType: 'image/png', bytes: 1, width: 1, height: 1 }, variant: 'original',
       }))
         .rejects.toMatchObject({ code: 'gateway/internal', message: 'Unable to read image attachment.', details: {} })
     } finally {
@@ -412,7 +413,7 @@ describe('Session attachment reads', () => {
   it('derives the display version under the deployment policy and reports its own media type', async () => {
     const { ctx, controller, agent } = await commandHarness()
     const ref: ImageAttachmentRef = {
-      attachmentId: AttachmentId('display-source'), mediaType: 'image/png', bytes: 90_000, width: 4096, height: 4096,
+      attachmentId: brandString<AttachmentId>('display-source'), mediaType: 'image/png', bytes: 90_000, width: 4096, height: 4096,
     }
     const readImageRequest = vi.fn(() => Promise.resolve({
       attachment: ref, data: Uint8Array.of(9, 9), mediaType: 'image/webp',

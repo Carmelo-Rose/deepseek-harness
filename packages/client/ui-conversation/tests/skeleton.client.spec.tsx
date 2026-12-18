@@ -152,8 +152,8 @@ function mount(
     omitSummaryRow?: boolean
     /** Drop the summary row's cwd (a Session the Host has not seated in a directory yet). */
     omitCwd?: boolean
-    /** Classify the selected child as a subagent instead of an ordinary fork. */
-    summaryOrigin?: 'subagent'
+    /** Classify the selected child as a subagent or side conversation. */
+    summaryOrigin?: 'subagent' | 'side'
     /** Insert a first-level subagent between the root and selected child. */
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */

@@ -20,7 +20,8 @@ import {
   type ApiSessionCreateRequest,
 } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
-import { createServiceBackedSession, installSessionReadTestServices, testSessionPersistence } from './test-remote.ts'
+import { DEFAULT_DISPLAY_IMAGE_POLICY } from '../src/index.ts'
+import { createServiceBackedSession, installSessionReadTestServices, testSessionPersistence, testBlankOf } from './test-remote.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 async function expectFailure(operation: Promise<unknown>, code: string): Promise<void> {
@@ -69,7 +70,7 @@ describe('Session creation failures', () => {
     const ctx = await baseContext()
     ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [], archivedSessionIds: [] } as never)
     const createSession = vi.fn(publishedSession(ctx, brandString<SessionId>('session-minted')))
-    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default-workspace')
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default-workspace', DEFAULT_DISPLAY_IMAGE_POLICY)
 
     const created = await controller.create({})
 
@@ -87,10 +88,10 @@ describe('Session creation failures', () => {
     const scratch = vi.fn(async (sessionId: SessionId) => `/managed/scratch/${String(sessionId)}`)
     ctx.provide('managedWorkspaces', { scratch } as never)
     const createSession = vi.fn((request: ApiSessionCreateRequest) =>
-      publishedSession(ctx, request.sessionId ?? SessionId('unexpected-mint'))(request))
+      publishedSession(ctx, request.sessionId ?? brandString<SessionId>('unexpected-mint'))(request))
     const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default', DEFAULT_DISPLAY_IMAGE_POLICY)
 
-    const created = await controller.create({ sessionId: SessionId('managed-scratch') })
+    const created = await controller.create({ sessionId: brandString<SessionId>('managed-scratch') })
 
     expect(scratch).toHaveBeenCalledWith(created.sessionId)
     expect(createSession).toHaveBeenCalledWith(expect.objectContaining({
@@ -118,6 +119,7 @@ describe('Session creation failures', () => {
       updatedAt: '2026-09-01T00:00:00.000Z',
       sessionIds: [],
       attachSession,
+      getSessionHeaders: () => [],
       setTitle: () => Promise.reject(new Error('this test never renames a Workspace')),
       insertSessionBefore: () => Promise.reject(new Error('this test never reorders Sessions')),
       detachSession: () => Promise.reject(new Error('this test never detaches a Session')),
@@ -126,7 +128,7 @@ describe('Session creation failures', () => {
     ctx.provide('workspaceRegistry', { get: () => workspace, list: () => [workspace] } as never)
     const scratch = vi.fn()
     ctx.provide('managedWorkspaces', { scratch } as never)
-    const createSession = vi.fn(publishedSession(ctx, SessionId('workspace-session')))
+    const createSession = vi.fn(publishedSession(ctx, brandString<SessionId>('workspace-session')))
     const controller = new SessionCommandController(ctx, controllerAgents(ctx, { createSession }), '/default', DEFAULT_DISPLAY_IMAGE_POLICY)
 
     const created = await controller.create({ workspaceId: workspace.id })
@@ -288,7 +290,7 @@ describe('Session fork failures', () => {
     const ctx = await baseContext()
     ctx.provide('workspaceRegistry', { list: () => [] } as never)
     const source = await createLiveSession(ctx, { id: brandString<SessionId>('empty-source') })
-    const controller = new SessionCommandController(ctx, controllerAgents(ctx), '/default')
+    const controller = new SessionCommandController(ctx, controllerAgents(ctx), '/default', DEFAULT_DISPLAY_IMAGE_POLICY)
 
     await expectFailure(controller.fork({ sessionId: source.id }), 'session/fork-unavailable')
     await expect(controller.fork({ sessionId: source.id, atSeq: 0 })).rejects.toMatchObject({
@@ -315,7 +317,7 @@ describe('Session fork failures', () => {
     creation.provide('workspaceRegistry', { list: () => [] } as never)
     const source = await completedSession(creation, 'creation-source', '/workspace')
     vi.spyOn(creation.agents, 'createFromData').mockRejectedValue(new Error('factory failed'))
-    const creationController = new SessionCommandController(creation, controllerAgents(creation), '/default')
+    const creationController = new SessionCommandController(creation, controllerAgents(creation), '/default', DEFAULT_DISPLAY_IMAGE_POLICY)
     await expect(creationController.fork({ sessionId: source.id })).rejects.toMatchObject({
       code: 'gateway/internal', message: 'failed to fork session "creation-source": Error: factory failed',
     })
@@ -359,7 +361,7 @@ describe('Session fork failures', () => {
     const create = vi.spyOn(ctx.agents, 'createFromData')
     const controller = new SessionCommandController(ctx, controllerAgents(ctx, {
       composeAgent: () => Promise.reject(refusal),
-    }), '/default')
+    }), '/default', DEFAULT_DISPLAY_IMAGE_POLICY)
 
     await expect(controller.fork({ sessionId: source.id })).rejects.toBe(refusal)
     expect(stored).not.toHaveBeenCalled()

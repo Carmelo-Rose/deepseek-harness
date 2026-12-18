@@ -93,6 +93,17 @@ export const VIEWER_ENDPOINT_CLASSES = {
   // No reader role names these, so the conservative class is owner-only. A share's method policy
   // decides whether one installed plugin's method reaches its viewers; this table only decides what
   // the core share roles grant.
+  'uiActionLog/record': 'owner-only', // owner interface action logging
+  'session/modelCatalog': 'owner-only', // owner model catalog
+  'session/canOpenWorkspacePath': 'owner-only', // owner desktop path capability
+  'session/openWorkspacePath': 'owner-only', // owner opens a Host path on the desktop
+  'session/workspacePathApplications': 'owner-only', // owner queries desktop file handlers
+  'workspace/listManagedCandidates': 'owner-only', // owner discovers managed Workspaces
+  'workspace/createManaged': 'owner-only', // owner creates a managed Workspace
+  'workspace/adoptManaged': 'owner-only', // owner adopts a managed Workspace
+  'workspace/moveSession': 'owner-only', // owner moves a Session between Workspaces
+  'workspace/ungroupSession': 'owner-only', // owner removes a Session from its Workspace
+
   'account/cancelSignIn': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/getBalance': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/getProfile': 'owner-only', // owner account and sign-in; the served page never reads it

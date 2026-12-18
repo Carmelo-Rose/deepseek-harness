@@ -22,7 +22,7 @@ export const zh = {
 /** The video-to-prompt namespace key union. */
 export type VideoToPromptKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The video-to-prompt composer copy. */
     videoToPrompt: VideoToPromptKey

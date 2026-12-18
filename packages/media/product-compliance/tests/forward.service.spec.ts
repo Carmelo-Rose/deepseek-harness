@@ -48,8 +48,6 @@ class FixtureAccount extends DeepSeekAccount {
   override async cancelSignIn(): Promise<never> { throw new Error('unused') }
   override async signOut(): Promise<never> { throw new Error('unused') }
   override async *watch(): AsyncGenerator<never, void, undefined> { throw new Error('unused') }
-  override async resolveToken(): Promise<never> { throw new Error('unused') }
-  override async rejectToken(): Promise<never> { throw new Error('unused') }
   override async getPlatformSession(): Promise<never> { throw new Error('unused') }
 }
 

@@ -31,7 +31,7 @@ function namedImage(name: string): Extract<ContentBlock, { type: 'image' }> {
   return {
     type: 'image',
     attachment: {
-      attachmentId: AttachmentId(`sha256:${name.repeat(64).slice(0, 64)}`),
+      attachmentId: brandString<AttachmentId>(`sha256:${name.repeat(64).slice(0, 64)}`),
       mediaType: 'image/png',
       bytes: 1,
       width: 1,
@@ -321,7 +321,7 @@ describe('model-facing image access', () => {
 describe('projectImagesForTextModel', () => {
   it('retains copyable attachment ids and names when image ids share a short prefix', () => {
     const attachments = ['a', 'b'].map(suffix => ({ ...image(3).attachment,
-      attachmentId: AttachmentId(`sha256:12345678${suffix.repeat(56)}`), name: `详情_${suffix}.jpg` }))
+      attachmentId: brandString<AttachmentId>(`sha256:12345678${suffix.repeat(56)}`), name: `详情_${suffix}.jpg` }))
     const projected = projectImagesForTextModel([{ role: 'user', content: attachments.map(attachment => ({ type: 'image', attachment })) }])
     const placeholders = projected[0]!.content.map(block => block.type === 'text' ? block.text : '')
     expect(placeholders.map(text => text.match(/sha256:[a-f0-9]{64}/u)?.[0])).toEqual(attachments.map(ref => ref.attachmentId))
@@ -433,7 +433,7 @@ describe('file projection', () => {
 
   it.each([undefined, '/copies/report.xlsx'])('distinguishes full file ids sharing a short prefix with read path %s', (path) => {
     const attachments = ['a', 'b'].map(suffix => ({ ...fileBlock('report.xlsx').attachment,
-      attachmentId: AttachmentId(`sha256:12345678${suffix.repeat(56)}`) }))
+      attachmentId: brandString<AttachmentId>(`sha256:12345678${suffix.repeat(56)}`) }))
     const handles = attachments.map(ref => fileHandleText(ref, path))
     expect(handles.map(text => text.match(/sha256:[a-f0-9]{64}/u)?.[0])).toEqual(attachments.map(ref => ref.attachmentId))
     expect(new Set(handles).size).toBe(2)

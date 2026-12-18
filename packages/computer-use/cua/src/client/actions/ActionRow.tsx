@@ -105,7 +105,7 @@ function useLoadableImages(images: readonly StoredImage[], loadImage: MessageIma
   useEffect(() => {
     if (!open) return
     let current = true
-    Promise.all(images.map(image => loadImage(image.attachment))).then(
+    Promise.all(images.map(image => loadImage(image.attachment, 'display'))).then(
       () => { if (current) setLoadable(true) },
       () => { if (current) setLoadable(false) },
     )

@@ -9,7 +9,7 @@ import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
   focusWithoutRing, IconPaperclipOutlineRegular, IconPlusOutlineMedium, IconTerminalPromptOutlineRegular,
-  IconTriangleRightFillRegular, IconWarningOutlineRegular, isMobileDevice, Menu, Toast, Tooltip,
+  IconTriangleRightFillRegular, IconWarningOutlineRegular, Menu, Toast, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the `plan` projection key merge (the TodoDock posture — the
 // composer reads a host-computed value; the domain owns the key).

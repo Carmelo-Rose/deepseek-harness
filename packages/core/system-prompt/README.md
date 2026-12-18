@@ -49,7 +49,10 @@ The config owns the fixed opener, runtime context, deployment persona prefix and
 | `includeRuntimeContext` | `true` | Include optional ordered dynamic runtime context in assembly |
 | `personaPrefix` | `''` | Global persona prefix template at order `0`, before first-party guidance |
 | `personaSuffix` | `''` | Global `deployment:persona-suffix` template at order `10200`, after first-party guidance |
+| `interactionPreference` | `default` | Choose standard, concise, or minimal answer guidance. |
 | `toolOrder` | — | Explicit model-facing tool order with one `'<unlisted-tools>'` rest entry |
+
+`minimal` asks for one direct conclusion with essential numbers by default. It omits unsolicited progress narration, tables, repetition, and recommendations. Explicit user requests and necessary safety information, uncertainty, or blockers still take precedence. After the assembly waterfall, minimal mode withdraws the `behavior:progress-updates` section. Changing the preference in a Session withdraws earlier guidance on the next assembly.
 
 `personaPrefix` and `personaSuffix` are read at each assembly. A configuration update that changes only these two fields keeps the plugin and every registration mounted, and a Session receives the new text as an ordinary section update. A change to any other field remounts the plugin, and every contributor registers again.
 

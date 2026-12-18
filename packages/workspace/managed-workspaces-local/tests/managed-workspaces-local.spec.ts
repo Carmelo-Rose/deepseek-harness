@@ -37,6 +37,7 @@ async function harness(initial: readonly Workspace[] = [], agentFor: (id: Sessio
       path: canonical,
       title: title ?? canonical.split(/[\\/]/u).at(-1) ?? canonical,
       sessionIds: [],
+      getSessionHeaders: () => [],
       createdAt: now,
       updatedAt: now,
       setTitle: async () => {},

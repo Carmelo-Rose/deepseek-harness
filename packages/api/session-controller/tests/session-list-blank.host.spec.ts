@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
@@ -37,6 +36,8 @@ import type { VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { InventoryRunId } from '../../../client/ui-inventory-reconciliation/src/types.ts'
 import type { SessionSummary } from '../src/types.ts'
 import { createSessionTestRemote, type TestSessionRemote } from './test-remote.ts'
+import { applySessionListMetadata } from '../src/list.ts'
+type JobId = SessionEvent<'job/registered'>['data']['jobId']
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -44,6 +45,7 @@ declare module '@deepseek-ai/dsh-llm' {
   }
 }
 
+let nextFixtureId = 0
 const ownedContexts = new Set<Context>()
 const ownedRoots = new Set<string>()
 afterEach(async () => {
@@ -57,7 +59,7 @@ async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; att
   const ctx = new Context()
   ownedContexts.add(ctx)
   await ctx.plugin(SessionStore)
-  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   return {
@@ -94,9 +96,9 @@ describe('summary blank = no conversation or accepted standalone activity', () =
   it('keeps a Session with only an inventory command visible in the list', async () => {
     const { ctx, remote, attach } = await harness()
     try {
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
-      const commandId = CommandId('inventory-command')
+      const commandId = brandString<CommandId>('inventory-command')
       session.append('command/run', {
         commandId, name: 'inventory-reconciliation', args: ' ["inventory.xlsx",5,98,0]', source: { kind: 'user' },
       })
@@ -110,7 +112,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
   it('keeps a Session with an inventory reconciliation visible in the list', async () => {
     const { ctx, remote, attach } = await harness()
     try {
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       const record = {
         id: '00000000-0000-4000-8000-000000000001' as InventoryRunId,
@@ -128,7 +130,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     vi.useFakeTimers()
     try {
       vi.setSystemTime(1_000)
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       const settings = {
         jobId: 'list-video-job' as VideoJobId, prompt: 'paper plane', aspectRatio: 'portrait' as const,
@@ -161,7 +163,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     vi.useFakeTimers()
     try {
       vi.setSystemTime(1_000)
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       vi.setSystemTime(2_000)
       session.append('user/message', createUserMessage({
@@ -201,18 +203,18 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     vi.useFakeTimers()
     try {
       vi.setSystemTime(1_000)
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       vi.setSystemTime(2_000)
       session.append('job/registered', {
-        jobId: JobId('product-compliance-1'), owner: session.id, kind: 'product-compliance',
+        jobId: brandString<JobId>('product-compliance-1'), owner: session.id, kind: 'product-compliance',
         label: 'Product compliance report', startedAt: 2_000,
       })
       expect(await listBlank(remote, session.id)).toBe(false)
 
       vi.setSystemTime(3_000)
       session.append('job/settled', {
-        jobId: JobId('product-compliance-1'), owner: session.id, kind: 'product-compliance',
+        jobId: brandString<JobId>('product-compliance-1'), owner: session.id, kind: 'product-compliance',
         label: 'Product compliance report', startedAt: 2_000, finishedAt: 3_000,
         status: 'completed', cause: 'producer', producerReported: true,
       })
@@ -241,7 +243,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     try {
       vi.setSystemTime(new Date(1_000))
       const { ctx, remote, attach } = await harness()
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       vi.setSystemTime(new Date(2_000))
       session.appendIgnorable(type, {} as never)
@@ -262,7 +264,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     try {
       vi.setSystemTime(new Date(1_000))
       const { ctx, remote, attach } = await harness()
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       vi.setSystemTime(new Date(2_000))
       session.append(type, {} as never)
@@ -283,7 +285,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
     try {
       vi.setSystemTime(new Date(1_000))
       const { ctx, remote, attach } = await harness()
-      const session = ctx.sessions.create()
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`blank-fixture-${String(++nextFixtureId)}`) })
       await attach(session)
       vi.setSystemTime(new Date(2_000))
       session.append('productPipeline/logo-removal', {} as never)

@@ -220,7 +220,7 @@ export const en = {
   'picks.prefs.restore': 'Restore', 'picks.prefs.reset': 'Reset preferences for this line',
 } satisfies Record<ReportKey, string>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Report reading and explicit follow-up actions. */
     luopanReport: ReportKey

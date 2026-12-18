@@ -60,7 +60,7 @@
       "path": "../../api/session-controller/tsconfig.client.json"
     },
     {
-      "path": "../../client/ui-tool"
+      "path": "../../client/ui-tool/tsconfig.client.json"
     },
     {
       "path": "../../feedback/ui-action-log"

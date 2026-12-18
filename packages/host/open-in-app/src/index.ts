@@ -4,7 +4,7 @@
  * @see [The catalog and how it resolves](../README.md#the-catalog-and-how-it-resolves)
  */
 
-import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { ServerResponse } from 'node:http'
 import { isAbsolute } from 'node:path'
 import { stat } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'

@@ -586,6 +586,49 @@ describe('SQLite session search', () => {
     await expect(ctx.sessionQuery.searchSessions({ query: '*' })).resolves.toEqual({ items: [] })
   })
 
+  it('finds literal Han substrings in live and persisted sessions without joining punctuation or spaces', async () => {
+    TestPersistence.reset([{
+      meta: header('cold-han', 1, { cwd: '/allowed' }),
+      events: messageEvents('本次采购代号为冬青计划。', 10),
+    }])
+    const ctx = await liveContext({ path: ':memory:', snippetChars: 24 })
+    try {
+      await ctx.plugin(TestPersistence)
+      for (const [id, text, cwd] of [
+        ['live-han', '讨论冬青计划的采购要求。', '/allowed'],
+        ['punctuation', '讨论冬青，计划采购。', '/allowed'],
+        ['space', '讨论冬青 计划采购。', '/allowed'],
+        ['other-workspace', '本次采购代号为冬青计划。', '/other'],
+      ] as const) {
+        await createLiveSession(ctx, {
+          id: brandString<SessionId>(id), seed: messageEvents(text, 10), meta: { cwd },
+        })
+      }
+      const result = await ctx.sessionQuery.searchSessions({
+        query: '冬青计划', sessionFilters: [{ kind: 'cwd', values: ['/allowed'] }],
+      })
+      expect(result.items.map(item => item.header.id).sort()).toEqual(['cold-han', 'live-han'])
+      expect(result.items.every(item => item.bestMatch.snippet.includes('冬青计划'))).toBe(true)
+      const events = await ctx.sessionQuery.searchEvents({ sessionId: brandString<SessionId>('cold-han'), query: '冬青' })
+      expect(events.items).toMatchObject([{ snippet: '本次采购代号为冬青计划。' }])
+      await expect(ctx.sessionQuery.searchEvents({ sessionId: brandString<SessionId>('punctuation'), query: '冬青计划' }))
+        .resolves.toEqual({ session: expect.anything(), items: [] })
+      const sessionFilters = Array.from({ length: 13 }, () => ({ kind: 'cwd' as const, values: ['/allowed'] }))
+      const eventFilters = Array.from({ length: 12 }, () => ({ kind: 'type' as const, values: ['user/message' as const] }))
+      await expect(ctx.sessionQuery.searchSessions({ query: '冬青计划', sessionFilters }))
+        .resolves.toMatchObject({ items: [{ header: { id: expect.any(String) } }] })
+      await expect(ctx.sessionQuery.searchSessions({ query: '冬青计划', sessionFilters: [...sessionFilters, { kind: 'cwd', values: ['/allowed'] }] }))
+        .rejects.toThrow(expectCode('SESSION_QUERY_INVALID_FILTER'))
+      await expect(ctx.sessionQuery.searchEvents({ sessionId: brandString<SessionId>('cold-han'), query: '冬青计划', filters: eventFilters }))
+        .resolves.toMatchObject({ items: [{ snippet: '本次采购代号为冬青计划。' }] })
+      await expect(ctx.sessionQuery.searchEvents({
+        sessionId: brandString<SessionId>('cold-han'), query: '冬青计划', filters: [...eventFilters, { kind: 'type', values: ['user/message'] }],
+      })).rejects.toThrow(expectCode('SESSION_QUERY_INVALID_FILTER'))
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('ranks live and persisted matches on one source-comparable contract', async () => {
     const persisted = header('z-persisted')
     TestPersistence.reset([

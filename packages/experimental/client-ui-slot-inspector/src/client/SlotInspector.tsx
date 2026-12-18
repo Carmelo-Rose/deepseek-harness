@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, JsonTree,
-  IconCursorOutlineRegular, IconInspectOutlineRegular, IconScreenshotOutlineRegular, Tooltip,
+  IconRightUpOutlineRegular, IconInspectOutlineRegular, IconImageOutlineRegular, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { JsonTreeLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
@@ -716,7 +716,7 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
             className={css.iconButton}
             aria-label={props.t('action.pick')}
             aria-pressed={picking}
-            icon={<IconCursorOutlineRegular size={14} />}
+            icon={<IconRightUpOutlineRegular size={14} />}
             onClick={togglePicking}
           />
         </Tooltip>
@@ -727,7 +727,7 @@ export function SlotInspectorView(props: SlotInspectorProps): ReactNode {
             className={css.iconButton}
             aria-label={props.t('action.boxes')}
             aria-pressed={boxes}
-            icon={<IconScreenshotOutlineRegular size={14} />}
+            icon={<IconImageOutlineRegular size={14} />}
             onClick={toggleBoxes}
           />
         </Tooltip>

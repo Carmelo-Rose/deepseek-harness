@@ -195,17 +195,16 @@ export function apply(ctx: Context, config: Config): void {
     // (OPENAI_API_KEY and friends), billing another tenant for a request the
     // deployment meant to authenticate differently.
     if (ref === undefined) return undefined
-    if (provider === 'baoluo-qianwen' && ref === 'DSH_QIANWEN_MANAGED_KEY') {
-      return assertUsableApiKey(managedConversationKey(signal, 'qianwen') ?? readManagedQianwenKey(), 'llm-pi-ai', ref)
-    }
-    if (provider === 'baoluo-qianwen-plan' && ref === 'DSH_QIANWEN_PLAN_MANAGED_KEY') {
-      return assertUsableApiKey(managedConversationKey(signal, 'qianwen-plan') ?? readManagedQianwenPlanKey(), 'llm-pi-ai', ref)
-    }
+    const managedKey = provider === 'baoluo-qianwen' && ref === 'DSH_QIANWEN_MANAGED_KEY'
+      ? managedConversationKey(signal, 'qianwen') ?? readManagedQianwenKey()
+      : provider === 'baoluo-qianwen-plan' && ref === 'DSH_QIANWEN_PLAN_MANAGED_KEY'
+        ? managedConversationKey(signal, 'qianwen-plan') ?? readManagedQianwenPlanKey()
+        : undefined
     const credentials = ctx.get('credentials')
-    const hit = credentials !== undefined
+    const hit = managedKey ?? (credentials !== undefined
       ? (await credentials.resolve(ref))?.value
       // Without the seam the environment is the whole credential plane.
-      : launchEnvironmentOf(ctx).get(ref)?.value
+      : launchEnvironmentOf(ctx).get(ref)?.value)
     if (hit !== undefined && hit.length > 0) {
       // A stored key picks up surrounding whitespace, which is trimmed. Any other defect fails here, where the
       // reference to fix can be named, instead of inside `fetch`.

@@ -125,6 +125,7 @@ type Translate = ImportSessionsRowProps['t']
 export function ImportSessionsRow(props: ImportSessionsRowProps) {
   const { useRemoteAccess, readHostLimits, t } = props
   const allowed = useRemoteAccess('deepseekChatImport/limits')
+  const accountOffered = props.useAccountSource(source => source.offered)
   /** The open dialog with the session limit the Host named for it, or null while the dialog is closed. */
   const [dialog, setDialog] = useState<{ readonly maxSessions: number | null } | null>(null)
   const closeDialog = useCallback((): void => { setDialog(null) }, [])
@@ -135,8 +136,10 @@ export function ImportSessionsRow(props: ImportSessionsRowProps) {
   return (
     <div className={css.row}>
       <div className={css.rowText}>
-        <div className={css.rowTitle}>{t('settings.title')}</div>
-        <div className={css.rowDescription}>{t('settings.description')}</div>
+        <div className={css.rowTitle}>{t(props.memberView ? 'settings.memberTitle' : 'settings.title')}</div>
+        <div className={css.rowDescription}>{props.memberView
+          ? t(accountOffered ? 'settings.memberDescription' : 'settings.memberArchive')
+          : t('settings.description')}</div>
       </div>
       <button type="button" className={css.rowAction} onClick={openDialog}>{t('settings.action')}</button>
       {dialog !== null && <ImportDialog {...props} maxSessions={dialog.maxSessions} onClose={closeDialog} />}

@@ -683,7 +683,7 @@
 
 .root[data-phase='active'] .composerSeat,
 .embeddedBody[data-content-phase='active'] .composerSeat,
-.body[data-content-phase='hero'] :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) > .composerSeat {
+.body[data-content-phase='hero'] :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden]))) > .composerSeat {
   position: sticky;
   bottom: 0;
   /* Takes the scroll body's free space whenever the transcript is shorter than
@@ -804,13 +804,15 @@
 }
 
 /* The same composer stays mounted when a local activity fills a blank Session.
+   List slots keep an empty data-slot-item when a plugin returns null. Only
+   a visible child of that anchor represents an activity.
    Descendant, not a child combinator: `conversation.hero.frame` layers wrap the
    scroll body in a `display: contents` element, which `>` does not cross. */
-.body[data-content-phase='hero'] .scrollBody:not(:has(> :global([data-slot='conversation.localActivity']) > :not([hidden]))) {
+.body[data-content-phase='hero'] .scrollBody:not(:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden]))) {
   justify-content: center;
 }
 
-.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :not([hidden])) {
+.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden])) {
   > .composerSeat {
     margin-block-start: auto;
   }

@@ -250,11 +250,14 @@ export async function createLiveSession(ctx: Context, options: LiveSessionOption
       }
       outcome.resolve(session)
       yield async () => {
-        await owned.close().catch((error: unknown) => {
-          // A rejected disposer would skip the detach that follows; log the close failure and keep unwinding.
-          ctx.logger.warn(`createLiveSession: closing data for session "${session.id}" failed: ${String(error)}`)
-        })
-        detach?.()
+        try {
+          await session.prepareDisposal()
+        } finally {
+          await owned.close().catch((error: unknown) => {
+            ctx.logger.warn(`createLiveSession: closing data for session "${session.id}" failed: ${String(error)}`)
+          })
+          detach?.()
+        }
       }
     } catch (error: unknown) {
       detach?.()

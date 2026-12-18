@@ -148,7 +148,7 @@ function sessionAgent(
     followup: () => {},
     steer: () => {},
     inject: () => { throw new Error('todo reminder must enter the current pre-step decision') },
-    cancel() {},
+    cancel() {}, wakePending() {},
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }

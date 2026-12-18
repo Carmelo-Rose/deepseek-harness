@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
@@ -15,7 +15,7 @@ import type { FileUploadReceiptId, FileUploadService } from '@deepseek-ai/dsh-cl
 import type {
   ComposerAttachment, ComposerSubmitInterceptor, ComposerSubmitRequest, DraftAttachmentId, InputActions, InputState,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -233,7 +233,7 @@ const inputActions: InputActions = {
 function standardSeat() {
   return {
     sessionId: SESSION, useSession: unused, useProjection: unused, useConversation: unused,
-    useContextMenu: contextMenuHook(),
+    ...responsiveHooks(), ...themeHooks(), useContextMenu: contextMenuHook(),
     useChat: unused, useTrajectory: unused, useInput: <T,>(select: (state: InputState) => T) => select(input), inputActions,
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused,
     useWorkspaces: unused, useResource: unused, useRemoteAccess: () => true, useAccess: () => true,

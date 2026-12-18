@@ -39,7 +39,7 @@
       "path": "../script-cut"
     },
     {
-      "path": "../../client/ui-tool"
+      "path": "../../client/ui-tool/tsconfig.client.json"
     },
     {
       "path": "../../api/job-controller/tsconfig.client.json"

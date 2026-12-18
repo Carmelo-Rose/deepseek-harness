@@ -247,7 +247,7 @@ function BillingField(props: {
         selectedId={billing.value} valueLabel={t(BILLING_COPY[billing.value].nameKey)}
         disabled={props.disabled || billing.advancedOverride.length > 0}
         /* v8 ignore next -- The menu offers only BILLINGS entries, so the fallback id never applies. */
-        onSelect={(mode) => { props.onSelect(capability, BILLINGS.find(entry => entry === mode) ?? billing.value) }} />
+        onSelect={selectBilling} />
       <p className={styles.hint}>{t(BILLING_COPY[billing.value].hintKey)}</p>
     </div>
   )

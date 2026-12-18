@@ -1110,7 +1110,7 @@ describe('prompt and cancel errors', () => {
 
   it('asks for the stored version when the caller names it', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
-    const attachment = { attachmentId: AttachmentId('attachment-1'), mediaType: 'image/png' as const,
+    const attachment = { attachmentId: brandString<AttachmentId>('attachment-1'), mediaType: 'image/png' as const,
       bytes: 1, width: 1, height: 1 }
     await session.readAttachment(attachment, 'original')
     expect(mock.log.requests('session/attachment')).toEqual([{
@@ -1124,7 +1124,7 @@ describe('prompt and cancel errors', () => {
     mock.remote.session.attachment.mockResolvedValueOnce(err(failure))
     await expect(session.readAttachment({
       attachmentId: brandString<AttachmentId>('missing'), mediaType: 'image/png', bytes: 1, width: 1, height: 1,
-    })).resolves.toMatchObject({ ok: false, error: failure })
+    }, 'display')).resolves.toMatchObject({ ok: false, error: failure })
   })
 
   it('reports an unmatched command and forwards execution failures without opening history', async ({ mock, start }) => {

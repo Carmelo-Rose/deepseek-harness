@@ -14,7 +14,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import {
+import { responsiveHooks, themeHooks,
   bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 // Export discipline: packages/client/AGENTS.md.
@@ -54,6 +54,7 @@ const unused = (): never => {
 
 /** Framework seats of a session-scope slot component; this row reads none of them. */
 const standard: StandardPropsOf<'tool.call.toolview'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useContextMenu: contextMenuHook(),

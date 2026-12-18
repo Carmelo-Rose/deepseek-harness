@@ -251,6 +251,14 @@ export const PERSONA_PREFIX_SECTION = 'deployment:persona-prefix'
 export const PERSONA_SUFFIX_SECTION = 'deployment:persona-suffix'
 
 const INTERACTION_PREFERENCE_SECTION = 'harness:interaction-preference'
+const PROGRESS_UPDATES_SECTION = 'behavior:progress-updates'
+const MINIMAL_ANSWER_STYLE = [
+  'By default, give the direct conclusion in one sentence with only essential numbers.',
+  'Aim for at most 40 Chinese characters or 25 English words for a simple decision. Give only the winner and key figures, without a comparison of rejected options.',
+  'Do not narrate progress, use tables, restate the request, or add unsolicited recommendations or follow-up offers.',
+  'Follow explicit requests for detail, format, examples, or progress.',
+  'Include necessary safety information, uncertainty, and blockers. Complete the requested work in full.',
+].join(' ')
 const CONCISE_ANSWER_STYLE = [
   'Answer concisely.',
   'Put the conclusion in the first sentence.',
@@ -341,7 +349,7 @@ export interface Config {
    */
   personaSuffix: Volatile<string>
   /** Tenant-wide answer presentation preference. */
-  interactionPreference?: Volatile<'default' | 'concise'>
+  interactionPreference?: Volatile<'default' | 'concise' | 'minimal'>
   /**
    * Model-facing tool names in order, with {@link TOOL_ORDER_REST} exactly once.
    * Invalid fields fail at load. At assembly each listed name must be offered
@@ -506,7 +514,7 @@ export class SystemPrompt extends Service {
     includeRuntimeContext: z.boolean().default(true),
     personaPrefix: z.string().default('').volatile(),
     personaSuffix: z.string().default('').volatile(),
-    interactionPreference: z.union(['default', 'concise']).default('default').volatile(),
+    interactionPreference: z.union(['default', 'concise', 'minimal']).default('default').volatile(),
     // Preserve omission because an explicit empty order lacks the rest marker.
     toolOrder: z.array(z.string()).default(undefined as unknown as string[]),
   })
@@ -825,10 +833,24 @@ export class SystemPrompt extends Service {
       // A registered complete prompt cannot be altered or supplemented by middleware.
       presentation.sections = [completeSection]
     }
-    if (this.interactionPreference?.get() === 'concise') {
+    const preference = this.interactionPreference?.get()
+    if (preference === 'minimal') {
+      // An empty section withdraws previously admitted progress guidance on the next turn.
+      presentation.sections = presentation.sections.map(section =>
+        section.name === PROGRESS_UPDATES_SECTION && section.retire !== true && section.complete !== true
+          ? { ...section, text: '' }
+          : section)
+    }
+    if (preference === 'concise' || preference === 'minimal') {
       presentation.sections = [
         ...presentation.sections.filter(section => section.name !== INTERACTION_PREFERENCE_SECTION),
-        { name: INTERACTION_PREFERENCE_SECTION, order: this.getSectionOrder('PLAN_POLICY') - 1, text: CONCISE_ANSWER_STYLE },
+        { name: INTERACTION_PREFERENCE_SECTION, order: this.getSectionOrder('PLAN_POLICY') - 1, text: preference === 'minimal' ? MINIMAL_ANSWER_STYLE : CONCISE_ANSWER_STYLE },
+      ]
+    } else if (committed?.sections.some(section => section.name === INTERACTION_PREFERENCE_SECTION)) {
+      // A return to the default style must withdraw the earlier Session instruction.
+      presentation.sections = [
+        ...presentation.sections.filter(section => section.name !== INTERACTION_PREFERENCE_SECTION),
+        { name: INTERACTION_PREFERENCE_SECTION, order: this.getSectionOrder('PLAN_POLICY') - 1, text: '' },
       ]
     }
     if (runtimeContextSuppressed) {

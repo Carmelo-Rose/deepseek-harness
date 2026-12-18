@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent, InboxTarget } from '@deepseek-ai/dsh-agent'
-import { createInboxStub, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createInboxStub, createLiveSession, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionStore from '@deepseek-ai/dsh-session-store'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -35,6 +38,7 @@ class UnavailableSessionProjections extends Service {
 async function setup(withProjection = true) {
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(PersistedSessionData)
   await ctx.plugin(SessionStore)
   ctx.on('session/flush', async () => {})
   await ctx.plugin(AgentRegistry)
@@ -42,6 +46,7 @@ async function setup(withProjection = true) {
   else await ctx.plugin(UnavailableSessionProjections)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(LocalJobRegistry)
   const tools = await ctx.plugin(ToolJobs, { completionDelivery: 'quiet' })
   return { ctx, tools }
@@ -81,7 +86,8 @@ async function registerOwner(ctx: Context, session: Session) {
     runMaintenance: task => task(new AbortController().signal),
     wakePending: () => {},
   }
-  const detach = await ctx.agents.register(agent)
+  const detach = ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'resume')
   return { agent, sent, dispose: async () => {
     for (const [target, messages] of [['next-turn', inbox.nextTurn], ['next-step', inbox.nextStep]] as const) {
       if (messages.length > 0) session.append('agent/inbox/spliced', {
@@ -101,7 +107,7 @@ async function loadOwner(ctx: Context, agent: Agent) {
 describe('external job completion delivery', () => {
   it('replays an offline completion once when its owner loads and acknowledges model admission', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-offline', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -122,7 +128,7 @@ describe('external job completion delivery', () => {
 
   it('replays a notice discarded during temporary owner unload without acknowledging it early', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-unload', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -139,7 +145,7 @@ describe('external job completion delivery', () => {
 
   it('keeps the outbox pending until model-admitted notice history is flushed', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-flush', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -161,7 +167,7 @@ describe('external job completion delivery', () => {
 
   it('uses restored model-admission state after an outbox acknowledgement failure', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-ack-retry', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -181,7 +187,7 @@ describe('external job completion delivery', () => {
     durable.blockAck(Promise.resolve())
     const restart = await setup()
     restart.ctx.jobs.registerExternalProvider('durable-test', durable.provider)
-    const restored = restart.ctx.sessions.create(session.id, { seed, meta: session.header })
+    const restored = await createLiveSession(restart.ctx, { id: session.id, seed, meta: session.header })
     const resumed = await registerOwner(restart.ctx, restored)
     await loadOwner(restart.ctx, resumed.agent)
     expect(resumed.sent).not.toHaveBeenCalled()
@@ -190,7 +196,7 @@ describe('external job completion delivery', () => {
 
   it('awaits job_output consumption without acknowledging the stable completion notice', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-read', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -208,7 +214,7 @@ describe('external job completion delivery', () => {
 
   it('retains a completion after explicit output collection and a failed Session commit, then admits one stable notice after restart', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-read-commit-fault', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -230,7 +236,7 @@ describe('external job completion delivery', () => {
     await ctx.fiber.dispose()
     const restart = await setup()
     restart.ctx.jobs.registerExternalProvider('durable-test', durable.provider)
-    const restored = restart.ctx.sessions.create(session.id, { seed: committed, meta: session.header })
+    const restored = await createLiveSession(restart.ctx, { id: session.id, seed: committed, meta: session.header })
     const resumed = await registerOwner(restart.ctx, restored)
     await loadOwner(restart.ctx, resumed.agent)
     expect(resumed.sent).not.toHaveBeenCalled()
@@ -243,7 +249,7 @@ describe('external job completion delivery', () => {
 
   it('retains an awaited settlement through shutdown until its stable notice is durably admitted', async () => {
     const { ctx } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-awaited-shutdown', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -257,7 +263,7 @@ describe('external job completion delivery', () => {
     await ctx.fiber.dispose()
     const restart = await setup()
     restart.ctx.jobs.registerExternalProvider('durable-test', durable.provider)
-    const restored = restart.ctx.sessions.create(session.id, { seed, meta: session.header })
+    const restored = await createLiveSession(restart.ctx, { id: session.id, seed, meta: session.header })
     const resumed = await registerOwner(restart.ctx, restored)
     await loadOwner(restart.ctx, resumed.agent)
     expect(resumed.agent.inbox.nextStep[0]?.id).toBe(stableId)
@@ -271,7 +277,7 @@ describe('external job completion delivery', () => {
 
   it('retains the outbox with a visible failure when the projection dependency is unavailable', async () => {
     const { ctx } = await setup(false)
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const durable = externalProvider()
     const id = durable.seed('durable-test-no-projection', session.id)
     ctx.jobs.registerExternalProvider('durable-test', durable.provider)
@@ -285,7 +291,7 @@ describe('external job completion delivery', () => {
 
   it('folds only admitted stable notices and keeps released rows after HMR', async () => {
     const { ctx, tools } = await setup()
-    const session = ctx.sessions.create(SessionId('owner'))
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('owner') })
     const ordinary = createUserMessage({ content: [{ type: 'text', text: 'hello' }], source: { kind: 'user' } })
     session.append('user/message', ordinary, { surfaceOp: 'append' })
     const notices = await ctx.sessionProjections.register(completionNoticeProjection)
@@ -297,16 +303,16 @@ describe('external job completion delivery', () => {
     }
     await tools.dispose()
     // A released unit keeps this Session's last row without advancing it.
-    const rows = ctx.sessionProjections.checkpoint(session)
-    expect(rows).toHaveProperty('jobCompletionNotices')
-    expect(rows).toHaveProperty('jobCompletionDelivery')
-    const noticeRow = rows.jobCompletionNotices
-    const deliveryRow = rows.jobCompletionDelivery
+    const rows = session.readonlyView()
+    const noticeRow = rows.getState('jobCompletionNotices')
+    const deliveryRow = rows.getState('jobCompletionDelivery')
+    expect(noticeRow).toBeDefined()
+    expect(deliveryRow).toBeDefined()
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'after the unload' }], source: { kind: 'user' },
     }), { surfaceOp: 'append' })
-    const afterUnload = ctx.sessionProjections.checkpoint(session)
-    expect(afterUnload.jobCompletionNotices).toEqual(noticeRow)
-    expect(afterUnload.jobCompletionDelivery).toEqual(deliveryRow)
+    const afterUnload = session.readonlyView()
+    expect(afterUnload.getState('jobCompletionNotices')).toEqual(noticeRow)
+    expect(afterUnload.getState('jobCompletionDelivery')).toEqual(deliveryRow)
   })
 })

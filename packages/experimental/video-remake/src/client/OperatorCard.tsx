@@ -127,8 +127,8 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   }, [settled, task.jobId, task.stage, task.revision])
   const [toggleState, setToggleState] = useState({ settled, open: !settled })
   const expanded = toggleState.settled === settled ? toggleState.open : !settled
-  const pending = useRef<AbortController>()
-  const replyRequest = useRef<AbortController>()
+  const pending = useRef<AbortController | undefined>(undefined)
+  const replyRequest = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => {
     pending.current?.abort()
     replyRequest.current?.abort()

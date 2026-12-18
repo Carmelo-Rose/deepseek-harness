@@ -19,6 +19,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -64,18 +65,6 @@ const MAX_FILTER_CHARS = 100
 const LANE_LABELS: Record<string, string> = { main: '大盘', acc: '服配' }
 /** Session ids are plugin-derived slugs; keep the accepted alphabet tight. */
 const SESSION_ID = /^[A-Za-z0-9._:-]{1,200}$/
-
-/** The connection service's trust fence, typed locally to avoid a hard dependency. */
-interface ConnectionTrust {
-  /** Answer a rejection status, or undefined when the request may proceed. */
-  requestRejection(req: IncomingMessage): number | undefined
-}
-
-type ConnectionContext = Context & { connection: ConnectionTrust }
-
-function connectionOf(ctx: Context): ConnectionTrust {
-  return (ctx as ConnectionContext).connection
-}
 
 type ReportSummaryFields = Pick<
   LuopanReportPublished,
@@ -194,9 +183,9 @@ export async function serve(
     res.end()
     return
   }
-  const rejection = connectionOf(ctx).requestRejection(req)
-  if (rejection !== undefined) {
-    res.statusCode = rejection
+  const admission = ctx.connection.admit(req)
+  if ('rejection' in admission) {
+    res.statusCode = admission.rejection
     res.end()
     return
   }

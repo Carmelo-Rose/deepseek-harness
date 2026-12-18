@@ -5,6 +5,9 @@ export const NS = 'deepseekChatImport'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'settings.memberTitle': '导入聊天记录',
+  'settings.memberDescription': '从 DeepSeek 账号或官网导出的 ZIP 文件导入到工作区。',
+  'settings.memberArchive': '从 DeepSeek 官网导出的 ZIP 文件导入到工作区。',
   'settings.title': '导入 DeepSeek 会话',
   'settings.description': '从 DeepSeek 账号或官网导出的 ZIP 文件导入聊天记录，在 DeepSeek Harness 中继续对话',
   'settings.action': '导入',
@@ -68,6 +71,9 @@ export type DeepseekChatImportKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'settings.memberTitle': 'Import chats',
+  'settings.memberDescription': 'Import from your DeepSeek account or a ZIP export into a workspace.',
+  'settings.memberArchive': 'Import a ZIP export from DeepSeek into a workspace.',
   'settings.title': 'Import DeepSeek chats',
   'settings.description': 'Import your chats from your DeepSeek account or from a ZIP export of the DeepSeek website, and continue them in DeepSeek Harness.',
   'settings.action': 'Import',
@@ -128,6 +134,9 @@ export const en = {
 
 /** Japanese dictionary, checked complete against the zh key set. */
 export const ja = {
+  'settings.memberTitle': 'チャットをインポート',
+  'settings.memberDescription': 'DeepSeek アカウントまたはエクスポートした ZIP からワークスペースに取り込みます。',
+  'settings.memberArchive': 'DeepSeek からエクスポートした ZIP をワークスペースに取り込みます。',
   'settings.title': 'DeepSeek のチャットをインポート',
   'settings.description': 'DeepSeek アカウント、または DeepSeek の Web サイトからエクスポートした ZIP ファイルからチャット履歴をインポートし、DeepSeek Harness で続けられます。',
   'settings.action': 'インポート',
@@ -188,6 +197,9 @@ export const ja = {
 
 /** Spanish dictionary, checked complete against the zh key set. */
 export const es = {
+  'settings.memberTitle': 'Importar chats',
+  'settings.memberDescription': 'Importa chats de tu cuenta de DeepSeek o de un ZIP al espacio de trabajo.',
+  'settings.memberArchive': 'Importa un ZIP exportado de DeepSeek al espacio de trabajo.',
   'settings.title': 'Importar chats de DeepSeek',
   'settings.description': 'Importa tus chats desde tu cuenta de DeepSeek o desde un ZIP exportado del sitio web de DeepSeek y continúalos en DeepSeek Harness.',
   'settings.action': 'Importar',
@@ -248,6 +260,9 @@ export const es = {
 
 /** French dictionary, checked complete against the zh key set. */
 export const fr = {
+  'settings.memberTitle': 'Importer des discussions',
+  'settings.memberDescription': 'Importez dans votre espace les discussions de votre compte DeepSeek ou une archive ZIP.',
+  'settings.memberArchive': 'Importez une archive ZIP exportée de DeepSeek dans votre espace.',
   'settings.title': 'Importer des discussions DeepSeek',
   'settings.description': 'Importez vos discussions depuis votre compte DeepSeek ou depuis un ZIP exporté du site DeepSeek, puis poursuivez-les dans DeepSeek Harness.',
   'settings.action': 'Importer',
@@ -308,6 +323,9 @@ export const fr = {
 
 /** German dictionary, checked complete against the zh key set. */
 export const de = {
+  'settings.memberTitle': 'Chats importieren',
+  'settings.memberDescription': 'Chats aus deinem DeepSeek-Konto oder einer ZIP-Datei in den Arbeitsbereich importieren.',
+  'settings.memberArchive': 'ZIP-Export von DeepSeek in den Arbeitsbereich importieren.',
   'settings.title': 'DeepSeek-Chats importieren',
   'settings.description': 'Importiere deine Chats aus deinem DeepSeek-Konto oder aus einem ZIP-Export der DeepSeek-Website und setze sie in DeepSeek Harness fort.',
   'settings.action': 'Importieren',
@@ -368,6 +386,9 @@ export const de = {
 
 /** Russian dictionary, checked complete against the zh key set. */
 export const ru = {
+  'settings.memberTitle': 'Импорт чатов',
+  'settings.memberDescription': 'Импортируйте чаты из аккаунта DeepSeek или ZIP-архива в рабочую область.',
+  'settings.memberArchive': 'Импортируйте ZIP-архив из DeepSeek в рабочую область.',
   'settings.title': 'Импортировать чаты DeepSeek',
   'settings.description': 'Импортируйте чаты из аккаунта DeepSeek или из ZIP-экспорта с сайта DeepSeek и продолжайте их в DeepSeek Harness.',
   'settings.action': 'Импортировать',
@@ -428,6 +449,9 @@ export const ru = {
 
 /** Portuguese dictionary, checked complete against the zh key set. */
 export const pt = {
+  'settings.memberTitle': 'Importar conversas',
+  'settings.memberDescription': 'Importe da sua conta DeepSeek ou de um ZIP para o espaço de trabalho.',
+  'settings.memberArchive': 'Importe um ZIP exportado do DeepSeek para o espaço de trabalho.',
   'settings.title': 'Importar conversas do DeepSeek',
   'settings.description': 'Importe suas conversas da sua conta DeepSeek ou de um ZIP exportado do site do DeepSeek e continue-as no DeepSeek Harness.',
   'settings.action': 'Importar',

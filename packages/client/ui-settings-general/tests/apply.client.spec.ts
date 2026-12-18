@@ -57,8 +57,8 @@ function localeView(preference: string, revision = 0): SettingsNamespaceView {
 }
 
 /** Host view for the tenant-level answer preference owned by SystemPrompt. */
-function promptView(interactionPreference: 'default' | 'concise' = 'default'): SettingsNamespaceView {
-  const schema = z.object({ interactionPreference: z.union(['default', 'concise']).default('default').volatile() })
+function promptView(interactionPreference: 'default' | 'concise' | 'minimal' = 'default'): SettingsNamespaceView {
+  const schema = z.object({ interactionPreference: z.union(['default', 'concise', 'minimal']).default('default').volatile() })
   return {
     ns: 'system-prompt',
     schema: JSON.parse(JSON.stringify(schema.toJSON())) as SettingsNamespaceView['schema'],
@@ -117,21 +117,26 @@ describe('ui-settings-general apply', () => {
 
   it('hides the six member settings, forces their values, and keeps appearance, font size, and shortcuts', async ({ mock, start }) => {
     const { c } = await client(mock, start)
-    const has = (id: string) => c.ctx.slots.entries('settings.general.item').some(row => row.options.id === id)
+    const rows = () => [
+      ...c.ctx.slots.entries('settings.general.item'),
+      ...c.ctx.slots.entries('settings.general.group.display.item'),
+      ...c.ctx.slots.entries('settings.general.group.interaction.item'),
+    ]
+    const has = (id: string) => rows().some(row => row.options.id === id)
     for (const id of ['transcript-view', 'performance-usage', 'developer-tools', 'composer-enter', 'appearance', 'font-size', 'shortcuts']) {
       expect(has(id)).toBe(true)
     }
-    const transcript = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'transcript-view')!.inject as () => {
+    const transcript = (rows().find(row => row.options.id === 'transcript-view')!.inject as () => {
       hooks: {
         transcriptView: { getSnapshot(): string }
         collapseTiming: { getSnapshot(): string }
         foldedReplies: { getSnapshot(): string }
       }
     })()
-    const performance = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'performance-usage')!.inject as () => {
+    const performance = (rows().find(row => row.options.id === 'performance-usage')!.inject as () => {
       hooks: { performanceUsage: { getSnapshot(): string } }
     })()
-    const enter = (c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'composer-enter')!.inject as () => {
+    const enter = (rows().find(row => row.options.id === 'composer-enter')!.inject as () => {
       hooks: { busyEnter: { getSnapshot(): string } }
     })()
     const schema = JSON.parse(JSON.stringify(z.object({}).toJSON())) as SettingsNamespaceView['schema']
@@ -211,7 +216,8 @@ describe('ui-settings-general apply', () => {
     expect(generalLabel(c)).toBe('通用设置')
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
     // The shared developer-tool control belongs to General; onboarding remains feature-owned.
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.entries('settings.general.group.display.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools'])
+    expect(c.ctx.slots.entries('settings.general.group.updates.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['current-version'])
     expect(c.ctx.slots.entries('settings.preferences.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['interaction-preference'])
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developer = developerToolsRowOf(c)

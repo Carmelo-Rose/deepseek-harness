@@ -6,6 +6,8 @@ import { Button, FileTypeIcon, classifyFileType } from '@deepseek-ai/dsh-client-
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { DocumentBodyOwner, DocumentPreviewProps } from '../contract/document.ts'
+import type { DocumentContent } from '../contract/document.ts'
+import { officeFallback } from './fallback.ts'
 import { hostFileOf } from '../rpc.ts'
 import { LoadingIndicator } from '../LoadingIndicator.tsx'
 import type { OfficeLoadInjected } from './face.ts'

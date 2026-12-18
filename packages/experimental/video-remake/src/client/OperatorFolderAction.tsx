@@ -38,7 +38,7 @@ export function OperatorFolderAction({ endpoint, revision, kind, label, path, di
   disabled?: boolean
 }) {
   const [status, setStatus] = useState<FolderStatus>()
-  const active = useRef<AbortController>()
+  const active = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => { active.current?.abort() }, [])
 
   const open = async (): Promise<void> => {

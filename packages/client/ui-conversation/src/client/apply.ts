@@ -22,7 +22,8 @@ import { UserText, PlainUserText, SessionReference } from './user-text/UserText.
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
 import { collapseWhitespaceRule, trimWhitespaceRule } from './user-text/whitespace-rules.ts'
 import { DEFAULT_ATTACHMENT_PRESENTATION } from './contract/attachment-presentation.ts'
-import type { ViewTab } from './contract/views.ts'
+import type { ConversationFocus, ConversationFocusKind, ViewTab } from './contract/views.ts'
+import { inputBarChildren } from './contract/slots.ts'
 import type {
   ComposerBarInjected, ConversationInjected, ConversationSessionHeaderInjected, ConversationShellInjected,
   ConversationSessionInjected, DraftFileUploads, UserTextInjected,
@@ -52,6 +53,7 @@ import { InputBar } from './skeleton/InputBar.tsx'
 import { ComposerTools } from './skeleton/ComposerTools.tsx'
 import type { ComposerToolsInjected } from './skeleton/ComposerTools.tsx'
 import { ComposerToolPreferences } from './composer/tool-preferences.ts'
+import { preferenceFeatures } from './settings/preference-features.ts'
 import { ToolShortcutsSection } from './settings/ToolShortcutsSection.tsx'
 import type { ToolShortcutsInjected } from './settings/ToolShortcutsSection.tsx'
 import { ToolShortcutsNotice } from './settings/ToolShortcutsNotice.tsx'
@@ -230,11 +232,13 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   ctx.effect(() => () => { submissionPolicy.dispose() })
   const toolPreferences = new ComposerToolPreferences(ctx.configForms.get<ConversationSettings>(CONVERSATION_SETTINGS_NAMESPACE))
   ctx.effect(() => () => { toolPreferences.dispose() })
+  const features = preferenceFeatures(ctx)
   ctx.slots.inject('settings.section', () => slots.register({
     name: 'settings.section', id: 'shortcuts', order: 5, locale: NS,
     label: () => t('shortcuts.title'),
     children: { 'settings.preferences.item': { kind: 'list', scope: 'root' } },
     inject: (): ToolShortcutsInjected => ({
+      features,
       hooks: { preference: toolPreferences.snapshot, tools: concreteConversation(ctx).composerToolRoster() },
       setPinned: (id, enabled) => { void toolPreferences.setPinned(id, enabled) },
       reset: () => { void toolPreferences.reset() },

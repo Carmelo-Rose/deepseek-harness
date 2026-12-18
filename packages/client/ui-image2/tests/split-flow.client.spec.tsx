@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import {
+import { responsiveHooks, themeHooks,
   bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import type { Image2JobSlot, Image2PanelBox, Image2SplitId } from '@deepseek-ai/dsh-image2-mode/types'
@@ -53,6 +53,7 @@ const unused = (): never => {
 
 /** Framework seats of a session-scope slot component; the split card reads none of them. */
 const standard: StandardPropsOf<'conversation.chat.node'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useContextMenu: contextMenuHook(),
@@ -702,10 +703,12 @@ describe('Image2SplitNode', () => {
     },
     openFile: () => undefined,
     inspectCall: undefined,
+    inspectRequest: undefined,
     forkAt: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     useGroupAction: () => { throw new Error('unused group action') },
+    usePresentation: unused,
     loadImage: vi.fn(async () => 'blob:panel'),
     useAsReference: vi.fn(async () => undefined),
     split: { detectPanels: vi.fn(async () => []), splitPanels: vi.fn(async () => undefined) },

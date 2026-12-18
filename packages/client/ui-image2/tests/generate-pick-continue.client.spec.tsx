@@ -13,7 +13,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import {
+import { responsiveHooks, themeHooks,
   bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import { GenerateImageRow, type GenerateImageRowProps } from '../src/client/GenerateImageRow.tsx'
@@ -56,6 +56,7 @@ const unused = (): never => {
  * GlobalStandardProps merge, not `useSessionInfo`).
  */
 const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useContextMenu: contextMenuHook(),
@@ -89,6 +90,7 @@ const toolStandard: StandardPropsOf<'tool.call.toolview'> = {
 
 /** Framework seats of a conversation chat node — same kit as `split-flow.client.spec.tsx`. */
 const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useContextMenu: contextMenuHook(),
@@ -160,10 +162,12 @@ function jobProps(
     ...jobStandard,
     openFile: () => undefined,
     inspectCall: undefined,
+    inspectRequest: undefined,
     forkAt: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     useGroupAction: () => { throw new Error('unused group action') },
+    usePresentation: unused,
     node: {
       key: 'k', kind: 'image2-job', id: 'job-1', target: 'chat',
       anchorSeq: 1, location: { kind: 'unresolved' }, visibility: 'visible',

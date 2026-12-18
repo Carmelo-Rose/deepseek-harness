@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import { bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { responsiveHooks, themeHooks, bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -51,6 +51,7 @@ const unused = (): never => {
 
 /** Framework seats of a session-scope Chat Node, as `split-flow.client.spec.tsx` builds them. */
 const jobStandard: StandardPropsOf<'conversation.chat.node'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useContextMenu: contextMenuHook(),
@@ -324,10 +325,12 @@ function jobProps(saveTemplate: Image2JobNodeProps['saveTemplate']): Image2JobNo
     },
     openFile: () => undefined,
     inspectCall: undefined,
+    inspectRequest: undefined,
     forkAt: () => undefined,
     useTurnData: () => undefined,
     useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
     useGroupAction: () => { throw new Error('unused group action') },
+    usePresentation: unused,
     loadImage: async () => 'blob:job',
     retrySlot: async () => undefined,
     reedit: async () => ({ kind: 'filled' as const, skippedReferences: 0 }),

@@ -7,7 +7,7 @@ import { useLayoutEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import {
+import { responsiveHooks, themeHooks,
   bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import {
@@ -197,6 +197,7 @@ const inputActions = {
 
 /** Framework seats of a session-scope composer slot component. */
 const standard: StandardPropsOf<'conversation.input.left'> = {
+  ...responsiveHooks(), ...themeHooks(),
   sessionId: SID,
   useSession: bindSnapshotSelector(createSnapshotStore(sessionSnapshot(SID))),
   useContextMenu: contextMenuHook(),
@@ -227,10 +228,12 @@ const nodeSeats: JobNodeSeats = {
   ...standard,
   openFile: () => undefined,
   inspectCall: undefined,
+  inspectRequest: undefined,
   forkAt: () => undefined,
   useTurnData: () => undefined,
   useDisclosure: () => ({ expanded: false, setExpanded: () => undefined, toggle: () => undefined }),
   useGroupAction: () => { throw new Error('unused group action') },
+  usePresentation: unused,
 }
 
 /** One job Node's data as a case writes it: the job id is a plain string the Node factory brands. */

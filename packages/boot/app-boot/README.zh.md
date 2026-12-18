@@ -11,6 +11,8 @@ kind: "package-library"
 
 `dsh-app-boot` 是 `dsh` profile（包括 Python 运行时 wheel 包所含的 CLI（命令行界面））背后的共享 Loader 启动库。它加载环境层、组合 profile 组合包与 patch、启动每个插件，再返回运行中的应用，或指出失败插件与原因。产品应用使用 `dsh` launcher 而不发布单独 bin；直接配置 helper 只保留给低层嵌入方与测试。你还可以在启动前预览生效配置，按 profile 选择实时或仅启动时应用 patch，并让持有终端的应用在致命退出前恢复终端。
 
+新建普通网关成员的 Web 配置时，若安装中提供动态标题组合包，启动器会选中它。已有配置保留用户选择。
+
 ## 目录
 
 - [使用本包](#use-this-package)

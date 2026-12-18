@@ -184,7 +184,7 @@ async function boot(options: {
   ctx.on('webserver/authorize', (_request, policy) => policy === 'required'
     ? { kind: 'allow', peer: { signal: new AbortController().signal } as never }
     : undefined)
-  ctx.provide('connection', { requestRejection: () => undefined } as never)
+  ctx.provide('connection', { admit: () => ({ peer: { signal: new AbortController().signal } }) } as never)
   ctx.provide('sessionController', sessionController as never)
   ctx.provide('workspaceRegistry', (options.workspaceRegistry ?? { get: () => undefined, resolveByPath: async () => undefined }) as never)
   await ctx.plugin(Loader)
@@ -731,7 +731,7 @@ describe('luopan picks lane (real Loader composition)', () => {
   it('rejects the card-data route behind the connection fence', async () => {
     const app = await boot()
     expect((await deliverPicks(app.base, await importSheet())).status).toBe(200)
-    vi.spyOn(context!.connection, 'requestRejection').mockReturnValue(403)
+    vi.spyOn(context!.connection, 'admit').mockReturnValue({ rejection: 403 })
     expect((await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })).status).toBe(403)
   })
 })

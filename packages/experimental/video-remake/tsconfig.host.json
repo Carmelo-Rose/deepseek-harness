@@ -12,7 +12,7 @@
     { "path": "../../attachment/attachment" },
     { "path": "../../client/connection/tsconfig.host.json" },
     { "path": "../../core/session" },
-    { "path": "../../host/webserver" },
+    { "path": "../../host/webserver/tsconfig.host.json" },
     { "path": "../../session/session-persistence" },
     { "path": "../../session/session-projection" },
     { "path": "../../session/session-title" },

@@ -46,6 +46,8 @@ import {
   type NormalizedSessionRequest,
   FTS_HIGHLIGHT_END,
   FTS_HIGHLIGHT_START,
+  hasHan,
+  markHanMatch,
   assertFts5OuterPredicateCount,
   assertPortableBindingCount,
   buildEventWhere,
@@ -56,6 +58,7 @@ import {
   quoteFtsData,
   requestFingerprint,
   sanitizeFtsText,
+  segmentHan,
   SQLITE_MAX_PAGE_LIMIT,
 } from './query.ts'
 
@@ -283,7 +286,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
         ? 0
         : decodeCursor(normalized.cursor, this._instance, 'sessions', fingerprint, generation)
       const rows = this._querySessions(normalized, offset, persistenceBinding)
-      return page(rows, normalized.limit, row => this._sessionHit(row), cursorOffset => encodeCursor({
+      return page(rows, normalized.limit, row => this._sessionHit(row, normalized.query), cursorOffset => encodeCursor({
         version: 1,
         instance: this._instance,
         scope: 'sessions',
@@ -313,7 +316,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       const rows = this._queryEvents(normalized, offset, persistenceBinding)
       return {
         session: target.header,
-        ...page(rows, normalized.limit, row => this._eventHit(row), cursorOffset => encodeCursor({
+        ...page(rows, normalized.limit, row => this._eventHit(row, normalized.query), cursorOffset => encodeCursor({
           version: 1,
           instance: this._instance,
           scope: 'events',
@@ -597,13 +600,14 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       generation,
     )
     const insert = db.prepare(`
-      INSERT INTO persisted_docs (text, session_id, seq, type, time, surface, codepoint_length)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO persisted_docs (text, han_segmented, session_id, seq, type, time, surface, codepoint_length)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const document of entry.documents) {
       const text = sanitizeFtsText(document.text)
       insert.run(
         text,
+        hasHan(text) ? segmentHan(text) : '',
         document.sessionId,
         document.seq,
         document.type,
@@ -628,13 +632,14 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       generation,
     )
     const insert = db.prepare(`
-      INSERT INTO temp.live_docs (text, session_id, seq, type, time, surface, codepoint_length)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO temp.live_docs (text, han_segmented, session_id, seq, type, time, surface, codepoint_length)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `)
     for (const document of entry.documents) {
       const text = sanitizeFtsText(document.text)
       insert.run(
         text,
+        hasHan(text) ? segmentHan(text) : '',
         document.sessionId,
         document.seq,
         document.type,
@@ -650,10 +655,11 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     offset: number,
     persistenceBinding: PersistenceBinding,
   ): SearchRow[] {
-    const selected = selectedDocumentsSql()
+    const han = hasHan(request.query)
+    const selected = selectedDocumentsSql(han)
     const sessionWhere = buildSessionWhere(request.sessionFilters)
     const eventWhere = buildEventWhere(request.eventFilters)
-    assertFts5OuterPredicateCount(sessionWhere.predicateCount + eventWhere.predicateCount)
+    assertFts5OuterPredicateCount((han ? 1 : 0) + sessionWhere.predicateCount + eventWhere.predicateCount)
     const where = [sessionWhere.sql, eventWhere.sql].filter(Boolean).join(' AND ')
     const bindings = [
       ...selectedDocumentsParams(request.query, persistenceBinding.service !== undefined),
@@ -687,9 +693,10 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     offset: number,
     persistenceBinding: PersistenceBinding,
   ): SearchRow[] {
-    const selected = selectedDocumentsSql()
+    const han = hasHan(request.query)
+    const selected = selectedDocumentsSql(han)
     const eventWhere = buildEventWhere(request.filters)
-    assertFts5OuterPredicateCount(1 + eventWhere.predicateCount)
+    assertFts5OuterPredicateCount(1 + (han ? 1 : 0) + eventWhere.predicateCount)
     const where = ['session_id = ?', eventWhere.sql].filter(Boolean).join(' AND ')
     const bindings = [
       ...selectedDocumentsParams(request.query, persistenceBinding.service !== undefined),
@@ -742,23 +749,23 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
     )
   }
 
-  private _sessionHit(row: SearchRow): SessionSearchHit {
+  private _sessionHit(row: SearchRow, query: string): SessionSearchHit {
     return {
       header: rowHeader(row),
       live: row.live === 1,
       persisted: row.persisted === 1,
-      bestMatch: this._eventHit(row),
+      bestMatch: this._eventHit(row, query),
     }
   }
 
-  private _eventHit(row: SearchRow): SessionEventSearchHit {
+  private _eventHit(row: SearchRow, query: string): SessionEventSearchHit {
     return {
       sessionId: row.session_id as SessionId,
       seq: SessionSeq(row.seq),
       type: row.type as SessionEventSearchHit['type'],
       time: row.time,
       surface: row.surface as SessionEventSearchHit['surface'],
-      snippet: makeSnippet(row.marked_text, this.config.snippetChars),
+      snippet: makeSnippet(hasHan(query) ? markHanMatch(row.marked_text, query) : row.marked_text, this.config.snippetChars),
     }
   }
 
@@ -795,7 +802,7 @@ function headerBindings(
   ]
 }
 
-function selectedDocumentsSql(): { sql: string } {
+function selectedDocumentsSql(han: boolean): { sql: string } {
   return {
     sql: `WITH candidates AS (
       SELECT
@@ -814,10 +821,12 @@ function selectedDocumentsSql(): { sql: string } {
         CAST(pd.time AS INTEGER) AS time,
         pd.surface AS surface,
         highlight(persisted_docs, 0, ?, ?) AS marked_text,
+        highlight(persisted_docs, 1, ?, ?) AS segmented_marked_text,
         CAST(pd.codepoint_length AS INTEGER) AS document_length
       FROM persisted_docs AS pd
       JOIN persisted_sessions AS ps ON ps.id = pd.session_id
       WHERE persisted_docs MATCH ?
+        ${han ? 'AND instr(lower(pd.text), lower(?)) > 0' : ''}
         AND ? = 1
         AND NOT EXISTS (SELECT 1 FROM temp.live_sessions AS ls WHERE ls.id = pd.session_id)
       UNION ALL
@@ -837,15 +846,17 @@ function selectedDocumentsSql(): { sql: string } {
         CAST(ld.time AS INTEGER) AS time,
         ld.surface AS surface,
         highlight(live_docs, 0, ?, ?) AS marked_text,
+        highlight(live_docs, 1, ?, ?) AS segmented_marked_text,
         CAST(ld.codepoint_length AS INTEGER) AS document_length
       FROM temp.live_docs AS ld
       JOIN temp.live_sessions AS ls ON ls.id = ld.session_id
       WHERE live_docs MATCH ?
+        ${han ? 'AND instr(lower(ld.text), lower(?)) > 0' : ''}
     ), matched AS (
       SELECT *,
         (
-          length(CAST(marked_text AS BLOB))
-          - length(CAST(replace(marked_text, ?, '') AS BLOB))
+          length(CAST(CASE WHEN instr(marked_text, char(${FTS_HIGHLIGHT_START.charCodeAt(0)})) > 0 THEN marked_text ELSE segmented_marked_text END AS BLOB))
+          - length(CAST(replace(CASE WHEN instr(marked_text, char(${FTS_HIGHLIGHT_START.charCodeAt(0)})) > 0 THEN marked_text ELSE segmented_marked_text END, ?, '') AS BLOB))
         ) / ? AS match_count
       FROM candidates
     )`,
@@ -853,17 +864,24 @@ function selectedDocumentsSql(): { sql: string } {
 }
 
 function selectedDocumentsParams(query: string, persistenceVisible: boolean): Array<string | number> {
-  const expression = quoteFtsData(query)
+  const han = hasHan(query)
+  const expression = han ? `han_segmented : ${quoteFtsData(segmentHan(query))}` : `text : ${quoteFtsData(query)}`
   const visible = persistenceVisible ? 1 : 0
   return [
     FTS_HIGHLIGHT_START,
     FTS_HIGHLIGHT_END,
+    FTS_HIGHLIGHT_START,
+    FTS_HIGHLIGHT_END,
     expression,
+    ...han ? [query] : [],
     visible,
     visible,
     FTS_HIGHLIGHT_START,
     FTS_HIGHLIGHT_END,
+    FTS_HIGHLIGHT_START,
+    FTS_HIGHLIGHT_END,
     expression,
+    ...han ? [query] : [],
     FTS_HIGHLIGHT_START,
     Buffer.byteLength(FTS_HIGHLIGHT_START, 'utf8'),
   ]

@@ -16,15 +16,17 @@ function anchors(submenu: ReturnType<typeof useMenuSubmenu>, hidden: boolean): C
 }
 
 /** One child entry row, with its own click handler bound to that entry's id. */
-function SubmenuEntryRow({ item, reserveIcon, onSelect }: {
+function SubmenuEntryRow({ item, reserveIcon, selected, selection, onSelect }: {
   readonly item: MenuItem
   readonly reserveIcon: boolean
+  readonly selected: boolean
+  readonly selection: 'check' | 'fill'
   readonly onSelect: ((id: string) => void) | undefined
 }) {
   const select = useCallback((): void => { onSelect?.(item.id) }, [item.id, onSelect])
   return (
     <MenuRow icon={item.icon} reserveIcon={reserveIcon} disabled={item.disabled}
-      danger={item.danger} shortcut={item.shortcut} onClick={select}>{item.label}</MenuRow>
+      danger={item.danger} shortcut={item.shortcut} tag={item.tag} selected={selected} selection={selection} onClick={select}>{item.label}</MenuRow>
   )
 }
 
@@ -77,11 +79,9 @@ export function SubmenuPanel({
     </>}
     <div className={css.viewport} role="presentation">
       {entry.submenu.map(sub => 'type' in sub ? renderMenuDecoration(sub)
-        : <MenuRow key={sub.id} icon={sub.icon} reserveIcon={columns.has(sub)} disabled={sub.disabled}
-          danger={sub.danger} shortcut={sub.shortcut} tag={sub.tag}
+        : <SubmenuEntryRow key={sub.id} item={sub} reserveIcon={columns.has(sub)}
           selected={sub.id === selectedId || selectedIds?.includes(sub.id) === true}
-          selection={selection}
-          onClick={() => { onSelect?.(sub.id) }}>{sub.label}</MenuRow>)}
+          selection={selection} onSelect={onSelect} />)}
     </div>
   </MenuSurface>, document.body)
 }

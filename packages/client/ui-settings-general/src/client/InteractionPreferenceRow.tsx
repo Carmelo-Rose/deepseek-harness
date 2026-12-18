@@ -7,7 +7,7 @@ import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-
 import css from './InteractionPreferenceRow.module.css'
 
 /** Values shared by the settings form and the Host prompt provider. */
-export type InteractionPreference = 'default' | 'concise'
+export type InteractionPreference = 'default' | 'concise' | 'minimal'
 
 /** The fields the row reads from the system-prompt settings namespace. */
 export interface InteractionPreferenceSettings {
@@ -32,25 +32,26 @@ export function InteractionPreferenceRow({ t, usePreference, setPreference }: Pr
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState(false)
-  const current = preference.value?.interactionPreference === 'concise' ? 'concise' : 'default'
+  const selected = preference.value?.interactionPreference
+  const current = selected === 'minimal' || selected === 'concise' ? selected : 'default'
   const disabled = busy || preference.status !== 'ready' || !preference.writable
   return <div className={css.row}>
     <div className={css.copy}>
       <div className={css.title}>{t('interactionPreference.title')}</div>
-      <div className={css.description}>{t('interactionPreference.description')}</div>
       {failed ? <div className={css.error} role="alert">{t('interactionPreference.error')}</div> : null}
     </div>
     <Menu
       open={open}
       onClose={() => { setOpen(false) }}
       items={[
-        { id: 'default', label: t('interactionPreference.default') },
+        { id: 'minimal', label: t('interactionPreference.minimal') },
         { id: 'concise', label: t('interactionPreference.concise') },
+        { id: 'default', label: t('interactionPreference.default') },
       ]}
       selectedId={current}
       onSelect={(id) => {
         setOpen(false)
-        if (id !== 'default' && id !== 'concise') return
+        if (id !== 'default' && id !== 'concise' && id !== 'minimal') return
         setFailed(false)
         setBusy(true)
         void setPreference(id).catch(() => { setFailed(true) }).finally(() => { setBusy(false) })
@@ -67,7 +68,7 @@ export function InteractionPreferenceRow({ t, usePreference, setPreference }: Pr
           disabled={disabled}
           onClick={() => { setOpen(value => !value) }}
         >
-          {t(current === 'concise' ? 'interactionPreference.concise' : 'interactionPreference.default')}
+          {t(`interactionPreference.${current}`)}
           <IconChevronDownOutlineRegular className={css.chevron} />
         </button>
       )}

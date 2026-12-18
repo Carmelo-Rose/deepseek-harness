@@ -1,6 +1,6 @@
 import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import type { Context } from '@deepseek-ai/cordis'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import type {
   FileAttachmentRef, ImageAttachmentRef, ImageDisplayVariant,
 } from '@deepseek-ai/dsh-attachment'

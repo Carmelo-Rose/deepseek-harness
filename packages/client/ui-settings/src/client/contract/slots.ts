@@ -93,6 +93,22 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'settings.onboarding': { kind: 'list'; scope: 'root'; owner: SettingsOnboardingOwnerProps }
     /**
+     * One titled group in General Settings. Options carry its unique id,
+     * localized label, and order. The page owns the enclosing card; the
+     * registrant owns content and any child item-slot declarations.
+     */
+    'settings.general.group': { kind: 'list'; scope: 'root'; owner: SettingsGeneralGroupOwnerProps }
+    /** Session and work-step display preferences. */
+    'settings.general.group.display.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /** Sending behavior, shortcuts, and link preferences. */
+    'settings.general.group.interaction.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /** Notification preferences contributed by available providers. */
+    'settings.general.group.notifications.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /** Data and Session-log preferences. */
+    'settings.general.group.data.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /** Release and update information. */
+    'settings.general.group.updates.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /**
      * One preference row inside the General section — the additive seat for a
      * single setting that needs no page of its own (a whole page is
      * `settings.section`), contributed by the feature plugin that owns the
@@ -117,6 +133,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     'settings.preferences.item': { kind: 'list'; scope: 'root'; owner: SettingsPreferencesItemOwnerProps }
   }
 }
+/** Built-in group item slots; custom groups declare their own SlotMap keys. */
+export type SettingsGeneralGroupItemSlot =
+  | 'settings.general.group.display.item'
+  | 'settings.general.group.interaction.item'
+  | 'settings.general.group.notifications.item'
+  | 'settings.general.group.data.item'
+  | 'settings.general.group.updates.item'
+
+/** Labels and ordering live on the group registration. */
+export interface SettingsGeneralGroupOwnerProps {
+  /** Limit rows to the gateway member preferences. */
+  memberView?: boolean
+  children?: never
+}
+
 /** Owner share of a Preferences row (the section supplies nothing). */
 export interface SettingsPreferencesItemOwnerProps {
   /** Marker field: item owner props are intentionally empty. */
@@ -124,6 +155,8 @@ export interface SettingsPreferencesItemOwnerProps {
 }
 /** General preference rows may leave settings when launching a feature. */
 export interface SettingsGeneralItemOwnerProps {
+  /** Use the reduced gateway member controls where the row has advanced options. */
+  memberView?: boolean
   /** Leave settings when a General item navigates to a workspace. */
   closeSettings?: () => void
   children?: never

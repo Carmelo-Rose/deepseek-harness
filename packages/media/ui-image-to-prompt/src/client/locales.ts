@@ -12,7 +12,7 @@ export const zh = {
 /** The image-to-prompt namespace key union. */
 export type ImageToPromptKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The image-to-prompt composer copy. */
     imageToPrompt: ImageToPromptKey

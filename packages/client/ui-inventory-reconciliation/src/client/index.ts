@@ -19,7 +19,8 @@ import { createInventoryActivities } from './activity.ts'
 import { INVENTORY_REFERENCE_SOURCE, INVENTORY_TOOL_ID } from './constants.ts'
 import { inventoryDefinition } from './definition.ts'
 import { inventoryFailure } from './failure.ts'
-import type { InventoryRunResult } from './protocol.ts'
+import { InventoryWorkbookError, type InventoryRunResult } from './protocol.ts'
+import { isInventoryWorkbook } from './archive.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from './locales.ts'
 import { runInventory } from './run.ts'
 
@@ -135,7 +136,9 @@ export function apply(ctx: Context): void {
   }
   const stopped = (sessionId: SessionIdOf, signal: AbortSignal): boolean =>
     signal.aborted || ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID
+  const intake = new Map<SessionIdOf, Promise<void>>()
   const submit = (sessionId: SessionIdOf): ComposerSubmitInterceptor => async (request) => {
+    if (intake.has(sessionId)) return { kind: 'error', text: t('intake.pending') }
     if (request.composerFocus?.id !== INVENTORY_TOOL_ID) return null
     if (ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot() !== INVENTORY_TOOL_ID) {
       return { kind: 'error', text: t('error.modeChanged') }
@@ -245,6 +248,7 @@ export function apply(ctx: Context): void {
         if (!live.has(sessionId)) {
           dispose()
           watched.delete(sessionId)
+          intake.delete(sessionId)
         }
       }
     }
@@ -258,14 +262,49 @@ export function apply(ctx: Context): void {
       if (binding === undefined) return false
       const input = ctx.conversation.input.for(binding.ctx)
       if (input.state.getSnapshot().phase !== 'plain') return false
-      // A focused editor paste arrives inside a Lexical update. Stage the
-      // workbook after that update settles so the token and tool focus agree.
-      queueMicrotask(() => {
-        if (ctx.sessions.binding(sessionId) === undefined) return
+      // A pick can precede the user's text. Classify the workbook independently
+      // of typing order, preserving batch order and keeping inventory bytes local.
+      watch(sessionId)
+      const owner = watched.get(sessionId)
+      if (owner === undefined) return false
+      const live = () => watched.get(sessionId) === owner && ctx.sessions.binding(sessionId) !== undefined
+      const previous = intake.get(sessionId) ?? Promise.resolve()
+      const pending: Promise<void> = previous.then(async () => {
+        if (!live()) return
+        const kinds = new Set<boolean>()
+        for (const file of files) {
+          kinds.add(await isInventoryWorkbook(file, config.maxFileBytes))
+          if (!live()) return
+        }
         const currentFocus = ctx.conversation.toolFocus.storeFor(sessionId).getSnapshot()
-        if (currentFocus !== null && currentFocus !== INVENTORY_TOOL_ID) return
-        stage(sessionId, files, () => input.captureInsertion())
+        if (input.state.getSnapshot().phase !== 'plain' || (currentFocus !== null && currentFocus !== INVENTORY_TOOL_ID)) {
+          input.notify('error', t('error.modeChanged'))
+          return
+        }
+        if (kinds.size > 1 || (currentFocus === INVENTORY_TOOL_ID && kinds.has(false))) {
+          input.notify('error', t('intake.mixed'))
+          return
+        }
+        if (kinds.has(true)) {
+          if (input.state.getSnapshot().attachmentIds.length > 0) {
+            input.notify('error', t('intake.mixed'))
+            return
+          }
+          stage(sessionId, files, () => input.captureInsertion())
+          return
+        }
+        const drafts = ctx.conversation.createDrafts(sessionId, files, { kind: 'file' })
+        if (!input.addAttachments(drafts.map(draft => draft.id))) {
+          ctx.conversation.releaseDraftAttachments(drafts)
+          input.notify('error', t('error.selectAgain'))
+        }
+      }).catch((error: unknown) => {
+        if (live()) input.notify('error', t(error instanceof InventoryWorkbookError && error.code === 'tooLarge'
+          ? 'error.tooLarge' : 'error.invalidWorkbook'))
+      }).finally(() => {
+        if (intake.get(sessionId) === pending) intake.delete(sessionId)
       })
+      intake.set(sessionId, pending)
       return true
     })
     return () => {
@@ -273,6 +312,7 @@ export function apply(ctx: Context): void {
       stopClaim()
       for (const dispose of watched.values()) dispose()
       watched.clear()
+      intake.clear()
       watch = () => {}
     }
   }, 'ui-inventory-reconciliation: workbook intake')

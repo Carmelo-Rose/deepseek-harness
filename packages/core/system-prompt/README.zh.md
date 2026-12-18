@@ -49,7 +49,10 @@ kind: "package-reference"
 | `includeRuntimeContext` | `true` | 是否在组装中包含可选的有序动态 runtime 上下文 |
 | `personaPrefix` | `''` | 全局 persona 前缀模板，顺序为 `0`，位于第一方指导之前 |
 | `personaSuffix` | `''` | 全局 `deployment:persona-suffix` 模板，顺序为 `10200`，位于第一方指导之后 |
+| `interactionPreference` | `default` | 选择标准、简洁或极简回答指导。 |
 | `toolOrder` | — | 显式面向模型工具顺序，含一个 `'<unlisted-tools>'` 其余项标记 |
+
+`minimal` 默认要求用一句话直接给出结论和必要数字，省略未经要求的过程播报、表格、复述和建议。明确的用户要求以及必要的安全信息、不确定性和阻碍仍需说明。组装瀑布结束后，极简模式撤销 `behavior:progress-updates` 段。Session 中更改偏好后，下次组装会撤销之前的回答风格指导。
 
 `personaPrefix` 与 `personaSuffix` 在每次组装时读取。仅改动这两个字段的配置更新不会重新挂载插件，所有注册保持不变，Session 以普通的段更新收到新文本。改动其他字段会重新挂载插件，所有贡献方重新注册。
 

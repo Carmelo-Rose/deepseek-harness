@@ -829,7 +829,11 @@ export function loadProfile(
         `${binName}: profile ${JSON.stringify(name)} does not exist; create it with 'dsh plugin --profile ${name} add <package>'`,
       )
     }
-    initProfile(dir, template.bundles)
+    // Seed new gateway members once. A later opt-out belongs to that profile.
+    const titles = '@deepseek-ai/dsh-experimental-session-titles-bundle'
+    const memberTitles = name === 'web' && process.env.DSH_GATEWAY_ADMIN === 'false'
+      && packageDirFromAnchor(installAnchor, titles) !== undefined
+    initProfile(dir, memberTitles ? [...template.bundles, titles] : template.bundles)
   }
   removeLinkProjections(dir)
   normalizeShippedProfile(name, dir, readProfileManifest(binName, dir))

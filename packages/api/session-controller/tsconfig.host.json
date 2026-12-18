@@ -11,7 +11,6 @@
     "src/remote-events.ts",
     "src/session-resource.ts",
     "src/agent.ts",
-    "src/activity.ts",
     "src/assistant-stream.ts",
     "src/catalog.ts",
     "src/model-choice.ts",
@@ -32,6 +31,7 @@
     "src/continuation.ts"
   ],
   "references": [
+    { "path": "../settings-controller" },
     {
       "path": "../gateway/tsconfig.host.json"
     },

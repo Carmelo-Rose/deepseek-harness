@@ -60,8 +60,8 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register('release-notes', {
     zh, en, ja, es, fr, de, ru, pt,
   }), 'ui-release-notes: dictionaries')
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'release-notes', order: 101, locale: 'release-notes', store, inject: injected,
+  ctx.slots.inject('settings.general.group.updates.item', () => ctx.slots.register({
+    name: 'settings.general.group.updates.item', id: 'release-notes', order: 102, locale: 'release-notes', store, inject: injected,
   }, ReleaseNotesRow))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'release-notes', locale: 'release-notes', store, inject: injected,

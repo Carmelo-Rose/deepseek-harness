@@ -106,6 +106,8 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       useContextMenu={contextMenuHook()} useResource={useResource}
       useWorkspaces={sel => sel(workspaceState)}
       {...allowAllAccess}
+      {...responsiveHooks()}
+      {...themeHooks()}
       t={key => key === 'brand.localBuild' ? 'Workbench' : key}
     />
   )

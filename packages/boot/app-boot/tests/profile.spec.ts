@@ -937,3 +937,22 @@ describe('removeLinkProjections', () => {
     expect(existsSync(join(profile, 'node_modules', 'my-plugin', 'package.json'))).toBe(true)
   })
 })
+
+it('seeds dynamic titles only on first launch of a gateway member web profile', () => {
+  vi.stubEnv('DSH_GATEWAY_ADMIN', 'false')
+  onTestFinished(() => { vi.unstubAllEnvs() })
+  const titles = '@deepseek-ai/dsh-experimental-session-titles-bundle'
+  const anchor = stageInstallation({
+    '@deepseek-ai/dsh-base': { patch: '[]\n' },
+    '@deepseek-ai/dsh-web-app': { patch: '[]\n' },
+    [titles]: { patch: '[]\n' },
+  })
+  const home = tmp()
+  loadProfile('dsh', 'web', anchor, home)
+  const dir = resolveProfileDir('web', home)
+  const manifest = readProfileManifest('dsh', dir)
+  expect(manifest.dsh?.profile?.bundles).toContain(titles)
+  writeProfileManifest(dir, { ...manifest, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } } })
+  loadProfile('dsh', 'web', anchor, home)
+  expect(readProfileManifest('dsh', dir).dsh?.profile?.bundles).not.toContain(titles)
+})

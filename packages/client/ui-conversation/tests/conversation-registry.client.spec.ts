@@ -155,7 +155,7 @@ async function bootRegistries(): Promise<{
 }> {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
-  const { sessions, binding } = fakeSessions(ctx)
+  const { sessions, binding, retained } = fakeSessions(ctx)
   const uiConversation = new UiConversation(ctx, sessions, { maxConcurrentReads: 4, originalBudgetBytes: 64 * 1024 * 1024 })
   return {
     ctx,

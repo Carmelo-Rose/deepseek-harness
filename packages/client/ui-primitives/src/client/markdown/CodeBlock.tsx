@@ -118,26 +118,6 @@ function renderLine(line: readonly HighlightSpan[], index: number): ReactNode {
   )
 }
 
-/** Header banner for a block that has no owner toolbar: the language label and the copy action. */
-function CodeBanner({ lang, copied, copyLabel, copiedLabel, onCopy }: {
-  readonly lang: string | undefined
-  readonly copied: boolean
-  readonly copyLabel: string
-  readonly copiedLabel: string
-  readonly onCopy: () => void
-}) {
-  return (
-    <div className={css.banner} data-code-block-banner>
-      <div className={css.infostring} data-text-interaction-exclude="">{lang ?? ''}</div>
-      <div className={css.action}>
-        <button type="button" className={css.copyButton} onClick={onCopy}>
-          {copied ? copiedLabel : copyLabel}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export function CodeBlock({
   code, lang, diff, streaming, className, contentRef, lineNumbers = false, showHeader = true, copyLabel, copiedLabel, toolbarLabels, wrap,
 }: CodeBlockProps) {
@@ -298,7 +278,7 @@ export function CodeBlock({
         {toolbarLabels !== undefined ? <CodeToolbar
           lang={lang} labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel}
           copied={copied} wrapped={wrapped} onCopy={onCopy}
-          onWrap={wrap === undefined ? () => { setWrapped(value => !value) } : undefined}
+          onWrap={wrapToggle}
         /> : <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
           {bannerLabel !== undefined && <div className={css.infostring} data-text-interaction-exclude="">{bannerLabel}</div>}
           <div className={css.action}>

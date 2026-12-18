@@ -303,7 +303,7 @@ describe('SubagentRuntime', () => {
         id: session.id, session, ctx, options, status: 'idle',
         model: new AgentModel(() => projection.stateOf(session), session, options),
         inbox: unsupportedInbox(),
-        cancel() {}, whenIdle: async () => {}, runMaintenance: unused,
+        cancel() {}, wakePending() {}, whenIdle: async () => {}, runMaintenance: unused,
         send: unused, followup: unused, steer: unused, inject: unused,
       }
     }

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type {} from '@deepseek-ai/dsh-image2-mode'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { launchWebScaffold } from './scaffold.ts'
 
 const designPath = process.env['DSH_DESIGN_IMAGE']
@@ -17,7 +18,7 @@ it.skipIf(designPath === undefined || photoPath === undefined || outputRoot === 
   async () => {
     const scaffold = await launchWebScaffold({})
     try {
-      const session = scaffold.ctx.sessions.create(SessionId(randomUUID()))
+      const session = await createLiveSession(scaffold.ctx, { id: SessionId(randomUUID()) })
       const images = await Promise.all([designPath!, photoPath!].map(async path => ({
         mediaType: 'image/png' as const, data: (await readFile(path)).toString('base64'),
       })))
