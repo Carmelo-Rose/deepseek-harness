@@ -33,6 +33,17 @@ for (const base of ['dsh-base', 'dsh-web-app']) {
   check(existsSync(join(scoped, base, 'cordis.patch.yml')), `${base}/cordis.patch.yml missing (the gateway reads it at startup)`)
 }
 
+// The preset imports the shared store before role selection. Finance and QR chunks load later.
+const invoiceBuild = join(work, 'packages/document/tool-invoice-tracking/lib')
+if (existsSync(join(work, 'packages/document/tool-invoice-tracking/package.json'))) {
+  check(existsSync(join(invoiceBuild, 'index.js')), 'invoice tracking build missing lib/index.js')
+  for (const file of existsSync(invoiceBuild) ? readdirSync(invoiceBuild).filter(name => name.endsWith('.js')) : []) {
+    const installed = join(scoped, 'dsh-tool-invoice-tracking', 'lib', file)
+    check(existsSync(installed) && readFileSync(installed).equals(readFileSync(join(invoiceBuild, file))),
+      `invoice tracking runtime missing or stale lib/${file}`)
+  }
+}
+
 // 2. the business web frontend: the 2026-10-01 outage was the official frontend that lacks ModeChip
 const frontendDist = join(scoped, 'dsh-web-frontend', 'dist', 'assets')
 const bundles = existsSync(frontendDist) ? readdirSync(frontendDist).filter(name => /^index-.*\.js$/.test(name)) : []

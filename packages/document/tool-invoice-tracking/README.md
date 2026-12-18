@@ -44,7 +44,7 @@ The confirmation card covers the latest upload and related older entries, includ
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The gateway owns access and identity. SQLite stores documents, originals, allocations in integer fen and before/after audit entries in `invoices.sqlite`. Review waits outside the transaction. A stale revision requires a fresh decision. Archive data survives session deletion. Restrict the directory with host permissions and back it up as a database. Processes with unrestricted access under the same operating system identity share that trust boundary.
+The published package includes the shared store imported at preset startup and the finance and QR modules loaded on demand. The gateway owns access and identity. SQLite stores documents, originals, allocations in integer fen and before/after audit entries in `invoices.sqlite`. Review waits outside the transaction. A stale revision requires a fresh decision. Archive data survives session deletion. Restrict the directory with host permissions and back it up as a database. Processes with unrestricted access under the same operating system identity share that trust boundary.
 
 </details>
 

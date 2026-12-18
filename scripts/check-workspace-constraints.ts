@@ -199,6 +199,8 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-ui-action-log': ['ui-action-catalog.json'],
   // Tools entry points share error classes and invocation stages through runtime chunks.
   '@deepseek-ai/dsh-tools': ['lib/pipeline.js', 'lib/shared-*.js'],
+  // The preset imports a shared store and loads finance and QR code on demand.
+  '@deepseek-ai/dsh-tool-invoice-tracking': ['lib/*-*.js'],
   // The embedded OAR implementation retains its upstream license.
   '@deepseek-ai/dsh-experimental-subagent-oar': ['LICENSE-OAR'],
   // CUA publishes its client API and attributed native source for local macOS builds, and the rules its skill loads.
