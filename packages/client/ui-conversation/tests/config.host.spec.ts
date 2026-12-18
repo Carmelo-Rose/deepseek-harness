@@ -21,10 +21,18 @@ describe('ui-conversation host', () => {
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
       busyEnter: DEFAULT_BUSY_ENTER_BEHAVIOR, pinnedToolIds: [], maxConcurrentFileUploads: 2,
       maxConcurrentImageReads: 4, originalImageBudgetBytes: 64 * 1024 * 1024,
+      heroComposerEffect: 'snow', hideHeroWorkspace: true,
     })
-    await configuration.update({ busyEnter: 'steer', pinnedToolIds: [], maxConcurrentFileUploads: 2, maxConcurrentImageReads: 4, originalImageBudgetBytes: 64 * 1024 * 1024 })
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: 'steer', pinnedToolIds: [], maxConcurrentFileUploads: 2, maxConcurrentImageReads: 4, originalImageBudgetBytes: 64 * 1024 * 1024 })
+    await configuration.update({
+      busyEnter: 'steer', pinnedToolIds: [], maxConcurrentFileUploads: 2, maxConcurrentImageReads: 4,
+      originalImageBudgetBytes: 64 * 1024 * 1024, heroComposerEffect: 'none', hideHeroWorkspace: false,
+    })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
+      busyEnter: 'steer', pinnedToolIds: [], maxConcurrentFileUploads: 2, maxConcurrentImageReads: 4,
+      originalImageBudgetBytes: 64 * 1024 * 1024, heroComposerEffect: 'none', hideHeroWorkspace: false,
+    })
     await expect(configuration.update({ busyEnter: 'invalid' })).rejects.toThrow()
+    await expect(configuration.update({ heroComposerEffect: 'invalid' })).rejects.toThrow()
     await configuration.update({ pinnedToolIds: ['image2', 'future-tool'] })
     expect(plainConfig(fiber.config)).toMatchObject({ pinnedToolIds: ['image2', 'future-tool'] })
     await expect(configuration.update({ pinnedToolIds: [1] })).rejects.toThrow()

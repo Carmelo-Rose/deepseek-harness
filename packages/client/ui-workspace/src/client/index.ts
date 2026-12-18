@@ -162,6 +162,10 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
   const uiWorkspace = new UiWorkspaceService(
     ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit,
+    {
+      getSnapshot: () => config.autoStartScratch?.get() ?? false,
+      subscribe: (listener: () => void) => config.autoStartScratch?.subscribe(listener) ?? (() => {}),
+    },
   )
   ctx.slots.provideRoot({
     hooks: { workspaces: workspaces.list },

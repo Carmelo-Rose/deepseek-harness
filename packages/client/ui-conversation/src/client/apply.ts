@@ -3,7 +3,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-product-analytics/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
-import type { ConversationConfig } from '../types.ts'
+import type { ConversationConfig, HeroComposerEffect } from '../types.ts'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import { IconPaperclipOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
@@ -44,6 +44,9 @@ import { registerWhileUnlocked } from './register-while-unlocked.ts'
 import { queueDockEntry } from './queue/QueueDock.tsx'
 import { EnterBehaviorRow } from './settings/EnterBehaviorRow.tsx'
 import type { EnterBehaviorRowInjected } from './settings/EnterBehaviorRow.tsx'
+import { HeroEffectRow } from './settings/HeroEffectRow.tsx'
+import type { HeroEffectRowInjected } from './settings/HeroEffectRow.tsx'
+import { createHeroEffectPreference } from './hero-effect-preference.ts'
 import { ConversationRoot } from './skeleton/ConversationRoot.tsx'
 import { ConversationContent } from './skeleton/ConversationContent.tsx'
 import { ConversationPanel } from './skeleton/ConversationPanel.tsx'
@@ -228,6 +231,20 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     ctx.configForms.get<ConversationSettings>(CONVERSATION_SETTINGS_NAMESPACE),
     memberLock,
   )
+  const hideHeroWorkspace = {
+    getSnapshot: () => config.hideHeroWorkspace?.get() ?? true,
+    subscribe: (listener: () => void) => config.hideHeroWorkspace?.subscribe(listener) ?? (() => {}),
+  }
+  const heroComposerEffect = {
+    getSnapshot: (): HeroComposerEffect => config.heroComposerEffect?.get() ?? 'snow',
+    subscribe: (listener: () => void) => config.heroComposerEffect?.subscribe(listener) ?? (() => {}),
+  }
+  const heroEffectDisabled = {
+    getSnapshot: () => heroComposerEffect.getSnapshot() === 'none',
+    subscribe: heroComposerEffect.subscribe,
+  }
+  const heroEffectPreference = createHeroEffectPreference()
+  const setHeroEffectEnabled = (enabled: boolean): void => { heroEffectPreference.set(enabled) }
 
   ctx.effect(() => () => { submissionPolicy.dispose() })
   const toolPreferences = new ComposerToolPreferences(ctx.configForms.get<ConversationSettings>(CONVERSATION_SETTINGS_NAMESPACE))
@@ -262,6 +279,17 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       setBusyEnter: (behavior) => { submissionPolicy.setBusyEnter(behavior) },
     }),
   }, EnterBehaviorRow)))
+
+  ctx.slots.inject('settings.general.group.display.item', () => registerWhileUnlocked(heroEffectDisabled, () => ctx.slots.register({
+    name: 'settings.general.group.display.item',
+    id: 'hero-composer-effect',
+    order: 25,
+    locale: NS,
+    inject: (): HeroEffectRowInjected => ({
+      hooks: { heroEffectEnabled: heroEffectPreference },
+      setHeroEffectEnabled,
+    }),
+  }, HeroEffectRow)))
 
   const viewTabs = (): ViewTab[] => {
     const tabs: ViewTab[] = []
@@ -437,6 +465,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
         workspaceMark,
+        hideHeroWorkspace,
       },
       moveDraft: (nextId) => {
         if (sessionId !== undefined && nextId !== sessionId) {
@@ -564,6 +593,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           toggleCommandMenu: undefined,
           stop: undefined,
           retry: undefined,
+          setHeroEffectEnabled,
           hooks: {
             stopShortcut,
             busyEnter: submissionPolicy.busyEnter,
@@ -574,6 +604,8 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
             modelSeatHidden: ABSENT_MODEL_SEAT_HIDDEN,
             toolPlaceholder: ABSENT_TOOL_PLACEHOLDER,
             attachmentPresentation: ABSENT_ATTACHMENT_PRESENTATION,
+            heroComposerEffect,
+            heroEffectEnabled: heroEffectPreference,
           },
         }
       }
@@ -649,6 +681,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           },
         stop: () => { stop(sessionId) },
         retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
+        setHeroEffectEnabled,
         hooks: {
           stopShortcut,
           busyEnter: submissionPolicy.busyEnter,
@@ -659,6 +692,8 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           modelSeatHidden: conversation.toolFocus.modelSeatHiddenFor(sessionId),
           toolPlaceholder: conversation.toolPlaceholder.storeFor(sessionId),
           attachmentPresentation: conversation.attachmentPresentation.storeFor(sessionId),
+          heroComposerEffect,
+          heroEffectEnabled: heroEffectPreference,
         },
       }
     },

@@ -170,6 +170,12 @@ function mount(
     headerOnly?: boolean
     /** Render the content as an embedded occurrence instead of the main one. */
     embedded?: boolean
+    /** Hide the blank-home workspace switcher chip above the composer. */
+    hideHeroWorkspace?: boolean
+    /** Ambient effect configured for the standalone blank-home composer. */
+    heroComposerEffect?: 'none' | 'snow'
+    /** Browser-local toggle for the homepage composer ambient effect. */
+    heroEffectEnabled?: boolean
   } = {},
 ) {
   const sessionId = 'sessionId' in options ? options.sessionId : SID
@@ -228,6 +234,7 @@ function mount(
   const frameOwners: HeroFrameOwnerProps[] = []
   let actionsOwner: ConversationViewActionsOwnerProps | undefined
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
+  const setHeroEffectEnabled = vi.fn<(enabled: boolean) => void>()
   const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode; children?: ReactNode }) => {
     slotCalls.push(key)
     if (key === 'conversation.input.model' || key === 'conversation.input.plan') {
@@ -352,6 +359,9 @@ function mount(
           useMenuLauncher={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
           useModelSeatHidden={bindSnapshotSelector(createSnapshotStore(false))}
           useToolPlaceholder={bindSnapshotSelector(createSnapshotStore<string | null>(null))}
+          useHeroComposerEffect={bindSnapshotSelector(createSnapshotStore(options.heroComposerEffect ?? 'none'))}
+          useHeroEffectEnabled={bindSnapshotSelector(createSnapshotStore(options.heroEffectEnabled ?? true))}
+          setHeroEffectEnabled={setHeroEffectEnabled}
           stop={stop}
           t={t}
           renderSlotChain={(_key, _owner, options) => options?.fallback}
@@ -406,6 +416,7 @@ function mount(
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
       useWorkspaceMark: select => select('workspaceMark' in options),
+      useHideHeroWorkspace: select => select(options.hideHeroWorkspace === true),
       useInput,
       inputActions,
       renderSlot,
@@ -452,6 +463,7 @@ function mount(
     pickerOwner: () => pickerOwner,
     frameOwner: () => frameOwners.at(-1),
     setPinned,
+    setHeroEffectEnabled,
     actionsOwner: () => {
       if (actionsOwner === undefined) throw new Error('View actions not rendered')
       return actionsOwner
@@ -1263,5 +1275,45 @@ describe('ConversationRoot resident composer', () => {
   it('hero phase renders no width handles (no transcript to size)', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     expect(b.view.container.querySelector('[data-width-handle]')).toBeNull()
+  })
+
+  it('hides the hero workspace switcher chip while keeping the preset slot and inert fallback anchor', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), [], undefined, {
+      hideHeroWorkspace: true,
+      omitCwd: true,
+    })
+    expect(b.view.queryByRole('button', { name: '选择工作区' })).toBeNull()
+    expect(b.slotCalls).toContain('conversation.hero.agentPreset')
+    expect(b.slotCalls).toContain('conversation.hero.options')
+    expect(b.slotCalls).toContain('conversation.hero.workspace')
+    const box = b.view.getByRole('textbox')
+    fireEvent.click(box)
+    const owner = b.pickerOwner() as { open: boolean; anchorRef: { current: HTMLElement | null } }
+    expect(owner.open).toBe(true)
+    expect(owner.anchorRef.current).toBeInstanceOf(HTMLElement)
+  })
+
+  it('renders snow and inner frost only on standalone hero and preserves the editor DOM across phase flip', () => {
+    const standalone = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, {
+      heroComposerEffect: 'snow',
+      heroEffectEnabled: true,
+    })
+    expect(standalone.view.container.querySelector('[data-hero-snow-canvas]')).not.toBeNull()
+    expect(standalone.view.container.querySelector('[data-hero-frost-layer]')).not.toBeNull()
+    const before = standalone.view.getByRole('textbox')
+    standalone.session.set(sessionSnapshotOf({ blank: false }))
+    standalone.rerender()
+    expect(standalone.view.getByRole('textbox')).toBe(before)
+    expect(standalone.view.container.querySelector('[data-hero-snow-canvas]')).toBeNull()
+    expect(standalone.view.container.querySelector('[data-hero-frost-layer]')).toBeNull()
+
+    cleanup()
+    const embedded = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, {
+      embedded: true,
+      heroComposerEffect: 'snow',
+      heroEffectEnabled: true,
+    })
+    expect(embedded.view.container.querySelector('[data-hero-snow-canvas]')).toBeNull()
+    expect(embedded.view.container.querySelector('[data-hero-frost-layer]')).toBeNull()
   })
 })

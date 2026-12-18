@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-conversation/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-target-neutral-conversation-assembly-and-browser-shell-event-and-view-registries-per-session-bindings-input-state-slots-and-temporary-composer-takeovers-kind-package-reference:
-  en: 840e87b4dc14cdf5
-  zh: a2e0fd6c8dc50e6b
+  en: 0ca51f37788dcbdb
+  zh: 14d73c6bc8d4e17f
 /deepseek-ai-dsh-client-ui-conversation:
   en: 384d8dbce2b8ff15
   zh: fa63199c4966cc10
@@ -15,8 +12,8 @@
   en: 30b1956e3679ee8a
   zh: ff5ac83cfd48e418
 /deepseek-ai-dsh-client-ui-conversation/table-of-contents:
-  en: a350d711858d1d48
-  zh: e9ac1cc60a45825e
+  en: eef4f18c3972ccc4
+  zh: 6be65c6ac84ce497
 /deepseek-ai-dsh-client-ui-conversation/conversation-assembly:
   en: d243dfea19dcc28a
   zh: c63257aa4f63137b
@@ -24,8 +21,8 @@
   en: ff591930a2641a96
   zh: dbbfe361392fe9be
 /deepseek-ai-dsh-client-ui-conversation/shell-and-standard-props:
-  en: 00c48878754f8a03
-  zh: 5b5c52e75aa87bac
+  en: 77b73a258bf88b85
+  zh: 9ee64ee8a4999e52
 /deepseek-ai-dsh-client-ui-conversation/shell-and-standard-props/control-geometry:
   en: 876be274c65b56d9
   zh: c3adbf5a16e0e38e
@@ -48,8 +45,8 @@
   en: f8621bbc481c26ae
   zh: 5be844989dc80803
 /deepseek-ai-dsh-client-ui-conversation/known-limitations-and-deferred-work:
-  en: f8395a80cdbf8175
-  zh: 213f50af253e26fa
+  en: cac70d2f4926d2c0
+  zh: b487eb84e215667a
 /deepseek-ai-dsh-client-ui-conversation/known-limitations-and-deferred-work/dev-note:
-  en: 34651d247c0d1bba
-  zh: 86522cb525d85ef7
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

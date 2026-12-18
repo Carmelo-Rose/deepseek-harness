@@ -630,6 +630,8 @@
 
     - id: ui-workspace
       name: '@deepseek-ai/dsh-client-ui-workspace'
+      config:
+        autoStartScratch: true
 
     # Both picking surfaces register their Component Factory in every browser,
     # independent of which backend the Host mounted; directory-picker-auto's

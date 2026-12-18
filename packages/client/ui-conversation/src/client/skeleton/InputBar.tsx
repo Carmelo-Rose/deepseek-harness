@@ -31,6 +31,7 @@ import { resolveSubmitMode } from '../contract/submission-policy.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { IMAGE_MEDIA_TYPES, isImageMediaType } from '../service.ts'
 import { ContextMeter } from './ContextMeter.tsx'
+import { HeroComposerFrostOverlay, HeroComposerSnowOverlay } from './HeroComposerSnow.tsx'
 import { observeControlRow } from './control-row-layout.ts'
 import css from './InputBar.module.css'
 
@@ -39,9 +40,9 @@ export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload, registerFileIntake,
-  toggleCommandMenu, stop, retry, t,
-  renderSlot, renderSlotChain, useMobile, useDocumentPortal, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useAccess, useModelSeatHidden, useToolPlaceholder, useAttachmentPresentation, useProjection, sessionId, variant, occurrence,
+  toggleCommandMenu, stop, retry, setHeroEffectEnabled, t,
+  renderSlot, renderSlotChain, useMobile, useMediaQuery, useDocumentPortal, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
+  useAccess, useModelSeatHidden, useToolPlaceholder, useAttachmentPresentation, useHeroComposerEffect, useHeroEffectEnabled, useProjection, sessionId, variant, occurrence,
   disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
@@ -51,6 +52,9 @@ export const InputBar = memo(function InputBar({
   const busyEnter = useBusyEnter(s => s)
   const stopKeys = useStopShortcut(keys => keys)
   const mobile = useMobile()
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const heroEffect = useHeroComposerEffect(effect => effect)
+  const heroEffectEnabled = useHeroEffectEnabled(enabled => enabled)
   const Portal = useDocumentPortal()
   // A page whose access snapshot excludes prompting, stopping, or uploading to this Session is offered
   // no Send, no Stop, or no file intake rather than a disabled control. `useAccess` is undefined only
@@ -483,6 +487,10 @@ export const InputBar = memo(function InputBar({
         ? t('placeholder.steerQueue')
         : planActive ? t('placeholder.plan') : t('placeholder.default'))
 
+  const showHeroSnow = variant === 'hero' && occurrence !== 'embedded' && heroEffect === 'snow' && heroEffectEnabled
+  const frostMelted = draft !== ''
+  const hideHeroSnow = useCallback((): void => { setHeroEffectEnabled(false) }, [setHeroEffectEnabled])
+
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
       {toast !== null && (
@@ -509,10 +517,19 @@ export const InputBar = memo(function InputBar({
         tabIndex={-1}
         className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
         data-composer-card
+        data-hero-frost={showHeroSnow ? '' : undefined}
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
         onMouseDown={onCardMouseDown}
       >
+        {showHeroSnow && <HeroComposerFrostOverlay melted={frostMelted} />}
+        {showHeroSnow && (
+          <HeroComposerSnowOverlay
+            reducedMotion={reducedMotion}
+            hideLabel={t('hero.snow.hide')}
+            onHide={hideHeroSnow}
+          />
+        )}
         {sessionId !== undefined && (
           <div className={css.overlayAnchor} data-composer-overlay>{renderSlot('conversation.input.overlay', {})}</div>
         )}
