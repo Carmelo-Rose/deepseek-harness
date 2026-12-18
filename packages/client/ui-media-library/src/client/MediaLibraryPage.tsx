@@ -40,7 +40,11 @@ import { clampAssetAspect } from './AssetCard.tsx'
 import { getActiveDraggedMediaAsset } from './drag.ts'
 import { GalleryCard, GalleryViewport } from './GalleryCard.tsx'
 import { LayoutGlyph } from './LayoutGlyph.tsx'
-import { LibraryComposerIsland, type LibraryComposerSubmitPayload } from './LibraryComposerIsland.tsx'
+import {
+  LibraryComposerIsland,
+  type LibraryComposerIslandHandle,
+  type LibraryComposerSubmitPayload,
+} from './LibraryComposerIsland.tsx'
 import type { MediaLibraryMessageKey } from './locales.ts'
 import { MediaAssetLightbox } from './MediaAssetLightbox.tsx'
 import css from './MediaLibrary.module.css'
@@ -223,6 +227,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   const [viewport] = useState(() => new GalleryViewport(pageRef))
   const containerRef = useRef<HTMLDivElement | null>(null)
   const galleryRef = useRef<HTMLDivElement | null>(null)
+  const composerRef = useRef<LibraryComposerIslandHandle | null>(null)
   const tabsNavRef = useRef<HTMLElement | null>(null)
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({})
   const dragDepthRef = useRef(0)
@@ -364,6 +369,24 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
       findAssetCardElement(galleryRef.current, `${asset.sourceId}:${asset.id}`),
     [],
   )
+
+  const handleUseAsset = useCallback((asset: MediaAssetRecord): void => {
+    if (props.onUseAsset !== undefined) {
+      props.onUseAsset(asset)
+      return
+    }
+    const cardEl = getCardElement(asset)
+    composerRef.current?.stageAsset(asset, cardEl)
+  }, [getCardElement, props.onUseAsset])
+
+  const handleUseLightboxAsset = useCallback((asset: MediaAssetRecord): void => {
+    if (props.onUseAsset !== undefined) {
+      props.onUseAsset(asset)
+    } else {
+      props.onOpenDetail(undefined)
+      composerRef.current?.stageAsset(asset, getCardElement(asset))
+    }
+  }, [getCardElement, props.onOpenDetail, props.onUseAsset])
 
   const groups = useMemo(
     () => groupAssetsByTime(items, props.sort),
@@ -647,7 +670,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
       onOpenDetail={(a) => { props.onOpenDetail(a) }}
       onToggleFavorite={props.onToggleFavorite}
       {...mode === 'masonry' ? { onMeasureAspect: handleMeasureAspect } : {}}
-      onUse={props.onUseAsset}
+      onUse={handleUseAsset}
       onImport={props.onImportAsset}
     />
   )
@@ -1118,6 +1141,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
       )}
 
       <LibraryComposerIsland
+        composerRef={composerRef}
         galleryRef={galleryRef}
         scrollContainerRef={pageRef}
         hidden={hasSelection && !isSharedMode}
@@ -1153,7 +1177,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
             props.onRemoveAssets([id])
             props.onOpenDetail(adjacent)
           }}
-          onUseAsset={props.onUseAsset}
+          onUseAsset={handleUseLightboxAsset}
           onImportAsset={props.onImportAsset}
         />
       )}

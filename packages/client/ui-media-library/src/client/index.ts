@@ -48,6 +48,7 @@ export { MediaLibraryTab, type MediaLibraryTabProps } from './MediaLibraryTab.ts
 export { MediaPickerModal, type MediaPickerModalProps } from './MediaPickerModal.tsx'
 export {
   LibraryComposerIsland,
+  type LibraryComposerIslandHandle,
   type LibraryComposerIslandProps,
   type LibraryComposerSubmitPayload,
 } from './LibraryComposerIsland.tsx'

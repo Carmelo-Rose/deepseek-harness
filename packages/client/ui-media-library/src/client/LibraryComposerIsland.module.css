@@ -4,6 +4,13 @@
   initial-value: 0deg;
 }
 
+.bottomAnchor,
+.bottomAnchor *,
+.bottomAnchor *::before,
+.bottomAnchor *::after {
+  box-sizing: border-box;
+}
+
 .bottomAnchor {
   position: sticky;
   bottom: 22px;
@@ -150,6 +157,7 @@
   transition: box-shadow 240ms ease, background-color 220ms ease;
 }
 
+.island[data-state='primed'],
 .island[data-state='magnet'],
 .island[data-state='expanded'] {
   background: var(--ml-dock-glass-strong);
@@ -160,6 +168,7 @@
 }
 
 .bottomAnchor[data-render-engine='webgl'] .island,
+.bottomAnchor[data-render-engine='webgl'] .island[data-state='primed'],
 .bottomAnchor[data-render-engine='webgl'] .island[data-state='magnet'],
 .bottomAnchor[data-render-engine='webgl'] .island[data-state='expanded'] {
   background: transparent;
@@ -355,11 +364,11 @@
     visibility 0ms linear 0ms;
 }
 
-/* View A: Resting Living Pill */
+/* View A: Resting / Primed Living Pill */
 .viewResting {
   width: var(--resting-w, 300px);
   height: 46px;
-  padding: 0 12px 0 14px;
+  padding: 0 8px 0 14px;
   align-items: center;
   gap: 10px;
 }
@@ -368,7 +377,14 @@
   color: var(--ml-ink-secondary);
   flex-shrink: 0;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: transform 240ms var(--ml-ease-morph), color 200ms ease;
+}
+
+.island[data-state='primed'] .sparkMark {
+  color: var(--ml-island-aura);
+  transform: rotate(22deg) scale(1.1);
 }
 
 .pillHint {
@@ -382,16 +398,55 @@
   text-overflow: ellipsis;
 }
 
+.restingTrailing {
+  position: relative;
+  min-width: 44px;
+  height: 30px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .kbdHint {
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--ml-keycap-bg);
   color: var(--ml-ink-tertiary);
   font-size: 11px;
+  line-height: 16px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: opacity 180ms ease, transform 200ms var(--ml-ease-morph);
+}
+
+.restingGo {
+  position: absolute;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ml-primary-fill);
+  color: var(--ml-primary-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.84);
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 220ms var(--ml-ease-morph);
+}
+
+.island[data-state='primed'] .kbdHint {
+  opacity: 0;
+  transform: scale(0.8);
+}
+
+.island[data-state='primed'] .restingGo {
+  opacity: 1;
+  transform: scale(1);
 }
 
 /* View B: Single Magnetic Drop Dock */
@@ -482,7 +537,8 @@
   transition: transform 280ms var(--ml-ease-bounce), margin 260ms var(--ml-ease-morph);
 }
 
-.fannedCard img {
+.fannedCard img,
+.fannedCard video {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -506,15 +562,18 @@
   z-index: 3;
 }
 
-.island[data-state='compact']:hover .fannedCard:nth-child(1) {
+.island[data-state='compact']:hover .fannedCard:nth-child(1),
+.island[data-state='primed'] .fannedCard:nth-child(1) {
   transform: rotate(-12deg) translateX(-2px);
 }
 
-.island[data-state='compact']:hover .fannedCard:nth-child(2) {
+.island[data-state='compact']:hover .fannedCard:nth-child(2),
+.island[data-state='primed'] .fannedCard:nth-child(2) {
   transform: rotate(0deg) translateY(-2px);
 }
 
-.island[data-state='compact']:hover .fannedCard:nth-child(3) {
+.island[data-state='compact']:hover .fannedCard:nth-child(3),
+.island[data-state='primed'] .fannedCard:nth-child(3) {
   transform: rotate(13deg) translateX(2px);
 }
 
@@ -544,7 +603,7 @@
 .viewExpanded {
   width: var(--expanded-w, 676px);
   flex-direction: column;
-  padding: 10px 14px 11px;
+  padding: 12px 16px 12px;
   gap: 8px;
 }
 
@@ -624,6 +683,7 @@
 }
 
 .trayChipMedia {
+  position: relative;
   width: 100%;
   height: 100%;
   border-radius: inherit;
@@ -635,11 +695,36 @@
   color: var(--ml-ink-secondary);
 }
 
-.trayChipMedia img {
+.trayChipMedia img,
+.trayChipMedia video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.trayChipVideoBox {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trayChipPlayBadge {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(15, 17, 21, 0.62);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .trayChipRemove {
@@ -700,8 +785,8 @@
   align-items: flex-end;
   gap: 8px;
   border-radius: 10px;
-  padding: 2px 4px;
-  margin: 0 -4px;
+  padding: 2px 0;
+  margin: 0;
   overflow: hidden;
 }
 
@@ -721,7 +806,7 @@
   line-height: 22px;
   resize: none;
   outline: none;
-  padding: 2px;
+  padding: 2px 0;
   overflow-y: auto;
   transition: opacity 200ms ease, transform 240ms var(--ml-ease-morph);
 }
