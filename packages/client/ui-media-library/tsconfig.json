@@ -55,6 +55,9 @@
     },
     {
       "path": "../ui-slots"
+    },
+    {
+      "path": "../ui-workspace/tsconfig.client.json"
     }
   ]
 }
