@@ -11,13 +11,13 @@ it.each(['web', 'desktop'])('resolves permission composition for %s', async (pro
     .flatMap(patch => patch.insert ?? []).filter(row => row.id === 'permission')
   const patches = loadOverlayPatches('web', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
   const permission = applyEntryPatches(base, patches.filter(patch => patch.id === 'permission'),
-    (message) => { throw new Error(message) })
+    (message) => { throw new Error(message) }).data
   const ui = patches.flatMap(patch => patch.insert ?? []).filter(row => row.id === 'ui-permission')
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   ctx.provide('profileContext', {
     name: profile, dir: '/', patchPath: '/cordis.patch.yml', installAnchor: '/',
-    cwd: '/', home: '/', startedBundles: [], overlays: [], telemetryDisabledEnv: undefined,
+    cwd: '/', home: '/', startedBundles: [], overlayPaths: [], telemetryDisabledEnv: undefined,
   })
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()

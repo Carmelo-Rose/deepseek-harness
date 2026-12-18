@@ -12,7 +12,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import type { Config } from './config.ts'
+import z from '@deepseek-ai/schemastery'
+import { EXCEL_DEFAULTS, OFFICE_DEFAULTS } from './defaults.ts'
+import type { DocumentPreviewConfig, ExcelLimits, OfficeLimits } from './types.ts'
 import { PDF_PAYLOAD_FILE, PDF_PAYLOAD_PATH } from './pdf-payload-path.ts'
 
 /** Preview limits synced to the browser. */
@@ -66,7 +68,8 @@ function payloadBytes(): Buffer {
  */
 export function apply(ctx: Context, config: Config): void {
   ctx.on('webserver/index-inject', (table) => {
-    table.push({ kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value: config })
+    const value = { office: config.office.get(), excel: config.excel.get(), newFilePreview: config.newFilePreview.get() }
+    table.push({ kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value })
   })
   const body = payloadBytes()
   ctx.effect(() => ctx.webServer.register({

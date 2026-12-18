@@ -115,7 +115,14 @@ it('loads the shipped Office rows with separately patched settings and authorize
   const injections: IndexInjection[] = []
   ctx.emit('webserver/index-inject', injections, PAGE_PEER)
   expect(injections).toEqual([
-    { kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__', value: clientConfig },
+    {
+      kind: 'global', name: '__DSH_DOCUMENT_PREVIEW_CONFIG__',
+      value: {
+        office: { ...clientConfig.office, maxPending: 8, maxReaders: 32 },
+        excel: { maxBytes: 16 * 1024 * 1024, maxCells: 250_000, timeoutMs: 15_000 },
+        newFilePreview: false,
+      },
+    },
   ])
   expect(registeredRoutes.map(route => route.path)).toContain('/dsh-documentpreview/pdf-payload.json')
   const preview = entries.get('ui-sidebar-documentpreview')!.fiber!.effectiveConfig as DocumentPreview.Config

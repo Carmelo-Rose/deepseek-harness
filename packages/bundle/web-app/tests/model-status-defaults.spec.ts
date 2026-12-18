@@ -34,7 +34,7 @@ it.each([
   expect(rows).toHaveLength(1)
   expect(rows[0]!.name).toBe('@deepseek-ai/dsh-grsai-model-status')
   const configured = applyEntryPatches(rows, override === undefined ? [] : [{ id: 'grsai-model-status', disabled: override }],
-    (message) => { throw new Error(message) })
+    (message) => { throw new Error(message) }).data
   await ctx.plugin(GenerationDependency)
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()
