@@ -7,8 +7,8 @@
  *   - live Sessions: `session/event` for `feedback/message-put`,
  *     `feedback/message-delete`, and `feedback/record`; the plugin flushes the
  *     Session and reads the exchange back from storage;
- *   - cold Sessions: `feedback/committed`, whose borrowed log prefix already
- *     holds the exchange;
+ *   - stored Sessions: the feedback service resumes them before appending,
+ *     so the same live event path records the mutation;
  *   - recovery: every start scans stored Sessions for feedback missing from
  *     the ledger, even when a history marker already exists.
  *
@@ -23,7 +23,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import { isOwnFeedback, ledgerLine, ledgerLines, type StoredLog } from './exchange.ts'
 import { LedgerFile } from './ledger-file.ts'
 import type { FeedbackLedgerBackfillMarker } from './types.ts'
@@ -90,15 +89,6 @@ export function apply(ctx: Context, config: Config): void {
       const line = ledgerLine(stored ?? { ...owner, events: [] }, event)
       if (line !== undefined) await ledger.write([line])
     })
-  })
-
-  ctx.on('feedback/committed', (inspection: SessionInspection) => {
-    const event = inspection.events.at(-1)
-    if (event === undefined) return
-    // The prefix is borrowed: derive the line before the listener returns.
-    const log = { header: inspection.meta, inheritedEventCount: inspection.inheritedEventCount, events: inspection.events }
-    const line = ledgerLine(log, event)
-    if (line !== undefined) enqueue('cold record', () => ledger.write([line]))
   })
 
   enqueue('startup reconciliation', async () => {

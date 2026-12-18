@@ -1,17 +1,21 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId, type SessionHeader } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
 import { PROMPT_MAX_CHARS, isOwnFeedback, ledgerLines } from '../src/exchange.ts'
 
-function session(id: string): Session {
-  const header: SessionHeader = { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt: 1, isSeeded: false }
-  return Session.create(header.id, [], header)
+async function session(id: string): Promise<Session> {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(MemorySessionDataService)
+  return createUnpublishedSession(ctx, { id: SessionId(id) })
 }
 
 describe('ledger lines derived from a stored log', () => {
-  it('copies the human prompt, tool names, and model of the rated exchange', () => {
-    const log = session('s1')
+  it('copies the human prompt, tool names, and model of the rated exchange', async () => {
+    const log = await session('s1')
     log.append('turn/start', { turn: 1 })
     log.append('step/start', { turn: 1, step: 1 })
     log.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'p'.repeat(PROMPT_MAX_CHARS + 5) }], source: { kind: 'user' } }), { surfaceOp: 'append' })
@@ -32,8 +36,8 @@ describe('ledger lines derived from a stored log', () => {
     expect(line?.op === 'put' ? line.prompt?.length : undefined).toBe(PROMPT_MAX_CHARS)
   })
 
-  it("ignores a fork parent's feedback carried in the inherited prefix", () => {
-    const log = session('child')
+  it("ignores a fork parent's feedback carried in the inherited prefix", async () => {
+    const log = await session('child')
     log.append('feedback/record', { text: 'parent remark' })
     log.append('feedback/message-delete', { sessionId: SessionId('parent'), messageId: 'm1' as never })
     log.append('feedback/record', { text: 'own remark' })

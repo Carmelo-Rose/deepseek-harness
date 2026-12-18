@@ -1,5 +1,5 @@
 ---
-description: "罗盘报告投递的主机侧一半：在租户后端上提供 `POST /__luopan/internal/deliveries`，把采集端固化好的批次折叠进租户的每日报告任务（`luopan-<线路>-<YYYY-MM-DD>`），成为一张 `luopan/report-published` 卡片，并回以报告坐标——全程不启动模型。"
+description: "罗盘报告投递的主机侧一半：在租户后端上提供 `POST /__luopan/internal/deliveries`，把采集端固化好的批次折叠进租户的每日报告任务（`luopan-<线路>-<YYYY-MM-DD>`），成为一张 `plugin:luopan-report/report-published` 卡片，并回以报告坐标——全程不启动模型。"
 kind: "package-reference"
 ---
 
@@ -11,7 +11,7 @@ kind: "package-reference"
 
 ## 概述
 
-每个北京日历日、每条线路拥有一个确定性任务（`luopan-<lane>-<YYYY-MM-DD>`，标题 `大盘 · YYYY-MM-DD` / `服配 · YYYY-MM-DD`）。当天第一次投递创建（或收养）该任务并命名；每次投递追加一条 `luopan/report-published` 事件，事件只携带固化批次的坐标与摘要统计——完整商品行留在 `compass.db`，按需通过批次冻结的事件 ID 关联读出。一个 host 侧 Session 投影把已发布卡片折叠成 批次 → reportId 索引：相同 `batchId` 重复发布返回原坐标、不追加第二张卡，且序号在进程重启后依然成立。路由在 `sessions.flush` 完成后才应答；所有投递经插件内队列串行化，并发发布不会抢到同一个 `reportId`。卡片事件同时驱动任务列表的活跃度排序，让无模型执行的报告任务也能上浮。
+每个北京日历日、每条线路拥有一个确定性任务（`luopan-<lane>-<YYYY-MM-DD>`，标题 `大盘 · YYYY-MM-DD` / `服配 · YYYY-MM-DD`）。当天第一次投递创建（或收养）该任务并命名；每次投递追加一条 `plugin:luopan-report/report-published` 事件，事件只携带固化批次的坐标与摘要统计——完整商品行留在 `compass.db`，按需通过批次冻结的事件 ID 关联读出。一个 host 侧 Session 投影把已发布卡片折叠成 批次 → reportId 索引：相同 `batchId` 重复发布返回原坐标、不追加第二张卡，且序号在进程重启后依然成立。路由在 `sessions.flush` 完成后才应答；所有投递经插件内队列串行化，并发发布不会抢到同一个 `reportId`。卡片事件同时驱动任务列表的活跃度排序，让无模型执行的报告任务也能上浮。 新发布使用插件记录，已有的 `luopan/report-published` 和 `luopan/picks-published` 事件仍可读取。
 
 ## 目录
 
@@ -41,7 +41,7 @@ gateway 已把该头从所有浏览器转发请求中剥离，所以它在这里
 
 1. **读固化批次。** `compass.db` 通过 `node:sqlite` 惰性、只读打开。账本里没有的 `batchId` 回答 404；账本线路与信封线路不一致回答 400。
 2. **解析每日任务。** 批次的 `beijing_time` 决定北京日期和任务 ID `luopan-<lane>-<YYYY-MM-DD>`；当天首次投递创建任务，后续投递恢复它。投递的 `workspace`（回落到 `defaultWorkspace`）先按 id 再按路径在本租户注册表中解析；任务会挂到该工作区，工作目录不匹配时投递失败。
-3. **幂等发布。** `luopanReports` 投影——resume 时从事件日志重建——把每个已发布 `batchId` 映射到它的 `reportId`。重复投递返回原坐标并带 `duplicate: true`；新批次以 `reportId = reports.length + 1` 追加 `luopan/report-published`，当天第一次追加还把任务重命名为 `罗盘<线路名> · <日期>`。
+3. **幂等发布。** `luopanReports` 投影——resume 时从事件日志重建——把每个已发布 `batchId` 映射到它的 `reportId`。重复投递返回原坐标并带 `duplicate: true`；新批次以 `reportId = reports.length + 1` 追加 `plugin:luopan-report/report-published`，当天第一次追加还把任务重命名为 `罗盘<线路名> · <日期>`。
 4. **落盘后才应答。** 应答前等待 `sessions.flush`，所以采集端只在卡片真正写盘后才把批次标记为已发布；否则保留待投递并不变地重发原批次。
 
 -----
@@ -64,7 +64,7 @@ CSV 导入按表头读取「商品」和「结论」，保留原报告每行结�
 
 采集端记录发布并更新副本后，对每个目标品类运行一次算法导入。命令计算指定北京业务日内所有已发布批次的本品类推荐，保留每件商品的最好得分、理由与名次轨迹。`--limit` 设置入选数上限。当日首次选品为空时不生成算法卡。若已发布榜单仍有该品类的实际名次，重新计算后没有推荐，则生成一份空修订，撤回此前的入选商品。榜单缺失时保留原推荐。批次及观察轮次标识源版本，重复投递沿用原有发布顺序。
 
-加 `--gateway <delivery-endpoint-url>`，并按需指定 `--token-file <path>`，即可将存好的批次发给配置的收件人。`--backend <url>` 可直接发给单个测试后端。重复导入并投递相同内容会复用原批次和卡片。`luopan/picks-published` 事件记录批次坐标、品类、数量和版本。深链接为 `/?session=luopan-picks-YYYY-MM-DD&picks=<n>`。
+加 `--gateway <delivery-endpoint-url>`，并按需指定 `--token-file <path>`，即可将存好的批次发给配置的收件人。`--backend <url>` 可直接发给单个测试后端。重复导入并投递相同内容会复用原批次和卡片。`plugin:luopan-report/picks-published` 事件记录批次坐标、品类、数量和版本。深链接为 `/?session=luopan-picks-YYYY-MM-DD&picks=<n>`。
 
 `POST /__luopan/picks/items` 接收已发布卡片的 `sessionId` 和 `pickId`。`items` 保留该份原报告的行；`recommendations` 汇总当天已发给当前租户的卡片中获明确推荐的商品，并保留各来源理由。不同店铺的商品编号不同时分别展示。`saved` 是当前租户持久保存的待测清单。`POST /__luopan/picks/library/put` 加入待测时，后端校验本租户能打开指定正式卡且该卡确有推荐该商品。`/__luopan/picks/library/remove` 移出商品，`/__luopan/picks/library/result` 登记或清除测款结果。打开卡片只读取已发布的数据。
 
@@ -114,7 +114,7 @@ python packages/experimental/luopan-report/scripts/sync_buyer_trials.py --bets-d
 
 #### 模型看到的内容
 
-唯一对模型可见的输入是 `luopan/report-published` 事件卡片——坐标、批次统计与积压标识——它把每日任务变成报告阅读上下文；投递本身从不启动模型回合。
+唯一对模型可见的输入是 `plugin:luopan-report/report-published` 事件卡片——坐标、批次统计与积压标识——它把每日任务变成报告阅读上下文；投递本身从不启动模型回合。
 
 #### Token 影响
 
@@ -152,7 +152,7 @@ python packages/experimental/luopan-report/scripts/sync_buyer_trials.py --bets-d
 <details>
 <summary>维护者工作背景——点击展开</summary>
 
-批次账表（`report_delivery` 等）位于采集端数据库，经由 `@deepseek-ai/dsh-experimental-tool-luopan` 的 `db.ts` 查询——那是 `compass.db` 访问的唯一归宿；账表尚不存在的数据库读作「无批次」而不是报错。幂等状态是 host 侧 Session 投影（从不发给客户端），遵循仓库「resume 后的状态来自投影而非同步事件日志读取」的规则。追加 `luopan/report-published` 时，Session 列表活跃度会由 `packages/api/session-controller/src/list.ts` 中的事件处理器更新；它与 `image2/job-start` 使用相同的活跃度规则。
+批次账表（`report_delivery` 等）位于采集端数据库，经由 `@deepseek-ai/dsh-experimental-tool-luopan` 的 `db.ts` 查询——那是 `compass.db` 访问的唯一归宿；账表尚不存在的数据库读作「无批次」而不是报错。幂等状态是 host 侧 Session 投影（从不发给客户端），遵循仓库「resume 后的状态来自投影而非同步事件日志读取」的规则。追加 `plugin:luopan-report/report-published` 时，Session 列表活跃度会由 `packages/api/session-controller/src/list.ts` 中的事件处理器更新；它与 `image2/job-start` 使用相同的活跃度规则。
 
 任务投影记录已发布报告与推荐卡片的坐标。采集器保存固化的榜单数据，租户存储保存已选商品。
 

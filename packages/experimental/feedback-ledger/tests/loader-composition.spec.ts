@@ -19,7 +19,10 @@ import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageId } from '@deepseek-ai/dsh-llm'
 import MessageFeedbackService from '@deepseek-ai/dsh-message-feedback'
 import SessionStore from '@deepseek-ai/dsh-session-store'
-import { buildForkSeed, SessionId, type Session } from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { buildForkSeed, SessionId, SessionLogOffset, type Session } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as FeedbackLedger from '../src/index.ts'
 import type { FeedbackLedgerBackfillMarker, FeedbackLedgerLine } from '../src/types.ts'
@@ -49,7 +52,9 @@ afterEach(async () => {
 async function compose(dir: string, withLedger: boolean): Promise<Context> {
   const configPath = join(dir, withLedger ? 'ledger.yml' : 'plain.yml')
   await writeFile(configPath, [
-    "- name: '@deepseek-ai/dsh-session'",
+    "- name: '@deepseek-ai/dsh-session-store'",
+    "- name: '@deepseek-ai/dsh-session-data-persisted'",
+    "- name: '@deepseek-ai/dsh-session-projection'",
     "- name: '@deepseek-ai/dsh-session-persistence-jsonl'",
     '  config:',
     `    root: ${JSON.stringify(join(dir, 'sessions'))}`,
@@ -69,10 +74,34 @@ async function compose(dir: string, withLedger: boolean): Promise<Context> {
   const ctx = new Context()
   contexts.push(ctx)
   ctx.baseUrl = pathToFileURL(dir).href + '/'
+  // Feedback mutations resume stored Sessions through the controller.
+  ctx.provide('sessionController', {
+    async resolveAgent(id: SessionId) {
+      const current = ctx.sessions.get(id)
+      if (current !== undefined) return { agent: { session: current } }
+      const data = await ctx.sessionData.open(id, { mode: 'write' })
+      let detach: (() => void) | undefined
+      try {
+        const session = ctx.sessions.prepare(data, { mode: 'restore' })
+        await data.flush()
+        detach = ctx.sessions.enter(session)
+        ctx.sessions.announce(session)
+        const release = detach
+        ctx.effect(() => async () => { await data.close(); release() }, 'fixture: resume Session')
+        return { agent: { session } }
+      } catch (error: unknown) {
+        detach?.()
+        await data.close()
+        throw error
+      }
+    },
+  } as never)
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@deepseek-ai/dsh-session', SessionStore],
+    ['@deepseek-ai/dsh-session-store', SessionStore],
+    ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
+    ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
     ['@deepseek-ai/dsh-message-feedback', MessageFeedbackService],
     ['@deepseek-ai/dsh-experimental-feedback-ledger', FeedbackLedger],
@@ -145,29 +174,27 @@ describe('feedback ledger through a real Loader composition', () => {
 
     // Feedback that predates the ledger.
     const before = await compose(dir, false)
-    const cold = before.sessions.create(SessionId('cold-session'), { meta: { cwd: dir } })
-    const coldHandle = await before.sessionPersistence.create(cold.header)
+    const cold = await createLiveSession(before, { id: SessionId('cold-session'), meta: { cwd: dir } })
     const coldIds = appendTurn(cold)
     const historic = await before.messageFeedback.put({
       sessionId: cold.id, messageId: coldIds.first, rating: 'positive', note: '文案不错', ifVersion: null,
     })
     if (!historic.ok) throw new Error(historic.error.code)
-    await coldHandle.close()
+    await before.sessions.flush(cold)
     await close(before)
 
     const app = await compose(dir, true)
     expect(app.sessions.get(cold.id)).toBeUndefined()
     const committed = vi.fn()
-    app.on('feedback/committed', (inspection) => { committed(inspection.events.at(-1)?.type) })
+    app.on('session/event', (_session, event) => { committed(event.type) })
     const edited = await app.messageFeedback.put({
       sessionId: cold.id, messageId: coldIds.first, rating: 'negative', category: 'task-result', ifVersion: historic.value.version,
     })
     if (!edited.ok) throw new Error(edited.error.code)
     expect(committed).toHaveBeenCalledWith('feedback/message-put')
-    expect(app.sessions.get(cold.id)).toBeUndefined()
+    expect(app.sessions.get(cold.id)?.id).toBe(cold.id)
 
-    const live = app.sessions.create(SessionId('live-session'), { meta: { cwd: dir } })
-    const liveHandle = await app.sessionPersistence.create(live.header)
+    const live = await createLiveSession(app, { id: SessionId('live-session'), meta: { cwd: dir } })
     const liveIds = appendTurn(live)
     const rated = await app.messageFeedback.put({
       sessionId: live.id, messageId: liveIds.second, rating: 'positive', ifVersion: null,
@@ -183,7 +210,7 @@ describe('feedback ledger through a real Loader composition', () => {
     })
     if (!removedRating.ok) throw new Error(removedRating.error.code)
     await app.messageFeedback.delete({ sessionId: live.id, messageId: liveIds.first, ifVersion: removedRating.value.version })
-    await liveHandle.close()
+    await app.sessions.flush(live)
     await close(app)
 
     const written = await lines(dir)
@@ -221,10 +248,9 @@ describe('feedback ledger through a real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
     const dir = root
     const before = await compose(dir, false)
-    const session = before.sessions.create(SessionId('rollback-cold'))
-    const handle = await before.sessionPersistence.create(session.header)
+    const session = await createLiveSession(before, { id: SessionId('rollback-cold') })
     const ids = appendTurn(session)
-    await handle.close()
+    await before.sessions.flush(session)
     await close(before)
     const app = await compose(dir, true)
     const clock = vi.spyOn(Date, 'now')
@@ -267,8 +293,7 @@ describe('feedback ledger through a real Loader composition', () => {
       const marker: unknown = JSON.parse(await readFile(`${ledgerPath}.backfill.json`, 'utf8'))
       return marker
     }).toMatchObject({ failed: [] })
-    const live = app.sessions.create(SessionId('failed-live'))
-    const handle = await app.sessionPersistence.create(live.header)
+    const live = await createLiveSession(app, { id: SessionId('failed-live') })
     const ids = appendTurn(live)
     const put = await app.messageFeedback.put({ sessionId: live.id, messageId: ids.first, rating: 'positive', ifVersion: null })
     if (!put.ok) throw new Error(put.error.code)
@@ -280,7 +305,7 @@ describe('feedback ledger through a real Loader composition', () => {
     const deleted = await app.messageFeedback.delete({ sessionId: live.id, messageId: ids.first, ifVersion: put.value.version })
     expect(deleted.ok).toBe(true)
     await expect.poll(() => warned.mock.calls.some(call => String(call[0]).includes('live record failed'))).toBe(true)
-    await handle.close()
+    await app.sessions.flush(live)
     await close(app)
     await rm(ledgerPath, { recursive: true })
     await rename(savedPath, ledgerPath)
@@ -298,31 +323,31 @@ describe('feedback ledger through a real Loader composition', () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
     const dir = root
     const before = await compose(dir, false)
-    const parent = before.sessions.create(SessionId('fork-parent'))
-    const parentHandle = await before.sessionPersistence.create(parent.header)
+    const parent = await createLiveSession(before, { id: SessionId('fork-parent') })
     const ids = appendTurn(parent)
     const parentRating = await before.messageFeedback.put({
       sessionId: parent.id, messageId: ids.first, rating: 'positive', ifVersion: null,
     })
     expect(parentRating.ok).toBe(true)
     recordFeedback(parent, { text: 'parent remark' })
-    const child = before.sessions.fork(parent, undefined, SessionId('fork-child'))
-    const childHandle = await before.sessionPersistence.create(child.header, { inheritedEventCount: child.inheritedEventCount })
     expect(await before.sessions.flush(parent)).toBe(true)
-    const { events: inherited } = await parentHandle.read()
-    expect(inherited).toHaveLength(child.inheritedEventCount)
+    const inherited = parent.snapshotEvents()
     const boundary = inherited.at(-1)
     if (boundary === undefined) throw new Error('expected a nonempty fork prefix')
     const seed = buildForkSeed(inherited, boundary.seq)
+    const child = await createLiveSession(before, {
+      id: SessionId('fork-child'), meta: { isSeeded: true }, seed,
+      inheritedEventCount: SessionLogOffset(boundary.seq + 1),
+    })
     expect(seed).toHaveLength(child.firstLiveSeq)
-    await childHandle.append(seed)
     recordFeedback(child, { text: 'child remark' })
-    await parentHandle.close()
-    await childHandle.close()
+    await before.sessions.flush(child)
     await close(before)
     const app = await compose(dir, true)
     const committed = vi.fn()
-    app.on('feedback/committed', (inspection) => { committed(inspection.inheritedEventCount) })
+    app.on('session/event', (session, event) => {
+      if (event.type === 'feedback/message-put') committed(session.inheritedEventCount)
+    })
     expect(app.sessions.get(child.id)).toBeUndefined()
     const childRating = await app.messageFeedback.put({
       sessionId: child.id, messageId: ids.first, rating: 'negative', ifVersion: null,
@@ -347,8 +372,7 @@ describe('feedback ledger through a real Loader composition', () => {
   it('cuts a long response and marks it truncated', async () => {
     root = await mkdtemp(join(tmpdir(), 'dsh-feedback-ledger-'))
     const app = await compose(root, true)
-    const session = app.sessions.create(SessionId('long-session'))
-    const handle = await app.sessionPersistence.create(session.header)
+    const session = await createLiveSession(app, { id: SessionId('long-session') })
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
     session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'q' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
@@ -361,7 +385,7 @@ describe('feedback ledger through a real Loader composition', () => {
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     const put = await app.messageFeedback.put({ sessionId: session.id, messageId: answer.id, rating: 'negative', ifVersion: null })
     if (!put.ok) throw new Error(put.error.code)
-    await handle.close()
+    await app.sessions.flush(session)
     await close(app)
 
     const line = (await lines(root)).find(item => item.kind === 'message')

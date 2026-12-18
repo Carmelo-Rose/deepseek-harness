@@ -11,7 +11,7 @@ Records every message rating (`feedback/message-put`, `feedback/message-delete`)
 
 ## Summary
 
-Feedback stays authoritative in each Session log. This plugin keeps a denormalized copy beside the tenant's other storages so a reader needs neither the Session format nor a running backend. Live Sessions are flushed and read back from storage; cold edits use the log prefix carried by `feedback/committed`; each start imports missing feedback from stored Sessions, including after a failed append.
+Feedback stays authoritative in each Session log. This plugin keeps a denormalized copy beside the tenant's other storages so a reader needs neither the Session format nor a running backend. Live Sessions are flushed and read back from storage; stored Sessions are resumed before edits and use the same event path; each start imports missing feedback from stored Sessions, including after a failed append.
 
 ## Table of Contents
 

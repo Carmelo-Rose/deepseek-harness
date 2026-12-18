@@ -1,5 +1,5 @@
 ---
-description: "The host half of luopan report delivery: serves `POST /__luopan/internal/deliveries` on the tenant backend, folds one frozen collector batch into the tenant's daily report Session (`luopan-<lane>-<YYYY-MM-DD>`) as a `luopan/report-published` card, and answers with the report coordinates — no model run involved."
+description: "The host half of luopan report delivery: serves `POST /__luopan/internal/deliveries` on the tenant backend, folds one frozen collector batch into the tenant's daily report Session (`luopan-<lane>-<YYYY-MM-DD>`) as a `plugin:luopan-report/report-published` card, and answers with the report coordinates — no model run involved."
 kind: "package-reference"
 ---
 
@@ -11,7 +11,7 @@ The tenant-backend endpoint of the collector → gateway → backend luopan repo
 
 ## Summary
 
-Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`), titled `Main board · YYYY-MM-DD` or `Apparel · YYYY-MM-DD`. The first delivery of a day creates and names it; every delivery appends one `luopan/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through the batch's frozen event ids on demand. Republishing the same `batchId` returns the original coordinates without a second card, and the sequence survives restarts. The route answers only after the Session flushes and deliveries are serialized, so no two publishes can claim the same `reportId`.
+Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`), titled `Main board · YYYY-MM-DD` or `Apparel · YYYY-MM-DD`. The first delivery of a day creates and names it; every delivery appends one `plugin:luopan-report/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through the batch's frozen event ids on demand. Republishing the same `batchId` returns the original coordinates without a second card, and the sequence survives restarts. The route answers only after the Session flushes and deliveries are serialized, so no two publishes can claim the same `reportId`. New publications use plugin records. Existing `luopan/report-published` and `luopan/picks-published` events remain readable.
 
 ## Table of Contents
 
@@ -41,7 +41,7 @@ The gateway already stripped this header from every browser-relayed request, so 
 
 1. **Read the frozen batch.** `compass.db` is opened lazily and read-only through `node:sqlite`. A `batchId` the ledger does not know answers 404; a batch whose ledger lane differs from the envelope lane answers 400.
 2. **Resolve the daily Session.** The batch's `beijing_time` fixes the Beijing date and the Session id `luopan-<lane>-<YYYY-MM-DD>`; the first delivery creates it and later deliveries resume it. The delivery's `workspace` (falling back to `defaultWorkspace`) is resolved against this tenant's registry by id first, then by path; the Session is attached to that workspace, and a mismatched working directory rejects the delivery.
-3. **Publish idempotently.** The `luopanReports` projection — rebuilt from the event log on resume — maps every published `batchId` to its `reportId`. A repeat delivery returns the original coordinates with `duplicate: true`; a new batch appends `luopan/report-published` with `reportId = reports.length + 1`, and the day's first append also renames the Session to `罗盘<laneLabel> · <date>`.
+3. **Publish idempotently.** The `luopanReports` projection — rebuilt from the event log on resume — maps every published `batchId` to its `reportId`. A repeat delivery returns the original coordinates with `duplicate: true`; a new batch appends `plugin:luopan-report/report-published` with `reportId = reports.length + 1`, and the day's first append also renames the Session to `罗盘<laneLabel> · <date>`.
 4. **Answer after durability.** `sessions.flush` is awaited before the reply, so the collector marks a batch published only when the card is on disk; otherwise it keeps the batch pending and republishes it unchanged.
 
 -----
@@ -64,7 +64,7 @@ The CSV importer reads 商品 and 结论 by header name and keeps every verdict.
 
 After the collector records publication and refreshes the ledger copy, run the algorithm importer once per target category. It scores the category across all published batches for the specified Beijing day, keeps each product’s best score, and freezes its reason and rank trajectory. Use `--limit` to set the number selected. The first empty selection leaves the day without an algorithm card. If a published board has ranked rows but no longer yields any recommendations, the importer writes an empty revision to withdraw the prior selection. A missing board cannot withdraw it. Source batches and observation rounds identify revisions, and replay preserves their original publication order.
 
-Add `--gateway <delivery-endpoint-url>` and, when needed, `--token-file <path>` to deliver the stored batch to the configured recipients. Use `--backend <url>` to deliver to a single test backend. Repeating an identical import and delivery reuses the existing batch and card. A `luopan/picks-published` event carries the batch coordinates, category, counts and revision. Its deep link is `/?session=luopan-picks-YYYY-MM-DD&picks=<n>`.
+Add `--gateway <delivery-endpoint-url>` and, when needed, `--token-file <path>` to deliver the stored batch to the configured recipients. Use `--backend <url>` to deliver to a single test backend. Repeating an identical import and delivery reuses the existing batch and card. A `plugin:luopan-report/picks-published` event carries the batch coordinates, category, counts and revision. Its deep link is `/?session=luopan-picks-YYYY-MM-DD&picks=<n>`.
 
 `POST /__luopan/picks/items` accepts the published `sessionId` and `pickId`. Its `items` retain the rows of that original report. `recommendations` groups explicitly recommended listings from the day's cards delivered to the requesting tenant and retains each source's reason. Items from different shops with distinct product IDs remain separate. `saved` contains the tenant's persisted selection. `POST /__luopan/picks/library/put` requires a published card available to this tenant that recommends the product. `/__luopan/picks/library/remove` removes a saved product; `/__luopan/picks/library/result` records or clears its test result. Opening the card reads published data only.
 
@@ -113,7 +113,7 @@ Each version 1 outcome names the handoff path relative to `--bets-dir` (use `/`)
 
 #### What the model sees
 
-The only model-visible input is the `luopan/report-published` event card — coordinates, batch statistics, and the backlog flag — which turns the daily Session into a report-reading context; delivery itself never starts a model turn.
+The only model-visible input is the `plugin:luopan-report/report-published` event card — coordinates, batch statistics, and the backlog flag — which turns the daily Session into a report-reading context; delivery itself never starts a model turn.
 
 #### Token effect
 
@@ -151,7 +151,7 @@ Tool reads append normal Session request/result history and do not invalidate ex
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The batch ledger tables (`report_delivery` etc.) live in the collector's database and are queried through `@deepseek-ai/dsh-experimental-tool-luopan`'s `db.ts`, the single home of `compass.db` access; a database whose ledger tables do not exist yet reads as "no batches" rather than failing. The idempotency state is a host-only Session projection (never sent to clients), following the repository's rule that resumed state comes from projections rather than synchronous event-log reads. Session-list recency advances when `luopan/report-published` is appended, through the event handler in `packages/api/session-controller/src/list.ts`; it uses the same activity rule as `image2/job-start`.
+The batch ledger tables (`report_delivery` etc.) live in the collector's database and are queried through `@deepseek-ai/dsh-experimental-tool-luopan`'s `db.ts`, the single home of `compass.db` access; a database whose ledger tables do not exist yet reads as "no batches" rather than failing. The idempotency state is a host-only Session projection (never sent to clients), following the repository's rule that resumed state comes from projections rather than synchronous event-log reads. Session-list recency advances when `plugin:luopan-report/report-published` is appended, through the event handler in `packages/api/session-controller/src/list.ts`; it uses the same activity rule as `image2/job-start`.
 
 The Session projections track published report and pick coordinates. The collector owns the frozen board data, and tenant storage owns the saved selection.
 

@@ -3,26 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/feedback-ledger/README.md
 /:
-  en: 050d17766769d3aa
-  zh: 9d478adfd923cc5e
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-host-plugin-that-copies-message-ratings-and-session-level-feedback-with-the-exchange-each-one-describes-into-one-append-only-jsonl-ledger-a-deployment-reads-without-starting-the-backend-kind-package-reference:
+  en: 630f0cf4959e8bfb
+  zh: 4a41daab158d989d
 /deepseek-ai-dsh-experimental-feedback-ledger:
   en: 12d47347bec0b797
   zh: a5932641a9d629a7
 /deepseek-ai-dsh-experimental-feedback-ledger/summary:
-  en: 3321afae42194cd7
-  zh: 2ea2bde6700b426d
+  en: c05d7d363d4c44f1
+  zh: bd955a432115c84e
 /deepseek-ai-dsh-experimental-feedback-ledger/table-of-contents:
-  en: eef0e69c2182c8af
-  zh: 1f16c9e4c3f4e265
+  en: c3fce425999bdd9a
+  zh: 57cfd861c87842e7
 /deepseek-ai-dsh-experimental-feedback-ledger/composition:
-  en: 6cb57940b56742b6
-  zh: bc532bed6182dc2d
+  en: 7d044e37afd1e2b2
+  zh: f7c825c09aa5d230
 /deepseek-ai-dsh-experimental-feedback-ledger/ledger-format:
-  en: d7baca526ab97705
-  zh: 13d8618d65fbc659
+  en: 7bee60097395e1ee
+  zh: 05ab916f5b9035e0
 /deepseek-ai-dsh-experimental-feedback-ledger/dev-note:
-  en: 87ef76f7443da825
-  zh: a740d8adc1a6ff8a
+  en: 030ec7ef2ef5ab3f
+  zh: 55e07fa0bcc1f82e
 /deepseek-ai-dsh-experimental-feedback-ledger/model-experience:
   en: cd1d5a4f219bf8a8
   zh: e65809b67b3811a4
@@ -30,5 +33,5 @@
   en: ceb6dc138ccbfc0f
   zh: fd08d4bb27ad1969
 /deepseek-ai-dsh-experimental-feedback-ledger/known-limitations-and-deferred-work:
-  en: f038a7be8e8c66ac
-  zh: 4d82f8707cb9fc2c
+  en: 9b68c2eb27d8d7a7
+  zh: 29435e4e9ae22a73
