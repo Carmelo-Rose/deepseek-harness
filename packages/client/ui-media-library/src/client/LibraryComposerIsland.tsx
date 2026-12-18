@@ -5,12 +5,13 @@
  * @module @deepseek-ai/dsh-client-ui-media-library/src/client/LibraryComposerIsland
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
   FileTypeIcon,
   IconCloseOutlineRegular,
   IconMicrophoneOutlineRegular,
+  IconPlayOutlineRegular,
   IconSparkleRegular,
   useVideoPoster,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -34,8 +35,16 @@ export interface LibraryComposerSubmitPayload {
   readonly assets: readonly MediaAssetRecord[]
 }
 
+/** Imperative handle for staging media assets into {@link LibraryComposerIsland}. */
+export interface LibraryComposerIslandHandle {
+  /** Stage an asset into the composer tray, expanding with a fly-to-dock arc when `sourceEl` is given. */
+  stageAsset(asset: MediaAssetRecord, sourceEl?: HTMLElement | null): void
+}
+
 /** Props for {@link LibraryComposerIsland}. */
 export interface LibraryComposerIslandProps {
+  /** Optional imperative handle ref for staging assets from card click actions. */
+  readonly composerRef?: React.RefObject<LibraryComposerIslandHandle | null> | undefined
   /** Gallery root containing `[data-asset-key]` cards for WebGL backdrop capture. */
   readonly galleryRef: React.RefObject<HTMLDivElement | null>
   /** Scroll container holding the gallery so scrolling invalidates the backdrop cache. */
@@ -52,7 +61,7 @@ export interface LibraryComposerIslandProps {
   readonly onSubmit?: ((payload: LibraryComposerSubmitPayload) => void | Promise<void>) | undefined
 }
 
-type ComposerFsmState = 'resting' | 'compact' | 'expanded' | 'launching' | 'receding'
+type ComposerFsmState = 'resting' | 'primed' | 'compact' | 'expanded' | 'launching' | 'receding'
 type PopStyleName = 'levitate' | 'horizon' | 'silk'
 
 interface SpringState {
@@ -374,10 +383,11 @@ function pickRandomPop(): PopStyleName {
   return RANDOM_POP_POOL[idx] ?? 'levitate'
 }
 
-function computeTargetWidth(fsm: ComposerFsmState, viewportW: number): number {
+function computeTargetWidth(fsm: ComposerFsmState | 'magnet', viewportW: number, hasContent = false): number {
   if (fsm === 'resting') return Math.min(300, viewportW - 32)
+  if (fsm === 'primed') return Math.min(hasContent ? 362 : 316, viewportW - 32)
   if (fsm === 'compact') return Math.min(348, viewportW - 32)
-  if (fsm === 'magnet' as string) return Math.min(596, viewportW - 32)
+  if (fsm === 'magnet') return Math.min(596, viewportW - 32)
   return Math.min(676, viewportW - 32)
 }
 
@@ -453,10 +463,20 @@ function StagedAssetThumb({ asset }: { readonly asset: MediaAssetRecord }): Reac
     return <img src={thumbUrl} alt="" draggable={false} />
   }
   if (asset.kind === 'video') {
-    if (videoPoster.src !== undefined) {
-      return <img src={videoPoster.src} alt="" draggable={false} />
-    }
-    return <FileTypeIcon path={asset.name} size={18} />
+    return (
+      <div ref={videoPoster.ref} className={css.trayChipVideoBox}>
+        {asset.storage.kind === 'video-remake-gateway' ? (
+          <video src={thumbUrl} preload="metadata" muted playsInline />
+        ) : videoPoster.src !== undefined ? (
+          <img src={videoPoster.src} alt="" draggable={false} />
+        ) : (
+          <IconPlayOutlineRegular size={16} />
+        )}
+        <span className={css.trayChipPlayBadge} aria-hidden="true">
+          <IconPlayOutlineRegular size={9} />
+        </span>
+      </div>
+    )
   }
   if (asset.kind === 'audio') {
     return <IconMicrophoneOutlineRegular size={16} />
@@ -471,7 +491,7 @@ function StagedAssetThumb({ asset }: { readonly asset: MediaAssetRecord }): Reac
  * @returns the rendered composer island element.
  */
 export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.ReactElement {
-  const { galleryRef, scrollContainerRef, hidden = false, externalDraggingFiles = false, backdropVersion, t, onSubmit } = props
+  const { composerRef, galleryRef, scrollContainerRef, hidden = false, externalDraggingFiles = false, backdropVersion, t, onSubmit } = props
 
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -486,7 +506,7 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
   const sendBtnRef = useRef<HTMLButtonElement | null>(null)
 
   const [composerState, setComposerState] = useState<ComposerFsmState>('resting')
-  const [recedeBaseState, setRecedeBaseState] = useState<'resting' | 'compact' | 'expanded'>('resting')
+  const [recedeBaseState, setRecedeBaseState] = useState<'resting' | 'primed' | 'compact' | 'expanded'>('resting')
   const [stagedAssets, setStagedAssets] = useState<readonly MediaAssetRecord[]>([])
   const [draft, setDraft] = useState('')
   const [popStyle, setPopStyle] = useState<PopStyleName>('levitate')
@@ -502,7 +522,7 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
 
   const simRef = useRef({
     composerState: 'resting' as ComposerFsmState,
-    recedeBaseState: 'resting' as 'resting' | 'compact' | 'expanded',
+    recedeBaseState: 'resting' as 'resting' | 'primed' | 'compact' | 'expanded',
     dragActive: false,
     stagedCount: 0,
     draftLen: 0,
@@ -638,8 +658,8 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
       setRecedeBaseState(nextRecedeBase)
     }
 
-    const isPopExpand = (prevState === 'resting' || prevState === 'compact') && nextState === 'expanded'
-    const isPopCollapse = prevState === 'expanded' && (nextState === 'resting' || nextState === 'compact')
+    const isPopExpand = (prevState === 'resting' || prevState === 'compact' || prevState === 'primed') && nextState === 'expanded'
+    const isPopCollapse = prevState === 'expanded' && (nextState === 'resting' || nextState === 'compact' || nextState === 'primed')
 
     let activePop = sim.popStyle
     if (isPopExpand) {
@@ -736,9 +756,10 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
     const effective = sim.dragActive
       ? 'magnet'
       : (composerState === 'receding' ? recedeBaseState : composerState)
+    const hasContent = stagedAssets.length > 0 || draft.trim().length > 0
     const activeKey = effective === 'magnet'
       ? 'magnet'
-      : effective === 'compact'
+      : (effective === 'compact' || (effective === 'primed' && hasContent))
         ? 'compact'
         : (effective === 'expanded' || effective === 'launching')
           ? 'expanded'
@@ -859,12 +880,13 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
     }
   }, [scrollContainerRef])
 
-  // Global outside-click collapse and Ctrl+K shortcut.
+  // Global outside-click collapse, Ctrl+K shortcut, and pointer proximity / sheen tracking.
   useEffect(() => {
     const onDocClick = (event: MouseEvent): void => {
       if (simRef.current.composerState !== 'expanded') return
       const target = event.target
-      if (target instanceof Node && islandRef.current?.contains(target) === true) return
+      if (!(target instanceof Node) || !document.contains(target)) return
+      if (islandRef.current?.contains(target) === true) return
       collapseIsland()
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -875,13 +897,72 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
         else transitionComposer('expanded', { focus: true })
       }
     }
+    const onPointerMove = (event: PointerEvent): void => {
+      if (event.pointerType !== 'mouse') return
+      const sim = simRef.current
+      if (sim.hidden) return
+      const stageRect = stageRef.current?.getBoundingClientRect()
+      if (stageRect === undefined || stageRect.width <= 0) return
+
+      const fsm = sim.dragActive ? 'magnet' : sim.composerState
+      const visW = sim.springs.width.x * sim.springs.scaleX.x
+      const visH = sim.springs.height.x * sim.springs.scaleY.x
+      const centerX = stageRect.left + stageRect.width * 0.5
+      const baseBottomY = stageRect.bottom
+      const visualBottomY = baseBottomY + sim.springs.liftY.x
+      const rectLeft = centerX - visW * 0.5
+      const rectRight = centerX + visW * 0.5
+      const rectTop = visualBottomY - visH
+
+      const dxOut = Math.max(rectLeft - event.clientX, 0, event.clientX - rectRight)
+      const dyOut = Math.max(rectTop - event.clientY, 0, event.clientY - visualBottomY)
+      const distOut = Math.hypot(dxOut, dyOut)
+      const insideIsland = distOut === 0
+      sim.pointerInCanvas = insideIsland || distOut < 84
+
+      if (sim.pointerInCanvas) {
+        sim.springs.spotX.target = Math.max(0, Math.min(visW, event.clientX - rectLeft))
+        sim.springs.spotY.target = Math.max(0, Math.min(visH, event.clientY - rectTop))
+        sim.springs.pointerActive.target = insideIsland ? 1.0 : Math.max(0, (1 - distOut / 84) * 0.45)
+      } else {
+        sim.springs.pointerActive.target = 0
+      }
+
+      if (!sim.dragActive && (fsm === 'resting' || fsm === 'compact' || fsm === 'primed')) {
+        const hasContent = sim.stagedCount > 0 || sim.draftLen > 0
+        const hostW = scrollContainerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1200)
+        const baseHalfW = computeTargetWidth(hasContent ? 'compact' : 'resting', hostW, hasContent) * 0.5
+        const baseH = hasContent ? 48 : 46
+        const bDx = Math.max((centerX - baseHalfW) - event.clientX, 0, event.clientX - (centerX + baseHalfW))
+        const bDy = Math.max((baseBottomY - baseH) - event.clientY, 0, event.clientY - baseBottomY)
+        const bDist = Math.hypot(bDx, bDy)
+        if (fsm !== 'primed' && bDist < 72) {
+          transitionComposer('primed')
+        } else if (fsm === 'primed' && bDist > 108) {
+          transitionComposer(hasContent ? 'compact' : 'resting')
+        }
+      }
+    }
+    const onPointerLeave = (): void => {
+      const sim = simRef.current
+      sim.pointerInCanvas = false
+      sim.springs.pointerActive.target = 0
+      if (!sim.dragActive && sim.composerState === 'primed') {
+        const hasContent = sim.stagedCount > 0 || sim.draftLen > 0
+        transitionComposer(hasContent ? 'compact' : 'resting')
+      }
+    }
     document.addEventListener('click', onDocClick)
     window.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointermove', onPointerMove, { passive: true })
+    document.addEventListener('mouseleave', onPointerLeave)
     return () => {
       document.removeEventListener('click', onDocClick)
       window.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointermove', onPointerMove)
+      document.removeEventListener('mouseleave', onPointerLeave)
     }
-  }, [collapseIsland, transitionComposer])
+  }, [collapseIsland, scrollContainerRef, transitionComposer])
 
   // Clean up pulse timer on unmount.
   useEffect(() => () => {
@@ -1085,10 +1166,9 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
 
       const fsm = sim.dragActive ? 'magnet' : sim.composerState
       const baseFsm = fsm === 'receding' ? sim.recedeBaseState : fsm
+      const hasDraft = sim.stagedCount > 0 || sim.draftLen > 0
       const hostW = scrollContainerRef.current?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1200)
-      sim.springs.width.target = baseFsm === 'magnet'
-        ? Math.min(596, hostW - 32)
-        : computeTargetWidth(baseFsm, hostW)
+      sim.springs.width.target = computeTargetWidth(baseFsm, hostW, hasDraft)
       sim.springs.radius.target = computeTargetRadius(baseFsm)
 
       if (fsm === 'receding') {
@@ -1099,6 +1179,10 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
         sim.springs.liftY.target = -10
         sim.springs.scaleX.target = 0.985
         sim.springs.scaleY.target = 1.015
+      } else if (fsm === 'primed') {
+        sim.springs.liftY.target = -3
+        sim.springs.scaleX.target = 1
+        sim.springs.scaleY.target = 1
       } else if (fsm === 'magnet') {
         sim.springs.liftY.target = -6
         sim.springs.scaleX.target = 1.01
@@ -1109,17 +1193,18 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
         sim.springs.scaleY.target = 1
       }
 
-      const hasDraft = sim.stagedCount > 0 || sim.draftLen > 0
-      sim.springs.sheen.target = (fsm === 'magnet' || fsm === 'expanded') ? 1 : 0
+      sim.springs.sheen.target = (fsm === 'primed' || fsm === 'magnet' || fsm === 'expanded') ? 1 : 0
       const taFocused = typeof document !== 'undefined' && document.activeElement === textareaRef.current
       sim.springs.prism.target = (fsm === 'magnet' || fsm === 'launching' || (fsm === 'expanded' && (taFocused || sim.cadenceEnergy > 0.08)))
         ? 0.95
-        : 0
+        : (fsm === 'primed' ? 0.42 : 0)
       sim.springs.aura.target = fsm === 'magnet'
         ? 0.95
         : fsm === 'expanded'
           ? 0.72
-          : (hasDraft ? 0.56 : 0.14)
+          : hasDraft
+            ? 0.56
+            : (fsm === 'primed' ? 0.42 : 0.14)
 
       if (sim.popPhase !== null) {
         const cfg = POP_STYLES[sim.popStyle]
@@ -1300,26 +1385,101 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
     }
   }, [galleryRef, scrollContainerRef])
 
-  const stageDroppedAsset = (asset: MediaAssetRecord, ripplePos?: { readonly x: number; readonly y: number }): void => {
-    const alreadyStaged = stagedAssets.some(item => item.id === asset.id)
-    if (!alreadyStaged) {
-      const nextCount = stagedAssets.length + 1
-      simRef.current.stagedCount = nextCount
-      setStagedAssets(current => [...current, asset])
+  const animateFlyToDock = useCallback((sourceEl: HTMLElement, asset: MediaAssetRecord): void => {
+    const island = islandRef.current
+    if (island === null || prefersReducedMotion() || !supportsWebAnimations()) return
+    const src = sourceEl.getBoundingClientRect()
+    const dst = island.getBoundingClientRect()
+    if (src.width <= 0 || dst.width <= 0) return
+
+    const ghost = document.createElement('div')
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: `${src.left + src.width * 0.5 - 22}px`,
+      top: `${src.top + src.height * 0.5 - 22}px`,
+      width: '44px',
+      height: '44px',
+      borderRadius: '10px',
+      overflow: 'hidden',
+      pointerEvents: 'none',
+      zIndex: '90',
+      background: 'var(--ml-card-fill, #f4f5f7)',
+      boxShadow: '0 10px 26px rgba(15, 17, 21, 0.24)',
+    })
+    if (asset.kind === 'image') {
+      const img = document.createElement('img')
+      img.src = mediaAssetContentUrl(asset, 'thumb')
+      img.alt = ''
+      Object.assign(img.style, { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })
+      ghost.appendChild(img)
     } else {
-      if (pulseTimerRef.current !== undefined) clearTimeout(pulseTimerRef.current)
-      setPulseId(asset.id)
-      pulseTimerRef.current = setTimeout(() => {
-        pulseTimerRef.current = undefined
-        setPulseId(null)
-      }, 460)
+      const srcImg = sourceEl.querySelector('img')
+      if (srcImg !== null && srcImg.src.length > 0) {
+        const img = document.createElement('img')
+        img.src = srcImg.src
+        img.alt = ''
+        Object.assign(img.style, { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })
+        ghost.appendChild(img)
+      }
     }
+    document.body.appendChild(ghost)
+
+    const targetChip = viewExpandedRef.current?.querySelector<HTMLElement>(`[data-staged-id="${CSS.escape(asset.id)}"]`)
+    const targetRect = targetChip?.getBoundingClientRect() ?? dst
+    const tx = targetRect.left + targetRect.width * 0.5
+    const ty = targetRect.top + targetRect.height * 0.5
+    const dx = tx - (src.left + src.width * 0.5)
+    const dy = ty - (src.top + src.height * 0.5)
+    const tiltDeg = Math.max(-14, Math.min(14, dx * 0.04))
+
+    const anim = ghost.animate(
+      [
+        { transform: 'translate3d(0, 0, 0) scale(1) rotate(0deg)', opacity: 0.96 },
+        { transform: `translate3d(${dx * 0.45}px, ${dy * 0.32 - 52}px, 0) scale(1.14) rotate(${tiltDeg}deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.55) rotate(0deg)`, opacity: 0.15 },
+      ],
+      { duration: Math.round(350 / TIME_SCALE), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+    )
+    anim.onfinish = () => {
+      ghost.remove()
+      const sim = simRef.current
+      sim.springs.liftY.v += 170
+      sim.springs.scaleX.x = 1.028
+      sim.springs.scaleY.x = 0.972
+      spawnIslandRipple(tx - dst.left, ty - dst.top)
+    }
+    anim.oncancel = () => { ghost.remove() }
+  }, [spawnIslandRipple])
+
+  const stageDroppedAsset = useCallback((asset: MediaAssetRecord, ripplePos?: { readonly x: number; readonly y: number }): void => {
+    setStagedAssets((current) => {
+      if (current.some(item => item.id === asset.id)) {
+        if (pulseTimerRef.current !== undefined) clearTimeout(pulseTimerRef.current)
+        setPulseId(asset.id)
+        pulseTimerRef.current = setTimeout(() => {
+          pulseTimerRef.current = undefined
+          setPulseId(null)
+        }, 460)
+        return current
+      }
+      simRef.current.stagedCount = current.length + 1
+      return [...current, asset]
+    })
     simRef.current.dragActive = false
     setDragActive(false)
     setPocketHovered(false)
     transitionComposer('expanded', { focus: true, impulseY: 4, impulseScale: 1.02 })
     if (ripplePos !== undefined) spawnIslandRipple(ripplePos.x, ripplePos.y)
-  }
+  }, [spawnIslandRipple, transitionComposer])
+
+  useImperativeHandle(composerRef, () => ({
+    stageAsset(asset: MediaAssetRecord, sourceEl?: HTMLElement | null): void {
+      stageDroppedAsset(asset)
+      if (sourceEl !== undefined && sourceEl !== null) {
+        requestAnimationFrame(() => { animateFlyToDock(sourceEl, asset) })
+      }
+    },
+  }), [animateFlyToDock, stageDroppedAsset])
 
   const handleSubmit = async (): Promise<void> => {
     const sim = simRef.current
@@ -1390,9 +1550,10 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
 
   const visualState = dragActive ? 'magnet' : composerState
   const effectiveView = visualState === 'receding' ? recedeBaseState : visualState
+  const hasContent = stagedAssets.length > 0 || draft.trim().length > 0
   const activeKey = effectiveView === 'magnet'
     ? 'magnet'
-    : effectiveView === 'compact'
+    : (effectiveView === 'compact' || (effectiveView === 'primed' && hasContent))
       ? 'compact'
       : (effectiveView === 'expanded' || effectiveView === 'launching')
         ? 'expanded'
@@ -1430,7 +1591,7 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
             aria-label={t('mediaLibrary.composer.regionLabel')}
             onClick={(event) => {
               event.stopPropagation()
-              if (composerState === 'resting' || composerState === 'compact') {
+              if (composerState === 'resting' || composerState === 'primed' || composerState === 'compact') {
                 transitionComposer('expanded', { focus: true })
               }
             }}
@@ -1444,7 +1605,7 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
               <div className={css.launchSweep} />
             </div>
 
-            {/* View A: Resting Living Pill */}
+            {/* View A: Resting / Primed Living Pill */}
             <div
               className={clsx(css.islandView, css.viewResting, activeKey === 'resting' && css.isActive)}
               aria-hidden={activeKey !== 'resting'}
@@ -1453,7 +1614,14 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
                 <IconSparkleRegular size={15} />
               </span>
               <span className={css.pillHint}>{t('mediaLibrary.composer.pillHint')}</span>
-              <span className={css.kbdHint}>{t('mediaLibrary.composer.shortcut')}</span>
+              <span className={css.restingTrailing}>
+                <span className={css.kbdHint}>{t('mediaLibrary.composer.shortcut')}</span>
+                <span className={css.restingGo} aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+                    <path d="M8 13V3M8 3L4 7M8 3l4 4" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </span>
             </div>
 
             {/* View B: Single Magnetic Drop Dock */}
@@ -1526,6 +1694,7 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
                       {stagedAssets.map(asset => (
                         <div
                           key={asset.id}
+                          data-staged-id={asset.id}
                           className={clsx(css.trayChip, pulseId === asset.id && css.trayChipPulsing)}
                           title={asset.name}
                         >
