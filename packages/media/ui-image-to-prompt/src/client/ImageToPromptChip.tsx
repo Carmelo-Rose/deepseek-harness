@@ -1,7 +1,7 @@
-import { IconImagePromptOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconImagePromptOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useCallback, useEffect, useRef } from 'react'
 import type { ComposerToolChipInjected, PickedAttachments } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IMAGE_TO_PROMPT_TOOL_ID } from './constants.ts'
 
 /** Image-to-prompt chip props. */

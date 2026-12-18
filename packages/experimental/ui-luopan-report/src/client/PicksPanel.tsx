@@ -1,7 +1,7 @@
 /** Source reports, formal product evidence and saved test results in the right sidebar. */
 import { useCallback, useRef, useState } from 'react'
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PickProductView, PicksItemsReply, PicksItemsRequest } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { picksApi, webUrl } from './api.ts'

@@ -52,7 +52,7 @@ async function execute(ctx: Context, agent: Agent, name: string) {
 }
 
 function names(ctx: Context, agent?: Agent) {
-  return ctx.tools.schemas(agent).map(schema => schema.name)
+  return ctx.tools.getAll(agent).map(tool => tool.name)
 }
 
 describe('claimed-user tool features', () => {

@@ -48,7 +48,7 @@ Choose it when a composition runs the agent loop and wants durable request recov
 - name: '@deepseek-ai/dsh-llm-retry'
 ```
 
-Omission of `retryPolicy` uses normal mode: five retries for `EMPTY_RESPONSE`, `RATE_LIMIT`, `SERVER`, `TIMEOUT`, and `TRANSPORT`, with bounded exponential backoff from 500 ms to 10 seconds, 10 percent jitter, and a 120-second elapsed recovery budget. Set `maxElapsedMs` on either mode to change that positive duration. The budget starts when this plugin records the first retry and includes later retry waits and attempts. The loop aborts a retry request at the deadline, retains the most recent provider failure as the turn error, and keeps user cancellation distinct. Normal mode can also change its retry count, eligible codes, and backoff. Always mode asks downstream recovery first, then retries every model-request failure until success, cancellation, plugin disposal, or the elapsed budget.
+Omission of `retryPolicy` uses normal mode: five retries for `EMPTY_RESPONSE`, `INVALID_TOOL_ARGUMENTS`, `RATE_LIMIT`, `SERVER`, `TIMEOUT`, and `TRANSPORT`, with bounded exponential backoff from 500 ms to 10 seconds and 10 percent jitter. Normal mode can change its finite budget, eligible codes, and backoff; always mode asks downstream recovery first, then retries every model-request failure without an attempt limit, stopping only on success, cancellation, or plugin disposal.
 
 ### What you can observe
 
@@ -102,7 +102,6 @@ Read these pages when the package-level contract is not enough. They move from t
 - [dsh-llm service](../llm/README.md) — the provider-neutral service whose adapters own `retryPolicy`.
 - [llm-deepseek adapter](../llm-deepseek/README.md) — a provider adapter with a route-level `retryPolicy`.
 - [llm-pi-ai adapter](../llm-pi-ai/README.md) — a multi-provider adapter with per-profile `retryPolicy`.
-- [Terminal LLM stream failures](../../../.agents/notes/implemented/architecture/2026-07-29-terminal-llm-stream-failures.md) — how failures reach the service boundary as terminal chunks.
 - [LLM streaming subsystem](../../../docs/subsystems/llm-streaming.md) — the `StreamChunk` protocol and adapter contract.
 
 -----

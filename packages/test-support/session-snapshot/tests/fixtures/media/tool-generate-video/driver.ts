@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Boot the real Loader composition and report one generated durable video. */
 
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { writeFile } from 'node:fs/promises'
 import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
@@ -12,7 +13,7 @@ process.env.GENERATE_VIDEO_LOADER_KEY = 'sk-loader'
 
 const ctx = await boot('tool-generate-video-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const schema = ctx.tools.schemas().find(tool => tool.name === 'generate_video')
+  const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(tool => tool.name === 'generate_video')
   if (schema === undefined) throw new Error('generate_video tool not registered')
   const assembly = await ctx.systemPrompt.assemble()
   const result = await executeToolFixture(ctx, {

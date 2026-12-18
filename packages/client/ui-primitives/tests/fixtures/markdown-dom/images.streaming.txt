@@ -1,4 +1,4 @@
-<div class="_markdown_404681">
+<div class="_markdown_a633fb">
   <p>
     <button aria-label="https image，点击查看原图" class="_imageButton_404681" title="查看原图" type="button">
       <img alt="https image" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/secure.png">
@@ -6,10 +6,10 @@
     <button aria-label="http image，点击查看原图" class="_imageButton_404681" title="查看原图" type="button">
       <img alt="http image" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="http://example.com/plain.png">
   <p>
-    <span class="_imageAlt_404681">
+    <span class="_imageAlt_a633fb">
       #text "relative dropped"
     #text " and inline "
-    <span class="_imageAlt_404681">
+    <span class="_imageAlt_a633fb">
       #text "bad scheme"
     #text " end."
   <p>

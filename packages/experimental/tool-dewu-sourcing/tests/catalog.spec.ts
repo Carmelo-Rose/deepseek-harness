@@ -1,3 +1,4 @@
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 /**
  * Direct unit coverage for catalog.mjs Consumer edge cases: exit codes,
  * malformed payloads, absolute image paths, and spawn failures.
@@ -9,8 +10,6 @@ import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessOutputReader } from '@deepseek-ai/dsh-subprocess'
 import {
@@ -81,8 +80,7 @@ beforeEach(async () => {
   copyFileSync(fakeCatalog, join(aliRoot, 'catalog.mjs'))
   setCatalogScenario({ mode: 'ok' })
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(LocalSubprocessRuntime)
   config = resolveSourcingConfig({
     aliBridgeRoot: aliRoot,

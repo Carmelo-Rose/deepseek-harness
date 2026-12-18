@@ -1,8 +1,8 @@
 /** Compact model, output and material controls for direct video generation. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconSlidersTwoOutlineRegular, IconSparkleRegular, IconVideoGenerateOutlineRegular, Menu, ModeChip, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconSlidersTwoOutlineRegular, IconSparkleRegular, IconVideoGenerateOutlineRegular, Menu, ModeChip, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DirectVideoRequest } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { VIDEO_TOOL_ID, audioReferences, type createVideoStore, type VideoSettings } from './settings.ts'
 import { GENERATE_VIDEO_REFERENCE_SOURCE } from './video-reference-source.ts'

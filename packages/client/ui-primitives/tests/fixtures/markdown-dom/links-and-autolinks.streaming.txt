@@ -1,4 +1,4 @@
-<div class="_markdown_404681">
+<div class="_markdown_a633fb">
   <p>
     <a href="https://example.com" rel="noopener noreferrer" target="_blank">
       <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
@@ -65,5 +65,5 @@
     #text " b)"
   <p>
     <a href="https://example.com/target" rel="noopener noreferrer" target="_blank">
-      <img alt="linked badge" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/badge.png">
+      <img alt="linked badge" class="_image_a633fb" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/badge.png">
     #text " image-only anchors carry no leading glyph."

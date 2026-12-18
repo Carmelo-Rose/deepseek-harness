@@ -1,11 +1,11 @@
 // The composer remains in ConversationRoot so switching out of the blank-draft
 // phase does not remount its textarea.
 
-import { useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import { useId, useState } from 'react'
+import type { ReactNode, Ref } from 'react'
 import {
   IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
 import type { ConversationKey } from '../locales.ts'
@@ -35,29 +35,40 @@ export function workspaceLabel(cwd: string): string {
  * the first message the workspace stays switchable — picking another one
  * moves the New Session flow to that workspace's blank session. Without a
  * label the chip renders its placeholder state: closed folder + the
- * "Choose workspace" call to action.
+ * "Choose workspace" call to action. Marks sit before the folder, inside the
+ * same button, and their text starts the button's accessible name; without
+ * marks the button is the same element it is without them.
  * @param props.label - chip label (see {@link workspaceLabel}); omitted → placeholder.
+ * @param props.renderSlot - authorized renderer, which renders the marks inside the button.
+ * @param props.marked - true while a mark is registered, which the caller derives; the button renders the list then.
  * @param props.menuOpen - menu expansion echo.
  * @param props.onClick - menu toggle.
  * @returns the chip button element.
  */
-export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }: {
-  buttonRef?: RefObject<HTMLButtonElement>
+export function WorkspaceChip({ buttonRef, label, renderSlot, marked = false, menuOpen = false, onClick, t }: {
+  buttonRef?: Ref<HTMLButtonElement>
   label?: string | undefined
+  renderSlot: ConversationContentProps['renderSlot']
+  marked?: boolean
   menuOpen?: boolean
   onClick?: () => void
   t: HeroTranslate
 }) {
+  const id = useId()
+  const markId = `${id}-mark`
   return (
     <button
       ref={buttonRef}
       type="button"
       className={css.workspace}
       aria-label={t('hero.chooseWorkspace')}
+      // The name reads the marks and then the button's own label; a list whose marks render nothing adds nothing.
+      {...marked ? { id, 'aria-labelledby': `${markId} ${id}` } : {}}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       onClick={onClick}
     >
+      {marked && <span id={markId} className={css.workspaceMarks}>{renderSlot('conversation.hero.workspace.mark', {})}</span>}
       {label === undefined
         ? <IconFolderCloseRegular className={css.folder} size={16} />
         : <IconFolderOpenRegular className={css.folder} size={16} />}
@@ -71,8 +82,15 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 export interface HeroShellProps {
   /** The owner's locale seat, passed down as a plain prop. */
   t: HeroTranslate
-  /** Authorized renderer for the hero brand-mark slot. */
+  /** Authorized renderer for the hero brand-mark and headline slots. */
   renderSlot: ConversationContentProps['renderSlot']
+  /** Text shown instead of the default headline and preview badge. */
+  headline?: string | undefined
+  /**
+   * True for the standalone, non-embedded home, whose default headline text passes through the headline slot while
+   * the preview badge stays outside it; omitted, the text renders directly.
+   */
+  standalone?: boolean
   /** Overlay content after the stack (modals). */
   children?: ReactNode
 }
@@ -82,9 +100,12 @@ export interface HeroShellProps {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, headline, standalone = false, children }: HeroShellProps) {
   const [headlineIndex] = useState(() => Math.floor(Math.random() * HERO_HEADLINE_KEYS.length))
   const headlineKey = HERO_HEADLINE_KEYS[headlineIndex] ?? HERO_HEADLINE_KEYS[0]
+  const defaultHeadline = <span>{t(headlineKey)}</span>
+  const title = headline !== undefined ? <span>{headline}</span>
+    : standalone ? renderSlot('conversation.hero.headline', {}, { children: defaultHeadline }) : defaultHeadline
   return (
     <div className={css.root} data-conversation-hero="">
       <div className={css.stack}>
@@ -101,8 +122,8 @@ export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
           </span>
           <span className={css.titleGroup}>
             {/* Own element: keeps the headline text addressable apart from the badge. */}
-            <span>{t(headlineKey)}</span>
-            <span className={css.previewBadge}>{t('hero.preview')}</span>
+            {title}
+            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
           </span>
         </div>
         <div className={css.body}>

@@ -16,7 +16,7 @@ import { createReleaseNotesStore } from './store.ts'
 
 export type { createReleaseNotesStore } from './store.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Release note dialog and changelog chrome. */
     'release-notes': ReleaseNoteKey

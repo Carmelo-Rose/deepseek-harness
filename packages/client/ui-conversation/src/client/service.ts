@@ -38,7 +38,7 @@ import { ComposerFileIntakeClaimRegistry } from './contract/file-intake-claims.t
 import type { ComposerToolChipInjected } from './contract/composer-tools.ts'
 import { ComposerSubmitInterceptorRegistry } from './contract/submit-interceptors.ts'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import { ComposerToolFocusRegistry, type ComposerToolFocus } from './contract/composer-tools.ts'
 import {
@@ -303,6 +303,9 @@ export class UnsupportedImageMediaTypeError extends Error {
   }
 }
 
+/** Upload concurrency while the Host sends no limit; the value the Client used before the field moved to the Host. */
+const ABSENT_UPLOAD_LIMIT = 2
+
 /** Scope-addressed conversation service (root singleton, provided as `conversation`). */
 export class ConversationController extends Service implements IConversation {
   /** The per-session input machine registry (SessionInputResolver face). */
@@ -338,7 +341,7 @@ export class ConversationController extends Service implements IConversation {
     readonly settle: () => void
   }> = []
   private activeFileUploads = 0
-  private readonly maxConcurrentFileUploads: number
+  private readonly maxConcurrentFileUploads: ObservableSnapshot<number | undefined>
   /**
    * Builds the roster from the owning apply context. The service proxy rebinds
    * `this` and shadows Context fields, so the registry lookup runs in this
@@ -362,7 +365,7 @@ export class ConversationController extends Service implements IConversation {
     fileIntakeClaims?: FileIntakeClaimRegistry
     toolFocus?: ComposerToolFocus
     toolPlaceholder?: ComposerToolPlaceholder
-    maxConcurrentFileUploads: number
+    maxConcurrentFileUploads: ObservableSnapshot<number | undefined>
   }) {
     super(ctx, 'conversation')
     this.buildToolRoster = () => composerToolRoster(ctx.slots, ctx.locale)
@@ -378,6 +381,7 @@ export class ConversationController extends Service implements IConversation {
     this.toolFocus = config.toolFocus ?? new ComposerToolFocusRegistry()
     this.toolPlaceholder = config.toolPlaceholder ?? new ComposerToolPlaceholderRegistry()
     this.maxConcurrentFileUploads = config.maxConcurrentFileUploads
+    ctx.effect(() => config.maxConcurrentFileUploads.subscribe(() => { this.pumpFileUploads() }), 'conversation: upload concurrency')
     ctx.effect(() => async () => {
       const operations = [...this.fileUploadOperations.values()]
       for (const operation of operations) operation.controller.abort()
@@ -745,7 +749,7 @@ export class ConversationController extends Service implements IConversation {
 
   /** Start queued upload Workers until the configured concurrency is occupied. */
   private pumpFileUploads(): void {
-    while (this.activeFileUploads < this.maxConcurrentFileUploads) {
+    while (this.activeFileUploads < (this.maxConcurrentFileUploads.getSnapshot() ?? ABSENT_UPLOAD_LIMIT)) {
       const task = this.fileUploadQueue.shift()
       if (task === undefined) return
       this.activeFileUploads += 1
@@ -969,13 +973,16 @@ function imageMediaType(value: string): ImageMediaType {
   }
 }
 
+/** Raster image MIME types accepted by draft image intake. */
+export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
+
 /**
  * Whether a browser-declared MIME selects the image draft path (all other files upload verbatim).
  * @param value - the browser's declared MIME type.
  * @returns whether the file is an accepted raster image.
  */
 export function isImageMediaType(value: string): boolean {
-  return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp' || value === 'image/gif'
+  return (IMAGE_MEDIA_TYPES as readonly string[]).includes(value)
 }
 
 function revokePreview(url: string): void {

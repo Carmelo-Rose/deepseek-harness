@@ -6,7 +6,7 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { bindSnapshotSelector, contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InputActions, InputState, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Image2HistoryItem, Image2JobId, Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import {

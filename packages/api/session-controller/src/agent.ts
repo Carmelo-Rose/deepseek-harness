@@ -1,5 +1,6 @@
 /** Agent activation, composition, and initial model route owned by API Session. */
 
+import type {} from '@deepseek-ai/dsh-fs'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
@@ -10,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
-import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
+import { isSessionListActivity, SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { LlmError, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import {
@@ -18,7 +19,6 @@ import {
   readConversationChoices, readManagedConversation, type ManagedConversationBinding,
 } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
-import { isSessionListActivity } from './activity.ts'
 import { isSharedFreePoolModel } from './model-choice.ts'
 import type { ModelCatalog, ModelSelection } from './types.ts'
 
@@ -40,6 +40,7 @@ function sameRoute(left: ModelSelection, right: ModelSelection): boolean {
 /** Apply a deployment selection once, before each ordinary conversation turn. */
 function installManagedModelSelection(ctx: Context, defaultSelection: () => AgentModelSelection): void {
   let active: { turn: number; binding: ManagedConversationBinding; provider: string } | { turn: number; error: LlmError } | undefined
+  const rejectedRequests = new WeakMap<AbortSignal, LlmError>()
   ctx.on('agent/turn-starting', ({ agent, turn }) => {
     active = undefined
     try {
@@ -65,17 +66,13 @@ function installManagedModelSelection(ctx: Context, defaultSelection: () => Agen
         }
       }
     } catch (cause: unknown) {
-      const error = new LlmError('Cannot use the published conversation model. Check the model configuration in BC.', 'INVALID_CONFIG', { cause })
-      active = { turn, error }
+      active = { turn, error: new LlmError('Cannot use the published conversation model. Check the model configuration in BC.', 'INVALID_CONFIG', { cause }) }
     }
-  })
-  ctx.on('agent/pre-step', ({ turn }, next) => {
-    if (active?.turn === turn && 'error' in active) throw active.error
-    return next()
   })
   ctx.on('agent/request', async ({ turn, signal }, next) => {
     const config = await next()
     let binding: ManagedConversationBinding | undefined
+    if (active?.turn === turn && 'error' in active) rejectedRequests.set(signal, active.error)
     if (active?.turn === turn && 'binding' in active) {
       if (active.provider === config.provider && active.binding.route.model === config.model) {
         binding = active.binding
@@ -92,6 +89,18 @@ function installManagedModelSelection(ctx: Context, defaultSelection: () => Agen
     }
     bindManagedConversationRequest(signal, binding)
     return config
+  })
+  // The loop returns an uncommitted inbox claim when preparation throws. Report
+  // the policy failure as a stream outcome after admission so that input is settled once.
+  ctx.on('llm/stream', (options, next) => {
+    const { signal } = options
+    if (signal === undefined) return next()
+    const failure = rejectedRequests.get(signal)
+    if (failure === undefined) return next()
+    rejectedRequests.delete(signal)
+    return (async function* () {
+      yield { type: 'finish' as const, reason: { kind: 'error' as const, failure: failure.failure } }
+    })()
   })
   ctx.on('agent/turn-stopping', ({ signal }) => {
     active = undefined
@@ -356,7 +365,8 @@ export class ApiSessionAgentController {
    * @returns the reused or created Session and the preset it ran when this request finished.
    * @throws ApiSessionCwdConflict when the named Session belongs to another directory.
    * @throws ApiSessionSubagentOwnership when subagent routing owns the named Session.
-   * @throws RemoteError `agent-preset/not-found` or `agent-preset/invalid` for the requested or default preset.
+   * @throws RemoteError `agent-preset/no-default` when a preset is required but none was selected or configured,
+   * or `agent-preset/not-found` or `agent-preset/invalid` for an unavailable preset.
    * @throws ApiSessionPresetConflict when no roster is composed and the request names a preset for a reused Session.
    */
   async createSession(request: ApiSessionCreateRequest): Promise<ApiSessionCreated> {
@@ -473,7 +483,7 @@ export class ApiSessionAgentController {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
     if (live !== undefined) {
-      if (live.session.header.cwd !== request.cwd) {
+      if (!await this.namesDirectory(live.session.header.cwd, request.cwd)) {
         throw new ApiSessionCwdConflict(live.id, request.cwd, live.session.header.cwd)
       }
       const composition = await this.composeAgent(request.agentPreset)
@@ -492,7 +502,7 @@ export class ApiSessionAgentController {
       if (hasApiSessionSubagentOwner({ header: observed.header })) {
         throw new ApiSessionSubagentOwnership(sessionId)
       }
-      if (observed.header.cwd !== request.cwd) {
+      if (!await this.namesDirectory(observed.header.cwd, request.cwd)) {
         throw new ApiSessionCwdConflict(sessionId, request.cwd, observed.header.cwd)
       }
       reusable = request.reusable(sessionId) && !observed.events.some(isSessionListActivity)
@@ -598,7 +608,7 @@ export class ApiSessionAgentController {
       sessionId,
       agentOptions: this.agentOptions(),
       meta: {
-        cwd,
+        cwd: await this.canonical(cwd),
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       },
       setup: composition.setup,
@@ -636,6 +646,20 @@ export class ApiSessionAgentController {
     const access = readConversationChoices()
     if (access && access !== 'disabled') return conversationSelection(access.defaultModel)
     return this.stableDefault ?? this.ctx.agentDefaultModel.currentSelection()
+  }
+
+  /** The canonical spelling of a project directory, which new headers record; see SessionHeader.cwd. */
+  private async canonical(cwd: string): Promise<string> {
+    const fs = this.ctx.get('fs')
+    return fs === undefined ? cwd : fs.processPath(await fs.resolve(cwd))
+  }
+
+  /**
+   * Whether a request names the directory a Session header records: by the recorded spelling, or by a
+   * spelling such as a symlink whose canonical form the header records.
+   */
+  private async namesDirectory(recorded: string | undefined, requested: string): Promise<boolean> {
+    return recorded === requested || (recorded !== undefined && recorded === await this.canonical(requested))
   }
 
   private agentOptions(): AgentOptions {

@@ -1,8 +1,8 @@
 /** User settings for pinned composer shortcuts. */
 
-import { Button, StateDot, StatusTag, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot, StatusTag, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerTool } from '../contract/composer-tools.ts'
 import type { ToolPreferencesSnapshot } from '../contract/composer-tools.ts'
 import css from './ToolShortcutsSection.module.css'

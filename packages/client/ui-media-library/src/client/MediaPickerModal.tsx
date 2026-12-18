@@ -13,7 +13,7 @@ import {
   Modal,
   Tooltip,
   useVideoPoster,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   MediaAssetId,
   MediaAssetKind,

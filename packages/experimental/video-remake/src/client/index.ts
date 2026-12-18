@@ -12,7 +12,7 @@ import type { ILayout, MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/cli
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { deliveryDefinition, statusDefinition } from './definition.ts'
 import { createDeliveryNotices } from './delivery-notices.ts'
 import { DeliveryToast, DeliveryUnread, OperatorPending, OperatorToast } from './DeliveryNotices.tsx'

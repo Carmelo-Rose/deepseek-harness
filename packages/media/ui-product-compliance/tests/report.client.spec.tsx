@@ -2,7 +2,7 @@
 /** The saved report reads as the company inspection sheet and its one next action. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ComplianceAssetId, ComplianceControlId, ComplianceFinding, ComplianceProduct, ComplianceProductId, ComplianceReport,
 } from '@deepseek-ai/dsh-product-compliance/types'

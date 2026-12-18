@@ -6,7 +6,8 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-title'
 import { z } from 'zod'
@@ -82,7 +83,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.effect(() => {
     const lifetime = new AbortController()
     const unregister = ctx.webServer.register({
-      kind: 'exact', path: eventsPath,
+      kind: 'exact', path: eventsPath, auth: 'anonymous',
       handler: async (req, res) => {
         const reply = (status: number, error?: string, seq?: number): void => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })

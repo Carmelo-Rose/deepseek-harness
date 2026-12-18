@@ -1,6 +1,6 @@
 - navigation "Session hierarchy": Seeded turn
 - button "Copy session ID"
 - text: Minimal mode
-- button "1 subagent"
+- button "Session panel"
 - button "More actions"
 - button "Open right sidebar"

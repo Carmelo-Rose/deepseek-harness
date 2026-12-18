@@ -11,7 +11,9 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { prepareProfileShutdown } from '@deepseek-ai/dsh-app-boot'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { JsonlSessionHandle } from '@deepseek-ai/dsh-session-persistence-jsonl/src/storage.ts'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -19,7 +21,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import Image2ModeService from '../src/index.ts'
 import { image2JobEventValueOf } from '../src/types.ts'
@@ -80,10 +82,11 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
     contexts.push(ctx)
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     if (order === 'backend-first') {
       await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions') })

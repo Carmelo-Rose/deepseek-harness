@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 type SpanClassName = ComponentProps<'span'>['className']
 

@@ -20,10 +20,12 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import EntitlementPolicyService from '@deepseek-ai/dsh-entitlement-policy'
 import type { Config as EntitlementConfig } from '@deepseek-ai/dsh-entitlement-policy'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
@@ -104,10 +106,12 @@ async function mount(entitlements: Partial<EntitlementConfig>): Promise<Context>
   roots.push(root)
   const ctx = new Context()
   contexts.push(ctx)
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(MemoryStore)
-  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(Storage)
   await ctx.plugin(StorageJson, { root: join(root, 'storage') })
   await ctx.plugin(StorageDomain, { backend: 'json' })

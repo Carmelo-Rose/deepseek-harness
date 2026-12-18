@@ -1,6 +1,6 @@
 /** Report-link loading and errors live outside any guessed Session. */
 import { useEffect, useState } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './report.module.css'
 
 /** Deep-link navigation is authorized before a Session is selected. */

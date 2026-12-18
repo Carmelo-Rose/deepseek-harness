@@ -2,8 +2,8 @@
 // settled body is the selectable result gallery.
 
 import { useCallback } from 'react'
-import { IconInspectOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconInspectOutlineRegular, IconSparkleRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'
 import { ImageGallery } from './ImageGallery.tsx'

@@ -9,13 +9,14 @@ import * as Storage from '@deepseek-ai/dsh-storage'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import Attachments from '@deepseek-ai/dsh-attachment-local'
-import Sessions from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
 import Llm, { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import Agents from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import Projections from '@deepseek-ai/dsh-session-projection'
 import SessionTitle from '@deepseek-ai/dsh-session-title'
 import * as Jsonl from '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -50,9 +51,10 @@ export async function bootCompliance(
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-storage', Storage], ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain], ['@deepseek-ai/dsh-attachment-local', Attachments],
-    ['@deepseek-ai/dsh-session', Sessions], ['@deepseek-ai/dsh-llm', Llm],
+    ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionData],
+    ['@deepseek-ai/dsh-session-store', Sessions], ['@deepseek-ai/dsh-llm', Llm],
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt], ['@deepseek-ai/dsh-tools', Tools],
-    ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
+    ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
     ['@deepseek-ai/dsh-agent', Agents], ['@deepseek-ai/dsh-agent-loop', AgentLoop],
     ['@deepseek-ai/dsh-session-projection', Projections], ['@deepseek-ai/dsh-session-persistence-jsonl', Jsonl],
     ['@deepseek-ai/dsh-session-title', SessionTitle],
@@ -78,11 +80,12 @@ export async function bootCompliance(
     { name: '@deepseek-ai/dsh-storage-json', config: { root: join(root, 'storage') } },
     { name: '@deepseek-ai/dsh-storage-domain', config: { backend: 'json' } },
     { name: '@deepseek-ai/dsh-attachment-local', config: { dshHome: join(root, 'home') } },
-    { name: '@deepseek-ai/dsh-session' }, { name: '@deepseek-ai/dsh-session-projection' },
+    { name: '@deepseek-ai/dsh-session-data-persisted' },
+    { name: '@deepseek-ai/dsh-session-store' }, { name: '@deepseek-ai/dsh-session-projection' },
     { name: '@deepseek-ai/dsh-session-persistence-jsonl', config: { root: join(root, 'sessions'), compression: 'none' } },
     { name: '@deepseek-ai/dsh-workspace' }, { name: '@deepseek-ai/dsh-llm' },
     { name: '@deepseek-ai/dsh-system-prompt' }, { name: '@deepseek-ai/dsh-tools' },
-    { name: '@deepseek-ai/dsh-tool-executor-native' },
+    { name: '@deepseek-ai/dsh-tool-registry-native' },
     { name: '@deepseek-ai/dsh-agent' }, { name: '@deepseek-ai/dsh-agent-loop', config: { agents: [] } },
     { name: '@deepseek-ai/dsh-session-title', config: { fallbackMaxWords: 5, fallbackMaxBytes: 96, maxTitleBytes: 120 } },
     { name: '@deepseek-ai/dsh-jobs-local' },

@@ -18,14 +18,17 @@
   en: 912a19be4b59ff8a
   zh: 9c14694cf2ebbaf2
 /deepseek-ai-dsh-attachment-local/use-this-package/minimal-configuration:
-  en: db6e2e98ca016d38
-  zh: 7610950d92e4f6d3
+  en: 0d95c89c35056b35
+  zh: d60c690e4ade3857
 /deepseek-ai-dsh-attachment-local/use-this-package/where-your-images-are-stored-and-how-long-they-last:
   en: 4ee90b8f74baa38c
   zh: 9c577709ec55eb82
 /deepseek-ai-dsh-attachment-local/use-this-package/what-happens-when-you-attach-an-image:
   en: 75ba799b1e4edba4
   zh: 06c5f76200e8da8a
+/deepseek-ai-dsh-attachment-local/use-this-package/request-image-byte-limits:
+  en: d2ad0b047828baf8
+  zh: 9c22a4b87fafdbec
 /deepseek-ai-dsh-attachment-local/use-this-package/what-can-go-wrong:
   en: 377696b2dc08b170
   zh: 6b831ef31c93f712
@@ -36,8 +39,8 @@
   en: dcd9857653645420
   zh: a27259a09f17465d
 /deepseek-ai-dsh-attachment-local/understand-the-implementation/write-and-read-paths:
-  en: cb1bdefb7514bf1c
-  zh: 993f48f4f94c8bfc
+  en: 9e040ece1f0f23a1
+  zh: 384f53d57a4cc5a1
 /deepseek-ai-dsh-attachment-local/understand-the-implementation/source-map:
   en: 05af85aa85934d01
   zh: 1c89e80d496dc0a3

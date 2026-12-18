@@ -1,6 +1,6 @@
-import { IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Image2JobSlot } from '@deepseek-ai/dsh-image2-mode/types'
 import type { UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'
 import { BatchPromptHeader } from './BatchPromptHeader.tsx'

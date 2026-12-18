@@ -4,7 +4,7 @@
  * the delivery and report-data routes read through it.
  * @module @deepseek-ai/dsh-experimental-luopan-report/report-projection
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { LuopanReportRef, LuopanReportState } from './types.ts'
@@ -17,8 +17,8 @@ const handles = new WeakMap<Context, ProjectionHandle<LuopanReportState>>()
  * @param handle - the awaited registration's reader, or undefined on release.
  */
 export function setLuopanReportProjection(ctx: Context, handle: ProjectionHandle<LuopanReportState> | undefined): void {
-  if (handle === undefined) handles.delete(ctx.root)
-  else handles.set(ctx.root, handle)
+  if (handle === undefined) handles.delete(ctx[Context.root])
+  else handles.set(ctx[Context.root], handle)
 }
 
 /**
@@ -28,5 +28,5 @@ export function setLuopanReportProjection(ctx: Context, handle: ProjectionHandle
  * @returns the published cards in append order; empty before the projection is ready.
  */
 export function luopanReportsOf(ctx: Context, session: Session): readonly LuopanReportRef[] {
-  return handles.get(ctx.root)?.stateOf(session).reports ?? []
+  return handles.get(ctx[Context.root])?.stateOf(session).reports ?? []
 }

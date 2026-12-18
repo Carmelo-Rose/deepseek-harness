@@ -7,7 +7,7 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type {
   ComposerTool, InputActions, InputState,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ProductPipelineBrowseEntry, ProductPipelineCandidate, ProductPipelineListCandidatesValue, ProductPipelineRange, ProductTemplateChoice,
   ProductParameters, ProductParameterVersionId, ProductParameterHistoryRequest, ProductMainBackend,

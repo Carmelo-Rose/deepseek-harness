@@ -3,8 +3,8 @@
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductParametersForm
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Checkbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Checkbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
 import { EMPTY_PRODUCT_PARAMETERS, PRODUCT_PARAMETER_FIELDS } from '@deepseek-ai/dsh-product-pipeline/parameters'
 import css from './ProductPipelinePanel.module.css'

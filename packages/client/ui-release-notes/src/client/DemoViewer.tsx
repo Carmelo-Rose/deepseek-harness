@@ -1,8 +1,8 @@
 /** One shared player for automatic announcements and explicit history replay. */
 import { useEffect, useRef, useState } from 'react'
 import { Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
-  IconPauseOutlineRegular, IconPlayOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+  IconPauseOutlineRegular, IconPlayOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DemoAccess, DemoPage, ReleaseDemo } from './demos.ts'
 import type { ReleaseNoteKey } from './locales.ts'
 import { noteText } from './notes.ts'

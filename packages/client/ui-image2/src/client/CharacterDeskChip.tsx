@@ -1,8 +1,8 @@
 /** More-menu entry that opens the character desk without taking composer focus. */
 
 import { useCallback, useEffect } from 'react'
-import { IconUserOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconUserOutlineRegular, ModeChip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { toggleCharacterDesk } from './character-desk-window.ts'
 
 /** `conversation.input.left` id for the character desk. */

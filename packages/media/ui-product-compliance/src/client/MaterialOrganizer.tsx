@@ -1,7 +1,7 @@
 /** Reviewable product assignments before any inspection is admitted. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComplianceMaterialGroup } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ComplianceMaterial, ComplianceSelection } from './grouping.ts'
 import type { ComplianceSubmissionProblem } from './submission.ts'

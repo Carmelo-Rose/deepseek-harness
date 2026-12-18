@@ -1,8 +1,11 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import * as ToolPlugin from '@deepseek-ai/dsh-tool-script-cut'
 import { z } from 'zod'
 
@@ -17,8 +20,11 @@ beforeEach(async () => {
   scriptCut = { create: vi.fn(), prepare: vi.fn(), probe: vi.fn(), trim: vi.fn() }
   callNumber = 0
   ctx.provide('scriptCut', scriptCut as never)
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   fiber = await ctx.plugin(ToolPlugin)
 })
 
@@ -36,7 +42,7 @@ afterEach(async () => {
 
 describe('script_cut schema', () => {
   it('registers pick and trim actions with a view schema for both modes', () => {
-    const schema = ctx.tools.schemas().find(s => s.name === 'script_cut')
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(s => s.name === 'script_cut')
     const parameters = z.record(z.string(), z.unknown()).parse(schema?.parameters)
     const properties = z.record(z.string(), z.unknown()).parse(parameters['properties'])
     const action = z.record(z.string(), z.unknown()).parse(properties['action'])
@@ -97,9 +103,9 @@ describe('script_cut trim mode', () => {
 
 describe('script_cut is HMR-safe', () => {
   it('unregisters the tool when the owning fiber is disposed', async () => {
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('script_cut')
+    expect(ctx.tools.getAll().map(s => s.name)).toContain('script_cut')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('script_cut')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('script_cut')
     // Re-plug for the shared afterEach dispose.
     fiber = await ctx.plugin(ToolPlugin)
   })

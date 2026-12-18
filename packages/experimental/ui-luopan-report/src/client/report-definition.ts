@@ -2,6 +2,7 @@
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { LuopanReportPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
+import { readReportRecord } from '@deepseek-ai/dsh-experimental-luopan-report/records'
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   interface ChatNodeDataMap {
@@ -13,10 +14,14 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 /** A report is visible without a model turn or assistant message. */
 export const reportDefinition: ConversationNodeDefinition<LuopanReportPublished> = {
   kind: 'luopan-report', target: 'chat',
-  match: event => event.type === 'luopan/report-published' ? { id: event.data.reportId, role: 'start' } : null,
+  match: (event) => {
+    const report = readReportRecord(event)
+    return report === undefined ? null : { id: report.reportId, role: 'start' }
+  },
   start: (_context, match) => {
-    if (match.event.type !== 'luopan/report-published') throw new Error('luopan-report: unexpected event')
-    return match.event.data
+    const report = readReportRecord(match.event)
+    if (report === undefined) throw new Error('luopan-report: unexpected event')
+    return report
   },
   update: context => context.state,
   buildViewNode: (context): ChatConversationViewNode | null => {

@@ -12,7 +12,8 @@ import { z as zod } from 'zod'
 import type { Agent, RequestErrorAction } from '@deepseek-ai/dsh-agent'
 import type { LlmFailure, ResolvedRetryPolicy } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-session-projection'
-import { RetryId } from './brand.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { RetryId } from './brand.ts'
 import type { LlmRetryEventData } from './types.ts'
 
 export type { LlmRetryEventData, LlmRetryStartedEventData } from './types.ts'
@@ -234,7 +235,7 @@ export async function apply(ctx: Context, config: Config = {}, internals: RetryI
     const previousRetry = previous?.retry ?? 0
     if (policy.mode === 'normal' && previousRetry >= policy.maxRetries) return next()
     const retry = previousRetry + 1
-    const retryId = previous?.retryId ?? RetryId(randomUUID())
+    const retryId = previous?.retryId ?? brandString<RetryId>(randomUUID())
     const maxElapsedMs = policy.maxElapsedMs
     const chainStartedAt = previous?.startedAt
     const elapsedMs = chainStartedAt === undefined ? 0 : Math.max(0, Date.now() - chainStartedAt)
@@ -266,10 +267,6 @@ export async function apply(ctx: Context, config: Config = {}, internals: RetryI
     payload,
     next: () => Promise<RequestErrorAction>,
   ) => {
-    // A waterfall may have captured this callback before its registration was
-    // removed. Lifetime cancellation must prevent that stale callback from
-    // entering a downstream policy after disposal.
-    if (lifetime.signal.aborted) return Promise.resolve<RequestErrorAction>(undefined)
     return track(recover(payload, next))
   })
 

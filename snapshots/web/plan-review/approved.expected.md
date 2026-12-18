@@ -2,6 +2,7 @@
   - navigation "Session hierarchy": "Plan a small change: add"
   - button "Copy session ID"
   - text: Standard mode
+  - button "Session panel"
   - button "More actions"
   - tablist:
     - tab "Chat" [selected]

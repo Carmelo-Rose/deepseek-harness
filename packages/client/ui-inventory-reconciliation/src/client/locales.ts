@@ -49,7 +49,7 @@ export const zh = {
 
 type Key = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Inventory reconciliation chip and activity card copy. */
     inventoryReconciliation: Key

@@ -5,8 +5,11 @@ import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import * as ToolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
 
 const testToolSignal = new AbortController().signal
@@ -80,8 +83,11 @@ const generateVendor = (): ReturnType<typeof vi.fn> => vi.fn(async (input: strin
 
 beforeEach(async () => {
   ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(MemoryStore)
   process.env[API_KEY_ENV] = 'sk-test'
   serviceFiber = await ctx.plugin(ImageGenerationService, {
@@ -102,7 +108,7 @@ afterEach(async () => {
 
 describe('generate_image schema', () => {
   it('requires only prompt and exposes the aspectRatio/variants enums', () => {
-    const schema = ctx.tools.schemas().find(s => s.name === 'generate_image')
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(s => s.name === 'generate_image')
     expect(schema).toBeDefined()
     const parameters = schema!.parameters as {
       properties: Record<string, { enum?: unknown[] }>
@@ -119,9 +125,9 @@ describe('generate_image schema', () => {
 
 describe('generate_image is HMR-safe', () => {
   it('unregisters the tool when the owning fiber is disposed', async () => {
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('generate_image')
+    expect(ctx.tools.getAll().map(s => s.name)).toContain('generate_image')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('generate_image')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('generate_image')
     // Re-plug for the shared afterEach dispose.
     fiber = await ctx.plugin(ToolGenerateImage, {})
   })

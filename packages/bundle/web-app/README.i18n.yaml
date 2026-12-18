@@ -3,53 +3,56 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/web-app/README.md
 /:
-  en: af2e4e5296596e8f
-  zh: 70c0b5ac93209d00
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-the-browser-gui-for-dsh-interactive-chat-model-and-settings-management-and-session-history-for-users-running-the-dsh-web-surface-kind-package-bundle:
+  en: eae47f79cd9681a0
+  zh: 5dd6c9c5d053aea1
 /deepseek-ai-dsh-web-app:
-  en: a85684740ecd278a
-  zh: 7c54099b9edccf01
+  en: 3689f0c387f8d9c0
+  zh: 09e37617c4a04837
 /deepseek-ai-dsh-web-app/summary:
   en: 210369b1de4cb165
   zh: 3af0a93a1278b47e
 /deepseek-ai-dsh-web-app/table-of-contents:
-  en: d152484eb41ac6b4
-  zh: 09388d293f9be9cb
+  en: eb6ed279e78f8b65
+  zh: 5583226de8ecca29
 /deepseek-ai-dsh-web-app/use-this-package:
   en: 997907fbc3e9734b
   zh: f044bc015b81a0d5
 /deepseek-ai-dsh-web-app/use-this-package/starting-the-web-gui:
-  en: e3cac911f080d8ef
-  zh: 60749e9f5c39c1bc
+  en: 532eb3f4c02ae3f0
+  zh: 1ce281f677ec29c7
 /deepseek-ai-dsh-web-app/use-this-package/configuration:
-  en: d4556c76f49ca0e3
-  zh: ef2a2860290c2c9c
+  en: 21d41471942f3841
+  zh: 9a2f3ef57d88a631
 /deepseek-ai-dsh-web-app/use-this-package/listening-trust-and-public-deployments:
-  en: e6ddea1d2fc40501
-  zh: ff08b6fa3fc24136
+  en: d740bac72710544c
+  zh: 40508e8b99bb46bd
 /deepseek-ai-dsh-web-app/use-this-package/running-over-ssh:
   en: df205a26b6d49168
   zh: e46ed7cf9e06248a
 /deepseek-ai-dsh-web-app/use-this-package/per-session-agent-setup:
-  en: d5941469a6005044
-  zh: ef607e0f3549c57e
+  en: be932d9446890ea3
+  zh: 5725e544bbfb85fe
 /deepseek-ai-dsh-web-app/understand-the-implementation:
-  en: cc4f6d02a4d11d58
-  zh: 276e0929502b4fca
+  en: 1f1c74a2190748ed
+  zh: 414ed753ab19e70a
 /deepseek-ai-dsh-web-app/understand-the-implementation/patch-semantics:
-  en: a6d126f30b1594d7
-  zh: 7f0ccc8a55d6f743
+  en: 546fd6fbac5ad310
+  zh: ef224714fbb1e466
 /deepseek-ai-dsh-web-app/understand-the-implementation/advertised-application-url:
   en: 0b22e03e28d41420
   zh: fd45a97dd4336c25
 /deepseek-ai-dsh-web-app/understand-the-implementation/readiness:
-  en: 7c25d163dafde0c1
-  zh: 3d6e5047fb8a8dff
+  en: f4478bec300c77b5
+  zh: a3e81dae06c5f042
 /deepseek-ai-dsh-web-app/understand-the-implementation/source-map:
-  en: 58800b6f2142c34f
-  zh: 10bf512b16db1cb8
+  en: 7df0e90f4d02b447
+  zh: a1d897b2685a103b
 /deepseek-ai-dsh-web-app/further-exploration:
-  en: f81694f7424e2988
-  zh: 6643f9227039e228
+  en: ae2375c10296a56a
+  zh: b175f90180ea09a7
 /deepseek-ai-dsh-web-app/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -57,8 +60,8 @@
   en: 276322084b9659d1
   zh: 759aae367669520a
 /deepseek-ai-dsh-web-app/model-experience/dsh-documentation-skill/what-the-model-sees:
-  en: 120d7eb063f9d498
-  zh: 4960aab0c5e89535
+  en: 5424de598384be21
+  zh: b218ac12f252e6a6
 /deepseek-ai-dsh-web-app/model-experience/dsh-documentation-skill/token-effect:
   en: a639f2167f49dd3d
   zh: 7b627d16829f1c75
@@ -93,17 +96,17 @@
   en: 8732b94114bef9e0
   zh: ab5f53bf541fae12
 /deepseek-ai-dsh-web-app/model-experience/office-skills/what-the-model-sees:
-  en: b6dc92ddf435f514
-  zh: b907228a20afbd96
+  en: 7d7421bc9dca73d1
+  zh: 760792575bc35b50
 /deepseek-ai-dsh-web-app/model-experience/office-skills/token-effect:
-  en: 9d9154d07ac52174
-  zh: fcc6938b68025409
+  en: fca58c25961aa355
+  zh: 97ee6c1c728aee4f
 /deepseek-ai-dsh-web-app/model-experience/office-skills/kv-cache-effect:
-  en: 43f28f4e120df7bb
-  zh: 3b4e0d384986b293
+  en: b3088a6ede506ed5
+  zh: 7366719e0be93b5e
 /deepseek-ai-dsh-web-app/known-limitations-and-deferred-work:
-  en: 635c1336e2f4e821
-  zh: caabdecb02e2df14
+  en: f4996f23a0562a90
+  zh: c4955ea25379ad10
 /deepseek-ai-dsh-web-app/known-limitations-and-deferred-work/dev-note:
-  en: 3f81b4f3beb74a0d
-  zh: 2e377ca40822d093
+  en: 51a054d28a57f9e5
+  zh: ccd61e1055614033

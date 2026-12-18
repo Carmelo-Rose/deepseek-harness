@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '../src/client/index.ts'
 import { AccountAction, type GatewayAccount } from '../src/client/AccountAction.tsx'
 import { en, zh, type GatewayAccountKey } from '../src/client/locales.ts'

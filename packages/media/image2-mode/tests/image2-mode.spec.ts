@@ -10,7 +10,9 @@ import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import { IMAGE_REFERENCE_CLARIFY_USER_MESSAGE, IMAGE_REFERENCE_MODELS_USER_MESSAGE } from '@deepseek-ai/dsh-image-generation/reference-dispatch'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -94,6 +96,7 @@ async function mount(): Promise<Context> {
   const next = new Context()
   contexts.push(next)
   await next.plugin(SessionStore)
+  await next.plugin(MemorySessionDataService)
   await next.plugin(Storage)
   await next.plugin(StorageJson, { root: join(root, 'storage') })
   await next.plugin(StorageDomain, { backend: 'json' })
@@ -125,7 +128,7 @@ afterEach(async () => {
 
 describe('Image2ModeService', () => {
   it('records and reuses the removal mode after a partially completed batch', async () => {
-    const session = ctx.sessions.create(SessionId('logo-removal-partial'))
+    const session = await createLiveSession(ctx, { id: SessionId('logo-removal-partial') })
     const remove = vi.fn()
       .mockResolvedValueOnce({ data: new Uint8Array([1, 2, 3]), mediaType: 'image/png' })
       .mockRejectedValueOnce(new Error('Logo location is uncertain; image was not changed'))
@@ -150,7 +153,7 @@ describe('Image2ModeService', () => {
   })
 
   it('keeps successful logo images when another source fails', async () => {
-    const session = ctx.sessions.create(SessionId('logo-partial-failure'))
+    const session = await createLiveSession(ctx, { id: SessionId('logo-partial-failure') })
     storedBytes = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#ffffff' } }).png().toBuffer()
     const encoded = Buffer.from(storedBytes).toString('base64')
     vi.spyOn(ctx.attachments, 'readImage').mockImplementation(async (ref) => {
@@ -307,7 +310,7 @@ describe('Image2ModeService', () => {
   })
 
   it('returns character images from the kernel without a conversation job', async () => {
-    const session = ctx.sessions.create(SessionId('character-desk'))
+    const session = await createLiveSession(ctx, { id: SessionId('character-desk') })
     storedBytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#ffffff' } }).png().toBuffer()
     const generate = vi.spyOn(ctx.imageGeneration, 'generate').mockReturnValue({
       result: Promise.resolve({
@@ -392,7 +395,7 @@ describe('Image2ModeService', () => {
       await vendor.promise
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId(`image2-start-${String(includeReferenceModels)}`))
+    const session = await createLiveSession(ctx, { id: SessionId(`image2-start-${String(includeReferenceModels)}`) })
     const accepted = vi.fn()
     const pending = ctx.image2.generate({
       sessionId: session.id,
@@ -427,7 +430,7 @@ describe('Image2ModeService', () => {
   })
 
   it('rejects a request before acknowledging when generation cannot start', async () => {
-    const session = ctx.sessions.create(SessionId('image2-start-refused'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-start-refused') })
     await expect(ctx.image2.generate({
       sessionId: session.id, prompt: '', aspectRatio: '1:1', variants: 1, returnOnStart: true,
     })).rejects.toThrow('prompt')
@@ -439,7 +442,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-regenerate-shutdown'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-regenerate-shutdown') })
     const first = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
     })
@@ -457,7 +460,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-completed-shutdown'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-completed-shutdown') })
     await ctx.image2.generate({ sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1 })
     const failure = new Error('session flush failed')
     ctx.on('session/flush', () => { throw failure })
@@ -473,7 +476,7 @@ describe('Image2ModeService', () => {
       entered.resolve(undefined)
       await release.promise
     })
-    const session = ctx.sessions.create(SessionId('image2-admission-shutdown'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-admission-shutdown') })
     const pending = ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
       images: [{ mediaType: 'image/png', data: 'AQID' }], returnOnStart: true,
@@ -508,7 +511,7 @@ describe('Image2ModeService', () => {
       queueMicrotask(() => { update?.(initial) })
       return { result: finished.promise, cancel() {} }
     })
-    const session = ctx.sessions.create(SessionId('image2-background-failure'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-background-failure') })
     try {
       const accepted = await ctx.image2.generate({
         sessionId: session.id, prompt: '两张', aspectRatio: '1:1', variants: 2, returnOnStart: true,
@@ -545,7 +548,7 @@ describe('Image2ModeService', () => {
       await vendor.promise
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-background-dispose'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-background-dispose') })
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, returnOnStart: true,
     })
@@ -572,7 +575,7 @@ describe('Image2ModeService', () => {
       runs.push(run)
       return { result: run.promise, cancel() {} }
     })
-    const session = ctx.sessions.create(SessionId('image2-background-progress-failure'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-background-progress-failure') })
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
       includeReferenceModels: true, returnOnStart: true,
@@ -616,7 +619,7 @@ describe('Image2ModeService', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-live'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-live') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -648,7 +651,7 @@ describe('Image2ModeService', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-reference-models'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-reference-models') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '纸船在海面上',
@@ -699,7 +702,7 @@ describe('Image2ModeService', () => {
       models.push(`${body.model ?? ''}:${body.replyType ?? ''}`)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-subset'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-subset') })
     const request = {
       sessionId: session.id, prompt: '海边的灯塔', aspectRatio: '1:1' as const,
       variants: 1 as const, includeReferenceModels: true,
@@ -744,7 +747,7 @@ describe('Image2ModeService', () => {
       bodyList.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-reference-slot-master'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-reference-slot-master') })
     await ctx.image2.generate({
       sessionId: session.id,
       prompt: '以首张图为主体',
@@ -774,7 +777,7 @@ describe('Image2ModeService', () => {
       if (body.model === 'nano-banana-fast') return new Response('busy', { status: 503 })
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-reference-failure'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-reference-failure') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '海边的灯塔',
@@ -800,7 +803,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-titled'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-titled') })
     await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -832,7 +835,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-named'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-named') })
     session.append('session/title', { title: '一只猫', messageSeqs: [], source: { kind: 'user' } })
     await ctx.image2.generate({
       sessionId: session.id,
@@ -854,7 +857,7 @@ describe('Image2ModeService', () => {
       }
       return pngResponse()
     }))
-    const session = ctx.sessions.create(SessionId('image2-cancel'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-cancel') })
     const pending = ctx.image2.generate({
       sessionId: session.id,
       prompt: '两张',
@@ -888,7 +891,7 @@ describe('Image2ModeService', () => {
         ? new Response('unauthorized', { status: 401 })
         : jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-retry'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-retry') })
     const generated = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '重试',
@@ -919,7 +922,7 @@ describe('Image2ModeService', () => {
   })
 
   it('collects a previously timed-out task on retry and never sends a new generate request', async () => {
-    const session = ctx.sessions.create(SessionId('image2-retry-existing-task'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-retry-existing-task') })
     const row = image2HistoryItemSchema.parse({
       jobId: '00000000-0000-4000-8000-000000000099', createdAt: 99,
       sessionId: session.id, prompt: '猫', generationPrompt: '猫',
@@ -943,7 +946,7 @@ describe('Image2ModeService', () => {
   })
 
   it('refuses to resubmit a task whose acceptance could not be confirmed', async () => {
-    const session = ctx.sessions.create(SessionId('image2-unknown-acceptance'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-unknown-acceptance') })
     const row = image2HistoryItemSchema.parse({
       jobId: '00000000-0000-4000-8000-000000000098', createdAt: 98,
       sessionId: session.id, prompt: '猫', generationPrompt: '猫',
@@ -971,7 +974,7 @@ describe('Image2ModeService', () => {
       expect(body.model).toBe('gpt-image-2.5')
       return jsonResponse({ results: [{ url: 'https://cdn.example/downgraded.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-downgrade'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-downgrade') })
     const generated = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '降级',
@@ -1009,7 +1012,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-downgrade-invalid'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-downgrade-invalid') })
     const generated = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '非法降级',
@@ -1036,7 +1039,7 @@ describe('Image2ModeService', () => {
     const strayJob = '00000000-0000-4000-8000-000000000000' as never
     await expect(ctx.image2.retrySlot({ sessionId: absent, jobId: strayJob, index: 0 }))
       .resolves.toEqual({ ok: false, error: { code: 'session-not-found', sessionId: absent } })
-    const session = ctx.sessions.create(SessionId('image2-retry-miss'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-retry-miss') })
     await expect(ctx.image2.retrySlot({ sessionId: session.id, jobId: strayJob, index: 0 }))
       .resolves.toMatchObject({ ok: false, error: { code: 'job-not-found' } })
     const generated = await ctx.image2.generate({
@@ -1066,7 +1069,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-history'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-history') })
     const generated = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '收藏',
@@ -1091,7 +1094,7 @@ describe('Image2ModeService', () => {
   })
 
   it('returns cancelled false when no live job matches', async () => {
-    const session = ctx.sessions.create(SessionId('image2-idle-cancel'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-idle-cancel') })
     await expect(ctx.image2.cancel({
       sessionId: session.id,
       jobId: '00000000-0000-4000-8000-000000000000' as never,
@@ -1100,7 +1103,7 @@ describe('Image2ModeService', () => {
 
   it('fails loud when the vendor key is missing', async () => {
     Reflect.deleteProperty(process.env, API_KEY_ENV)
-    const session = ctx.sessions.create(SessionId('image2-nokey'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-nokey') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '密钥',
@@ -1115,7 +1118,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-refs'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-refs') })
     const admitted: ImageAttachmentRef = {
       attachmentId: AttachmentId(`sha256:${'cd'.repeat(32)}`),
       mediaType: 'image/png',
@@ -1224,7 +1227,7 @@ describe('Image2ModeService', () => {
       result: Promise.resolve(retried),
       cancel() {},
     })
-    const session = ctx.sessions.create(SessionId('image2-slot-masters'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-slot-masters') })
     const masters = Array.from({ length: 4 }, (_, index) => ({
       attachmentId: AttachmentId(`sha256:${'aa'.repeat(31)}${String(index)}`),
       mediaType: 'image/png' as const,
@@ -1300,7 +1303,7 @@ describe('Image2ModeService', () => {
     spy.mockReturnValueOnce({ result: Promise.resolve(settled(3)), cancel() {} })
     spy.mockReturnValueOnce({ result: Promise.resolve(settled(1)), cancel() {} })
     spy.mockReturnValueOnce({ result: Promise.resolve(settled(3)), cancel() {} })
-    const session = ctx.sessions.create(SessionId('image2-each-image'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-each-image') })
     const sources = Array.from({ length: 3 }, (_, index) => ({
       attachmentId: AttachmentId(`sha256:${'cc'.repeat(31)}${String(index)}`),
       mediaType: 'image/png' as const,
@@ -1354,7 +1357,7 @@ describe('Image2ModeService', () => {
       }),
       cancel() {},
     }))
-    const session = ctx.sessions.create(SessionId('image2-honor-variants'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-honor-variants') })
     const sources = Array.from({ length: 2 }, (_, index) => ({
       attachmentId: AttachmentId(`sha256:${'ef'.repeat(31)}${String(index)}`),
       mediaType: 'image/png' as const,
@@ -1409,7 +1412,7 @@ describe('Image2ModeService', () => {
       }),
       cancel() {},
     })
-    const session = ctx.sessions.create(SessionId('image2-joint-poster'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-joint-poster') })
     const sources = Array.from({ length: 3 }, (_, index) => ({
       attachmentId: AttachmentId(`sha256:${'dd'.repeat(31)}${String(index)}`),
       mediaType: 'image/png' as const,
@@ -1444,7 +1447,7 @@ describe('Image2ModeService', () => {
       }),
       cancel() {},
     }))
-    const session = ctx.sessions.create(SessionId('image2-each-locks'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-each-locks') })
     const sources = Array.from({ length: 2 }, (_, index) => ({
       attachmentId: AttachmentId(`sha256:${'ab'.repeat(31)}${String(index)}`),
       mediaType: 'image/png' as const,
@@ -1469,7 +1472,7 @@ describe('Image2ModeService', () => {
 
   it('refuses an ambiguous use of several images before any job or vendor call', async () => {
     const spy = vi.spyOn(ctx.imageGeneration, 'generate')
-    const session = ctx.sessions.create(SessionId('image2-ambiguous'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-ambiguous') })
     const sources = Array.from({ length: 2 }, (_, index) => ({
       attachmentId: AttachmentId(`sha256:${'ee'.repeat(31)}${String(index)}`),
       mediaType: 'image/png' as const,
@@ -1522,7 +1525,7 @@ describe('Image2ModeService', () => {
       result: Promise.resolve(terminal),
       cancel() {},
     })
-    const session = ctx.sessions.create(SessionId('image2-silent-kernel'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-silent-kernel') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '静默',
@@ -1540,7 +1543,7 @@ describe('Image2ModeService', () => {
       String(input).endsWith('/generate')
         ? new Response('unauthorized', { status: 401 })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-fail-slot'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-fail-slot') })
     const generated = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '失败',
@@ -1561,7 +1564,7 @@ describe('Image2ModeService', () => {
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
     vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
-    const session = ctx.sessions.create(SessionId('image2-sort'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-sort') })
     const first = await ctx.image2.generate({
       sessionId: session.id, prompt: '甲', aspectRatio: '1:1', variants: 1,
     })
@@ -1593,7 +1596,7 @@ describe('Image2ModeService', () => {
     expect(() => { void orphan.list({}) }).toThrow(/durable domain is not initialized/u)
     const isolated = await mount()
     contexts.pop()
-    const session = isolated.sessions.create(SessionId('image2-dispose'))
+    const session = await createLiveSession(isolated, { id: SessionId('image2-dispose') })
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) =>
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
@@ -1747,7 +1750,7 @@ describe('Image2 model routing', () => {
     async (model) => {
       const fetchMock = vi.fn()
       vi.stubGlobal('fetch', fetchMock)
-      const session = ctx.sessions.create(SessionId(`image2-${model}-1k-refused`))
+      const session = await createLiveSession(ctx, { id: SessionId(`image2-${model}-1k-refused`) })
       await expect(ctx.image2.generate({
         sessionId: session.id,
         prompt: '一只猫',
@@ -1769,7 +1772,7 @@ describe('Image2 model routing', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId(`image2-${model}-${size}`))
+    const session = await createLiveSession(ctx, { id: SessionId(`image2-${model}-${size}`) })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -1829,7 +1832,7 @@ describe('Image2 model routing', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-hd-2k'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-hd-2k') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -1853,7 +1856,7 @@ describe('Image2 model routing', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.gif' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-gpt-26-gif'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-gpt-26-gif') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -1888,7 +1891,7 @@ describe('Image2 model routing', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-hd'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-hd') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -1910,7 +1913,7 @@ describe('Image2 model routing', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-default-model'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-default-model') })
     await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -1938,7 +1941,7 @@ describe('Image2 model routing', () => {
       if (generateCalls === 1) return new Response('nope', { status: 401 })
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-prompt'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-prompt') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '把 @帽子 放到桌上',
@@ -1983,7 +1986,7 @@ describe('Image2 model routing', () => {
       String(input).endsWith('/generate')
         ? jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
         : pngResponse()))
-    const session = ctx.sessions.create(SessionId('image2-plain-prompt'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-plain-prompt') })
     await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -2009,7 +2012,7 @@ describe('Image2 regenerate', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-legacy-standard'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-legacy-standard') })
     const legacy = image2HistoryItemSchema.parse({
       jobId: '00000000-0000-4000-8000-000000000031', createdAt: 31,
       sessionId: session.id, prompt: '旧图片', generationPrompt: '旧图片',
@@ -2056,7 +2059,7 @@ describe('Image2 regenerate', () => {
 
   it('re-rolls a recorded job as a new job on the same recorded parameters', async () => {
     stubOkVendor()
-    const session = ctx.sessions.create(SessionId('image2-reroll'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-reroll') })
     const first = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -2105,7 +2108,7 @@ describe('Image2 regenerate', () => {
       if (body.model === 'nano-banana-2.1') bananaSizes.push(body.imageSize)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-reroll-references'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-reroll-references') })
     const first = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '夕阳下的房子',
@@ -2160,7 +2163,7 @@ describe('Image2 regenerate', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-nano-banana-21'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-nano-banana-21') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '窗边的白瓷杯',
@@ -2204,7 +2207,7 @@ describe('Image2 regenerate', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('image2-nano-banana-21-hd'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-nano-banana-21-hd') })
     for (const size of ['2K', '4K'] as const) {
       const result = await ctx.image2.generate({
         sessionId: session.id,
@@ -2263,7 +2266,7 @@ describe('Image2 regenerate', () => {
   })
 
   it('rejects a re-roll of a job no history row answers to', async () => {
-    const session = ctx.sessions.create(SessionId('image2-reroll-missing'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-reroll-missing') })
     const jobId = '00000000-0000-4000-8000-0000000000ff' as never
     await expect(ctx.image2.regenerate({ sessionId: session.id, jobId }))
       .resolves.toEqual({ ok: false, error: { code: 'job-not-found', jobId } })
@@ -2437,7 +2440,7 @@ describe('Image2 panel split', () => {
 
   it('proposes the panels of a collage without committing anything', async () => {
     storedBytes = await collage()
-    const session = ctx.sessions.create(SessionId('image2-split-detect'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-detect') })
 
     const result = await ctx.image2.detectPanels({ sessionId: session.id, image: source() })
 
@@ -2453,7 +2456,7 @@ describe('Image2 panel split', () => {
     const rgb = Buffer.alloc(200 * 200 * 3, 255)
     for (let index = 0; index < rgb.length; index++) rgb[index] = (index * 31) % 256
     storedBytes = await sharp(rgb, { raw: { width: 200, height: 200, channels: 3 } }).png().toBuffer()
-    const session = ctx.sessions.create(SessionId('image2-split-plain'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-plain') })
 
     const result = await ctx.image2.detectPanels({
       sessionId: session.id,
@@ -2465,7 +2468,7 @@ describe('Image2 panel split', () => {
 
   it('commits the confirmed panels and records the cut in the session log', async () => {
     storedBytes = await collage()
-    const session = ctx.sessions.create(SessionId('image2-split-commit'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-commit') })
     const image = source('collage.png')
     const detected = await ctx.image2.detectPanels({ sessionId: session.id, image })
     expect(detected.ok).toBe(true)
@@ -2494,7 +2497,7 @@ describe('Image2 panel split', () => {
 
   it('numbers panels under a plain stem when the source carries no name', async () => {
     storedBytes = await collage()
-    const session = ctx.sessions.create(SessionId('image2-split-unnamed'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-unnamed') })
 
     const result = await ctx.image2.splitPanels({
       sessionId: session.id,
@@ -2508,7 +2511,7 @@ describe('Image2 panel split', () => {
 
   it('keeps a dotless source name whole when numbering its panels', async () => {
     storedBytes = await collage()
-    const session = ctx.sessions.create(SessionId('image2-split-dotless'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-dotless') })
 
     await ctx.image2.splitPanels({
       sessionId: session.id,
@@ -2521,7 +2524,7 @@ describe('Image2 panel split', () => {
 
   it('refuses a box count outside what one split may commit', async () => {
     storedBytes = await collage()
-    const session = ctx.sessions.create(SessionId('image2-split-count'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-count') })
     const image = source()
     const box = { left: 0, top: 0, width: 10, height: 10 }
 
@@ -2537,7 +2540,7 @@ describe('Image2 panel split', () => {
 
   it('refuses a box that is not whole pixels inside the source image', async () => {
     storedBytes = await collage()
-    const session = ctx.sessions.create(SessionId('image2-split-bounds'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-split-bounds') })
     const image = source()
     const refused = [
       { left: -1, top: 0, width: 10, height: 10 },
@@ -2592,7 +2595,7 @@ describe('Image2 restart recovery', () => {
   }
 
   it('releases the composer on acceptance and publishes one stack for the shared operation', async () => {
-    const session = ctx.sessions.create(SessionId('layer-accept'))
+    const session = await createLiveSession(ctx, { id: SessionId('layer-accept') })
     const pending = Promise.withResolvers<Awaited<ReturnType<typeof ctx.imageGeneration.splitNanoLayers>>>()
     const release = (): void => { pending.resolve({ layers: [layerSource], provider: 'grsai' }) }
     const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers').mockImplementation((_source, signal) => {
@@ -2621,7 +2624,7 @@ describe('Image2 restart recovery', () => {
   })
 
   it('shares concurrent splits and retries only the recorded failure in place', async () => {
-    const session = ctx.sessions.create(SessionId('layer-retry'))
+    const session = await createLiveSession(ctx, { id: SessionId('layer-retry') })
     const request = { sessionId: session.id, image: layerSource }
     const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers')
       .mockRejectedValueOnce(new Error('provider unavailable'))
@@ -2645,7 +2648,7 @@ describe('Image2 restart recovery', () => {
   })
 
   it('wraps a caller instruction and retries a recorded split without one using the legacy vendor prompt', async () => {
-    const session = ctx.sessions.create(SessionId('layer-instruction'))
+    const session = await createLiveSession(ctx, { id: SessionId('layer-instruction') })
     const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers')
       .mockResolvedValueOnce({ layers: [layerSource], provider: 'grsai' })
       .mockResolvedValueOnce({ layers: [layerSource], provider: 'google' })
@@ -2659,7 +2662,7 @@ describe('Image2 restart recovery', () => {
       sessionId: session.id, image: layerSource, instruction: '   ',
     })).resolves.toMatchObject({ ok: false, error: { message: '图层拆分说明不能为空' } })
 
-    const legacy = ctx.sessions.create(SessionId('layer-legacy-retry'), {
+    const legacy = await createLiveSession(ctx, { id: SessionId('layer-legacy-retry'),
       meta: header('layer-legacy-retry'),
       seed: [{
         type: 'image2/layer-task', seq: SessionSeq(0), time: 1, ignorable: true,
@@ -2684,7 +2687,7 @@ describe('Image2 restart recovery', () => {
   it('marks an orphaned split interrupted without resubmitting it or touching finished stacks', async () => {
     const split = vi.spyOn(ctx.imageGeneration, 'splitNanoLayers')
     const task = { splitId: 'lost' as Image2SplitId, source: layerSource, status: 'running' as const, attempt: 1 }
-    const session = ctx.sessions.create(SessionId('layer-reopen'), {
+    const session = await createLiveSession(ctx, { id: SessionId('layer-reopen'),
       meta: header('layer-reopen'),
       seed: [
         { type: 'image2/layer-task', seq: SessionSeq(0), time: 1, ignorable: true, data: task },
@@ -2712,7 +2715,7 @@ describe('Image2 restart recovery', () => {
       { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
       { index: 1, status: 'generating', attempt: 1 },
     ]
-    const session = ctx.sessions.create(SessionId('image2-recovery-shutdown'), {
+    const session = await createLiveSession(ctx, { id: SessionId('image2-recovery-shutdown'),
       meta: header('image2-recovery-shutdown'),
       seed: [jobEvent('image2/job-start', 0, generating)],
     })
@@ -2733,7 +2736,7 @@ describe('Image2 restart recovery', () => {
       { index: 1, status: 'generating', attempt: 1 },
     ]
     const warning = vi.spyOn(ctx.logger, 'warn')
-    const session = ctx.sessions.create(SessionId('image2-recovery-write-failure'), {
+    const session = await createLiveSession(ctx, { id: SessionId('image2-recovery-write-failure'),
       meta: header('image2-recovery-write-failure'),
       seed: [jobEvent('image2/job-start', 0, generating)],
     })
@@ -2758,7 +2761,7 @@ describe('Image2 restart recovery', () => {
       { index: 0, status: 'generating', attempt: 1, taskId: 'task-7' },
       { index: 1, status: 'generating', attempt: 1 },
     ]
-    const session = ctx.sessions.create(SessionId('image2-restored'), {
+    const session = await createLiveSession(ctx, { id: SessionId('image2-restored'),
       meta: header('image2-restored'),
       seed: [jobEvent('image2/job-start', 0, generating), jobEvent('image2/job-progress', 1, generating)],
     })
@@ -2787,7 +2790,7 @@ describe('Image2 restart recovery', () => {
     const fetchMock = vi.fn(async () => pngResponse())
     vi.stubGlobal('fetch', fetchMock)
     const settled = [{ index: 0, status: 'failed', attempt: 1, error: 'x' }, { index: 1, status: 'failed', attempt: 1, error: 'x' }]
-    const session = ctx.sessions.create(SessionId('image2-closed'), {
+    const session = await createLiveSession(ctx, { id: SessionId('image2-closed'),
       meta: header('image2-closed'),
       seed: [jobEvent('image2/job-start', 0, settled), jobEvent('image2/job-end', 1, settled)],
     })
@@ -2809,7 +2812,7 @@ describe('Image2 restart recovery', () => {
       }
       return pngResponse()
     }))
-    const session = ctx.sessions.create(SessionId('image2-task-checkpoint'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-task-checkpoint') })
     const result = await ctx.image2.generate({ sessionId: session.id, prompt: '一只猫', aspectRatio: '9:16', variants: 1 })
     expect(result.ok).toBe(true)
     const checkpointed = session.snapshotEvents().some(event =>
@@ -2833,7 +2836,7 @@ describe('inspiration template usage', () => {
 
   it('adds one built-in use when a generate is sent, including several variants', async () => {
     stubOkVendor()
-    const session = ctx.sessions.create(SessionId('image2-inspiration-builtin'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-builtin') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -2853,7 +2856,7 @@ describe('inspiration template usage', () => {
 
   it('adds one saved use and leaves a generate without a template at zero', async () => {
     stubOkVendor()
-    const session = ctx.sessions.create(SessionId('image2-inspiration-saved'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-saved') })
     await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
     })
@@ -2871,7 +2874,7 @@ describe('inspiration template usage', () => {
       if (!String(input).endsWith('/generate')) return pngResponse()
       return new Response('nope', { status: 401 })
     }))
-    const session = ctx.sessions.create(SessionId('image2-inspiration-fail'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-fail') })
     const failed = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: builtin,
     })
@@ -2889,7 +2892,7 @@ describe('inspiration template usage', () => {
 
   it('counts a reference-model generate once', async () => {
     stubOkVendor()
-    const session = ctx.sessions.create(SessionId('image2-inspiration-refs'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-refs') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -2907,7 +2910,7 @@ describe('inspiration template usage', () => {
     const path = join(root ?? '', 'storage', IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE)
     await rm(path, { force: true })
     await mkdir(path)
-    const session = ctx.sessions.create(SessionId('image2-inspiration-blocked'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-blocked') })
     await expect(ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1, inspiration: builtin,
     })).rejects.toThrow()
@@ -2916,7 +2919,7 @@ describe('inspiration template usage', () => {
 
   it('rejects an inspiration value the wire cannot name before generating', async () => {
     const generate = vi.spyOn(ctx.imageGeneration, 'generate')
-    const session = ctx.sessions.create(SessionId('image2-inspiration-invalid'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-invalid') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -2929,7 +2932,7 @@ describe('inspiration template usage', () => {
   })
 
   it('backfills identifiable history on the next open and skips rows it cannot name', async () => {
-    const session = ctx.sessions.create(SessionId('image2-inspiration-backfill'))
+    const session = await createLiveSession(ctx, { id: SessionId('image2-inspiration-backfill') })
     const history = ctx.storageDomain.get('image2_history')
     const templates = ctx.storageDomain.get('image2_templates')
     if (history === undefined || templates === undefined) throw new Error('Image2 domains not open')

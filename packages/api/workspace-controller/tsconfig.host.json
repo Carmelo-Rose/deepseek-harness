@@ -15,9 +15,11 @@
     "src/default-directory.ts"
   ],
   "references": [
+    { "path": "../../util/brand" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/session" },
+    { "path": "../../core/session-store" },
     { "path": "../../host/directory-picker" },
     { "path": "../../workspace/managed-workspaces" },
     { "path": "../../storage/storage-domain" },

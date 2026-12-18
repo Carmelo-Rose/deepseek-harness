@@ -1,3 +1,4 @@
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 /** Direct composer lifecycle regressions over real slots, focus, and Send orchestration. */
 import type { Context } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -38,7 +39,7 @@ export function directToolLifecycleTests(apply: (ctx: Context) => void, id: stri
       const hub = new InputHub(runtime.ctx, makeTranslate(zh))
       await runtime.mount({ inject: ['slots'], apply: (ctx: Context) => {
         new ConversationController(ctx, {
-          input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: 2,
+          input: hub, blocks: new ComposerBlockRegistry(), maxConcurrentFileUploads: createSnapshotStore(2),
         })
       } })
       const conversation = runtime.ctx.get('conversation') as ConversationController

@@ -2,7 +2,7 @@
 // chat column, so the table scrolls inside its own container rather than
 // forcing the page to scroll horizontally.
 
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { VideoPromptCardModel } from '../models/video-prompt-card-model.ts'
 import css from './VideoShotTable.module.css'
 

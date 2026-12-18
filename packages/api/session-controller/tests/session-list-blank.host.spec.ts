@@ -14,16 +14,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { JobId } from '@deepseek-ai/dsh-jobs'
+import {
+  MemorySessionDataService, createLiveSession, createUnpublishedSession, mountAgentLoopTestDependencies, mountAgentLoopTestHarness,
+  registerTestAgent,
+} from '@deepseek-ai/dsh-agent-loop-testkit'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import { CommandId } from '@deepseek-ai/dsh-commands/brand'
-import { applySessionListMetadata } from '../src/list.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 // Side-effect type imports: the configuration-event SessionEventMap merges.
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
@@ -53,13 +57,14 @@ async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; att
   const ctx = new Context()
   ownedContexts.add(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   return {
     ctx,
     remote: await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' }),
     attach: async (session) => {
-      await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+      await registerTestAgent(ctx, { id: session.id, session, status: 'idle', ctx } as Agent)
     },
   }
 }
@@ -67,10 +72,10 @@ async function harness(): Promise<{ ctx: Context; remote: TestSessionRemote; att
 /** Append the standalone (non-conversation) event family a fresh session can accumulate. */
 function appendStandalone(session: Session): void {
   session.append('command/run', {
-    commandId: CommandId('blank-cmd-1'), name: 'plan', args: '', source: { kind: 'user' },
+    commandId: brandString<CommandId>('blank-cmd-1'), name: 'plan', args: '', source: { kind: 'user' },
   })
   session.append('plan/mode', { active: true })
-  session.append('command/done', { commandId: CommandId('blank-cmd-1'), kind: 'success', text: 'Plan mode on.' })
+  session.append('command/done', { commandId: brandString<CommandId>('blank-cmd-1'), kind: 'success', text: 'Plan mode on.' })
   session.append('session/title', {
     title: 'standalone title', messageSeqs: [], source: { kind: 'fallback' },
   })
@@ -144,7 +149,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
 
   it('standalone events (command lifecycle, plan/mode, title) keep the session blank', async () => {
     const { ctx, remote, attach } = await harness()
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('blank-standalone-events') })
     await attach(session)
     expect(await listBlank(remote, session.id)).toBe(true)
     appendStandalone(session)
@@ -224,7 +229,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
 
   it('the first turn clears blank', async () => {
     const { ctx, remote, attach } = await harness()
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('blank-first-turn') })
     await attach(session)
     appendStandalone(session)
     session.append('turn/start', { turn: 0 })
@@ -300,7 +305,7 @@ describe('summary blank = no conversation or accepted standalone activity', () =
  * cache, whose creation checkpoint would otherwise compute every unit before
  * the Session Controller observes the published Session.
  */
-async function resumeHarness(): Promise<{ ctx: Context; remote: TestSessionRemote; cwd: string }> {
+async function resumeHarness(): Promise<{ ctx: Context; memoryCtx: Context; remote: TestSessionRemote; cwd: string }> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-list-blank-'))
   ownedRoots.add(root)
   const ctx = new Context()
@@ -309,12 +314,15 @@ async function resumeHarness(): Promise<{ ctx: Context; remote: TestSessionRemot
   await ctx.plugin(JsonlSessionPersistence, { root })
   const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: root })
   await mountAgentLoopTestHarness(ctx)
-  return { ctx, remote, cwd: root }
+  const memoryCtx = new Context()
+  ownedContexts.add(memoryCtx)
+  await memoryCtx.plugin(MemorySessionDataService)
+  return { ctx, memoryCtx, remote, cwd: root }
 }
 
 /** Store one Session through persistence so a later resume seeds it from disk. */
-async function storeSession(ctx: Context, id: SessionId, cwd: string, events: readonly SessionEvent[]): Promise<void> {
-  const prepared = ctx.sessions.prepare(id, { meta: { cwd } })
+async function storeSession(ctx: Context, memoryCtx: Context, id: SessionId, cwd: string, events: readonly SessionEvent[]): Promise<void> {
+  const prepared = await createUnpublishedSession(memoryCtx, { id, meta: { cwd } })
   const handle = await ctx.sessionPersistence.create(prepared.header)
   await handle.append(events)
   await handle.close()
@@ -344,9 +352,9 @@ async function resumeAndObserve(ctx: Context, remote: TestSessionRemote, id: Ses
 
 describe('resumed Session summaries', () => {
   it('publish a turnless resumed Session as blank', async () => {
-    const { ctx, remote, cwd } = await resumeHarness()
+    const { ctx, memoryCtx, remote, cwd } = await resumeHarness()
     const id = 'session-resumed-blank' as SessionId
-    await storeSession(ctx, id, cwd, configurationEvents)
+    await storeSession(ctx, memoryCtx, id, cwd, configurationEvents)
 
     const { added, listed } = await resumeAndObserve(ctx, remote, id)
 
@@ -356,9 +364,9 @@ describe('resumed Session summaries', () => {
   })
 
   it('publish a resumed conversation as non-blank', async () => {
-    const { ctx, remote, cwd } = await resumeHarness()
+    const { ctx, memoryCtx, remote, cwd } = await resumeHarness()
     const id = 'session-resumed-conversation' as SessionId
-    await storeSession(ctx, id, cwd, [
+    await storeSession(ctx, memoryCtx, id, cwd, [
       ...configurationEvents,
       { type: 'turn/start', seq: SessionSeq(3), time: 4, data: { turn: 1 } },
       {
@@ -377,10 +385,10 @@ describe('resumed Session summaries', () => {
   })
 
   it('publish a resumed conversation with its last prompt time from the first frame', async () => {
-    const { ctx, remote, cwd } = await resumeHarness()
+    const { ctx, memoryCtx, remote, cwd } = await resumeHarness()
     const id = 'session-resumed-recency' as SessionId
     const promptAt = Date.now() + 60_000
-    await storeSession(ctx, id, cwd, [
+    await storeSession(ctx, memoryCtx, id, cwd, [
       ...configurationEvents,
       { type: 'turn/start', seq: SessionSeq(3), time: promptAt, data: { turn: 1 } },
       {

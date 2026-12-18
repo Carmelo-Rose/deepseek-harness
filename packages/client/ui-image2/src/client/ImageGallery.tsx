@@ -8,10 +8,10 @@ import {
   Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconLayersOutlineRegular,
   IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular, IconRefreshOutlineRegular, Menu,
   useNearViewport, type MenuEntry, Modal,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { downloadImage, extensionOf, imageForArchive } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Image2JobSlot, Image2ModelSelection } from '@deepseek-ai/dsh-image2-mode/types'
 import {
   claimGallerySelectionDock,

@@ -2,10 +2,10 @@
 import { useMemo, useState } from 'react'
 import {
   Button, fileSizeText, IconFolderOpenOutlineRegular, useObjectUrl,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DraftFileUploads } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComplianceSubmittedFolder } from '@deepseek-ai/dsh-product-compliance/types'
 import { readComplianceSubmissionFolders } from './folder-source.ts'
 import { complianceFolderOrigins, complianceMaterials, isComplianceFolderMaterial, type ComplianceMaterial } from './grouping.ts'

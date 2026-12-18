@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComplianceProductId, CompliancePublished, ComplianceReport } from '@deepseek-ai/dsh-product-compliance/types'
 import { ReportCard, cardHeadline } from '../src/client/ReportCard.tsx'
 import { createReportUpdates } from '../src/client/report-resource.ts'

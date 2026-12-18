@@ -1,8 +1,8 @@
 /** Image reverse-prompt result and handoff controls. */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { CodeBlock, IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import { CodeBlock, IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'

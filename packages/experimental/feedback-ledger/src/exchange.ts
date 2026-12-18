@@ -4,7 +4,7 @@
  */
 
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-command-feedback'
 import type {} from '@deepseek-ai/dsh-message-feedback'
 import type { FeedbackLedgerExchange, FeedbackLedgerLine } from './types.ts'

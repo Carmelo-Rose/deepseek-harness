@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconImageOutlineRegular,
   IconUserOutlineRegular, ImageLightbox, Input, Tag, writeClipboard,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from './operator-definition.ts'
 import { matchesOperatorFilter, type OperatorFilter } from './operator-workspace.ts'

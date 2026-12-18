@@ -15,7 +15,12 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+import { PICKS_RECORD, REPORT_RECORD, readPicksRecord, readReportRecord } from '../src/records.ts'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -108,7 +113,8 @@ async function boot(options: {
 
   await writeFile(configPath, [
     "- name: '@deepseek-ai/dsh-typert-registry'",
-    "- name: '@deepseek-ai/dsh-session'",
+    "- name: '@deepseek-ai/dsh-session-store'",
+    "- name: '@deepseek-ai/dsh-session-data-persisted'",
     "- name: '@deepseek-ai/dsh-session-projection'",
     "- name: '@deepseek-ai/dsh-agent'",
     "- name: '@deepseek-ai/dsh-session-persistence-jsonl'",
@@ -157,11 +163,7 @@ async function boot(options: {
       const { sessionId } = request
       options.created?.push(request)
       if (ctx.sessions.get(SessionId(sessionId)) === undefined) {
-        const session = ctx.sessions.create(SessionId(sessionId))
-        // The production agent loop acquires this write handle before publishing
-        // a Session. The test façade has no agent loop, so acquire the same real
-        // persistence ownership at the Session Controller seam.
-        await ctx.sessionPersistence.create(session.header)
+        await createLiveSession(ctx, { id: SessionId(sessionId) })
       }
       return { sessionId: SessionId(sessionId) }
     },
@@ -177,6 +179,11 @@ async function boot(options: {
     },
   }
 
+  // Browser card routes require an authenticated Peer. The connection fence
+  // below separately rejects disallowed request origins.
+  ctx.on('webserver/authorize', (_request, policy) => policy === 'required'
+    ? { kind: 'allow', peer: { signal: new AbortController().signal } as never }
+    : undefined)
   ctx.provide('connection', { requestRejection: () => undefined } as never)
   ctx.provide('sessionController', sessionController as never)
   ctx.provide('workspaceRegistry', (options.workspaceRegistry ?? { get: () => undefined, resolveByPath: async () => undefined }) as never)
@@ -184,7 +191,8 @@ async function boot(options: {
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-typert-registry', TypertRegistry],
-    ['@deepseek-ai/dsh-session', SessionStore],
+    ['@deepseek-ai/dsh-session-store', SessionStore],
+    ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
     ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
     ['@deepseek-ai/dsh-agent', AgentRegistry],
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
@@ -220,7 +228,7 @@ async function boot(options: {
 function publishedEvents(sessionId: string): readonly { type: string; data: unknown }[] {
   const session = context?.sessions.get(SessionId(sessionId))
   if (session === undefined) return []
-  return session.snapshotEvents().filter(event => event.type === 'luopan/report-published')
+  return session.snapshotEvents().filter(event => readReportRecord(event) !== undefined)
 }
 
 describe('luopan report delivery route (real Loader composition)', () => {
@@ -234,7 +242,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
       }),
     })
 
-    expect(response.status).toBe(200)
+    expect(response.status, await response.clone().text()).toBe(200)
     const sessionId = SessionId('luopan-custom-2026-09-22')
     const session = context?.sessions.get(sessionId)
     expect(session?.snapshotEvents().some(event => event.type === 'session/title'
@@ -262,7 +270,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
       duplicate: false,
     })
     expect(publishedEvents('luopan-main-2026-09-22')).toMatchObject([{
-      type: 'luopan/report-published',
+      type: REPORT_RECORD,
       data: {
         batchId: BATCH_ID,
         reportId: '1',
@@ -291,7 +299,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
     const stored = await context?.sessionPersistence.open(sessionId, 'read')
     if (stored === undefined) throw new Error('report Session was not persisted')
     try {
-      expect((await stored.read()).events.some(event => event.type === 'luopan/report-published')).toBe(true)
+      expect((await stored.read()).events.some(event => readReportRecord(event) !== undefined)).toBe(true)
     } finally {
       await stored.close()
     }
@@ -481,7 +489,7 @@ describe('luopan picks lane (real Loader composition)', () => {
 
   function picksEvents(): readonly { type: string; data: unknown }[] {
     const session = context?.sessions.get(SessionId('luopan-picks-2026-11-24'))
-    return session?.snapshotEvents().filter(event => event.type === 'luopan/picks-published') ?? []
+    return session?.snapshotEvents().filter(event => readPicksRecord(event) !== undefined) ?? []
   }
 
   it('requires the Loader grant for picks while retaining report delivery', async () => {
@@ -664,7 +672,7 @@ describe('luopan picks lane (real Loader composition)', () => {
       expect(JSON.stringify(view)).not.toContain('试跑专用围巾')
       expect(JSON.stringify(picksEvents())).not.toContain('试跑')
       const session = context!.sessions.get(SessionId(coords.sessionId))!
-      session.append('luopan/picks-published', { ...view.card, pickId: '2', batchId: 'historical-pilot', source: 'pilot-2026' })
+      appendPluginRecord(session, PICKS_RECORD, { ...view.card, pickId: '2', batchId: 'historical-pilot', source: 'pilot-2026' })
       await context!.sessions.flush(session)
       expect((await items(app.base, { ...coords, pickId: '2' })).status).toBe(404)
       expect(((await (await items(app.base, coords)).json()) as PicksItemsReply).latestPickId).toBe('1')

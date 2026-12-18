@@ -1,3 +1,4 @@
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 /**
  * Behavior tests for the screening loop against stub external CLIs: node runs
  * a fake `catalog.mjs` and a fake `bridge.py` (JavaScript under a .py name),
@@ -13,8 +14,6 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { warmUpAdbServer } from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
 import { Context } from '@deepseek-ai/cordis'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import {
   listCatalogCategories,
@@ -101,8 +100,7 @@ beforeEach(async () => {
   stubJudge()
   vi.stubEnv('DEEPSEEK_API_KEY', 'test-ark-key')
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(LocalSubprocessRuntime)
   config = resolveSourcingConfig({
     aliBridgeRoot: aliRoot,

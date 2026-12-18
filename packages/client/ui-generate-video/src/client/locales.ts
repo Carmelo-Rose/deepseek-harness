@@ -121,7 +121,7 @@ export const zh = {
 /** Locale key union owned by this package. */
 export type GenerateVideoKey = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Generate-video result card copy. */
     generateVideo: GenerateVideoKey

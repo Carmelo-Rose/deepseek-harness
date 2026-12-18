@@ -6,9 +6,11 @@ import type {
   ComplianceFinding, ComplianceProduct, ComplianceProductId, CompliancePublished, ComplianceReport, ComplianceReportId,
 } from '@deepseek-ai/dsh-product-compliance/types'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as ToolPlugin from '../src/index.ts'
 
 class SchemaInspection extends Service {
@@ -69,9 +71,11 @@ function projection(result: Awaited<ReturnType<typeof execute>>): { text: string
 beforeEach(async () => {
   ctx = new Context()
   callNumber = 0
+  await ctx.plugin(PersistedSessionData)
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolExecutor)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(SchemaInspection)
   const service = ctx.get('productCompliance')
   if (!(service instanceof SchemaInspection)) throw new Error('Inspection fixture did not mount')
@@ -86,9 +90,9 @@ afterEach(async () => {
 
 describe('product_compliance_check schema', () => {
   it('registers the product_compliance_check tool', () => {
-    const schema = ctx.tools.schemas().find(s => s.name === 'product_compliance_check')
+    const schema = ctx.tools.getAll().find(s => s.name === 'product_compliance_check')
     expect(schema).toBeDefined()
-    expect(ctx.tools.schemas().map(schema => schema.name)).toContain('product_compliance_report')
+    expect(ctx.tools.getAll().map(schema => schema.name)).toContain('product_compliance_report')
   })
 
   it.each([
@@ -104,10 +108,10 @@ describe('product_compliance_check schema', () => {
 
 describe('product_compliance_check is HMR-safe', () => {
   it('unregisters the tool when the owning fiber is disposed', async () => {
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('product_compliance_check')
+    expect(ctx.tools.getAll().map(s => s.name)).toContain('product_compliance_check')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('product_compliance_check')
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('product_compliance_report')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('product_compliance_check')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('product_compliance_report')
     // Re-plug for the shared afterEach dispose.
     fiber = await ctx.plugin(ToolPlugin)
   })

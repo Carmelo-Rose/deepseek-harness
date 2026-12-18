@@ -8,7 +8,7 @@
  */
 
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import { toolCallResultText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { toolCallResultText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** One category that the follow-up card can safely offer. */
 export interface DewuCatalogCategory {

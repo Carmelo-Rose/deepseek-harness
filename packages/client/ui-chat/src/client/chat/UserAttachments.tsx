@@ -1,7 +1,7 @@
 /** Default ordered attachment list used by user messages and source-specific presenters. */
 import { Fragment } from 'react'
-import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
-import { fileExtension, FileTypeIcon, fileSizeText } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { fileExtension, FileTypeIcon, fileSizeText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './MessageItem.module.css'
 
 /**

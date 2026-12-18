@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { ManagedWorkspaceFlow } from './ManagedWorkspaceFlow.tsx'
 import { en, zh, ja, es, fr, de, ru, pt, type ManagedWorkspaceKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { managedWorkspace: ManagedWorkspaceKey }
 }
 

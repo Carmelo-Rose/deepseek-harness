@@ -4,7 +4,7 @@ import { coverageParts } from '@deepseek-ai/dsh-product-compliance/coverage'
 import { COMPLIANCE_CHECK_GROUPS, complianceCheckResults, complianceInspectionScope, describeComplianceFinding,
   isCurrentComplianceFinding, isLegacyComplianceReport, type ComplianceCheckGroup, type ComplianceCheckId } from '@deepseek-ai/dsh-product-compliance/presentation'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComplianceKey } from './locales.ts'
 
 const RULE_LABELS: Readonly<Record<string, ComplianceKey>> = {

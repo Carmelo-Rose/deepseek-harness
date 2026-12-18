@@ -7,11 +7,11 @@ import { z } from 'zod'
 
 // Explicit manual requests use a fixed product policy, independent of automatic retry configuration.
 const CONTINUABLE_FAILURES: ReadonlySet<string> = new Set([
-  'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED',
+  'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED', 'INVALID_TOOL_ARGUMENTS',
   'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE', 'AUTH',
 ])
 
-// These two fail inside request preparation, before the loop records an attempt.
+// These fail inside request preparation, before the loop records an attempt.
 const CONTINUABLE_WITHOUT_ATTEMPT: ReadonlySet<string> = new Set([
   'MODEL_SWITCH_COMPACTION_FAILED', 'MODEL_UNAVAILABLE',
 ])

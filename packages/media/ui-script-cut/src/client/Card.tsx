@@ -1,8 +1,8 @@
 /** Tool-result entry that opens a persisted pick task or plays a delivered trim. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, DisclosureRow, IconVideoPromptOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, DisclosureRow, IconVideoPromptOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { View } from './wire.ts'
 import type { ScriptCutKey } from './locales.ts'
 import { TrimFailure, TrimResult } from './TrimResult.tsx'

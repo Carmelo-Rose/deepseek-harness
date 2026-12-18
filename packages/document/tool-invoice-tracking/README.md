@@ -49,7 +49,7 @@ The session directory determines the file path. Neither tool accepts a path. The
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [Office tools](../tool-office/README.md) describe how to render a PDF for the model.
+- [Document tools](../tool-document/README.md) describe how to render a PDF for the model.
 - [Web application](../../bundle/web-app/README.md) describes the available presets.
 
 <a id="model-experience"></a>

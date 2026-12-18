@@ -30,7 +30,7 @@ const profiles = {
   test: {
     count: 84,
     indexes: [0, 3, 4, 5],
-    sha256: '7e4e1ed0cfca06ac94eeb26081195b5f753e7527775d5f5b95ccfefac9d2b137',
+    sha256: '3a874a5b1079263e001d1870b9a8f9a80a40631948bae72d5effb4958abfc263',
   },
   // Maintained `.mjs` scripts: the syntax-only subset, because Oxlint resolves no TypeScript program
   // for them and the stylistic override globs `{ts,tsx}`.
@@ -92,7 +92,7 @@ describe('Oxlint repository rule fingerprint', () => {
   const overrides: readonly unknown[] = parsed.overrides
 
   it('pins every override field', () => {
-    expect(overrides).toHaveLength(10)
+    expect(overrides).toHaveLength(12)
   })
 
   it.each(Object.entries(profiles))('pins the %s rule profile', (_name, profile) => {

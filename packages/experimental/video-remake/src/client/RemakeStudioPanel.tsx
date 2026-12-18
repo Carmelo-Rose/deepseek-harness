@@ -30,9 +30,9 @@ import {
   IconVideoPromptOutlineRegular,
   useObjectUrl,
   useVideoPoster,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemakeMode } from '../record.ts'
 import { remakeRoles, type DraftMaterial, type RemakeDraft, type RemakeRole } from './draft.ts'

@@ -9,12 +9,13 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import SessionStore from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
@@ -70,11 +71,12 @@ async function boot(
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-storage', Storage], ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain], ['@deepseek-ai/dsh-attachment-local', LocalAttachmentStore],
-    ['@deepseek-ai/dsh-image-generation', ImageGenerationService], ['@deepseek-ai/dsh-session', SessionStore],
+    ['@deepseek-ai/dsh-image-generation', ImageGenerationService], ['@deepseek-ai/dsh-session-store', SessionStore],
     ['@deepseek-ai/dsh-product-pipeline', ProductPipeline],
     ['@deepseek-ai/dsh-llm', LlmRuntime], ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
     ['@deepseek-ai/dsh-tools', ToolRuntime], ['@deepseek-ai/dsh-agent', AgentRegistry],
-    ['@deepseek-ai/dsh-tool-executor-native', NativeToolExecutor],
+    ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
+    ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
     ['@deepseek-ai/dsh-agent-loop', AgentLoop], ['@deepseek-ai/dsh-session-projection', SessionProjections],
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
     ['@deepseek-ai/dsh-workspace', WorkspaceRegistry],
@@ -98,13 +100,14 @@ async function boot(
     "- name: '@deepseek-ai/dsh-attachment-local'", '  config:', `    dshHome: ${JSON.stringify(join(root, 'home'))}`,
     "- name: '@deepseek-ai/dsh-image-generation'", '  config:', "    baseUrl: 'https://image.example'",
     "    apiKeyEnv: 'DSH_TEST_CLOUD_IMAGE_API_KEY'", '    pollIntervalMs: 1',
-    "- name: '@deepseek-ai/dsh-session'",
+    "- name: '@deepseek-ai/dsh-session-store'",
     ...(jobs ? [
+      "- name: '@deepseek-ai/dsh-session-data-persisted'",
       "- name: '@deepseek-ai/dsh-session-projection'", "- name: '@deepseek-ai/dsh-session-persistence-jsonl'", '  config:',
       `    root: ${JSON.stringify(join(root, 'sessions'))}`, "    compression: 'none'",
       "- name: '@deepseek-ai/dsh-workspace'",
       "- name: '@deepseek-ai/dsh-llm'", "- name: '@deepseek-ai/dsh-system-prompt'", "- name: '@deepseek-ai/dsh-tools'",
-      "- name: '@deepseek-ai/dsh-tool-executor-native'",
+      "- name: '@deepseek-ai/dsh-tool-registry-native'",
       "- name: '@deepseek-ai/dsh-agent'", "- name: '@deepseek-ai/dsh-agent-loop'", '  config:', '    agents: []',
       "- name: '@deepseek-ai/dsh-jobs-local'",
       ...(maxConcurrentJobsPerOwner === undefined ? [] : ['  config:', `    maxConcurrentJobsPerOwner: ${maxConcurrentJobsPerOwner}`]),

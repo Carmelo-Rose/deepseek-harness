@@ -110,7 +110,7 @@ process.env.LUOPAN_TEST_DB_PATH = dbPath
 
 const ctx = await boot('tool-luopan-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const schemas = ctx.tools.schemas()
+  const schemas = ctx.tools.getAll()
   const eventsSchema = schemas.find(tool => tool.name === 'luopan_events')
   if (eventsSchema === undefined) throw new Error('luopan_events tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()

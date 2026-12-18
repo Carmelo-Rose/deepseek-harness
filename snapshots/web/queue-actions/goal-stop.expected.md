@@ -2,6 +2,7 @@
   - navigation "Session hierarchy": Queue item to remove
   - button "Copy session ID"
   - text: Standard mode
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

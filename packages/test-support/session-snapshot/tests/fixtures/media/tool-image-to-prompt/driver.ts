@@ -6,6 +6,7 @@
  * `./image-to-prompt-loader-report.json` for the package spec's inspect step.
  */
 
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { writeFile } from 'node:fs/promises'
 import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
@@ -19,7 +20,7 @@ process.env.IMAGE_TO_PROMPT_LOADER_KEY = 'sk-loader'
 
 const ctx = await boot('tool-image-to-prompt-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const schema = ctx.tools.schemas().find(tool => tool.name === 'image_to_prompt')
+  const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(tool => tool.name === 'image_to_prompt')
   if (schema === undefined) throw new Error('image_to_prompt tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 

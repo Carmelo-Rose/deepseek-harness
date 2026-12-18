@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 preset 组装内部挂载本行，让该 preset 的会话拥有自己的人设。本行需要 agent scope：在 scope 之外挂载会与提示词注册表自身的 `deployment:persona-prefix` 注册相撞并明确报错——部署级人设已经有归属，而本行存在的意义正是为某一个 agent 遮蔽它。
+在 preset 组装内部挂载本行，让该 preset 的会话拥有自己的人设。全局挂载适用于未覆盖它的所有作用域。`system-prompt` 行提供这些注册之下的部署默认值。
 
 ### 配置
 
@@ -50,7 +50,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当 preset 必须改变 agent 的身份、而不只是工具时，使用本行。部署级人设本身配置在 `dsh-system-prompt` 行上，不在这里；本行只用于为某一个 agent 遮蔽或替换它。
+当组合需要同时改变 agent（智能体）的身份与工具时，使用本行。Preset 和 agent 作用域覆盖外层人设段；同一作用域中，最后一个活跃注册优先。卸载本行后，每个段恢复下一个活跃定义。
 
 -----
 
@@ -62,17 +62,17 @@ kind: "package-reference"
 
 ### 本行如何注册
 
-本行使用注册表共享的名称与具名顺序来注册带作用域的人设前缀与后缀段落。两者分别遮蔽对应的部署默认值，而不是出现在其旁边；排序、插值与完整提示词执行归注册表所有。`includeRuntimeContext: false` 会调用 `ctx.systemPrompt.suppressRuntimeContext()`。
+本行分别为 `deployment:persona-prefix` 和 `deployment:persona-suffix` 调用 `ctx.systemPrompt.section()`，使用它们已登记的顺序位置。前缀携带 `complete`；后缀默认为空。Cordis 拥有这两个注册，清理通过普通段解析路径显露先前定义。`includeRuntimeContext: false` 会调用 `ctx.systemPrompt.suppressRuntimeContext()`。
 
-### 本行为何仅限 scope 内使用
+### 覆盖如何组合
 
-`dsh-system-prompt` 以自身配置持有全局人设并无条件注册 `deployment:persona-prefix`，因此一个进程只有一份。本行在 agent scope 之外与该项注册相撞，这是刻意的：本行的存在是因为 preset 无法自行挂载提示词注册表。
+前缀和后缀使用独立段名称。本行注册两者，因此省略后缀会清空继承的后缀文本。只注册前缀的插件仍继承后缀。只要还有其他可见注册，移除一个注册便不会使其逻辑来源退役。
 
 ### 源码地图
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | 插件入口：`Config` schema、人设段落注册、runtime-context 抑制 |
+| [`src/index.ts`](src/index.ts) | 插件入口：`Config` schema、人设段注册、runtime-context 抑制 |
 
 </details>
 
@@ -84,7 +84,7 @@ kind: "package-reference"
 当包级约定不够用时阅读以下页面；它们从 preset 组装逐步进入本行所供给的提示词注册表。
 
 - [agent-presets 包](../agent-preset-registry/README.zh.md)——本行挂载进的 preset 组装。
-- [系统提示词子系统](../../../docs/subsystems/system-prompt.zh.md)——段落、组装，以及本行所遮蔽的人设槽位。
+- [系统提示词子系统](../../../docs/subsystems/system-prompt.zh.md)——段、组装及此行配置的 persona 值。
 - [生成的配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-persona)——每个受支持配置字段及其源声明。
 
 -----
@@ -104,7 +104,7 @@ kind: "package-reference"
 
 #### KV Cache 影响
 
-渲染后的模板变量与文本不变时，前缀保持稳定。模型、前缀与工具一致时，后缀变化不改变前置指令。前缀变化会影响靠前的前缀；不保证提供方共享缓存。
+渲染后的 persona 值不变时，不添加消息。变化会追加更新后的指令和通知，同时保留此前消息。提供方序列化决定该保留前缀能否复用。
 
 ## 已知限制与延期工作
 
@@ -113,7 +113,6 @@ kind: "package-reference"
 
 这些限制说明本行何时不合适。它们是当前包约束，不是任务积压。
 
-- **不支持全局挂载**——提示词注册表拥有未加 scope 的人设槽位，因此本行只能从带 scope 的组装中使用。要改变部署级人设，应在 `system-prompt` 行自身的配置中修改。
 - **没有按提供方过滤运行时上下文的选项**——`includeRuntimeContext: false` 会抑制该作用域的所有可选贡献，但无法抑制必需贡献。
 
 <a id="dev-note"></a>

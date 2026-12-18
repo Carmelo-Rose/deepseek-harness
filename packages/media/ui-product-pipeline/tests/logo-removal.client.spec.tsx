@@ -7,7 +7,7 @@ import {
   ConversationNodeAssembler, type ConversationViewDefinition, type ConversationViewNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type { LogoRemovalPublication } from '@deepseek-ai/dsh-product-pipeline/types'
 import { LogoResultCard } from '../src/client/LogoResultCard.tsx'

@@ -21,7 +21,7 @@
       "path": "../locale/tsconfig.client.json"
     },
     {
-      "path": "../ui-settings/tsconfig.client.json"
+      "path": "../ui-plugin-manager/tsconfig.client.json"
     },
     {
       "path": "../ui-agent-preset"
@@ -39,7 +39,7 @@
       "path": "../ui-slots"
     },
     {
-      "path": "../modules"
+      "path": "../modules/tsconfig.client.json"
     },
     {
       "path": "../store"

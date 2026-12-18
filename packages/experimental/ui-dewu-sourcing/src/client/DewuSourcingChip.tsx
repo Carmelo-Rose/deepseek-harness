@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { IconFunnelOutlineRegular, Menu, ModeChip, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFunnelOutlineRegular, Menu, ModeChip, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerSubmitInterceptor, ComposerTool } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { DEWU_SOURCING_TOOL_ID } from './constants.ts'
 import { parseDewuSourcingSources } from './sources.ts'
 

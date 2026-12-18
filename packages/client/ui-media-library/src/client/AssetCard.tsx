@@ -13,7 +13,7 @@ import {
   IconPlayOutlineRegular,
   Tooltip,
   useVideoPoster,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MediaAssetId, MediaAssetRecord } from '@deepseek-ai/dsh-media-library/types'
 import { startMediaAssetDrag } from './drag.ts'
 import type { MediaLibraryMessageKey } from './locales.ts'

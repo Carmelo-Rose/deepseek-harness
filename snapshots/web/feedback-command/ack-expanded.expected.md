@@ -2,6 +2,7 @@
   - navigation "Session hierarchy": Reply with the single word
   - button "Copy session ID"
   - text: Standard mode
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

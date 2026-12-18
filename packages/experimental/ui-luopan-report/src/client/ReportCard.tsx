@@ -1,5 +1,5 @@
 /** Summary-only Chat presentation; opening it never starts a model turn. */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import './report-definition.ts'
 import { beijingTimestamp } from './report-time.ts'
 import css from './report.module.css'

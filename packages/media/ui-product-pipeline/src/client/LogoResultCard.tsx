@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconFolderOpenOutlineRegular, useClipboardCopy,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LogoRemovalPublication } from '@deepseek-ai/dsh-product-pipeline/types'
 import { LOGO_REMOVAL_PATH } from './logo-api.ts'
 import type {} from './logo-result-definition.ts'

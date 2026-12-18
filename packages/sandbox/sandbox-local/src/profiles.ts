@@ -1,35 +1,13 @@
 /**
- * Internal platform-profile builders for the local sandbox provider.
+ * Internal Landlock and Seatbelt profile builders for the local sandbox
+ * provider; `@deepseek-ai/dsh-util-bwrap` builds the bwrap profile.
  *
  * @module @deepseek-ai/dsh-sandbox-local/profiles
  */
 
 import { grantArgs as landlockGrantArgs } from '@deepseek-ai/node-addon-system/landlock-run'
-import { isPathInsideProgram, programRootsStrictlyInside, workspaceOverlapsProgram, workspaceWritableRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
+import { programRootsStrictlyInside, workspaceOverlapsProgram, workspaceWritableRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
-
-/**
- * Build the bwrap profile arguments for one file-effect policy.
- * @param policy - file-effect policy to express as bwrap mounts.
- * @returns profile arguments before the trailing separator and command argv.
- */
-export function bwrapProfileArgs(policy: SandboxPolicy): string[] {
-  const args = ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent']
-  if (policy.mode === 'workspace-write') {
-    args.push('--tmpfs', '/tmp')
-    // A root that is the program directory stays on the initial read-only
-    // bind. A program directory nested inside a root is remounted read-only
-    // after the writable bind, which is the mount that wins.
-    for (const root of workspaceWritableRoots(policy)) {
-      if (isPathInsideProgram(root)) continue
-      args.push('--bind', root, root)
-      for (const program of programRootsStrictlyInside(root)) {
-        args.push('--ro-bind', program, program)
-      }
-    }
-  }
-  return args
-}
 
 /**
  * Build the Landlock launcher grants for one file-effect policy.

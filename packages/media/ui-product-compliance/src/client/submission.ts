@@ -4,7 +4,7 @@ import type {
   ComposerAttachment, ComposerFileAttachment, ComposerSubmitRequest, DraftAttachmentId,
   SubmitAttachment, SubmitOutcome,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComplianceUpload } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ComplianceApi } from './api.ts'
 import { ComplianceActionError } from './api.ts'

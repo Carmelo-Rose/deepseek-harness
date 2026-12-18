@@ -1,3 +1,4 @@
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 /**
  * In-process `ctx.tools.execute` coverage for `alibaba_catalog` and
  * `dewu_sourcing_run`. Loader smoke stays separate; these calls exercise
@@ -16,10 +17,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as ToolJobs from '@deepseek-ai/dsh-tool-jobs'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import * as ToolPlugin from '@deepseek-ai/dsh-experimental-tool-dewu-sourcing'
 
@@ -74,8 +73,7 @@ function execute(name: 'alibaba_catalog' | 'dewu_sourcing_run', args: Record<str
 
 async function mountSourcing(withJobs: boolean): Promise<void> {
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(LocalSubprocessRuntime)
   if (withJobs) {
     await ctx.plugin(LocalJobRegistry)

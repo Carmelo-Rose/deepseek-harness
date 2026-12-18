@@ -1,7 +1,7 @@
 /** Request a one-use Windows folder action and wait for the installed opener's receipt. */
 import { useEffect, useRef, useState } from 'react'
-import { IconChevronRightOutlineRegular, IconFolderOpenOutlineRegular, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconChevronRightOutlineRegular, IconFolderOpenOutlineRegular, PathLabel } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from './operator-locales.ts'
 import css from './operator-card.module.css'
 

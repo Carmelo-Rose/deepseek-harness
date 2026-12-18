@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WelcomeNoticeState, WelcomeNoticeStore } from './welcome-store.ts'
 import type { en } from './locales.ts'
 import { OnboardingModal } from './OnboardingModal.tsx'
@@ -79,7 +79,7 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
           variant="primary"
           className={css.primary}
           disabled={state.status === 'saving'}
-          onClick={() => { void acknowledge() }}
+          onClick={onAcknowledge}
         >
           {t('welcomeContinue')}
         </Button>

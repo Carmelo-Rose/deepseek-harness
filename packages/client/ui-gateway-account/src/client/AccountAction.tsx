@@ -11,8 +11,8 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import {
   IconChevronsUpDownOutlineRegular, IconSettingsOutlineMedium, IconShieldOutlineRegular, Menu, MenuItemButton,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LogoutIcon } from './LogoutIcon.tsx'
 import css from './AccountAction.module.css'
 

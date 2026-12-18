@@ -11,7 +11,7 @@ import {
   IconPlusOutlineRegular,
   IconSearchOutlineRegular,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MediaAssetRecord, MediaLibraryView } from '@deepseek-ai/dsh-media-library/types'
 import { AssetCard } from './AssetCard.tsx'
 import type { MediaLibraryMessageKey } from './locales.ts'

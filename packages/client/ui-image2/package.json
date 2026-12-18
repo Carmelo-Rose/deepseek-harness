@@ -73,10 +73,10 @@
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/dsh-util-crypto": "workspace:*",
     "@deepseek-ai/cordis": "workspace:~",
-    "@testing-library/react": "^16.1.0",
+    "@testing-library/react": "^16.3.3",
     "fflate": "^0.8.2",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "sharp": "^0.35.3",
     "@deepseek-ai/dsh-grsai-model-status": "workspace:*"
   },

@@ -4,11 +4,11 @@ import {
   IconImageOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconWarningOutlineRegular,
   Input, Modal, useNearViewport, writeClipboard,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { downloadImage, extensionOf } from './download-image.ts'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Image2HistoryItem, Image2JobId } from '@deepseek-ai/dsh-image2-mode/types'
 import { isImage2LogoOperation } from '@deepseek-ai/dsh-image2-mode/types'
 import {

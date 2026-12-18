@@ -12,6 +12,7 @@
   - navigation "Session hierarchy": Review deepseek-ai/deepseek-harness#314
   - button "Copy session ID"
   - text: Standard mode
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

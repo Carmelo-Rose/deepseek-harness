@@ -2,7 +2,7 @@
 /** The forward dialog keeps each channel's checks and sends only the open channel. */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComplianceForwardOptions, ComplianceReportRequest, ComplianceSharePersonResult } from '@deepseek-ai/dsh-product-compliance/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'

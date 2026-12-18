@@ -7,9 +7,9 @@
  */
 
 import { useState } from 'react'
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from './locales.ts'
 import { dewuCatalogCardModel, type DewuCatalogCategory } from './catalog-card-model.ts'
 import css from './DewuCatalogCard.module.css'

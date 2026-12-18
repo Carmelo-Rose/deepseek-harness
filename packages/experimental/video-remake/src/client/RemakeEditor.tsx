@@ -1,8 +1,8 @@
 /** Inline editor for a tenant-owned request before its revision is claimed. */
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { RemakeMode } from '../record.ts'
 import { remakeFileProblem, remakeRoles } from './draft.ts'

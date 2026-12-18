@@ -17,7 +17,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ResourceProtocolMap, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult, type TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
 import type { ComplianceStarted, ComplianceWecomForwardResult } from '@deepseek-ai/dsh-product-compliance/types'

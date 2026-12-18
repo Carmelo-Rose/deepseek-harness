@@ -26,6 +26,9 @@ The agent can read and edit workspace files, run commands, delegate work, and ma
 
 - [Configure models](./providers.md)
 - [Check product content](./product-compliance.md)
+- [Import DeepSeek chats](./deepseek-chat-import.md)
+- [Use computer use](./computer-use.md)
+- [Send messages between Sessions](../session-control.md)
 - [Use the Python SDK](./python-sdk.md)
 - [Publish the Web UI behind a reverse proxy](./public-deployments.md)
 - [Uninstall DSH Desktop](./desktop-uninstall-cleanup.md)

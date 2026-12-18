@@ -3,8 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/attachment/attachment/README.md
 /:
-  en: c8448ea82a8ce005
-  zh: 24444a57de8c007c
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-durable-image-and-file-attachments-for-users-and-maintainers-attaching-reusing-or-debugging-uploads-in-prompts-and-commands-kind-package-reference:
+  en: b61ff5b8379e7a15
+  zh: 2dc6cd79d63956c8
 /deepseek-ai-dsh-attachment:
   en: 564edd7bc6bd7aaa
   zh: 6b3f7eff2ac2dbb2
@@ -12,8 +15,8 @@
   en: ecfee6cc000f679e
   zh: fadcee31cbd4becb
 /deepseek-ai-dsh-attachment/table-of-contents:
-  en: d152484eb41ac6b4
-  zh: 09388d293f9be9cb
+  en: eb6ed279e78f8b65
+  zh: 5583226de8ecca29
 /deepseek-ai-dsh-attachment/use-this-package:
   en: f51a5528232ac43b
   zh: 931041df996b39d2
@@ -33,20 +36,20 @@
   en: b35e2f7f17269ae1
   zh: 57cf0ef9fee6c7e1
 /deepseek-ai-dsh-attachment/understand-the-implementation:
-  en: 25d9c7d6c0899d23
-  zh: ad8380d14810ff1c
+  en: 70372a919740893b
+  zh: a6cc9e8f63d10501
 /deepseek-ai-dsh-attachment/understand-the-implementation/design-decisions:
-  en: bc4586bb4ce74464
-  zh: 5ffd0a0e7261bc24
+  en: 2cd27c11e7052e2c
+  zh: 347abed19c1c6ada
 /deepseek-ai-dsh-attachment/understand-the-implementation/service-operations:
-  en: 424ef4120ed02472
-  zh: 053c90b65ffaddaa
+  en: f23e01288c418599
+  zh: c49b0a39f38a1a76
 /deepseek-ai-dsh-attachment/understand-the-implementation/source-map:
-  en: 8a6f23f96eaa68af
-  zh: 685861ef5ad091ba
+  en: 692bd81925b9404b
+  zh: 6b4cf3bc537597a6
 /deepseek-ai-dsh-attachment/further-exploration:
-  en: 0f179d9ab84a962a
-  zh: 4a1d0722a3309f4a
+  en: 625a36ddb0fd122b
+  zh: 83c65d22ad7bfdbd
 /deepseek-ai-dsh-attachment/model-experience:
   en: 3a9fc2cc8896a2db
   zh: 256ffa52315cb597
@@ -54,11 +57,11 @@
   en: 2fcaf6d01d42da7c
   zh: 81e61690b955dd18
 /deepseek-ai-dsh-attachment/known-limitations-and-deferred-work:
-  en: d1ee04ac73471377
-  zh: 1abf40510951d5c2
+  en: 61762b88de539b2f
+  zh: 2c34a88c1ec773bf
 /deepseek-ai-dsh-attachment/known-limitations-and-deferred-work/dev-note:
-  en: d56846da29ad869c
-  zh: 41e655e01351fd1d
+  en: 9e6a15448295d318
+  zh: 1153194cd824c088
 /deepseek-ai-dsh-attachment/known-limitations-and-deferred-work/dev-note/future-reference-aware-garbage-collection:
   en: 20c22bbf4263d41e
   zh: f85699e18a0e5f43

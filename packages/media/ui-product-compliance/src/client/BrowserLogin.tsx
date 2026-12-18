@@ -1,7 +1,7 @@
 /** Shared Taobao login window: frames and input never become chat attachments. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   ComplianceAccount, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceControlId,

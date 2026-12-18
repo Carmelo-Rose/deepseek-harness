@@ -44,28 +44,36 @@ export function installDocumentDropEvents(
     const dataTransfer = event.dataTransfer
     if (dataTransfer === null || (!dataTransfer.types.includes('Files') && !dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE))) return null
     if (dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE)
-      && (!(event.target instanceof Element) || event.target.closest('[data-composer-card]') === null)) return null
+      && (event.target as Partial<Element>).closest?.('[data-composer-card]') == null) return null
     return dataTransfer
   }
   const reset = (): void => {
     dragDepth.current = 0
     setDragActive(false)
   }
+  const guardModal = (event: globalThis.DragEvent, dataTransfer: DataTransfer): boolean => {
+    if (document.querySelector('[role="dialog"][aria-modal="true"]') === null) return false
+    reset()
+    if (event.type === 'dragover' && !event.defaultPrevented) dataTransfer.dropEffect = 'none'
+    event.preventDefault()
+    return true
+  }
   const onDragEnter = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
-    if (dataTransfer === null) return
+    if (dataTransfer === null || guardModal(event, dataTransfer)) return
     event.preventDefault()
     dragDepth.current += 1
     if (!dataTransfer.types.includes(FILE_DRAG_TOKEN_TYPE) && document.querySelector('[data-composer-file-drop]') === null) setDragActive(true)
   }
   const onDragOver = (event: globalThis.DragEvent): void => {
     const dataTransfer = fileTransfer(event)
-    if (dataTransfer === null) return
+    if (dataTransfer === null || guardModal(event, dataTransfer)) return
     event.preventDefault()
     dataTransfer.dropEffect = canAcceptDrop ? 'copy' : 'none'
   }
   const onDragLeave = (event: globalThis.DragEvent): void => {
-    if (fileTransfer(event) === null) return
+    const dataTransfer = fileTransfer(event)
+    if (dataTransfer === null || guardModal(event, dataTransfer)) return
     dragDepth.current = Math.max(0, dragDepth.current - 1)
     if (dragDepth.current === 0) setDragActive(false)
     const leftViewport = event.clientX <= 0 || event.clientY <= 0

@@ -342,7 +342,7 @@ export const zh = {
 /** The image2 namespace key union. */
 export type Image2Key = keyof typeof zh
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Image2 surface copy. */
     image2: Image2Key

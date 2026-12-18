@@ -12,7 +12,8 @@ function projected(width: number, height: number): { width: number; height: numb
 
 describe('displayImageTarget', () => {
   it('carries the encoded-byte target through unchanged', () => {
-    expect(displayImageTarget({ width: 4096, height: 4096 }, POLICY).maxBytes).toBe(256 * 1024)
+    expect(displayImageTarget({ width: 4096, height: 4096 }, POLICY).maxImageBytes).toBe(256 * 1024)
+    expect(displayImageTarget({ width: 4096, height: 4096 }, POLICY).imageTargetBytes).toBe(256 * 1024)
   })
 
   it('scales an ordinary image down to the short-edge target', () => {

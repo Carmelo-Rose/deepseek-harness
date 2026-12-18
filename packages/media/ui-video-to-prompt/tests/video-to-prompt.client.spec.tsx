@@ -17,7 +17,7 @@ import {
   ComposerPromptToolFeatureResolverRegistry,
 } from '@deepseek-ai/dsh-client-ui-conversation/src/client/input/prompt-feature-resolvers.ts'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { VideoToPromptChip, type VideoToPromptChipProps } from '../src/client/VideoToPromptChip.tsx'

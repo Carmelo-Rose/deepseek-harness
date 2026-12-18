@@ -3,8 +3,8 @@
 // prose. Clipboard copy stays on the parent module and still uses the full
 // summary block.
 
-import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { VideoSummaryDisplay } from '../models/video-prompt-card-model.ts'
 import css from './VideoSummaryBody.module.css'
 

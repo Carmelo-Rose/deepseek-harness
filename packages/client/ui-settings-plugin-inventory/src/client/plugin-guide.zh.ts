@@ -219,7 +219,7 @@ const GUIDES: Readonly<Record<string, PluginGuide>> = {
   '@deepseek-ai/dsh-client-ui-settings-general': g('ui', '设置页外壳和「通用」分区。', LEAVE),
   '@deepseek-ai/dsh-client-ui-settings-models': g('admin', '设置 → 模型：配置模型厂商和 API Key。', '只有管理员能看到。'),
   '@deepseek-ai/dsh-client-ui-settings-account': g('ui', 'DeepSeek 账号设置页（桌面版用）。', '网页版不显示。'),
-  '@deepseek-ai/dsh-client-ui-settings-plugins': g('admin', '设置 → 内置插件（就是当前这一页）。', '只有管理员能看到。'),
+  '@deepseek-ai/dsh-client-ui-plugin-manager': g('admin', '设置 → 内置插件（就是当前这一页）。', '只有管理员能看到。'),
   '@deepseek-ai/dsh-client-ui-settings-plugin-inventory': g('admin', '当前这个插件列表。', '只有管理员能看到。'),
   '@deepseek-ai/dsh-client-ui-plugin-manager': g('admin', '左侧栏「插件」页：启停、安装插件包。', '只有管理员能看到；操作会影响整个后端，谨慎使用。'),
   '@deepseek-ai/dsh-client-ui-settings-shell': g('admin', '插件页的「终端」卡片：命令超时、输出上限。', '侧栏「插件」→ 终端。'),

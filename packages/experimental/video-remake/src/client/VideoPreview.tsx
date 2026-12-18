@@ -1,6 +1,6 @@
 /** A paused video frame with a direct play target and an inline retry state. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconPlayOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconPlayOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './video-preview.module.css'
 
 /** Load a preview near the viewport and reveal native controls when playback starts.

@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import {
   Button, IconDownloadOutlineRegular, IconEyeOffOutlineRegular, IconEyeOutlineRegular,
   IconLayersOutlineRegular, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Image2GenerateImage, Image2LayerSplit } from '@deepseek-ai/dsh-image2-mode/types'
 import { downloadPng, savePngBlob } from './download-image.ts'
 import type { GenerateImageFace } from './slots.ts'

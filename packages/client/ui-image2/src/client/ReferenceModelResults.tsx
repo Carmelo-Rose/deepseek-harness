@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Image2ReferenceModelResult } from '@deepseek-ai/dsh-image2-mode/types'
 import { Image2Lightbox } from './Image2Lightbox.tsx'
 import type { GenerateImageFace } from './slots.ts'

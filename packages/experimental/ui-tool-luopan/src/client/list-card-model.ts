@@ -9,7 +9,7 @@
 
 import type { AttachmentId, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import { toolCallResultText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { toolCallResultText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Adjacent-round movement labels the Host list persists. */
 export const RANK_CHANGES = ['up', 'down', 'new', 'unchanged'] as const

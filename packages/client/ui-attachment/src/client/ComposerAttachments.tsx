@@ -6,14 +6,14 @@ import type {
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import {
   FileTypeIcon, IconCloseFillRegular, IconPlusOutlineMedium, IconRefreshOutlineRegular, IconWarningOutlineRegular, ImageLightbox, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AttachmentRail } from '../AttachmentRail.tsx'
 import type { AttachmentRailItem } from '../AttachmentRail.tsx'
 import { DropOverlay } from '../DropOverlay.tsx'
 import { FileCard, type FileCardLabels, type FileCardState } from '../FileCard.tsx'
 import { attachmentRailLabels, dropOverlayLabels, fileCardLabels, lightboxLabels } from './labels.ts'
 import { installDocumentDropEvents } from './drop-events.ts'
-import type { FactoryComponentPropsOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import type { FactoryComponentPropsOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './ComposerAttachments.module.css'
 
 /** Rail item retaining its browser-owned attachment for callbacks. */
@@ -34,7 +34,7 @@ export interface ComposerAttachmentsInjected {
 /** The owner share and locale seat the attachment rail reads from its slot props. */
 type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
   | 'attachments' | 'canAcceptDrop' | 'canSubmit' | 'onAddFiles' | 'onRemoveAttachment' | 'uploads' | 'onRetryFile'
-  | 'uploadFailureText' | 'dropLimits' | 't' | 'renderSlot' | 'renderSlotChain' | 'renderFactorySlot' | 'sessionId'>
+  | 'uploadFailureText' | 'dropLimits' | 't' | 'renderSlot' | 'renderSlotChain' | 'renderFactorySlot' | 'sessionId' | 'useDocumentPortal'>
 
 /**
  * Install document intake and render the elected draft-attachment presentation.
@@ -43,9 +43,10 @@ type ComposerAttachmentsInput = Pick<ComposerAttachmentsProps,
  */
 export function ComposerAttachments({
   attachments, canAcceptDrop, canSubmit, onAddFiles, onRemoveAttachment, uploads, onRetryFile, uploadFailureText,
-  dropLimits, t, readFileDrag,
+  dropLimits, t, readFileDrag, useDocumentPortal,
   usePresentation, useAttachmentTool, renderSlot, renderSlotChain, renderFactorySlot, sessionId,
 }: ComposerAttachmentsInput & InjectFace<ComposerAttachmentsInjected>) {
+  const Portal = useDocumentPortal()
   const kind = usePresentation(p => p.kind)
   const composerTool = useAttachmentTool(value => value)
   const [dragActive, setDragActive] = useState(false)
@@ -59,7 +60,7 @@ export function ComposerAttachments({
   }
   if (kind === 'structured') return renderSlot('conversation.input.attachments.structured', owner)
   return <>
-    {dragActive && <DropOverlay disabled={!canAcceptDrop} labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)} />}
+    {dragActive && <DropOverlay Portal={Portal} disabled={!canAcceptDrop} labels={dropOverlayLabels(t, canAcceptDrop, dropLimits)} />}
     {kind === 'leading'
       ? <LeadingAttachments
         attachments={attachments} canAcceptDrop={canAcceptDrop} onAddFiles={onAddFiles}

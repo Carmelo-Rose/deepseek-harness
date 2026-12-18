@@ -20,9 +20,9 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCloseOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCloseOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { Image2PanelBox } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_ASPECT_RATIOS } from './constants.ts'
 import type { GeneratedImage } from './meta.ts'

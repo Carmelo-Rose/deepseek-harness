@@ -20,6 +20,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
+import { PICKS_RECORD, readPicksRecord } from './records.ts'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { z as zod } from 'zod'
 import { existingSession, beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
@@ -100,13 +102,13 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, r
   let registrationError: unknown
   const registration = ctx.sessionProjections.register({
     key: 'luopanPicks',
-    stateVersion: 2,
+    stateVersion: 3,
     stateSchema: picksStateSchema,
     init: () => ({ picks: [] }),
     apply: (state, event) => {
-      if (event.type !== 'luopan/picks-published') return state
-      if (state.picks.some(ref => ref.batchId === event.data.batchId)) return state
-      return { picks: [...state.picks, { ...event.data, publishedAt: new Date(event.time).toISOString() }] }
+      const picks = readPicksRecord(event)
+      if (picks === undefined || state.picks.some(ref => ref.batchId === picks.batchId)) return state
+      return { picks: [...state.picks, { ...picks, publishedAt: new Date(event.time).toISOString() }] }
     },
   })
   ctx.effect(() => {
@@ -239,7 +241,7 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, r
       counts,
       revision: picks.filter(ref => ref.category === batch.category).length + 1,
     }
-    session.append('luopan/picks-published', payload)
+    appendPluginRecord(session, PICKS_RECORD, payload)
     await ctx.sessions.flush(session)
     return { reportId: pickId, sessionId, url: picksDeepLink(sessionId, pickId), duplicate: false }
   }

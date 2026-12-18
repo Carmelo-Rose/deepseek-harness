@@ -1,7 +1,7 @@
 /** Incremental chat projection of the durable generate_video call and result. */
 import type { ConversationNodeDefinition, ToolCallBlock } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/types'
 import type { HatRemakeCheckpoint, VideoJobData, VideoJobDataV2, VideoJobId } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'

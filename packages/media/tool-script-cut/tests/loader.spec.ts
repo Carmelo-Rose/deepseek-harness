@@ -6,8 +6,12 @@ import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import Tools from '@deepseek-ai/dsh-tools'
+import Tools, { projectToolSchema } from '@deepseek-ai/dsh-tools'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import Skills from '@deepseek-ai/dsh-skill'
 import Subprocess from '@deepseek-ai/dsh-subprocess-local'
 import Jobs from '@deepseek-ai/dsh-jobs-local'
@@ -24,8 +28,11 @@ afterEach(async () => {
 })
 it('registers the tool only while the script-cut service is available', async () => {
   ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(Tools)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(Tool)
   expect(ctx.tools.get('script_cut')).toBeUndefined()
 
@@ -45,6 +52,9 @@ it('boots the real calculators, skill provider and tool through a Loader composi
   ctx.loader.builtins.include = Include
   // The resolver keeps the fixture in the same source plane as the test's real implementations.
   const modules = new Map<string, unknown>([
+    ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
+    ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
+    ['@deepseek-ai/dsh-tool-registry-native', NativeToolRegistry],
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt], ['@deepseek-ai/dsh-tools', Tools],
     ['@deepseek-ai/dsh-skill', Skills], ['@deepseek-ai/dsh-subprocess-local', Subprocess],
     ['@deepseek-ai/dsh-jobs-local', Jobs], ['@deepseek-ai/dsh-script-cut', ScriptCut],
@@ -65,7 +75,7 @@ it('boots the real calculators, skill provider and tool through a Loader composi
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
   await ctx.loader.await()
   expect((await ctx.skills.get('script-cut'))?.content).toContain('beatsJson')
-  expect(ctx.tools.schemas().find(tool => tool.name === 'script_cut')?.description).toContain('不运行权限修复')
+  expect(ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(tool => tool.name === 'script_cut')?.description).toContain('不运行权限修复')
   const result = await executeToolFixture(ctx, { name: 'script_cut', arguments: { action: 'publish' },
     callId: ToolCallId('script-cut-no-owner'), signal: new AbortController().signal })
   expect(result.isError).toBe(true)

@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Button, IconFolderOpenOutlineRegular, IconPaperclipOutlineRegular, IconWarningOutlineRegular, Modal, ModeChip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
   ComposerSubmitInterceptor, DraftAttachmentId,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { complianceDraft, routeComplianceDraft } from './prompt.ts'
 import { isComplianceFolderMaterial, suggestedComplianceGroups, type ComplianceMaterial, type ComplianceSelection } from './grouping.ts'
 import { MaterialOrganizer } from './MaterialOrganizer.tsx'

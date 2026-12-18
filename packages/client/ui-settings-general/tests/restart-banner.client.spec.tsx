@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { type ComponentProps, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { RESTART_RECOVERED_MS, RESTART_SLOW_AFTER_MS, RestartBanner } from '../src/client/RestartBanner.tsx'
 import { zh } from '../src/client/locales.ts'
 

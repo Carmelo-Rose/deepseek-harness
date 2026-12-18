@@ -1,3 +1,4 @@
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -5,8 +6,6 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import * as ToolPlugin from '@deepseek-ai/dsh-experimental-tool-luopan'
 import { PRODUCT_CLIMBER, RUN_LATEST, RUN_SNAPSHOT_ONLY, seedCompassDatabase } from './fixture.ts'
@@ -30,8 +29,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountAgentLoopTestDependencies(ctx)
   fiber = await ctx.plugin(ToolPlugin, { dbPath, allowedScopePrefixes: ['video', 'card_order', 'zzz'] })
 })
 
@@ -57,7 +55,7 @@ function text(result: ToolExecutionResult): string {
 
 describe('registration', () => {
   it('registers the four board tools', () => {
-    expect(ctx.tools.schemas().map(schema => schema.name)).toEqual(
+    expect(ctx.tools.getAll().map(schema => schema.name)).toEqual(
       expect.arrayContaining(['luopan_runs', 'luopan_events', 'luopan_board', 'luopan_product']),
     )
   })
@@ -70,7 +68,7 @@ describe('registration', () => {
 
   it('unregisters them when the owning fiber is disposed', async () => {
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('luopan_events')
+    expect(ctx.tools.getAll().map(schema => schema.name)).not.toContain('luopan_events')
     fiber = await ctx.plugin(ToolPlugin, { dbPath })
   })
 

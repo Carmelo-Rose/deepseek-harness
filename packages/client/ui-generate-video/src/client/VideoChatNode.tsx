@@ -1,5 +1,5 @@
 /** Primary video card renderer outside the chat's folded tool process. */
-import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { GenerateVideoRow } from './GenerateVideoRow.tsx'
 import type { createVideoStore } from './settings.ts'
 import type {} from './video-definition.ts'

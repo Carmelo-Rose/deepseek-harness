@@ -1,6 +1,6 @@
 /** Delivered pause-trim cut: one playable result, with the rest behind Details. */
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ScriptCutKey } from './locales.ts'
 import type { View } from './wire.ts'
 import css from './TrimResult.module.css'

@@ -3,26 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/forge-github/README.md
 /:
-  en: aa10564436254cf3
-  zh: 879324735db16250
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-serve-the-experimental-forge-registry-for-github-hosts-through-the-github-cli-on-the-host-kind-package-reference:
+  en: 4a2864e14d42e11c
+  zh: 3a70b1aec827ac26
 /deepseek-ai-dsh-experimental-forge-github:
   en: 1c2533aa62dd459c
   zh: 3d26837df2bbf525
 /deepseek-ai-dsh-experimental-forge-github/summary:
-  en: c64194798b228b23
-  zh: 5b1a145621f0c90a
+  en: b57b4a4e780ea0a3
+  zh: 6c3746c3fbdf2aee
 /deepseek-ai-dsh-experimental-forge-github/table-of-contents:
-  en: d152484eb41ac6b4
-  zh: 2f8a621b991260a1
+  en: eb6ed279e78f8b65
+  zh: 4ab41204dd0847ca
 /deepseek-ai-dsh-experimental-forge-github/use-this-package:
-  en: d19ccf4e026491ad
-  zh: b70fa4b2affa8340
+  en: e219f7b9a9696c98
+  zh: c7f1cb6f9991f7fb
 /deepseek-ai-dsh-experimental-forge-github/understand-the-implementation:
-  en: 9553d90096e65eff
-  zh: 635a3411c320749a
+  en: 97313e86d66d1963
+  zh: 91a3a7d1e8d26d0c
 /deepseek-ai-dsh-experimental-forge-github/further-exploration:
-  en: d377d5fd9d9f190e
-  zh: 920bcbfdb8c993f2
+  en: 6b636cffc9ec5c2d
+  zh: 9a1835bb78bf33f9
 /deepseek-ai-dsh-experimental-forge-github/model-experience:
   en: 86d0ff768e7d9f5c
   zh: b11b849ac4559df3
@@ -30,8 +33,8 @@
   en: 26b946af4b742e17
   zh: 00b34f0721ac72f6
 /deepseek-ai-dsh-experimental-forge-github/known-limitations-and-deferred-work:
-  en: 39310eb6ef6b8035
-  zh: 9b57c9f504e71f96
+  en: 6e960257dcb3adec
+  zh: 38e59f25faecfee5
 /deepseek-ai-dsh-experimental-forge-github/known-limitations-and-deferred-work/dev-note:
-  en: e67f633dc6fe7773
-  zh: 3bb0c20c93f16f98
+  en: 34651d247c0d1bba
+  zh: b8b78bf26d28e4d6

@@ -1,8 +1,8 @@
 /** Saved inspection results with inline evidence and targeted recovery. */
 import { createContext, useCallback, useContext, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Button, IconChevronDownOutlineRegular, IconLoadingOutlineRegular, ImageLightbox, Menu, MenuSurface, Modal, SegmentedControl, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconChevronDownOutlineRegular, IconLoadingOutlineRegular, ImageLightbox, Menu, MenuSurface, Modal, SegmentedControl, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
 import type { SidebarRightResourceParamsMap } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'

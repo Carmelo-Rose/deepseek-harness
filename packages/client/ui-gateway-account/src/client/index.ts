@@ -9,7 +9,7 @@ import { en, zh, ja, es, fr, de, ru, pt, type GatewayAccountKey } from './locale
 export type { AccountActionProps, GatewayAccount } from './AccountAction.tsx'
 export type { GatewayAccountKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { gatewayAccount: GatewayAccountKey }
 }
 

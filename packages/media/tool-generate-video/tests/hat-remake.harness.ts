@@ -11,6 +11,8 @@ import AttachmentLocal from '@deepseek-ai/dsh-attachment-local'
 import FileSystemLocal from '@deepseek-ai/dsh-fs-local'
 import ImageGeneration from '@deepseek-ai/dsh-image-generation'
 import SubprocessLocal from '@deepseek-ai/dsh-subprocess-local'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as VideoAnalysis from '@deepseek-ai/dsh-tool-video-to-prompt'
@@ -54,6 +56,8 @@ export async function bootHatRemakeComposition(input: {
     { name: '@deepseek-ai/dsh-attachment-local', config: { dshHome: input.dshHome } },
     { name: '@deepseek-ai/dsh-fs-local', config: { cwd: input.cwd } },
     { name: '@deepseek-ai/dsh-subprocess-local' },
+    { name: 'memory-session-data' },
+    { name: '@deepseek-ai/dsh-session-projection' },
     { name: '@deepseek-ai/dsh-system-prompt' },
     { name: '@deepseek-ai/dsh-tools' },
     { name: '@deepseek-ai/dsh-image-generation', config: { ...input.providers.image } },
@@ -84,6 +88,8 @@ export async function bootHatRemakeComposition(input: {
       ['@deepseek-ai/dsh-attachment-local', AttachmentLocal],
       ['@deepseek-ai/dsh-fs-local', FileSystemLocal],
       ['@deepseek-ai/dsh-subprocess-local', SubprocessLocal],
+      ['memory-session-data', MemorySessionDataService],
+      ['@deepseek-ai/dsh-session-projection', SessionProjections],
       ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
       ['@deepseek-ai/dsh-tools', ToolRuntime],
       ['@deepseek-ai/dsh-image-generation', ImageGeneration],

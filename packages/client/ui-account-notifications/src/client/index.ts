@@ -4,11 +4,15 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { AccountUiState } from '@deepseek-ai/dsh-client-ui-settings-account/client'
-import { Config, NOTIFICATIONS_CONFIG_GLOBAL } from '../config.ts'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { AccountNotificationsConfig } from '../types.ts'
 import { AccountNotifications, type AccountNotificationsInjected } from './AccountNotifications.tsx'
 import { createNotificationController, type AccountNotice } from './notification-controller.ts'
 import { en, zh, ja, es, fr, de, ru, pt } from './locales.ts'
 export type { AccountNotificationsInjected, AccountNotificationsProps } from './AccountNotifications.tsx'
+
+/** Initial polling delay while the Host sends none; equals the Host schema default. */
+const ABSENT_POLL_INTERVAL_MS = 600_000
 
 /** Services used for notification lifecycle and presentation. */
 export const inject = ['slots', 'locale', 'remote', 'remote.account']

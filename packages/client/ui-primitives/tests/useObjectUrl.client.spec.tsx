@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useObjectUrl } from '../src/useObjectUrl.ts'
+import { useObjectUrl } from '../src/client/useObjectUrl.ts'
 
 const createObjectURL = vi.fn<(file: File) => string>()
 const revokeObjectURL = vi.fn<(url: string) => void>()

@@ -7,8 +7,11 @@ import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId, AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import * as ToolImageToPrompt from '@deepseek-ai/dsh-tool-image-to-prompt'
 
 const testToolSignal = new AbortController().signal
@@ -35,8 +38,11 @@ function call(
 
 beforeEach(async () => {
   ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   fiber = await ctx.plugin(ToolImageToPrompt, { apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
 })
 
@@ -57,7 +63,7 @@ const requestBody = (fetchMock: ReturnType<typeof vi.fn>, call = 0): {
 
 describe('image_to_prompt schema', () => {
   it('registers imageUrl and focus as optional', () => {
-    const schema = ctx.tools.schemas().find(s => s.name === 'image_to_prompt')
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(s => s.name === 'image_to_prompt')
     expect(schema).toBeDefined()
     const parameters = schema!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(parameters.required ?? []).toEqual([])
@@ -67,9 +73,9 @@ describe('image_to_prompt schema', () => {
 
 describe('image_to_prompt is HMR-safe', () => {
   it('unregisters the tool when the owning fiber is disposed', async () => {
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('image_to_prompt')
+    expect(ctx.tools.getAll().map(s => s.name)).toContain('image_to_prompt')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('image_to_prompt')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('image_to_prompt')
     // Re-plug for the shared afterEach dispose.
     fiber = await ctx.plugin(ToolImageToPrompt, { apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
   })

@@ -2,11 +2,11 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import {
-  boot, composeEntries, createRuntimeResolution,
+  boot, composeEntries, createRuntimeResolution, getDshRuntimeVersion,
   PluginPackages, type Profile,
 } from '@deepseek-ai/dsh-app-boot'
 import { installProxyFromEnvironment, rememberLaunchFetch } from '@deepseek-ai/dsh-http-proxy'
@@ -106,6 +106,7 @@ describe('runProfile with an application-owned profile', () => {
     vi.stubEnv('DSH_HOME', home)
     vi.stubEnv('DSH_TELEMETRY_DISABLED', '1')
     const on = vi.spyOn(process, 'on').mockReturnValue(process)
+    vi.stubEnv('DSH_TELEMETRY_MODE', 'FEEDBACK_ONLY')
     const oldExitCode = process.exitCode
     const ctx = new Context()
     const plugin = vi.spyOn(ctx, 'plugin')
@@ -142,7 +143,7 @@ describe('runProfile with an application-owned profile', () => {
     try {
       const { shutdown } = await runProfile({
         environment, profile: 'desktop', resolvedProfile: runtime,
-        patchFiles: [overlay], args: ['--port', '0', '--no-open'],
+        patchFiles: [relative(process.cwd(), overlay)], args: ['--port', '0', '--no-open'],
       })
       expect(rememberLaunchFetch).toHaveBeenCalledWith(globalThis.fetch)
       expect(vi.mocked(rememberLaunchFetch).mock.invocationCallOrder[0]).toBeLessThan(
@@ -172,7 +173,10 @@ describe('runProfile with an application-owned profile', () => {
       ])
       expect(rows.find(row => row.id === 'target')?.config).toEqual({ overlay: true, priority: 'overlay' })
       expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled).toBe(true)
-      expect(ctx.profileContext).toMatchObject({ dir: home, patchPath: profilePatch, installAnchor: runtime.installAnchor })
+      expect(ctx.profileContext).toMatchObject({
+        runtimeVersion: getDshRuntimeVersion(), telemetryModeEnv: 'FEEDBACK_ONLY',
+        dir: home, patchPath: profilePatch, installAnchor: runtime.installAnchor, overlayPaths: [overlay],
+      })
       const started = Promise.withResolvers<undefined>()
       const release = Promise.withResolvers<undefined>()
       ctx.on('app-boot/before-shutdown', async () => { started.resolve(undefined); await release.promise })

@@ -3,29 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-chat/README.md
 /:
-  en: d88f75fc0178ba53
-  zh: 52bc7ae9551ab1cf
+  en: cb3f91d54eee30e5
+  zh: cb3f91d54eee30e5
+/description-browser-chat-target-that-renders-session-conversation-nodes-historical-images-actions-localization-and-scroll-state-kind-package-reference:
+  en: b517ea86c575679d
+  zh: 4b0f2707356814cf
 /deepseek-ai-dsh-client-ui-chat:
-  en: 02bd72c12ada3218
-  zh: 331b3a38b3ddfc6e
+  en: b0c5ee7b94cb5f6f
+  zh: da69d4f0e39d5563
 /deepseek-ai-dsh-client-ui-chat/summary:
   en: 4f2d50107db6c4f8
   zh: ea7ccfcce8f1849e
 /deepseek-ai-dsh-client-ui-chat/table-of-contents:
-  en: 41cd21266011d571
-  zh: 3172d1a2acbb27b7
+  en: 24c4e26b9458457e
+  zh: e3169586d4d5923a
 /deepseek-ai-dsh-client-ui-chat/reference-previews:
-  en: 087226d52da5e273
-  zh: 73c28b2f4f6fb0a5
+  en: 78498c0adcb35781
+  zh: fd4694827dd9d3c6
 /deepseek-ai-dsh-client-ui-chat/hidden-chat-rows:
-  en: 8ca277dc7fed699f
-  zh: 167478dba50f3904
+  en: 9f31cb0c3cf9ab1e
+  zh: d2379babf8db788e
 /deepseek-ai-dsh-client-ui-chat/command-and-failure-rows:
-  en: 42ce55cd3b6cbcde
-  zh: f504c0f581dd0a4c
+  en: 3c348975b4877a15
+  zh: 583154fc642a5ae4
+/deepseek-ai-dsh-client-ui-chat/inherited-history-divider:
+  en: c26cf0015dd2c10f
+  zh: 8a0d8662c89a3fa8
 /deepseek-ai-dsh-client-ui-chat/turn-token-usage:
-  en: d6929c6450435d3f
-  zh: e3d8c181922d5b86
+  en: c3cd0520dbfb3a7f
+  zh: 56a4337a7a515aaf
 /deepseek-ai-dsh-client-ui-chat/completed-turn-footer:
   en: 382821ca3ffa60dd
   zh: 9840ffa07c13082a
@@ -36,8 +42,8 @@
   en: aa0455ac836c0b6d
   zh: 867f534486f9a0de
 /deepseek-ai-dsh-client-ui-chat/scroll-ownership:
-  en: 1b12aa6c505dde3b
-  zh: 88e1654dd63816d7
+  en: cbbd1981af8f8794
+  zh: 71308bf460be13e1
 /deepseek-ai-dsh-client-ui-chat/model-experience:
   en: c17b4dd43a61c569
   zh: f7414309810c3a08
@@ -45,8 +51,8 @@
   en: 15a7151ff9268f15
   zh: 6eae68c718be579b
 /deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work:
-  en: b3b03e8e2fe371a1
-  zh: c5eb8b7205e0e880
+  en: d4a00d8a5615d95d
+  zh: d037c88edbc0ff0b
 /deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work/dev-note:
-  en: e67f633dc6fe7773
-  zh: e88aeb617ffb74ea
+  en: 34651d247c0d1bba
+  zh: 86522cb525d85ef7

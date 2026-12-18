@@ -1,7 +1,7 @@
 /** Browse source photos from the product-code picker without changing its selection. */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { IconLoadingOutlineRegular, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconLoadingOutlineRegular, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './ProductPipelinePanel.module.css'
 
 type WatchOriginal = (element: Element, notify: (near: boolean) => void) => () => void

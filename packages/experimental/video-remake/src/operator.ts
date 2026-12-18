@@ -2,7 +2,8 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
-import { appendPluginRecord, pluginRecordOf, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { appendPluginRecord, pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { z } from 'zod'
@@ -51,7 +52,7 @@ export async function registerOperatorCallback(ctx: Context, expected: Buffer): 
     const lifetime = new AbortController()
     let queue = Promise.resolve()
     const unregister = ctx.webServer.register({
-      kind: 'exact', path: '/api/internal/video-remake/operator-events',
+      kind: 'exact', path: '/api/internal/video-remake/operator-events', auth: 'anonymous',
       handler: async (req, res) => {
         const reply = (status: number, body: { error: string } | { ok: true; sessionId?: SessionId }): void => {
           res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })

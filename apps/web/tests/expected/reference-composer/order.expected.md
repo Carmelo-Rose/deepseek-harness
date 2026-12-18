@@ -1,6 +1,6 @@
 - banner:
   - navigation "Session hierarchy": Reference order target
-  - button "Copy session ID"
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:
@@ -12,10 +12,8 @@
 - status: Completed
 - button "Completed in {{duration}}"
 - textbox "Message or run a task, / commands, @ files or sessions"
-- button "Add"
-- button "Turn on generate-image mode": Generate image
-- button "Open reverse prompt": Reverse prompt
-- button "Open reverse video": Reverse video
-- button "More"
+- button "Add files or run commands"
+- 'button "Access mode, current: Workspace Write"': Workspace Write
+- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]

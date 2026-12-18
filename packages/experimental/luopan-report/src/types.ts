@@ -120,3 +120,12 @@ export interface LuopanPicksPublished {
 export interface LuopanPicksState {
   picks: Array<LuopanPicksPublished & { publishedAt: string }>
 }
+
+declare module '@deepseek-ai/dsh-session/types' {
+  interface PluginRecordMap {
+    /** Published Luopan report card. */
+    'plugin:luopan-report/report-published': LuopanReportPublished
+    /** Published Luopan picks card. */
+    'plugin:luopan-report/picks-published': LuopanPicksPublished
+  }
+}

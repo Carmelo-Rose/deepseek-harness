@@ -2,6 +2,7 @@
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { LuopanPicksPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
+import { readPicksRecord } from '@deepseek-ai/dsh-experimental-luopan-report/records'
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
   interface ChatNodeDataMap {
@@ -13,11 +14,14 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 /** A recommendation card is visible without a model turn or assistant message. */
 export const picksDefinition: ConversationNodeDefinition<LuopanPicksPublished> = {
   kind: 'luopan-picks', target: 'chat',
-  match: event => event.type === 'luopan/picks-published' && event.data.source === 'grok'
-    ? { id: event.data.pickId, role: 'start' } : null,
+  match: (event) => {
+    const picks = readPicksRecord(event)
+    return picks?.source === 'grok' ? { id: picks.pickId, role: 'start' } : null
+  },
   start: (_context, match) => {
-    if (match.event.type !== 'luopan/picks-published') throw new Error('luopan-picks: unexpected event')
-    return match.event.data
+    const picks = readPicksRecord(match.event)
+    if (picks === undefined) throw new Error('luopan-picks: unexpected event')
+    return picks
   },
   update: context => context.state,
   buildViewNode: (context): ChatConversationViewNode | null => {

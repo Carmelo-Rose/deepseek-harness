@@ -1,7 +1,7 @@
 /** Visual starting points that populate an editable video description. */
 import { useState } from 'react'
-import { Button, IconPlayOutlineRegular, IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconPlayOutlineRegular, IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { PROMPT_TEMPLATE_IDS, type createVideoStore } from './settings.ts'
 import css from './VideoDock.module.css'
 

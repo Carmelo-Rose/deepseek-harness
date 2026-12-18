@@ -67,8 +67,8 @@
     "@deepseek-ai/dsh-experimental-tool-luopan": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-brand": "workspace:*",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "@tanstack/react-virtual": "^3.14.9",
     "zod": "^4.4.3"
   },

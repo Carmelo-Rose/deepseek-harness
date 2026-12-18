@@ -1,6 +1,6 @@
 /** Summary counts and status filters replacing the chat composer in daily operator Sessions. */
-import { Button, Pill } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Pill } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { OperatorCounts, OperatorFilter } from './operator-workspace.ts'
 import css from './operator-bar.module.css'

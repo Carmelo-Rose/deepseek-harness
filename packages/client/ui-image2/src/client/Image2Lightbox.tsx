@@ -3,8 +3,8 @@
  * reference-model result list: the same labels, with prev and next offered only
  * where a neighbour exists in the caller's list.
  */
-import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 type Image2LightboxProps = {
   /** Loaded frame, or nothing to show while the row has no image yet. */

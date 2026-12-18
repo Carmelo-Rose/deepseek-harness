@@ -1,6 +1,6 @@
 /** Small report and API fixtures shared by the UI behavior suites. */
 import { vi } from 'vitest'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceAssetId, ComplianceCapabilities, ComplianceProductId, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ComplianceApi } from '../src/client/api.ts'

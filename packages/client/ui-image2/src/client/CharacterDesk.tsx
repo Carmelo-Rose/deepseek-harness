@@ -1,10 +1,10 @@
 /** In-workbench character desk. Catalogs and generation stay on the image2 host. */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   IMAGE2_ASPECT_RATIOS, IMAGE2_CHARACTER_VARIANT_COUNTS,
 } from '@deepseek-ai/dsh-image2-mode/types'

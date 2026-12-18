@@ -1,6 +1,6 @@
 /** One submission record; saved report cards own the inspection results. */
 import type { ToolCallPhaseProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 type Props = ToolCallPhaseProps & PropsLocale<'productCompliance'>
 

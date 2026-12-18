@@ -42,5 +42,5 @@ export function displayImageTarget(
   // The short-edge target leaves a panorama's total pixels unbounded, so the
   // ceiling is applied with the same aspect-preserving geometry model routes use.
   const bounded = requestImageDimensions(width, height, policy.maxPixels)
-  return { width: bounded.width, height: bounded.height, maxBytes: policy.maxBytes }
+  return { width: bounded.width, height: bounded.height, maxImageBytes: policy.maxBytes, imageTargetBytes: policy.maxBytes }
 }

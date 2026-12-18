@@ -1,4 +1,4 @@
-import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { createImage2Store } from './stores.ts'
 import css from './Image2UsePrompt.module.css'
 

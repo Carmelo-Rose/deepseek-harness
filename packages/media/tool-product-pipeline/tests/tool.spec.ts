@@ -74,7 +74,7 @@ function publishedFolder(relativePath: string): string {
 
 describe('product_set schema', () => {
   it('registers the product_set tool', () => {
-    const schema = ctx.tools.schemas().find(s => s.name === 'product_set')
+    const schema = ctx.tools.getAll().find(s => s.name === 'product_set')
     expect(schema).toBeDefined()
     expect(schema?.description).toContain('请制作商品套图')
     expect(schema?.description).toContain('notified in-session')
@@ -93,9 +93,9 @@ describe('product_set schema', () => {
 
 describe('product_set is HMR-safe', () => {
   it('unregisters the tool when the owning fiber is disposed', async () => {
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('product_set')
+    expect(ctx.tools.getAll().map(s => s.name)).toContain('product_set')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('product_set')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('product_set')
     fiber = await ctx.plugin(ToolPlugin)
   })
 })
@@ -353,7 +353,7 @@ describe('product_set on upload Hosts', () => {
       await uploadCtx.plugin(ToolPlugin)
       const uploadOwner = (await uploadCtx.agents.create({ sessionId: SessionId('upload-owner'), agentOptions: { provider: 'product-test', model: 'idle' } })).agent
 
-      const schema = uploadCtx.tools.schemas().find(s => s.name === 'product_set')
+      const schema = uploadCtx.tools.getAll().find(s => s.name === 'product_set')
       expect(schema?.description).toContain('成品下载')
       expect(schema?.description).not.toContain('成品目录')
 

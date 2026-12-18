@@ -18,7 +18,7 @@
 import { realpathSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { relative } from 'node:path'
-import { HarnessError } from '@deepseek-ai/dsh-llm'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SandboxExecutionPolicy } from './index.ts'
 import { canonicalPath } from './canonical.ts'
 import { isPathInsideProgram } from './program-roots.ts'

@@ -13,7 +13,7 @@ import {
 import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotSelectorHook,
 } from '@deepseek-ai/dsh-client-store'
-import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StandardPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {

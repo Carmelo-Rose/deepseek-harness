@@ -1,4 +1,5 @@
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -7,7 +8,7 @@ import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests
 import { plainConfig } from '../../../settings/settings/src/schema.ts'
 import {
   DEFAULT_BUSY_ENTER_BEHAVIOR,
-} from '@deepseek-ai/dsh-client-ui-conversation'
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 
 
 describe('ui-conversation host', () => {
@@ -15,12 +16,16 @@ describe('ui-conversation host', () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     const configuration = await liveConfig(ctx, HostPlugin)
     const { fiber } = configuration
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: DEFAULT_BUSY_ENTER_BEHAVIOR, pinnedToolIds: [] })
-    await configuration.update({ busyEnter: 'steer', pinnedToolIds: [] })
-    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: 'steer', pinnedToolIds: [] })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
+      busyEnter: DEFAULT_BUSY_ENTER_BEHAVIOR, pinnedToolIds: [], maxConcurrentFileUploads: 2,
+      maxConcurrentImageReads: 4, originalImageBudgetBytes: 64 * 1024 * 1024,
+    })
+    await configuration.update({ busyEnter: 'steer', pinnedToolIds: [], maxConcurrentFileUploads: 2, maxConcurrentImageReads: 4, originalImageBudgetBytes: 64 * 1024 * 1024 })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({ busyEnter: 'steer', pinnedToolIds: [], maxConcurrentFileUploads: 2, maxConcurrentImageReads: 4, originalImageBudgetBytes: 64 * 1024 * 1024 })
     await expect(configuration.update({ busyEnter: 'invalid' })).rejects.toThrow()
     await configuration.update({ pinnedToolIds: ['image2', 'future-tool'] })
     expect(plainConfig(fiber.config)).toMatchObject({ pinnedToolIds: ['image2', 'future-tool'] })
@@ -34,6 +39,7 @@ describe('ui-conversation host', () => {
 it('keeps its own instance off the generated Settings pages', () => omitsGeneratedPage(async (ctx) => {
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   return ctx.plugin(HostPlugin)
 }))

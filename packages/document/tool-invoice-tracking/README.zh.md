@@ -49,7 +49,7 @@ Web 的 standard 和 PTC 预设包含此插件。请在单独的可写本机工�
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [Office 工具](../tool-office/README.zh.md)介绍如何渲染 PDF 供模型查看。
+- [文档工具](../tool-document/README.zh.md)介绍如何渲染 PDF 供模型查看。
 - [Web 应用](../../bundle/web-app/README.zh.md)介绍可用的预设。
 
 <a id="model-experience"></a>

@@ -8,6 +8,9 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as toolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
@@ -26,14 +29,17 @@ describe('dsh-tool-video-to-prompt real-load-path guard', () => {
 
   it('boots over ctx.tools through the unwrapped module without an inject error', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
 
     const loader = Object.create(Loader.prototype) as Loader
     const unwrapped = loader.unwrapExports(toolVideoToPrompt) as Parameters<Context['plugin']>[0]
     // Mounting the collapsed shape would throw for missing injection here.
     const fiber = await ctx.plugin(unwrapped, {})
-    expect(ctx.tools.schemas().map(s => s.name)).toEqual(expect.arrayContaining(['video_to_prompt']))
+    expect(ctx.tools.getAll().map(s => s.name)).toEqual(expect.arrayContaining(['video_to_prompt']))
     await fiber.dispose()
   })
 })

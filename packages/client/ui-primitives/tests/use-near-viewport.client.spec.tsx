@@ -2,7 +2,7 @@
 /** The viewport-deferral primitive as observable tile behavior. */
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useNearViewport } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useNearViewport } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** An `IntersectionObserver` whose deliveries the test drives by hand. */
 class IntersectionObserverStub implements IntersectionObserver {

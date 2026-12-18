@@ -1,9 +1,9 @@
 /** Browser conversation preferences. */
 import type {} from '@deepseek-ai/dsh-settings'
 
-import type { Volatile, Context } from '@deepseek-ai/cordis'
-import type { BusyEnterBehavior } from './submission-settings.ts'
+import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
+import type { ConversationConfig } from './types.ts'
 import { BUSY_ENTER_FIELD } from './submission-settings.ts'
 
 import { ConversationSettingsFields } from './submission-settings.ts'
@@ -13,18 +13,15 @@ export {
   DEFAULT_BUSY_ENTER_BEHAVIOR, type BusyEnterBehavior, type ConversationSettings,
 } from './submission-settings.ts'
 
-/** Runtime preferences projected to the browser. */
-export interface Config {
-  /** Composer shortcut ids shown before More, overridden by the user's selection. */
-  pinnedToolIds: Volatile<string[]>
-  /** Enter key behavior while a turn is running. */
-  busyEnter: Volatile<BusyEnterBehavior>
-}
-
 /** Live preferences projected to the browser. */
+export type Config = ConversationConfig
+
 export const Config = z.object({
   pinnedToolIds: ConversationSettingsFields.pinnedToolIds.volatile(),
   [BUSY_ENTER_FIELD]: ConversationSettingsFields[BUSY_ENTER_FIELD].volatile(),
+  maxConcurrentFileUploads: z.natural().min(1).default(2).volatile(),
+  maxConcurrentImageReads: z.natural().min(1).default(4).volatile(),
+  originalImageBudgetBytes: z.natural().min(1).default(64 * 1024 * 1024).volatile(),
 })
 
 /** Register browser conversation preferences.

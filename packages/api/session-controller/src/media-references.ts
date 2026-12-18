@@ -12,7 +12,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { FsError, type FileSystem } from '@deepseek-ai/dsh-fs'
-import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionInspection } from '@deepseek-ai/dsh-session-persistence'
 import mime from 'mime-types'
 import { ApiSessionNotFound } from './agent.ts'
@@ -167,7 +168,7 @@ async function serveSessionAttachment(
   }
   let inspection: SessionInspection
   try {
-    inspection = await inspect(SessionId(rawSessionId), request.signal)
+    inspection = await inspect(brandString<SessionId>(rawSessionId), request.signal)
   } catch (error) {
     if (!(error instanceof ApiSessionNotFound)) throw error
     return fail(404, 'session not found')

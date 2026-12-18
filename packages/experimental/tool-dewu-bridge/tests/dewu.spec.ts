@@ -1,3 +1,4 @@
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 /**
  * Behavior tests for `dewu_image_search` against a stub bridge.py: python is
  * resolved to node and the fixture (JavaScript in a .py name) reproduces the
@@ -16,8 +17,6 @@ import { Context } from '@deepseek-ai/cordis'
 import { AttachmentError, AttachmentStore, AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import * as ToolPlugin from '@deepseek-ai/dsh-experimental-tool-dewu-bridge'
@@ -154,8 +153,7 @@ beforeEach(async () => {
   copyFileSync(fakeBridgeFixture, join(bridgeRoot, 'bridge.py'))
   setScenario({ mode: 'success' })
   ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(LocalSubprocessRuntime)
 })
 
@@ -228,9 +226,9 @@ describe('dewu_image_search against a stub bridge', () => {
 
   it('emits image blocks under auto when the calling route accepts images', async () => {
     await ctx.plugin(StubAttachmentStore)
-    ctx.provide('llm', {
-      resolveModelInfo: () => Promise.resolve({ inputModalities: ['text', 'image'] }),
-    } as never)
+    vi.spyOn(ctx.llm, 'resolveModelInfo').mockImplementation(
+      () => Promise.resolve({ inputModalities: ['text', 'image'] } as never),
+    )
     await mountPlugin({ attachImages: 'auto' })
     const result = await execute({}, {
       agent: fakeAgent({ provider: 'deepseek', model: 'vision' }),
@@ -241,11 +239,9 @@ describe('dewu_image_search against a stub bridge', () => {
 
   it('prefers the session request-header route when resolving image capability', async () => {
     await ctx.plugin(StubAttachmentStore)
-    ctx.provide('llm', {
-      resolveModelInfo: (provider: string) => Promise.resolve({
-        inputModalities: provider === 'pinned' ? ['image'] : ['text'],
-      }),
-    } as never)
+    vi.spyOn(ctx.llm, 'resolveModelInfo').mockImplementation(
+      (provider: string) => Promise.resolve({ inputModalities: provider === 'pinned' ? ['image'] : ['text'] } as never),
+    )
     await mountPlugin({ attachImages: 'auto' })
     const result = await execute({}, {
       agent: fakeAgent({
@@ -260,9 +256,7 @@ describe('dewu_image_search against a stub bridge', () => {
 
   it('treats a route with no image modality as text-only under auto', async () => {
     await ctx.plugin(StubAttachmentStore)
-    ctx.provide('llm', {
-      resolveModelInfo: () => Promise.resolve({}),
-    } as never)
+    vi.spyOn(ctx.llm, 'resolveModelInfo').mockImplementation(() => Promise.resolve({} as never))
     await mountPlugin({ attachImages: 'auto' })
     const result = await execute({}, {
       agent: fakeAgent({ provider: 'deepseek', model: 'chat' }),

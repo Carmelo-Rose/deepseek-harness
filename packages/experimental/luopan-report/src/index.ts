@@ -54,6 +54,7 @@ import { z as zod } from 'zod'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-session'
+import { appendPluginRecord } from '@deepseek-ai/dsh-session-store'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import {
@@ -63,6 +64,7 @@ import {
 } from '@deepseek-ai/dsh-experimental-tool-luopan/db'
 import type {} from '@deepseek-ai/dsh-experimental-tool-luopan/report-access'
 import type { LuopanReportPublished } from './types.ts'
+import { readReportRecord, REPORT_RECORD } from './records.ts'
 import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } from './report-data.ts'
 import { luopanReportsOf, setLuopanReportProjection } from './report-projection.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
@@ -252,7 +254,7 @@ async function deliver(
     ...reportSummaryFields(batch),
     scopePrefixes: delivery.scopePrefixes,
   }
-  session.append('luopan/report-published', payload)
+  appendPluginRecord(session, REPORT_RECORD, payload)
   // The reply only reports success once the card is durable; the collector
   // otherwise keeps the batch pending and republishes it unchanged.
   await ctx.sessions.flush(session)
@@ -299,17 +301,17 @@ export function apply(ctx: Context, config: Config): void {
   // Per-Session batch → reportId index; host-only, never sent to clients.
   const reportProjection = ctx.sessionProjections.register({
     key: 'luopanReports',
-    stateVersion: 2,
+    stateVersion: 3,
     stateSchema: luopanReportStateSchema,
     init: () => ({ reports: [] }),
     apply: (state, event) => {
-      if (event.type !== 'luopan/report-published') return state
-      if (state.reports.some(ref => ref.batchId === event.data.batchId)) return state
+      const report = readReportRecord(event)
+      if (report === undefined || state.reports.some(ref => ref.batchId === report.batchId)) return state
       return {
         reports: [...state.reports, {
-          batchId: event.data.batchId,
-          reportId: event.data.reportId,
-          scopePrefixes: event.data.scopePrefixes,
+          batchId: report.batchId,
+          reportId: report.reportId,
+          scopePrefixes: report.scopePrefixes,
         }],
       }
     },
@@ -339,6 +341,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: DELIVERIES_PATH,
+    auth: 'anonymous',
     handler: async (req, res) => {
       if (req.method !== 'POST') {
         res.writeHead(405, { allow: 'POST' })

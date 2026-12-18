@@ -7,8 +7,8 @@
  */
 
 import { useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ProductPipelineUploadCapability } from '@deepseek-ai/dsh-product-pipeline/types'
 import { folderCode, pickOriginals } from './upload.ts'
 import css from './ProductUploadForm.module.css'

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ComplianceFinding, ComplianceProduct } from '@deepseek-ai/dsh-product-compliance/types'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ReportBody } from '../src/client/ReportPanel.tsx'
 import { checklist, coverageEntries, hasUncheckedMaterial } from '../src/client/report-view.ts'
 import { REPORT, SESSION, makeApi, report, t } from './fixtures.client.ts'

@@ -8,9 +8,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   IconCheckOutlineRegular, IconLoadingOutlineRegular, IconWarningOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './RestartBanner.module.css'
 
 /** How long a restart may run before the banner stops promising a short wait. */

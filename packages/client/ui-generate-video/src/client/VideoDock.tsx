@@ -1,6 +1,6 @@
 /** Model-aware reference materials inside the composer menu. */
-import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Checkbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { VideoInputMode, VideoModelDescriptor } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { audioReferences, type createVideoStore } from './settings.ts'
 import css from './VideoDock.module.css'

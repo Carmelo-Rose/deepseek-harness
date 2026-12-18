@@ -2,8 +2,11 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import * as ToolVideoToPrompt from '@deepseek-ai/dsh-tool-video-to-prompt'
 import {
   MAX_CELL_CHARS, MAX_SECTION_CHARS, MAX_SHOTS, MAX_STORYBOARD_CHARS, UPLOAD_URL_GRACE_SECONDS,
@@ -78,8 +81,11 @@ function provideFs(bytes: Uint8Array, over: { readBytes?: () => Promise<Uint8Arr
 
 beforeEach(async () => {
   ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   fiber = await ctx.plugin(ToolVideoToPrompt, { apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
   process.env[API_KEY_ENV] = 'sk-test'
 })
@@ -103,7 +109,7 @@ const requestBody = (fetchMock: ReturnType<typeof vi.fn>): {
 
 describe('video_to_prompt schema', () => {
   it('registers videoUrl, videoPath and focus as optional', () => {
-    const schema = ctx.tools.schemas().find(s => s.name === 'video_to_prompt')
+    const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(s => s.name === 'video_to_prompt')
     expect(schema).toBeDefined()
     const parameters = schema!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(parameters.required ?? []).toEqual([])
@@ -115,9 +121,9 @@ describe('video_to_prompt schema', () => {
 
 describe('video_to_prompt is HMR-safe', () => {
   it('unregisters the tool when the owning fiber is disposed', async () => {
-    expect(ctx.tools.schemas().map(s => s.name)).toContain('video_to_prompt')
+    expect(ctx.tools.getAll().map(s => s.name)).toContain('video_to_prompt')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(s => s.name)).not.toContain('video_to_prompt')
+    expect(ctx.tools.getAll().map(s => s.name)).not.toContain('video_to_prompt')
     // Re-plug for the shared afterEach dispose.
     fiber = await ctx.plugin(ToolVideoToPrompt, { apiKeyEnv: API_KEY_ENV, baseUrl: BASE_URL })
   })

@@ -6,16 +6,18 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
-import { unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef, SaveFileAttachment, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
 import FileUploads from '@deepseek-ai/dsh-client-file-upload'
 import { createScope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { type Session } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { type Session } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolVideo from '../src/index.ts'
 import type { DirectVideoRequest, OpenVideoJobs, VideoJobId } from '../src/direct-types.ts'
@@ -60,10 +62,12 @@ describe('direct video jobs', () => {
     vi.stubEnv('DSH_HOME', home)
     ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjections)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     new RemoteTestAttachments(ctx)
     ctx.provide('commands', { registerFileReceiptResolver: () => () => undefined } as never)
     ctx.provide('connection', { fetch: { register: () => () => undefined } } as never)
@@ -84,7 +88,7 @@ describe('direct video jobs', () => {
   })
 
   async function receivingAgent(id: string): Promise<{ agent: Agent; dispose: () => Promise<void> }> {
-    const session = ctx.sessions.create(SessionId(id))
+    const session = await createLiveSession(ctx, { id: SessionId(id) })
     const scopeRef: { value?: ReturnType<typeof createScope> } = {}
     const inbox: Inbox = {
       nextTurn: [], nextStep: [], clear: () => {}, append: () => {}, prepend: () => {},
@@ -111,11 +115,12 @@ describe('direct video jobs', () => {
       inject: () => {},
     }
     scopeRef.value = createScope(ctx, agent)
-    const unregister = await ctx.agents.register(agent)
+    const unregister = ctx.agents.enter(agent)
+    await ctx.agents.announce(agent, 'startup')
     return {
       agent,
       dispose: async () => {
-        await unregister()
+        unregister()
         await scopeRef.value?.dispose()
       },
     }
@@ -131,7 +136,7 @@ describe('direct video jobs', () => {
   }
 
   it('records a durable MP4 without creating an LLM turn and removes its provider on disposal', async () => {
-    const session = ctx.sessions.create(sid)
+    const session = await createLiveSession(ctx, { id: sid })
     vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate' ? JSON_RESPONSE() : new Response(VIDEO)))
     const result = await ctx.get('videoGeneration')!.generate(request())
     expect(result).toMatchObject({ ok: true, value: { status: 'succeeded', content: [{ type: 'file', attachment: { name: 'minimax-h3.mp4' } }] } })
@@ -146,7 +151,7 @@ describe('direct video jobs', () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
     expect(await ctx.get('videoGeneration')!.generate(request())).toEqual({ ok: false, error: { code: 'session-not-found' } })
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     await expect(ctx.get('videoGeneration')!.generate(request({ resolution: '1080p', duration: 15 }))).rejects.toThrow('1080p duration')
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -157,7 +162,7 @@ describe('direct video jobs', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(new Date(2026, 8, 11, 12))
-      const session = ctx.sessions.create(sid)
+      const session = await createLiveSession(ctx, { id: sid })
       await expect(ctx.get('videoGeneration')!.generate(request({ resolution: '1080p', duration: 15 }))).rejects.toThrow('1080p duration')
       expect(ctx.sessionTitle.get(session)).toBeUndefined()
       await ctx.get('videoGeneration')!.generate(request())
@@ -168,7 +173,7 @@ describe('direct video jobs', () => {
       await ctx.get('videoGeneration')!.generate(request())
       expect(ctx.sessionTitle.get(session)).toEqual(first)
 
-      const named = ctx.sessions.create(SessionId('named-video-session'))
+      const named = await createLiveSession(ctx, { id: SessionId('named-video-session') })
       const custom = ctx.sessionTitle.rename(named, '已定标题')
       await ctx.get('videoGeneration')!.generate(request({ sessionId: named.id }))
       expect(ctx.sessionTitle.get(named)).toEqual(custom)
@@ -178,8 +183,8 @@ describe('direct video jobs', () => {
   })
 
   it('fences cancellation by Session and records the stop after network work settles', async () => {
-    const session = ctx.sessions.create(sid)
-    const other = ctx.sessions.create(SessionId('other-video-session'))
+    const session = await createLiveSession(ctx, { id: sid })
+    const other = await createLiveSession(ctx, { id: SessionId('other-video-session') })
     let started: () => void = () => undefined
     const entered = new Promise<void>((resolve) => { started = resolve })
     vi.stubGlobal('fetch', vi.fn((_input, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
@@ -196,7 +201,7 @@ describe('direct video jobs', () => {
   })
 
   it('keeps the transport cause on a failed direct checkpoint', async () => {
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     vi.stubGlobal('fetch', vi.fn(async () => {
       throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) })
     }))
@@ -208,7 +213,7 @@ describe('direct video jobs', () => {
   it('ends an unconfirmed submission without a second POST and records its stage', async () => {
     await fiber.dispose()
     fiber = await ctx.plugin(ToolVideo, { apiKey: 'test-key', baseUrl: 'https://video.example/generate', submissionTimeoutMs: 47 })
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     const submitTimeout = new AbortController()
     const originalTimeout = AbortSignal.timeout.bind(AbortSignal)
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 47 ? submitTimeout.signal : originalTimeout(ms))
@@ -237,7 +242,7 @@ describe('direct video jobs', () => {
   })
 
   it('records the vendor task ID before querying the result', async () => {
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
       const url = String(input)
       if (url === 'https://video.example/generate') return Response.json({ id: 'vendor-task-123', status: 'running' })
@@ -258,7 +263,7 @@ describe('direct video jobs', () => {
     fiber = await ctx.plugin(ToolVideo, {
       apiKey: 'test-key', baseUrl: 'https://video.example/generate', timeoutMs: 30, pollIntervalMs: 1,
     })
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     const timer = new AbortController()
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timer.signal)
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
@@ -281,8 +286,8 @@ describe('direct video jobs', () => {
   })
 
   it('keeps concurrent job diagnostics as complete, independently identifiable records', async () => {
-    ctx.sessions.create(sid)
-    const other = ctx.sessions.create(SessionId('second-video-session'))
+    await createLiveSession(ctx, { id: sid })
+    const other = await createLiveSession(ctx, { id: SessionId('second-video-session') })
     vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate'
       ? JSON_RESPONSE() : new Response(VIDEO)))
 
@@ -300,7 +305,7 @@ describe('direct video jobs', () => {
   })
 
   it('reports an unavailable diagnostics file without abandoning a provider result', async () => {
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     await writeFile(join(home, 'storages'), 'not a directory')
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
     vi.stubGlobal('fetch', vi.fn(async input => String(input) === 'https://video.example/generate'
@@ -314,7 +319,7 @@ describe('direct video jobs', () => {
   })
 
   it('keeps the provider result if both diagnostic outputs fail', async () => {
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     await writeFile(join(home, 'storages'), 'not a directory')
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => { throw new Error('closed stderr') })
     const warning = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => { throw new Error('closed logger') })
@@ -330,7 +335,7 @@ describe('direct video jobs', () => {
   })
 
   it('keeps the accepted job when its result is temporarily missing or unreachable', async () => {
-    const session = ctx.sessions.create(sid)
+    const session = await createLiveSession(ctx, { id: sid })
     const requests: string[] = []
     let polls = 0
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -357,7 +362,7 @@ describe('direct video jobs', () => {
   })
 
   it('records provider failures and clears the open-job projection', async () => {
-    const session = ctx.sessions.create(sid)
+    const session = await createLiveSession(ctx, { id: sid })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'failed', error: 'generation rejected' }))))
     expect(await ctx.get('videoGeneration')!.generate(request())).toMatchObject({
       ok: true, value: { status: 'failed', error: 'generate_video: vendor failed: generation rejected' },
@@ -368,7 +373,7 @@ describe('direct video jobs', () => {
   })
 
   it('records a vendor connection reset without copying the vendor URL into diagnostics', async () => {
-    ctx.sessions.create(sid)
+    await createLiveSession(ctx, { id: sid })
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
       if (String(input) === 'https://video.example/generate') return Response.json({ id: 'vendor-failed-id', status: 'running' })
       return Response.json({ status: 'failed', error: 'Get https://private.example/file?token=secret: connection reset by peer' })
@@ -382,7 +387,7 @@ describe('direct video jobs', () => {
   })
 
   it('waits for cancelled provider work before disposing the service', async () => {
-    const session = ctx.sessions.create(sid)
+    const session = await createLiveSession(ctx, { id: sid })
     const service = ctx.get('videoGeneration')!
     let entered: () => void = () => undefined
     const started = new Promise<void>((resolve) => { entered = resolve })
@@ -417,12 +422,12 @@ describe('direct video jobs', () => {
   it('closes an abandoned persisted job after Session restoration without resubmitting it', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const original = ctx.sessions.create(SessionId('original-video-session'))
+    const original = await createLiveSession(ctx, { id: SessionId('original-video-session') })
     original.append('video/generation', {
       jobId: 'abandoned-video' as VideoJobId, prompt: '纸飞机', aspectRatio: 'landscape', resolution: '768p', duration: 5,
       status: 'running', content: [],
     })
-    const restored = ctx.sessions.create(sid, { seed: original.snapshotEvents() })
+    const restored = await createLiveSession(ctx, { id: sid, seed: original.snapshotEvents() })
     await vi.waitFor(() => {
       const closing = restored.snapshotEvents().filter(event => event.type === 'video/generation').at(-1)
       expect(closing).toMatchObject({ type: 'video/generation', data: { jobId: 'abandoned-video', status: 'stopped', reason: 'restart' } })
@@ -461,13 +466,13 @@ describe('direct video jobs', () => {
   it('closes abandoned multi-model jobs without resubmission', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const original = ctx.sessions.create(SessionId('original-wan-session'))
+    const original = await createLiveSession(ctx, { id: SessionId('original-wan-session') })
     original.append('video/generation-v2', {
       model: videoModel('wan-3.0').id, jobId: 'abandoned-wan' as VideoJobId,
       prompt: '商品', aspectRatio: '1:1', resolution: '1080p', duration: 15,
       inputMode: 'references', input: { kind: 'references', images: [] }, status: 'running', content: [],
     })
-    const restored = ctx.sessions.create(sid, { seed: original.snapshotEvents() })
+    const restored = await createLiveSession(ctx, { id: sid, seed: original.snapshotEvents() })
     await vi.waitFor(() => {
       expect(restored.snapshotEvents().filter(event => event.type === 'video/generation-v2').at(-1)?.data)
         .toMatchObject({ model: 'wan-3.0', status: 'stopped', reason: 'restart', duration: 15 })
@@ -545,7 +550,7 @@ describe('direct video jobs', () => {
   it('preserves hat-remake checkpoint metadata when closing an abandoned job after restore', async () => {
     const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
-    const original = ctx.sessions.create(SessionId('remake-restart-original'))
+    const original = await createLiveSession(ctx, { id: SessionId('remake-restart-original') })
     const metadata = {
       templateId: 'hat-reference-v1' as const,
       stage: 'references' as const,
@@ -562,7 +567,7 @@ describe('direct video jobs', () => {
       remake: metadata, status: 'running',
     })
 
-    const restored = ctx.sessions.create(SessionId('remake-restart-restored'), { seed: original.snapshotEvents() })
+    const restored = await createLiveSession(ctx, { id: SessionId('remake-restart-restored'), seed: original.snapshotEvents() })
     await vi.waitFor(() => {
       const closing = restored.snapshotEvents().filter(event => event.type === 'video/generation').at(-1)
       expect(closing).toMatchObject({

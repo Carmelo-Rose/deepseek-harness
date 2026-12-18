@@ -25,7 +25,7 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this row inside a preset composition to give that preset's sessions their own persona. The row needs an agent scope: mounted outside one it collides with the prompt registry's own `deployment:persona-prefix` registration and fails loud — the deployment persona already has an owner, and the whole point of this row is to shadow it for one agent.
+Mount this row inside a preset composition to give that preset’s sessions their own persona. A global mount applies to every scope that does not override it. The `system-prompt` row supplies deployment defaults beneath these registrations.
 
 ### Configuration
 
@@ -50,7 +50,7 @@ The persona `prefix` and `suffix` are templates: complete `{{…}}` groups resol
 
 ### When to use it
 
-Use this row when a preset must change an agent's identity and not only its tools. The deployment-wide persona itself is configured on the `dsh-system-prompt` row, not here; this row exists only to shadow or replace it for one agent.
+Use this row when a composition must change an agent’s identity as well as its tools. Preset and agent scopes override enclosing persona sections; within the same scope, the latest live registration wins. Unloading the row restores the next live definition for each section.
 
 -----
 
@@ -62,17 +62,17 @@ Use this row when a preset must change an agent's identity and not only its tool
 
 ### How the row registers
 
-The row registers scoped persona prefix and suffix sections using the registry's shared names and named orders. Each shadows its deployment default instead of appearing beside it; the registry owns ordering, interpolation, and complete-prompt enforcement. `includeRuntimeContext: false` calls `ctx.systemPrompt.suppressRuntimeContext()`.
+The row calls `ctx.systemPrompt.section()` separately for `deployment:persona-prefix` and `deployment:persona-suffix`, using their registered order slots. The prefix carries `complete`; the suffix defaults to empty. Cordis owns both registrations, and disposal reveals earlier definitions through the ordinary section-resolution path. `includeRuntimeContext: false` calls `ctx.systemPrompt.suppressRuntimeContext()`.
 
-### Why the row is scope-only
+### How overrides compose
 
-`dsh-system-prompt` owns the global persona as its own config and registers `deployment:persona-prefix` unconditionally, so a process has exactly one. This row collides with that registration outside an agent scope, by design: the row exists because a preset cannot mount the prompt registry itself.
+Prefix and suffix are independent section names. This row registers both, so an omitted suffix clears inherited suffix text. A plugin that registers only the prefix leaves the suffix inherited. Removing one registration does not retire its logical source while another visible registration remains.
 
 ### Source map
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, persona section registration, runtime-context suppression |
+| [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, persona section registrations, runtime-context suppression |
 
 </details>
 
@@ -84,7 +84,7 @@ The row registers scoped persona prefix and suffix sections using the registry's
 Read these pages when the package-level contract is not enough; they move from the preset composition to the prompt registry this row feeds.
 
 - [agent-presets package](../agent-preset-registry/README.md) — the preset composition this row mounts into.
-- [System prompt subsystem](../../../docs/subsystems/system-prompt.md) — sections, assembly, and the persona slot this row shadows.
+- [System prompt subsystem](../../../docs/subsystems/system-prompt.md) — sections, assembly, and the persona values this row configures.
 - [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-persona) — every accepted config field and its source declaration.
 
 -----
@@ -104,7 +104,7 @@ Fixed for a given preset: the persona prefix and suffix tokens on every request 
 
 #### KV Cache effect
 
-Prefix-stable while the rendered template variables and text are unchanged. Suffix changes leave preceding instructions unchanged when the model, prefix, and tools match. Prefix changes affect the early prefix; provider cache sharing is not guaranteed.
+Unchanged rendered persona values add no messages. Changes append updated instructions and a notice while retaining earlier messages. Provider serialization determines whether that retained prefix is reusable.
 
 ## Known Limitations and Deferred Work
 
@@ -113,7 +113,6 @@ Prefix-stable while the rendered template variables and text are unchanged. Suff
 
 These limits define when the row is a poor fit. They are current package constraints, not a task backlog.
 
-- **No global mount** — the prompt registry owns the unscoped persona slot, so this row is usable only from a scoped composition. A deployment-wide persona change belongs in the `system-prompt` row's own config.
 - **No per-provider runtime-context filter** — `includeRuntimeContext: false` suppresses all optional contributions for the scope; it cannot suppress required contributions.
 
 <a id="dev-note"></a>

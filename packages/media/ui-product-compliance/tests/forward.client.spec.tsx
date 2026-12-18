@@ -2,7 +2,7 @@
 /** Forwarding shows the overview first and refuses a display name as a WeCom UserID. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ResourceProtocol, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
-import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ResourceProtocolMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ComplianceForwardError } from '../src/client/api.ts'
 import { ReportBody } from '../src/client/ReportPanel.tsx'

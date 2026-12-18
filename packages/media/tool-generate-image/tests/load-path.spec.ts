@@ -11,6 +11,9 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
 import { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as toolGenerateImage from '@deepseek-ai/dsh-tool-generate-image'
@@ -50,8 +53,11 @@ describe('dsh-tool-generate-image real-load-path guard', () => {
 
   it('boots over ctx.tools through the unwrapped module without an inject error', async () => {
     const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(MemoryStore)
     await ctx.plugin(ImageGenerationService, { baseUrl: 'https://mono-image.example' })
 
@@ -59,7 +65,7 @@ describe('dsh-tool-generate-image real-load-path guard', () => {
     const unwrapped = loader.unwrapExports(toolGenerateImage) as Parameters<Context['plugin']>[0]
     // Mounting the collapsed shape would throw for missing injection here.
     const fiber = await ctx.plugin(unwrapped, {})
-    expect(ctx.tools.schemas().map(s => s.name)).toEqual(expect.arrayContaining(['generate_image']))
+    expect(ctx.tools.getAll().map(s => s.name)).toEqual(expect.arrayContaining(['generate_image']))
     await fiber.dispose()
   })
 })

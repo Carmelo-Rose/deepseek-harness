@@ -1,7 +1,7 @@
 /** Sidebar and short notice surfaces for delivery and operator task alerts. */
-import { IconVideoPromptOutlineRegular, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconVideoPromptOutlineRegular, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { DeliveryNoticesSnapshot, DeliveryReceipt } from './delivery-notices.ts'
 import type { OperatorNoticesSnapshot } from './operator-notices.ts'

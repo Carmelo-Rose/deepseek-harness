@@ -20,7 +20,9 @@ import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } f
 import EntitlementPolicyService from '@deepseek-ai/dsh-entitlement-policy'
 import type { Config as EntitlementConfig } from '@deepseek-ai/dsh-entitlement-policy'
 import ImageGenerationService from '@deepseek-ai/dsh-image-generation'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
@@ -87,6 +89,7 @@ async function mount(entitlements?: Partial<EntitlementConfig>, sharedRoot?: str
   const ctx = new Context()
   contexts.push(ctx)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(Storage)
   await ctx.plugin(StorageJson, { root: join(root, 'storage') })
@@ -128,7 +131,7 @@ describe('generate admission', () => {
     vi.stubGlobal('fetch', fetchMock)
     const limits = { dailyLimits: { 'image2.model': { 'gpt-image-2.5': 5 } } }
     const first = await mount(limits, root)
-    const session = first.sessions.create(SessionId('recover-without-session'))
+    const session = await createLiveSession(first, { id: SessionId('recover-without-session') })
     const started = await first.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1, returnOnStart: true })
     if (!started.ok) throw new Error('job was not started')
     await vi.waitFor(async () => {
@@ -157,7 +160,7 @@ describe('generate admission', () => {
 
     const third = await mount(limits, root)
     third.on('session/flush', async () => {}, { global: true })
-    third.sessions.create(SessionId('recover-without-session'))
+    await createLiveSession(third, { id: SessionId('recover-without-session') })
     await vi.waitFor(async () => {
       const history = await third.image2.list({})
       expect(history.ok && history.value.items[0]?.needsSessionSync).toBeUndefined()
@@ -175,7 +178,7 @@ describe('generate admission', () => {
       if (first) { first = false; throw new Error('acknowledgement lost') }
       return applied
     })
-    const session = ctx.sessions.create(SessionId('meter-ack-lost'))
+    const session = await createLiveSession(ctx, { id: SessionId('meter-ack-lost') })
     const generated = await ctx.image2.generate({ sessionId: session.id, prompt: '猫', aspectRatio: '1:1', variants: 1 })
     expect(generated.ok && generated.value.snapshot.succeeded).toBe(1)
     expect(ctx.entitlementPolicy.remainingOf({ key: 'image2.model', value: 'gpt-image-2.5' })).toBe(4)
@@ -187,7 +190,7 @@ describe('generate admission', () => {
       allow: { 'image2.model': ['gpt-image-2.5'], 'image2.hdSize': [] },
       dailyLimits: { 'image2.model': { 'nano-banana-3': 1, 'gpt-image-2.5': 5 }, 'image2.hdSize': { '4K': 1 } },
     })
-    const session = ctx.sessions.create(SessionId('e-transparent-template'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-transparent-template') })
     const png = await sharp(Buffer.from([180, 0, 0, 255, 0, 0, 0, 0]), {
       raw: { width: 2, height: 1, channels: 4 },
     }).png().toBuffer()
@@ -242,7 +245,7 @@ describe('generate admission', () => {
     const ctx = await mount({
       allow: { 'image2.model': ['gpt-image-2.5-sunburst'], 'image2.hdSize': ['2K'] },
     })
-    const session = ctx.sessions.create(SessionId('e-transparent-alternate'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-transparent-alternate') })
     await expect(ctx.image2.generate({
       sessionId: session.id, prompt: '一顶红帽', aspectRatio: '1:1', variants: 1,
       inspiration: { id: IMAGE2_TRANSPARENT_TEMPLATE_ID, origin: 'builtin' },
@@ -255,7 +258,7 @@ describe('generate admission', () => {
       'image2.referenceModel': ['gpt-image-2', 'gpt-image-2.5', 'nano-banana-2.1', 'nano-banana-3'],
       'image2.hdSize': ['1K', '4K'],
     } })
-    const session = ctx.sessions.create(SessionId('e-reference-subset'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-reference-subset') })
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '一只猫', aspectRatio: '1:1', variants: 1,
       model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' },
@@ -269,7 +272,7 @@ describe('generate admission', () => {
 
   it('refuses a model this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } })
-    const session = ctx.sessions.create(SessionId('e-model'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-model') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -281,7 +284,7 @@ describe('generate admission', () => {
 
   it('refuses GPT Image 2.6 at 1K when this account may not use that size', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['2K', '4K'] } })
-    const session = ctx.sessions.create(SessionId('e-gpt-26-size'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-gpt-26-size') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -293,7 +296,7 @@ describe('generate admission', () => {
 
   it('admits GPT Image 2.6 when the account permits the model and 1K', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['1K'] } })
-    const session = ctx.sessions.create(SessionId('e-gpt-26-ok'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-gpt-26-ok') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -310,7 +313,7 @@ describe('generate admission', () => {
     'refuses 1K for %s even when that size is entitled, and admits 2K only with the model',
     async (model) => {
       const oneK = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] } })
-      const oneKSession = oneK.sessions.create(SessionId(`e-${model}-1k`))
+      const oneKSession = await createLiveSession(oneK, { id: SessionId(`e-${model}-1k`) })
       await expect(oneK.image2.generate({
         sessionId: oneKSession.id,
         prompt: '一只猫',
@@ -319,7 +322,7 @@ describe('generate admission', () => {
         model: { model, quality: 'hd', size: '1K' },
       })).rejects.toThrow(/supported model\/quality pair/)
       const denied = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['4K'] } })
-      const deniedSession = denied.sessions.create(SessionId(`e-${model}-size`))
+      const deniedSession = await createLiveSession(denied, { id: SessionId(`e-${model}-size`) })
       await expect(denied.image2.generate({
         sessionId: deniedSession.id,
         prompt: '一只猫',
@@ -328,7 +331,7 @@ describe('generate admission', () => {
         model: { model, quality: 'hd', size: '2K' },
       })).rejects.toThrow(/image2\.hdSize/)
       const noModel = await mount({ allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['2K'] } })
-      const noModelSession = noModel.sessions.create(SessionId(`e-${model}-model`))
+      const noModelSession = await createLiveSession(noModel, { id: SessionId(`e-${model}-model`) })
       await expect(noModel.image2.generate({
         sessionId: noModelSession.id,
         prompt: '一只猫',
@@ -337,7 +340,7 @@ describe('generate admission', () => {
         model: { model, quality: 'hd', size: '2K' },
       })).rejects.toThrow(/image2\.model/)
       const ctx = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K'] } })
-      const session = ctx.sessions.create(SessionId(`e-${model}-ok`))
+      const session = await createLiveSession(ctx, { id: SessionId(`e-${model}-ok`) })
       const result = await ctx.image2.generate({
         sessionId: session.id,
         prompt: '一只猫',
@@ -355,7 +358,7 @@ describe('generate admission', () => {
     'defaults an omitted selection to %s at 2K when that is the only runnable model',
     async (model) => {
       const ctx = await mount({ allow: { 'image2.model': [model], 'image2.hdSize': ['1K', '2K', '4K'] } })
-      const session = ctx.sessions.create(SessionId(`e-${model}-default`))
+      const session = await createLiveSession(ctx, { id: SessionId(`e-${model}-default`) })
       const result = await ctx.image2.generate({
         sessionId: session.id,
         prompt: '一只猫',
@@ -370,7 +373,7 @@ describe('generate admission', () => {
 
   it('refuses a high-definition tier this account may not run', async () => {
     const ctx = await mount({ allow: { 'image2.hdSize': ['2K'] } })
-    const session = ctx.sessions.create(SessionId('e-hd'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-hd') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -382,7 +385,7 @@ describe('generate admission', () => {
 
   it('refuses more parallel slots than this account may open', async () => {
     const ctx = await mount({ allow: { 'image2.variants': [1, 2] } })
-    const session = ctx.sessions.create(SessionId('e-variants'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-variants') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -403,7 +406,7 @@ describe('generate admission', () => {
       }),
       cancel() {},
     })
-    const session = ctx.sessions.create(SessionId('e-each-image'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-each-image') })
     const images = [0, 1, 2].map(index => ({
       attachmentId: AttachmentId(`sha256:${String(index).padEnd(64, 'c').slice(0, 64)}`),
       mediaType: 'image/png' as const,
@@ -424,7 +427,7 @@ describe('generate admission', () => {
 
   it('admits a permitted selection', async () => {
     const ctx = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } })
-    const session = ctx.sessions.create(SessionId('e-ok'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-ok') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -441,7 +444,7 @@ describe('narrowed default', () => {
     const ctx = await mount({
       allow: { 'image2.model': ['gpt-image-2.6'], 'image2.hdSize': ['1K'] },
     })
-    const session = ctx.sessions.create(SessionId('e-default'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-default') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -460,7 +463,7 @@ describe('narrowed default', () => {
     const ctx = await mount({
       allow: { 'image2.model': ['gpt-image-2.6-sunburst'], 'image2.hdSize': ['4K'] },
     })
-    const session = ctx.sessions.create(SessionId('e-default-hd'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-default-hd') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -479,7 +482,7 @@ describe('narrowed default', () => {
     const ctx = await mount({
       allow: { 'image2.model': ['gpt-image-2.6', 'gpt-image-2.6-sunburst'], 'image2.hdSize': ['4K'] },
     })
-    const session = ctx.sessions.create(SessionId('e-default-skip'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-default-skip') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -496,7 +499,7 @@ describe('narrowed default', () => {
 
   it('fails loudly when no model is permitted at all', async () => {
     const ctx = await mount({ allow: { 'image2.model': [] } })
-    const session = ctx.sessions.create(SessionId('e-none'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-none') })
     await expect(ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -511,7 +514,7 @@ describe('retrySlot is not a bypass', () => {
   async function jobOn(ctx: Context, sessionName: string, model: Image2ModelSelection = {
     model: 'gpt-image-2.6', quality: 'hd', size: '1K',
   }) {
-    const session = ctx.sessions.create(SessionId(sessionName))
+    const session = await createLiveSession(ctx, { id: SessionId(sessionName) })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -551,7 +554,7 @@ describe('retrySlot is not a bypass', () => {
     contexts.splice(contexts.indexOf(permitted), 1)
 
     const downgraded = await mount({ allow: { 'image2.model': ['gpt-image-2.6'] } }, root)
-    const session = downgraded.sessions.create(SessionId('e-retry-downgraded'))
+    const session = await createLiveSession(downgraded, { id: SessionId('e-retry-downgraded') })
     // No override: the retry inherits the row's own sunburst/4K, which
     // this composition no longer permits.
     await expect(downgraded.image2.retrySlot({ sessionId: session.id, jobId, index: 0 }))
@@ -562,7 +565,7 @@ describe('retrySlot is not a bypass', () => {
 describe('reference-model entitlement and usage', () => {
   it('omits every unauthorized reference call even when a direct caller opts in', async () => {
     const ctx = await mount({ allow: { 'image2.referenceModel': [] } })
-    const session = ctx.sessions.create(SessionId('e-reference-all-denied'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-reference-all-denied') })
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '普通生图', aspectRatio: '1:1', variants: 1,
       model: { model: 'gpt-image-2.6', quality: 'hd', size: '1K' }, includeReferenceModels: true,
@@ -581,7 +584,7 @@ describe('reference-model entitlement and usage', () => {
     const ctx = await mount({
       allow: { 'image2.referenceModel': ['gpt-image-2', 'nano-banana-fast', 'nano-banana-2-lite', 'nano-banana-2'] },
     })
-    const session = ctx.sessions.create(SessionId('e-reference-swapped-denied'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-reference-swapped-denied') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '桌上的蓝色花瓶',
@@ -615,7 +618,7 @@ describe('reference-model entitlement and usage', () => {
         'image2.hdSize': { '1K': 2, '2K': 2, '4K': 1 },
       },
     })
-    const session = ctx.sessions.create(SessionId('e-reference-metered'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-reference-metered') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '桌上的蓝色花瓶',
@@ -656,7 +659,7 @@ describe('reference-model entitlement and usage', () => {
       bodies.push(JSON.parse(init?.body ?? '{}') as Record<string, unknown>)
       return jsonResponse({ results: [{ url: 'https://cdn.example/out.png' }] })
     }))
-    const session = ctx.sessions.create(SessionId('e-reference-narrowed'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-reference-narrowed') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '林间小屋',
@@ -698,7 +701,7 @@ describe('reference-model entitlement and usage', () => {
       allow: { 'image2.referenceModel': ['nano-banana-2.1', 'nano-banana-3'] },
       dailyLimits: { 'image2.hdSize': { '2K': 1 } },
     })
-    const session = ctx.sessions.create(SessionId('e-reference-shared-2k-quota'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-reference-shared-2k-quota') })
     const result = await ctx.image2.generate({
       sessionId: session.id, prompt: '林间小屋', aspectRatio: '1:1', variants: 1, includeReferenceModels: true,
     })
@@ -727,7 +730,7 @@ describe('reference-model entitlement and usage', () => {
         'image2.hdSize': { '2K': 2, '4K': 1 },
       },
     })
-    const session = ctx.sessions.create(SessionId('e-nano-banana-21-charges'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-nano-banana-21-charges') })
     const standard = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '窗边的白瓷杯',
@@ -765,7 +768,7 @@ describe('reference-model entitlement and usage', () => {
 describe('daily quota', () => {
   it('bills committed images, not requested ones', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 10 } } })
-    const session = ctx.sessions.create(SessionId('e-quota-commit'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-quota-commit') })
     await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -778,7 +781,7 @@ describe('daily quota', () => {
 
   it('does not count an inspiration template when quota refuses the generate', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
-    const session = ctx.sessions.create(SessionId('e-quota-inspiration'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-quota-inspiration') })
     const request = {
       sessionId: session.id,
       prompt: '一只猫',
@@ -806,7 +809,7 @@ describe('daily quota', () => {
 
   it('renders a spent limit as failed slots rather than throwing', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
-    const session = ctx.sessions.create(SessionId('e-quota-spent'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-quota-spent') })
     const request = {
       sessionId: session.id,
       prompt: '一只猫',
@@ -849,7 +852,7 @@ describe('daily quota', () => {
 
   it('refuses the whole run when the balance cannot cover every slot', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
-    const session = ctx.sessions.create(SessionId('e-quota-partial'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-quota-partial') })
     const result = await ctx.image2.generate({
       sessionId: session.id,
       prompt: '一只猫',
@@ -870,7 +873,7 @@ describe('daily quota', () => {
 
   it('renders a spent HD-size limit as a failed slot carrying the resolved size', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.hdSize': { '4K': 1 } } })
-    const session = ctx.sessions.create(SessionId('e-quota-hd'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-quota-hd') })
     const request = {
       sessionId: session.id,
       prompt: '一只猫',
@@ -892,7 +895,7 @@ describe('daily quota', () => {
 
   it('refuses a retrySlot once the balance the original run spent is gone', async () => {
     const ctx = await mount({ dailyLimits: { 'image2.model': { 'gpt-image-2.6': 1 } } })
-    const session = ctx.sessions.create(SessionId('e-quota-retry'))
+    const session = await createLiveSession(ctx, { id: SessionId('e-quota-retry') })
     const request = {
       sessionId: session.id,
       prompt: '一只猫',

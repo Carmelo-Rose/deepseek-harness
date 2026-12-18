@@ -39,7 +39,7 @@ export interface VideoGenerationIdentityOwner {
   readonly onReturn: () => void
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface ResourceProtocolMap {
     /** Enabled video model capabilities for this connection. */
     'video-models': VideoModelCatalog

@@ -1,7 +1,7 @@
 /** Shared saved results keep the conversation card and its report in agreement. */
 import { useState } from 'react'
-import { Button, DisclosureRow, IconChecklistOutlineRegular, IconLoadingOutlineRegular, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, DisclosureRow, IconChecklistOutlineRegular, IconLoadingOutlineRegular, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComplianceProductId, CompliancePublished, CompliancePublishedItem, ComplianceReport, ComplianceReportId } from '@deepseek-ai/dsh-product-compliance/types'
 import { uiActionTarget, type UiActionRecorder } from '@deepseek-ai/dsh-ui-action-log/src/record.ts'

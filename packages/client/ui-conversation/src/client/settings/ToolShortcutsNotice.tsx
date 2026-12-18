@@ -1,8 +1,8 @@
 /** App-wide save outcome for pinned composer-tool preferences. */
 
-import { Toast, IconWarningTriangleOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Toast, IconWarningTriangleOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolPreferencesNotice } from '../contract/composer-tools.ts'
 
 /** Notice source and sequence-guarded dismissal callback. */

@@ -1,8 +1,8 @@
 /** User-pinned composer shortcuts with overflow activation of the original chip. */
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerToolOwnerProps } from '../contract/slots.ts'
 import type { ComposerTool } from '../contract/composer-tools.ts'
 import type { ToolPreferencesSnapshot } from '../contract/composer-tools.ts'

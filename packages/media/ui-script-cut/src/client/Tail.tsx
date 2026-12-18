@@ -1,7 +1,7 @@
 /** Review entry under the closing reply of a Turn that handled a script-cut task. */
-import { Button, IconVideoPromptOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconVideoPromptOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { taskForClosing } from './turn.ts'
 
 /** Sidebar navigation projected for the turn tail. */

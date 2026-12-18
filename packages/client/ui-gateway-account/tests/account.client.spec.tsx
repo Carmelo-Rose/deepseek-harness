@@ -2,7 +2,7 @@
 /** Launcher states behind the gateway: the Settings fallback, the signed-in row, and each menu action. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { AccountAction, type AccountActionProps, type GatewayAccount } from '../src/client/AccountAction.tsx'
 import type {} from '../src/client/index.ts'
 import { en, zh, type GatewayAccountKey } from '../src/client/locales.ts'

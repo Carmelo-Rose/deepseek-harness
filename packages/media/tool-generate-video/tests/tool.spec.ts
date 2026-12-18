@@ -10,7 +10,10 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { TestAttachments } from './attachments.ts'
 import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Message } from '@deepseek-ai/dsh-llm'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as ToolGenerateVideo from '@deepseek-ai/dsh-tool-generate-video'
 
@@ -34,8 +37,11 @@ describe('generate_video', () => {
     home = await mkdtemp(join(tmpdir(), 'dsh-video-tool-'))
     vi.stubEnv('DSH_HOME', home)
     ctx = new Context()
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(SessionProjections)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     attachments = new TestAttachments(ctx)
     fiber = await ctx.plugin(ToolGenerateVideo, {
       apiKey: 'test-key',
@@ -64,9 +70,9 @@ describe('generate_video', () => {
   })
 
   it('registers and unregisters the tool with its owning fiber', async () => {
-    expect(ctx.tools.schemas().map(schema => schema.name)).toContain('generate_video')
+    expect(ctx.tools.getAll().map(schema => schema.name)).toContain('generate_video')
     await fiber.dispose()
-    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('generate_video')
+    expect(ctx.tools.getAll().map(schema => schema.name)).not.toContain('generate_video')
     fiber = await ctx.plugin(ToolGenerateVideo, { apiKey: 'test-key' })
   })
 
@@ -78,7 +84,7 @@ describe('generate_video', () => {
       resultUrl: RESULT_URL,
       registerTool: false,
     })
-    expect(ctx.tools.schemas().map(schema => schema.name)).not.toContain('generate_video')
+    expect(ctx.tools.getAll().map(schema => schema.name)).not.toContain('generate_video')
   })
 
   it('submits defaults, persists the returned MP4, and exposes durable presentation metadata', async () => {

@@ -5,9 +5,9 @@ import {
   IconImageOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
   IconUserOutlineRegular, IconVideoGenerateOutlineRegular, IconVideoPromptOutlineRegular, Menu, ModeChip,
   Tooltip, useObjectUrl,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-generate-video/client'
 import type { createRemakeDraft, DraftMaterial, RemakeRole } from './draft.ts'
 import css from './remake.module.css'

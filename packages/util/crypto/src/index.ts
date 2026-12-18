@@ -1,11 +1,11 @@
 /**
- * UUID minting that works in every JavaScript context this repository ships
- * to. `crypto.randomUUID` is a secure-context Web API — a page or worker
- * served over plain HTTP on a LAN address has no such method — while
- * `crypto.getRandomValues` is unrestricted everywhere (browsers, workers,
- * Node ≥ 19). One implementation here replaces per-caller polyfills; the
- * `no-restricted-properties` lint rule points `crypto.randomUUID` callers at
- * this module.
+ * UUID minting and base64 byte conversion that work in every JavaScript
+ * context this repository ships to. `crypto.randomUUID` is a secure-context
+ * Web API — a page or worker served over plain HTTP on a LAN address has no
+ * such method — while `crypto.getRandomValues` is unrestricted everywhere
+ * (browsers, workers, Node ≥ 19). One implementation here replaces
+ * per-caller polyfills; the `no-restricted-properties` lint rule points
+ * `crypto.randomUUID` callers at this module.
  * @module @deepseek-ai/dsh-util-crypto
  */
 
@@ -26,21 +26,31 @@ export function bytesToBase64(data: Uint8Array): string {
   return btoa(binary)
 }
 
+/** ES2026 `Uint8Array.fromBase64`, which the ES2024 compiler library does not declare. */
+interface NativeBase64Decoder {
+  fromBase64(text: string): Uint8Array<ArrayBuffer>
+}
+
+function hasNativeBase64Decoder(
+  constructor: Uint8ArrayConstructor,
+): constructor is Uint8ArrayConstructor & NativeBase64Decoder {
+  return 'fromBase64' in constructor
+}
+
 /**
- * Decode canonical base64 into bytes on the caller's thread.
- *
- * `atob` yields a binary string; copying it out one character at a time with a
- * mapping callback costs one call per byte, which a multi-megabyte image makes
- * visible as a main-thread stall. Writing into a preallocated buffer keeps the
- * copy in a single monomorphic loop.
- * @param text - canonical base64 text.
- * @returns the decoded bytes in a buffer of their own, which browser byte APIs require.
+ * Decode base64 text into a new byte array. Uses `Uint8Array.fromBase64` when
+ * the runtime provides it and `atob` otherwise; both accept the same
+ * forgiving base64 syntax and produce the same bytes.
+ * @param text - base64 text.
+ * @returns decoded bytes backed by their own `ArrayBuffer`.
+ * @throws When `text` is not valid base64.
  */
 export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
+  if (hasNativeBase64Decoder(Uint8Array)) return Uint8Array.fromBase64(text)
   const binary = atob(text)
-  const data = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) data[index] = binary.charCodeAt(index)
-  return data
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return bytes
 }
 
 /**

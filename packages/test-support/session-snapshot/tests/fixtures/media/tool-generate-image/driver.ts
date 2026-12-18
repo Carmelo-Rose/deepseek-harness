@@ -7,6 +7,7 @@
  * step.
  */
 
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { writeFile } from 'node:fs/promises'
 import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
@@ -20,7 +21,7 @@ process.env.GENERATE_IMAGE_LOADER_KEY = 'sk-loader'
 
 const ctx = await boot('tool-generate-image-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const schema = ctx.tools.schemas().find(tool => tool.name === 'generate_image')
+  const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(tool => tool.name === 'generate_image')
   if (schema === undefined) throw new Error('generate_image tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 

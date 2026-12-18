@@ -2,6 +2,7 @@
   - navigation "Session hierarchy": Use web_search once with queries
   - button "Copy session ID"
   - text: Standard mode
+  - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
   - tablist:

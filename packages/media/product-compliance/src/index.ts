@@ -1566,6 +1566,8 @@ export class ProductCompliance extends TypertRemoteService {
       scope.effect(() => scope.webServer.register({
         kind: 'exact',
         path: SHARE_DELIVERIES_PATH,
+        // Gateway deliveries authenticate with their own bearer token in handleShareDelivery.
+        auth: 'anonymous',
         handler: (req, res) => handleShareDelivery(req, res, {
           env: process.env,
           log: this.warnShare.bind(this),

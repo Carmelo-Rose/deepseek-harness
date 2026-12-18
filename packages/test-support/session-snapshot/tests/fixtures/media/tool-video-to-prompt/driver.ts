@@ -9,6 +9,7 @@
  * non-error result also proves the wire protocol this migration depends on.
  */
 
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { writeFile } from 'node:fs/promises'
 import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
@@ -22,7 +23,7 @@ process.env.VIDEO_TO_PROMPT_LOADER_KEY = 'sk-loader'
 
 const ctx = await boot('tool-video-to-prompt-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const schema = ctx.tools.schemas().find(tool => tool.name === 'video_to_prompt')
+  const schema = ctx.tools.getAll().map(tool => projectToolSchema(tool, true)).find(tool => tool.name === 'video_to_prompt')
   if (schema === undefined) throw new Error('video_to_prompt tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 

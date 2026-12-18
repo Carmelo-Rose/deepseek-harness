@@ -31,8 +31,8 @@ process.env.DEWU_SOURCING_TEST_REPORT_ROOT = reportRoot
 
 const ctx = await boot('tool-dewu-sourcing-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const catalogSchema = ctx.tools.schemas().find(tool => tool.name === 'alibaba_catalog')
-  const runSchema = ctx.tools.schemas().find(tool => tool.name === 'dewu_sourcing_run')
+  const catalogSchema = ctx.tools.getAll().find(tool => tool.name === 'alibaba_catalog')
+  const runSchema = ctx.tools.getAll().find(tool => tool.name === 'dewu_sourcing_run')
   if (catalogSchema === undefined || runSchema === undefined) {
     throw new Error('the composition did not register both sourcing tools')
   }

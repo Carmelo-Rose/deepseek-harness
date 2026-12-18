@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState, type DragEvent, type Keyboard
 import {
   Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
   IconTrashOutlineRegular, Input, Modal,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IMAGE2_MINISO_LOGO_TEMPLATE_ID } from '@deepseek-ai/dsh-image2-mode/types'
 import type { Image2SavedTemplateId } from '@deepseek-ai/dsh-image2-mode/types'
 import { IMAGE2_TEMPLATE_TITLE_MAX } from './constants.ts'

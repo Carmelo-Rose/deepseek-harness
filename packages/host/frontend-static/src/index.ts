@@ -26,7 +26,7 @@ import { realpath, readFile, stat } from 'node:fs/promises'
 import { dirname, extname, join, normalize, posix, resolve, sep, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import type {} from '@deepseek-ai/dsh-client-connection'
+import type { PeerScope } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 
 /** Stable Cordis plugin name. */
@@ -217,10 +217,8 @@ function bytesBody(bytes: Uint8Array): ReadableStream<Uint8Array> {
  * @param request - the request; only its method and URL path are read.
  * @param distRoot - absolute dist root directory (resolved by the caller).
  * @param distIndex - absolute path of index.html inside distRoot.
- * @param authorizeIndex - answers an index request before its bytes are read:
- * the response to send instead of the index, or undefined to serve it.
- * @param renderIndex - turns the raw index.html body into the served document
- * for the dist root and configured index path.
+ * @param renderIndex - present for index requests to turn the raw index.html
+ * into the served document; omitted for ordinary static files.
  * @returns the dist response; a HEAD response carries the GET status and
  * headers without a body. A file other than the index carries
  * `cache-control: no-cache` and a weak ETag from a SHA-1 of its bytes, and a
@@ -228,8 +226,7 @@ function bytesBody(bytes: Uint8Array): ReadableStream<Uint8Array> {
  */
 async function serveStatic(
   request: Request, distRoot: string, distIndex: string,
-  authorizeIndex: () => Response | undefined,
-  renderIndex: (html: string) => string,
+  renderIndex?: (html: string) => string,
 ): Promise<Response> {
   const target = resolve(normalize(join(distRoot, decodeURIComponent(new URL(request.url).pathname))))
   // Traversal rejection: the target must be distRoot itself (`/`) or stay under
@@ -239,12 +236,10 @@ async function serveStatic(
   let body: string | Uint8Array<ArrayBuffer>
   let headers: Record<string, string>
   try {
-    if (target === distRoot || target === distIndex) {
-      const refusal = authorizeIndex()
-      if (refusal !== undefined) return refusal
-      body = renderIndex(await readFile(distIndex, 'utf8'))
-      // The index names every other asset by its content-hashed filename and never
-      // gets one itself, so it is the response that must always revalidate.
+    if (renderIndex !== undefined) {
+      const html = await readFile(distIndex, 'utf8')
+      request.signal.throwIfAborted()
+      body = renderIndex(html)
       headers = { 'content-type': HTML_MIME, 'cache-control': 'no-cache' }
     } else {
       body = await readFile(target)
@@ -280,49 +275,29 @@ export function apply(ctx: Context, config: Config): void {
   if (releaseMediaDir !== undefined && isInside(distRoot, releaseMediaDir)) {
     throw new Error('releaseMediaDir must be outside the public frontend dist')
   }
-  // Connection's browser authentication writes the token exchange's 303 or
-  // the 401 through a writeHead/end response; capture it as a Fetch response.
-  // The answer stays a 401 unless Connection writes another one.
-  const authorizeIndex = (request: Request): Response | undefined => {
-    let status = 401
-    let headers = new Headers()
-    let body: string | undefined
-    const admitted = ctx.connection.authorizeIndex(request, {
-      writeHead(nextStatus, nextHeaders) {
-        status = nextStatus
-        headers = new Headers(nextHeaders)
-      },
-      end(text) { body = text },
-    })
-    return admitted ? undefined : new Response(body, { status, headers })
-  }
   ctx.effect(() => ctx.webServer.registerFallback({
-    resource: (request, peer) => {
+    auth: (request) => {
+      const pathname = request.url.pathname
+      const target = resolve(normalize(join(distRoot, decodeURIComponent(pathname))))
+      return pathname === '/release-media' || pathname.startsWith(RELEASE_MEDIA_PREFIX)
+        || target === distRoot || target === distIndex ? 'required' : 'anonymous'
+    },
+    resource: (request, peer?: PeerScope) => {
+      request.signal.throwIfAborted()
       const pathname = new URL(request.url).pathname
       if (pathname === '/release-media' || pathname.startsWith(RELEASE_MEDIA_PREFIX)) {
-        if (pathname === '/release-media') return Promise.resolve(new Response(null, { status: 404 }))
-        if (releaseMediaDir === undefined) return Promise.resolve(new Response(null, { status: 404 }))
-        // Release media shares the browser-cookie authorization used by the
-        // index. In-process reads arrive with a Peer already admitted by caller.
-        if (peer === undefined) {
-          const refusal = authorizeIndex(request)
-          if (refusal !== undefined) return Promise.resolve(refusal)
-        }
+        if (pathname === '/release-media' || releaseMediaDir === undefined) return Promise.resolve(new Response(null, { status: 404 }))
         return serveReleaseMedia(request, releaseMediaDir)
       }
-      return serveStatic(
-        request,
-        distRoot,
-        distIndex,
-        // A read with a Peer was admitted by its caller; an HTTP request carries
-        // none and passes Connection's browser authentication instead.
-        () => peer === undefined ? authorizeIndex(request) : undefined,
-        // The browser authentication admits the owner's shared browser Peer. The
-        // base goes in after all index transforms, so it precedes every resource
-        // reference they insert.
-        html => ctx.webServer.renderIndex(html, peer ?? ctx.connection.browserPeer)
-          .replace(/<head(?:\s[^>]*)?>/i, open => `${open}<base href="./">`),
-      )
+      const target = resolve(normalize(join(distRoot, decodeURIComponent(pathname))))
+      if (target !== distRoot && target !== distIndex) return serveStatic(request, distRoot, distIndex)
+      if (peer === undefined) throw new Error('frontend-static: index requires an admitted Peer')
+      return serveStatic(request, distRoot, distIndex, (html) => {
+        request.signal.throwIfAborted()
+        peer.signal.throwIfAborted()
+        return ctx.webServer.renderIndex(html, peer)
+          .replace(/<head(?:\s[^>]*)?>/i, open => `${open}<base href="./">`)
+      })
     },
   }), 'frontend-static: fallback seat')
 }

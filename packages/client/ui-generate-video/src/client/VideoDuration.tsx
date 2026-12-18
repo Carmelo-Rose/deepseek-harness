@@ -1,6 +1,6 @@
 /** Duration controls driven by the selected model catalog. */
 import { useId, type CSSProperties } from 'react'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { VideoModelDescriptor } from '@deepseek-ai/dsh-tool-generate-video/types'
 import type { createVideoStore } from './settings.ts'
 import css from './VideoDock.module.css'

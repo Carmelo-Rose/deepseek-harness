@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import {
   Button, IconDownloadOutlineRegular, IconInspectOutlineRegular, IconSparkleRegular, StateDot, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { HatRemakeCheckpoint } from '@deepseek-ai/dsh-tool-generate-video/types'

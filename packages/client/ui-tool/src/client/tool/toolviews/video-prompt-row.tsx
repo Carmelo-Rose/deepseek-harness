@@ -21,8 +21,8 @@ import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import {
   Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconSparkleRegular, useClipboardCopy,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'

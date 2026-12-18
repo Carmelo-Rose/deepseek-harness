@@ -5,7 +5,7 @@
  * becomes when the model, quality, or effort changes, clamping to a legal route
  * and carrying the optional `background` / `effort` axes across.
  */
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   Image2Effort, Image2HdSize, Image2ModelAxes, Image2ModelCapability, Image2ModelChoice,
   Image2ModelSelection,

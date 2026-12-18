@@ -1,7 +1,7 @@
 /** Chat presentation of a browser-local inventory task. */
 import { useRef } from 'react'
-import { Button, IconDownloadOutlineRegular, StateDot, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconDownloadOutlineRegular, StateDot, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CommandRowProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { CommandId } from '@deepseek-ai/dsh-commands/brand'
 import type { InventoryRecord } from '../types.ts'

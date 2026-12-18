@@ -24,7 +24,7 @@ process.env.DEWU_TEST_BRIDGE_ROOT = bridgeRoot
 
 const ctx = await boot('tool-dewu-bridge-loader-smoke', resolveConfigPath(configPath, undefined))
 try {
-  const schema = ctx.tools.schemas().find(tool => tool.name === 'dewu_image_search')
+  const schema = ctx.tools.getAll().find(tool => tool.name === 'dewu_image_search')
   if (schema === undefined) throw new Error('dewu_image_search tool not registered by the composition')
   const assembly = await ctx.systemPrompt.assemble()
 

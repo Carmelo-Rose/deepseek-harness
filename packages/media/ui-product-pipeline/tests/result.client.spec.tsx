@@ -7,7 +7,7 @@ import {
   ConversationNodeAssembler, type ConversationViewDefinition, type ConversationViewNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { DraftAttachmentId } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ProductPipelineJobId, ProductPipelineJobSettledEventData } from '@deepseek-ai/dsh-product-pipeline/types'
 import { ProductResultCard } from '../src/client/ProductResultCard.tsx'
 import { productResultDefinition } from '../src/client/result-definition.ts'
