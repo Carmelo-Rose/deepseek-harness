@@ -1,5 +1,5 @@
 /** Review published script selections or original-audio pause-trim variants. */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -71,7 +71,8 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
     void refresh()
     return () => { disposed = true; if (timer !== undefined) clearTimeout(timer) }
   }, [id, version, read, pollIntervalMs])
-  useEffect(() => {
+  // Reset before the new revision becomes interactive so its first edit cannot be cleared by a late effect.
+  useLayoutEffect(() => {
     if (view === null) return
     const revision = `${id}:${view.selectedVersion}:${view.currentVersion}`
     if (lastVersion.current === revision) return

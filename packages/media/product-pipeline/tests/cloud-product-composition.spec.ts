@@ -269,7 +269,9 @@ describe('cloud product REAL Loader composition', () => {
     await ctx.fiber.dispose()
     f.mode('success')
     const restored = await f.boot()
-    await vi.waitFor(() => { expect(restored.jobs.get(JobId(value.jobId), owner.id).status).toBe('completed') })
+    // Recovery registers the job asynchronously. Wait for registration before awaiting its actual settlement.
+    await vi.waitFor(() => { expect(restored.jobs.get(JobId(value.jobId), owner.id)).toBeDefined() })
+    expect((await restored.jobs.wait(JobId(value.jobId), 10_000, owner.id)).status).toBe('completed')
     expect(f.generated).toHaveLength(1)
     expect(f.requests.filter(url => url.includes('/v1/api/result'))).toHaveLength(polls)
     await expect(sharp(join(f.root, 'detail', 'p1', '主图', 'rear.png')).metadata()).resolves.toMatchObject({ width: 1440, height: 1440 })

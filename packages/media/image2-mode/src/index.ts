@@ -300,6 +300,15 @@ function isOpenSlot(slot: Image2JobSlot): boolean {
   return slot.status === 'generating' || slot.status === 'retrying'
 }
 
+/** A checkpoint still needs a vendor result before it can be published as settled. */
+function needsVendorRecovery(snapshot: Image2JobSnapshot): boolean {
+  const unconfirmed = (item: { taskId?: string; errorCode?: string }): boolean =>
+    item.taskId !== undefined && item.errorCode !== 'vendor-task-failed' && item.errorCode !== 'vendor-task-violation'
+  return snapshot.slots.some(slot => isOpenSlot(slot) || (slot.status !== 'succeeded' && unconfirmed(slot)))
+    || snapshot.referenceModels?.some(reference => reference.status === 'generating'
+      || (reference.status !== 'succeeded' && unconfirmed(reference))) === true
+}
+
 /**
  * Settle one open job slot from a resumed kernel run, or from the error that
  * run rejected with. The slot keeps its position, attempt, and model override.
@@ -756,7 +765,7 @@ interface LiveJob {
 interface BackgroundRun {
   controller: AbortController
   session: Session
-  failure?: { error: unknown }
+  failure?: { error: unknown; jobId?: Image2JobId }
 }
 
 interface UnresolvedJobFailure {
@@ -1174,7 +1183,8 @@ export class Image2ModeService extends TypertRemoteService {
     await Promise.all(running.map(([work]) => work))
     await Promise.all(recoveries.map(recovery => recovery.work))
     await Promise.all(this.operationTails.values())
-    const failures = running.flatMap(([, state]) => state.failure === undefined ? [] : [state.failure.error])
+    const failures = running.flatMap(([, state]) =>
+      state.failure === undefined || state.failure.jobId !== undefined ? [] : [state.failure.error])
     for (const jobs of this.unresolvedJobFailures.values()) {
       for (const failure of jobs.values()) failures.push(failure.error)
     }
@@ -1220,7 +1230,21 @@ export class Image2ModeService extends TypertRemoteService {
     state.controller.abort('image2 session disposed')
     await completed
     const failures: unknown[] = []
-    if (state.failure !== undefined) failures.push(state.failure.error)
+    if (state.failure !== undefined) {
+      const { jobId, error } = state.failure
+      if (jobId !== undefined) {
+        // A terminal event can be visible before recovery has flushed and
+        // cleared its failure. Disposal must observe that handoff as well.
+        const recovery = this.storedRecoveries.get(jobId)
+        if (recovery !== undefined) {
+          // Stop retrying publication on disposal. A settled checkpoint gets
+          // one final publication attempt before the recovery stops.
+          recovery.controller.abort('image2 session disposed')
+          await recovery.work
+        }
+      }
+      if (jobId === undefined || this.unresolvedJobFailures.get(state.session)?.has(jobId) === true) failures.push(error)
+    }
     try { await this.ctx.sessions.flush(state.session) } catch (error: unknown) { failures.push(error) }
     if (failures.length > 0) throw new AggregateError(failures, 'image2 session work failed during shutdown')
   }
@@ -1242,6 +1266,7 @@ export class Image2ModeService extends TypertRemoteService {
       if (!controller.signal.aborted || error !== controller.signal.reason) {
         state.failure = { error }
         if (backgroundJobId !== undefined) {
+          state.failure = { error, jobId: backgroundJobId }
           this.retainJobFailure(session, backgroundJobId, error, unregister)
           retained = true
         }
@@ -1312,6 +1337,7 @@ export class Image2ModeService extends TypertRemoteService {
       (error: unknown) => {
         if (!controller.signal.aborted) state.failure = { error }
         if (!controller.signal.aborted && startedJob !== undefined && request.returnOnStart === true) {
+          state.failure = { error, jobId: startedJob }
           this.retainJobFailure(session, startedJob, error, unregister)
           retained = true
         }
@@ -1949,6 +1975,15 @@ export class Image2ModeService extends TypertRemoteService {
     return this.trackOperation(session, signal => this.enqueue(request.jobId, async (): Promise<Image2RetrySlotResult> => {
       signal.throwIfAborted()
       const table = this.requireTable()
+      // Recovery may have appended the terminal event but still be flushing it.
+      // Wait for that owner before deciding whether this retry can start.
+      const recovery = this.storedRecoveries.get(request.jobId)
+      const checkpoint = table.get(request.jobId)
+      if (recovery !== undefined && checkpoint !== undefined && !needsVendorRecovery(checkpoint.snapshot)) {
+        recovery.controller.abort('image2 retry will publish the next checkpoint')
+        await recovery.work
+      }
+      signal.throwIfAborted()
       const row = table.get(request.jobId)
       if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
       const meteringRequired = row.meteringRequired === true || this.entitlements !== undefined
@@ -2538,16 +2573,21 @@ export class Image2ModeService extends TypertRemoteService {
     const controller = new AbortController()
     this.liveJobs.set(row.jobId, { cancel: () => {} })
     const work = Promise.resolve().then(async () => {
-      while (!controller.signal.aborted) {
+      for (;;) {
         try {
           await this.recoverStoredJob(row.jobId, controller.signal)
           return
         } catch (error: unknown) {
-          // The signal can abort during recoverStoredJob.
-          // oxlint-disable-next-line typescript/no-unnecessary-condition -- Abort happens while the recovery await is in flight.
           if (controller.signal.aborted) throw error
           this.ctx.logger.warn(`image2: history recovery ${row.jobId} will retry: ${String(error)}`)
-          await delay(this.ctx.imageGeneration.collectionRetryDelayMs, undefined, { signal: controller.signal })
+          try {
+            await delay(this.ctx.imageGeneration.collectionRetryDelayMs, undefined, { signal: controller.signal })
+          } catch (error: unknown) {
+            // A stop during backoff still permits one final publication of a
+            // settled checkpoint. Unconfirmed vendor work must stop here.
+            const current = this.table?.get(row.jobId)
+            if (!controller.signal.aborted || current === undefined || needsVendorRecovery(current.snapshot)) throw error
+          }
         }
       }
     })
@@ -2565,6 +2605,7 @@ export class Image2ModeService extends TypertRemoteService {
     const table = this.requireTable()
     const initial = table.get(jobId)
     if (initial === undefined) return
+    if (signal.aborted && needsVendorRecovery(initial.snapshot)) throw signal.reason
     const meteringRequired = initial.meteringRequired ?? (this.entitlements !== undefined)
     if (initial.meteringRequired === undefined) {
       await table.update(jobId, row => Object.freeze({ ...row, meteringRequired, needsSessionSync: true as const }))
@@ -2626,10 +2667,12 @@ export class Image2ModeService extends TypertRemoteService {
       if (current !== undefined) await this.publishStoredRow(current)
     })
     const results = await Promise.allSettled([...slots, ...references])
-    if (signal.aborted) throw signal.reason
+    const current = table.get(jobId)
+    // Cancellation must not discard a terminal checkpoint that still needs
+    // publishing and flushing to its Session.
+    if (signal.aborted && (current === undefined || needsVendorRecovery(current.snapshot))) throw signal.reason
     const failure = results.find(result => result.status === 'rejected')
     if (failure !== undefined) throw failure.reason
-    const current = table.get(jobId)
     if (current !== undefined) {
       await this.publishStoredRow(current, true)
       const session = this.ctx.sessions.get(current.sessionId)

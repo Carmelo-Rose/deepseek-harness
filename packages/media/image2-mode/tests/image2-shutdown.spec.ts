@@ -165,8 +165,10 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
           await expect(ctx.image2.retrySlot({ sessionId, jobId: receipt.value.jobId, index: 0 })).rejects.toThrow('retry flush failed')
           flush.mockRestore()
         } else {
+          const requestsBeforeRetry = requests
           const retried = await ctx.image2.retrySlot({ sessionId, jobId: receipt.value.jobId, index: 0 })
           expect(retried.ok).toBe(true)
+          expect(requests).toBe(requestsBeforeRetry + 1)
         }
       } else {
         const another = await ctx.image2.generate({ sessionId, prompt: '另一只猫', aspectRatio: '1:1', variants: 1 })
