@@ -144,7 +144,11 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
     if (completeBeforeShutdown) {
       vendor.resolve(undefined)
       if (failEndWrite) {
-        await vi.waitFor(() => { expect(backgroundError).toHaveBeenCalled() })
+        // Logging the failed write precedes history recovery. This case closes an already completed job.
+        await vi.waitFor(() => {
+          expect(backgroundError).toHaveBeenCalled()
+          expect(ctx.sessions.get(sessionId)?.snapshotEvents().some(event => event.type === 'image2/job-end')).toBe(true)
+        }, { timeout: 5000 })
       } else {
         await vi.waitFor(async () => {
           const history = await ctx.image2.list({})
