@@ -6,7 +6,7 @@ import { FileTypeIcon, fileExtension } from '@deepseek-ai/dsh-client-ui-primitiv
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PresentedHost } from '../presented.ts'
 import type { PresentedOpenPhase } from './present-open.ts'
-import { basename, type PresentedPath } from './turn-deliverables.ts'
+import { basename, invoiceWorkbook, type PresentedPath } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
 import css from './Deliverables.module.css'
 
@@ -30,7 +30,7 @@ export function PresentedFileCard({ file, cwd, phase, host, onPreview, contextMe
   actions: ReactNode
 } & PropsLocale<typeof NS>) {
   const reveal = host?.fileManager ?? 'directory'
-  const name = basename(file.path)
+  const name = invoiceWorkbook(file) ? '发票跟踪.xlsx' : basename(file.path)
   const metadata = fileExtension(name).toUpperCase() || t('presented.file')
   const status = phase === undefined
     ? cardDescription(file.description, metadata)

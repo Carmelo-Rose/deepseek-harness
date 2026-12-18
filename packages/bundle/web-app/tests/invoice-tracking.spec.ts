@@ -183,11 +183,21 @@ it('keeps a prior partial match out of a new upload and offers it on explicit re
   expect(await run('invoice_confirm_batch', {}, 'unrelated')).toMatchObject({
     isError: false, value: '{"confirmed":0,"pending":0}',
   })
-  for (const [args, file] of [[{}, 'prior-receipt'], [{ all: true }, 'unrelated']] as const) {
-    expect(await run('invoice_confirm_batch', args, file)).toMatchObject({
-      isError: false, value: '{"confirmed":0,"pending":1}',
-    })
+  for (const filename of ['prior-receipt', 'prior-invoice']) {
+    const repeat = JSON.parse(textValue(await run('invoice_uploads', {}, filename))) as { path: string }
+    expect(repeat).toMatchObject({ alreadyRegistered: true, reply: '已登记。' })
+    expect((await readFile(repeat.path)).subarray(0, 2).toString()).toBe('PK')
   }
+  expect(JSON.parse(textValue(await run('invoice_uploads', {}, 'unrelated')))).toMatchObject([{ name: 'unrelated' }])
+  expect(JSON.parse(textValue(await run('invoice_uploads', { listOnly: true }, 'prior-invoice')))).toMatchObject([{ name: 'prior-invoice' }])
+  const result = await run('invoice_confirm_batch', {}, 'prior-receipt')
+  expect(result.isError).toBe(false)
+  const batch = JSON.parse(textValue(result)) as { path: string }
+  expect(batch).toEqual({ confirmed: 0, pending: 1, path: expect.stringMatching(/发票跟踪-.*\.xlsx$/u) as string })
+  expect((await readFile(batch.path)).subarray(0, 2).toString()).toBe('PK')
+  expect(await run('invoice_confirm_batch', { all: true }, 'unrelated')).toMatchObject({
+    isError: false, value: '{"confirmed":0,"pending":1}',
+  })
 })
 
 it('holds unreadable PDF headers for review instead of linking two unverified readings', async () => {

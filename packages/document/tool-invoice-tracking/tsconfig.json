@@ -46,6 +46,12 @@
     },
     {
       "path": "../../util/atomic-write"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../deliverables/tool-present"
     }
   ]
 }

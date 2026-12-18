@@ -1022,6 +1022,20 @@ describe('plugin registration', () => {
 describe('presented files', () => {
   const file = (path = 'report.docx') => ({ path })
 
+  it('keeps only the latest invoice snapshot in a turn alongside unrelated files', () => {
+    const first = { path: '/project/发票跟踪-08385eef-a741-4843-88fb-38cf4b322b35.xlsx', description: 'Excel 工作簿 · 3 个工作表' }
+    const last = { ...first, path: '/project/发票跟踪-6b297817-4c59-4187-a9c2-d164734df6aa.xlsx' }
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'deliverables/presented', { turn: 1, callId: 'batch', files: [first, file()] }),
+      at(3, 'deliverables/presented', { turn: 1, callId: 'export', files: [last] }),
+      at(4, 'turn/end', { turn: 1 }),
+    ])
+    expect(presentedForClosing(tailOwner(deliverablesOf(value), 4))).toEqual([
+      { ...last, seq: 3, index: 0 }, { ...file(), seq: 2, index: 1 },
+    ])
+  })
+
   it('replays deliveries without mutation calls, preserves indices, and isolates turns', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),

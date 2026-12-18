@@ -32,6 +32,7 @@ import type { ChatSnapshot } from './contract/snapshot.ts'
 import { EMPTY_CHAT_SNAPSHOT } from './contract/snapshot.ts'
 import { ApprovalCommand } from './chat/ApprovalCommand.tsx'
 import { sessionFilePath } from './file-path.ts'
+import { openInvoiceWorkbook } from './invoice-workbook-preview.ts'
 import { ChatView } from './chat/ChatView.tsx'
 import { ChatFlow } from './chat/ChatFlow.tsx'
 import { registerChatNodeRenderers } from './chat/register-node-renderers.ts'
@@ -124,7 +125,9 @@ export function apply(ctx: Context): void {
             if (!retained()) return
             const { change } = binding.eventSource.getSnapshot()
             if (change.kind !== 'append') return
-            for (const { event } of change.entries) {
+            for (const entry of change.entries) {
+              if (entry.type === 'event') openInvoiceWorkbook(ctx, binding, entry.event)
+              const { event } = entry
               if (event.type !== 'turn/end' || event.data.reason.kind !== 'error') continue
               const { code } = event.data.reason.error
               if (quotaNoticeHolds.size > 0 || (code !== 'QUOTA' && code !== 'ACCOUNT_QUOTA')) continue

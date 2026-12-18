@@ -260,8 +260,16 @@ export function changesForClosing(owner: TurnTailOwnerProps): ChangesTurnData | 
  */
 export function presentedForClosing(owner: TurnTailOwnerProps): PresentedPath[] {
   const files = new Map<string, PresentedPath>()
-  for (const file of owner.turn.data.get('deliverables')?.presented ?? []) files.set(file.path, file)
+  for (const file of owner.turn.data.get('deliverables')?.presented ?? []) {
+    files.set(invoiceWorkbook(file) ? 'invoice-workbook' : file.path, file)
+  }
   return [...files.values()]
+}
+
+/** Keep the latest generated snapshot per turn while preserving its exact file address. */
+export function invoiceWorkbook(file: PresentedPath): boolean {
+  return file.description === 'Excel 工作簿 · 3 个工作表'
+    && /^发票跟踪-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.xlsx$/iu.test(basename(file.path))
 }
 
 export { basename } from '../presented.ts'

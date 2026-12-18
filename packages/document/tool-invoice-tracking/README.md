@@ -36,6 +36,8 @@ The shared ledger reads the labelled invoice number and the two name columns fro
 
 The confirmation card covers the latest upload and related older entries, including split payments. Ask to review all pending entries to reopen unrelated cases. When two unallocated documents in the batch have equal amounts and only one party matches, the tool flags the differing side for inspection. Check both originals before approving an allocation or correcting a record.
 
+When every uploaded file already belongs to an active entry, the latest workbook appears without another registration. Use `listOnly=true` to list attachments only. After batch confirmation, a batch with registered documents exports a complete workbook to the local workspace, including when no choices were needed. The Web Client opens the workbook in the right sidebar. Select the file card in the conversation to reopen that snapshot. If export fails, registrations remain saved and `invoice_export` can retry. An empty batch creates no workbook.
+
 -----
 
 <a id="understand-the-implementation"></a>
