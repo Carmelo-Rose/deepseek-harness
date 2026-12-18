@@ -2,10 +2,13 @@
 /** The in-workbench character desk: closed by default; only the latest run stays in results. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { CharacterDesk } from '../src/client/CharacterDesk.tsx'
 import { characterDeskWindow, closeCharacterDesk } from '../src/client/character-desk-window.ts'
 import { zh } from '../src/client/locales.ts'
+
+const SESSION = 's1' as SessionId
 
 const downloadImage = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('../src/client/download-image.ts', async (importOriginal) => {
@@ -23,6 +26,7 @@ const t = makeTranslate(zh)
 
 const desk = {
   t,
+  sessionId: SESSION,
 }
 
 async function fillReferences() {
@@ -45,14 +49,14 @@ describe('character desk', () => {
   it('stays closed until opened and offers only the kernel ratios and counts', async () => {
     render(<CharacterDesk {...{ ...desk, generate: vi.fn() }} />)
     expect(screen.queryByRole('region', { name: '爆款主图工作台' })).toBeNull()
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     expect(await screen.findByRole('region', { name: '爆款主图工作台' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '返回主页' })).toBeTruthy()
     expect(document.documentElement.hasAttribute('data-character-desk')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '返回主页' }))
     expect(screen.queryByRole('region', { name: '爆款主图工作台' })).toBeNull()
     expect(document.documentElement.hasAttribute('data-character-desk')).toBe(false)
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     expect(await screen.findByRole('region', { name: '爆款主图工作台' })).toBeTruthy()
     for (const ratio of ['1:1', '3:4', '9:16', '4:3', '16:9']) {
       expect(screen.getByRole('button', { name: ratio })).toBeTruthy()
@@ -71,6 +75,13 @@ describe('character desk', () => {
     expect(screen.queryByRole('button', { name: '换一个' })).toBeNull()
   })
 
+  it('stays out of a session that did not open it', () => {
+    characterDeskWindow.set(SESSION)
+    render(<CharacterDesk {...{ ...desk, sessionId: 'other' as SessionId, generate: vi.fn() }} />)
+    expect(screen.queryByRole('region', { name: '爆款主图工作台' })).toBeNull()
+    expect(document.documentElement.hasAttribute('data-character-desk')).toBe(false)
+  })
+
   it('keeps the latest finished run in results and moves earlier finishes into history', async () => {
     const first = { ok: true as const, value: { images: ['data:image/png;base64,QQ=='], model: 'gpt-image-2.5' } }
     const second = {
@@ -82,7 +93,7 @@ describe('character desk', () => {
     const generate = vi.fn()
       .mockImplementationOnce(() => new Promise<typeof first>((resolve) => { finishFirst = resolve }))
       .mockImplementationOnce(() => new Promise<typeof second>((resolve) => { finishSecond = resolve }))
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     render(<CharacterDesk {...{ ...desk, generate }} />)
     await fillReferences()
     fireEvent.click(screen.getByRole('button', { name: '生成角色图 (3/3)' }))
@@ -127,7 +138,7 @@ describe('character desk', () => {
     const generate = vi.fn()
       .mockImplementationOnce(() => new Promise<typeof first>((resolve) => { finishFirst = resolve }))
       .mockImplementationOnce(() => new Promise<typeof second>((resolve) => { finishSecond = resolve }))
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     render(<CharacterDesk {...{ ...desk, generate }} />)
     await fillReferences()
     fireEvent.click(screen.getByRole('button', { name: '生成角色图 (3/3)' }))
@@ -153,7 +164,7 @@ describe('character desk', () => {
   })
 
   it('opens a filled reference in the lightbox and closes from the dialog', async () => {
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     render(<CharacterDesk {...{ ...desk, generate: vi.fn() }} />)
     await fillReferences()
     const opens = screen.getAllByRole('button', { name: '放大查看' })
@@ -166,7 +177,7 @@ describe('character desk', () => {
 
   it('does not generate when the prompt is empty', async () => {
     const generate = vi.fn()
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     render(<CharacterDesk {...{ ...desk, generate }} />)
     await fillReferences()
     fireEvent.click(screen.getByRole('button', { name: '显示提示词' }))
@@ -177,7 +188,7 @@ describe('character desk', () => {
   })
 
   it('shows a plain notice when the image service rejects the API key', async () => {
-    characterDeskWindow.set(true)
+    characterDeskWindow.set(SESSION)
     render(<CharacterDesk {...{
       ...desk,
       generate: async () => ({ ok: false as const, error: { code: 'character-desk-failed' as const, message: 'apikey error' } }),
