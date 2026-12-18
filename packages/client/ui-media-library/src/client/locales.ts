@@ -163,6 +163,18 @@ export const zh = {
   'mediaLibrary.detail.subjectCitePrefix': '在对话、生图或生视频中输入 @',
   'mediaLibrary.detail.subjectCiteSuffix': ' 即可快速调用',
   'mediaLibrary.detail.subjectEnableHint': '开启后将在 @ 菜单与视频复刻中优先出现',
+  'mediaLibrary.composer.regionLabel': '创作输入框',
+  'mediaLibrary.composer.pillHint': '拖入素材，开始创作',
+  'mediaLibrary.composer.shortcut': 'Ctrl+K',
+  'mediaLibrary.composer.placeholder': '输入想法，或拖入素材…',
+  'mediaLibrary.composer.dropTitle': '松开放入输入框',
+  'mediaLibrary.composer.dropSub': '拖入素材开始创作',
+  'mediaLibrary.composer.stagedCountPrefix': '已选 ',
+  'mediaLibrary.composer.stagedCountSuffix': ' 个素材',
+  'mediaLibrary.composer.clear': '清空',
+  'mediaLibrary.composer.removeAsset': '移除',
+  'mediaLibrary.composer.send': '发送',
+  'mediaLibrary.composer.submitFailed': '发起失败，请重试',
 } as const
 
 /** Media library message keys; this Chinese dictionary is the master every other locale must fully cover. */
@@ -326,6 +338,18 @@ export const en: Record<MediaLibraryMessageKey, string> = {
   'mediaLibrary.detail.subjectCitePrefix': 'Type @',
   'mediaLibrary.detail.subjectCiteSuffix': ' in prompts to reuse',
   'mediaLibrary.detail.subjectEnableHint': 'Pin to surface first in @ mentions and video remake',
+  'mediaLibrary.composer.regionLabel': 'Composer',
+  'mediaLibrary.composer.pillHint': 'Drop assets to create',
+  'mediaLibrary.composer.shortcut': 'Ctrl+K',
+  'mediaLibrary.composer.placeholder': 'Describe your idea, or drop assets…',
+  'mediaLibrary.composer.dropTitle': 'Drop to add',
+  'mediaLibrary.composer.dropSub': 'Add assets to composer',
+  'mediaLibrary.composer.stagedCountPrefix': '',
+  'mediaLibrary.composer.stagedCountSuffix': ' assets',
+  'mediaLibrary.composer.clear': 'Clear',
+  'mediaLibrary.composer.removeAsset': 'Remove',
+  'mediaLibrary.composer.send': 'Send',
+  'mediaLibrary.composer.submitFailed': 'Failed to start session, please retry',
 }
 
 /** English fallback for Japanese until a translation lands. */

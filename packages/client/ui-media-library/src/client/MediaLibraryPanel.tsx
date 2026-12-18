@@ -25,6 +25,7 @@ import type {
   MediaSourceInfo,
   MediaUpdateRequest,
 } from '@deepseek-ai/dsh-media-library/types'
+import { type LibraryComposerSubmitPayload } from './LibraryComposerIsland.tsx'
 import { MediaLibraryPage } from './MediaLibraryPage.tsx'
 
 const EMPTY_COUNTS: MediaLibraryCounts = {
@@ -109,6 +110,12 @@ export interface MediaLibraryPanelFace {
    * @returns disposer for the subscription.
    */
   subscribe: (listener: () => void) => () => void
+  /**
+   * Submit a prompt and optional staged assets from the library composer island into a fresh session.
+   * @param payload - prompt text and staged media assets.
+   * @returns completion once submission starts.
+   */
+  submitComposer?: (payload: LibraryComposerSubmitPayload) => Promise<void>
 }
 
 /** Props composed by the main-panel registration. */
@@ -335,6 +342,7 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
         setSelectedIds(new Set())
       }}
       onDownloadZip={(ids) => { props.downloadZip(ids) }}
+      onComposerSubmit={props.submitComposer}
     />
   )
 }

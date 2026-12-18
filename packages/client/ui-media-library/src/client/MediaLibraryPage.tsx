@@ -37,8 +37,10 @@ import type {
   MediaSourceInfo,
 } from '@deepseek-ai/dsh-media-library/types'
 import { clampAssetAspect } from './AssetCard.tsx'
+import { getActiveDraggedMediaAsset } from './drag.ts'
 import { GalleryCard, GalleryViewport } from './GalleryCard.tsx'
 import { LayoutGlyph } from './LayoutGlyph.tsx'
+import { LibraryComposerIsland, type LibraryComposerSubmitPayload } from './LibraryComposerIsland.tsx'
 import type { MediaLibraryMessageKey } from './locales.ts'
 import { MediaAssetLightbox } from './MediaAssetLightbox.tsx'
 import css from './MediaLibrary.module.css'
@@ -105,6 +107,7 @@ export interface MediaLibraryPageProps {
   ) => void
   readonly onRemoveAssets: (ids: readonly MediaAssetId[]) => void
   readonly onDownloadZip: (ids: readonly MediaAssetId[]) => void
+  readonly onComposerSubmit?: ((payload: LibraryComposerSubmitPayload) => void | Promise<void>) | undefined
 }
 
 const PRIMARY_VIEW_KEYS: readonly MediaLibraryView[] = ['all', 'favorites', 'uploads', 'outputs']
@@ -560,26 +563,26 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   }
 
   const handleDragEnter = (event: React.DragEvent): void => {
-    if (isSharedMode || !event.dataTransfer.types.includes('Files')) return
+    if (isSharedMode || getActiveDraggedMediaAsset() !== undefined || !event.dataTransfer.types.includes('Files')) return
     event.preventDefault()
     dragDepthRef.current += 1
     setDraggingFiles(true)
   }
 
   const handleDragOver = (event: React.DragEvent): void => {
-    if (isSharedMode || !event.dataTransfer.types.includes('Files')) return
+    if (isSharedMode || getActiveDraggedMediaAsset() !== undefined || !event.dataTransfer.types.includes('Files')) return
     event.preventDefault()
   }
 
   const handleDragLeave = (event: React.DragEvent): void => {
-    if (isSharedMode || !event.dataTransfer.types.includes('Files')) return
+    if (isSharedMode || getActiveDraggedMediaAsset() !== undefined || !event.dataTransfer.types.includes('Files')) return
     event.preventDefault()
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
     if (dragDepthRef.current === 0) setDraggingFiles(false)
   }
 
   const handleDrop = (event: React.DragEvent): void => {
-    if (isSharedMode) return
+    if (isSharedMode || getActiveDraggedMediaAsset() !== undefined) return
     event.preventDefault()
     dragDepthRef.current = 0
     setDraggingFiles(false)
@@ -1113,6 +1116,16 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
           </div>
         </div>
       )}
+
+      <LibraryComposerIsland
+        galleryRef={galleryRef}
+        scrollContainerRef={pageRef}
+        hidden={hasSelection && !isSharedMode}
+        externalDraggingFiles={draggingFiles}
+        backdropVersion={layoutSig}
+        t={t}
+        onSubmit={props.onComposerSubmit}
+      />
 
       {draggingFiles && (
         <div className={css.dropOverlay} aria-hidden="true">

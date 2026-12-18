@@ -15,7 +15,7 @@
   width: 100%;
   max-width: 1220px;
   margin: 0 auto;
-  padding: 28px 36px 88px;
+  padding: 28px 36px 124px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -28,7 +28,7 @@
 
 @media (max-width: 640px) {
   .container {
-    padding: 18px 16px 76px;
+    padding: 18px 16px 112px;
     gap: 16px;
   }
 }

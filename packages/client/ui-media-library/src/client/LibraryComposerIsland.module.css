@@ -1,0 +1,888 @@
+@property --ml-ring-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.bottomAnchor {
+  position: sticky;
+  bottom: 22px;
+  z-index: 35;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0 16px;
+  margin-top: -68px;
+  pointer-events: none;
+
+  --ml-bg-layer-1: #ffffff;
+  --ml-card-fill: rgb(244, 245, 247);
+  --ml-card-fill-hover: rgb(238, 240, 243);
+  --ml-ink-primary: rgb(15, 17, 21);
+  --ml-ink-secondary: rgb(92, 97, 104);
+  --ml-ink-tertiary: rgb(135, 140, 148);
+  --ml-border-l2: rgba(15, 17, 21, 0.09);
+  --ml-border-l3: rgba(15, 17, 21, 0.14);
+  --ml-island-aura: rgb(65, 118, 230);
+  --ml-primary-fill: rgb(15, 17, 21);
+  --ml-primary-fg: #ffffff;
+  --ml-dock-glass: rgba(255, 255, 255, 0.78);
+  --ml-dock-glass-strong: rgba(255, 255, 255, 0.90);
+  --ml-dock-specular: rgba(255, 255, 255, 0.98);
+  --ml-dock-caustic-bottom: rgba(15, 17, 21, 0.06);
+  --ml-dock-shadow: 0 14px 40px -8px rgba(15, 17, 21, 0.13), 0 4px 12px rgba(15, 17, 21, 0.05), 0 0 0 0.5px rgba(15, 17, 21, 0.09);
+  --ml-dock-shadow-lifted: 0 26px 64px -10px rgba(15, 17, 21, 0.19), 0 8px 22px rgba(15, 17, 21, 0.08), 0 0 0 0.5px rgba(15, 17, 21, 0.13);
+  --ml-pocket-bg: rgba(15, 17, 21, 0.032);
+  --ml-pocket-border: rgba(15, 17, 21, 0.10);
+  --ml-keycap-bg: rgba(15, 17, 21, 0.055);
+  --ml-ease-morph: cubic-bezier(0.22, 1, 0.36, 1);
+  --ml-ease-bounce: cubic-bezier(0.34, 1.32, 0.64, 1);
+}
+
+:global(body[data-ds-dark-theme]) .bottomAnchor {
+  --ml-bg-layer-1: rgb(30, 30, 33);
+  --ml-card-fill: rgb(32, 32, 35);
+  --ml-card-fill-hover: rgb(44, 44, 48);
+  --ml-ink-primary: rgb(249, 250, 251);
+  --ml-ink-secondary: rgb(171, 176, 184);
+  --ml-ink-tertiary: rgb(125, 130, 138);
+  --ml-border-l2: rgba(255, 255, 255, 0.11);
+  --ml-border-l3: rgba(255, 255, 255, 0.18);
+  --ml-island-aura: rgb(96, 146, 255);
+  --ml-primary-fill: rgb(249, 250, 251);
+  --ml-primary-fg: rgb(15, 17, 21);
+  --ml-dock-glass: rgba(28, 28, 33, 0.74);
+  --ml-dock-glass-strong: rgba(36, 36, 42, 0.88);
+  --ml-dock-specular: rgba(255, 255, 255, 0.18);
+  --ml-dock-caustic-bottom: rgba(255, 255, 255, 0.05);
+  --ml-dock-shadow: 0 18px 46px -8px rgba(0, 0, 0, 0.56), 0 6px 16px rgba(0, 0, 0, 0.34), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --ml-dock-shadow-lifted: 0 28px 68px -10px rgba(0, 0, 0, 0.72), 0 10px 24px rgba(0, 0, 0, 0.44), 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  --ml-pocket-bg: rgba(255, 255, 255, 0.045);
+  --ml-pocket-border: rgba(255, 255, 255, 0.12);
+  --ml-keycap-bg: rgba(255, 255, 255, 0.08);
+}
+
+.hidden {
+  display: none;
+}
+
+.islandStage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  max-width: 100%;
+}
+
+.islandSurface {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  --pop-ts: 0.9;
+  transform-origin: center bottom;
+  transform:
+    translate3d(0, var(--lift-y, 0px), 0)
+    scale(var(--scale-x, 1), var(--scale-y, 1));
+  will-change: transform, opacity;
+  transition: opacity 220ms ease;
+  z-index: 2;
+}
+
+.islandSurface[data-state='receding'] {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.islandGlCanvas,
+.islandFxCanvas {
+  position: absolute;
+  left: 50%;
+  bottom: -64px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: block;
+}
+
+.islandGlCanvas {
+  z-index: 1;
+}
+
+.islandFxCanvas {
+  z-index: 3;
+}
+
+.islandAura {
+  position: absolute;
+  inset: 8px 14px -10px;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse 68% 72% at 50% 60%, color-mix(in srgb, var(--ml-island-aura) 34%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 52% at 24% 40%, color-mix(in srgb, var(--ml-island-aura) 18%, #ffffff) 0%, transparent 70%);
+  filter: blur(22px);
+  opacity: var(--aura-opacity, 0.14);
+  transform: translate3d(0, calc(var(--lift-y, 0px) * 0.4), 0) scale(calc(0.94 + var(--aura-opacity, 0.14) * 0.16));
+  pointer-events: none;
+  transition: background 480ms ease;
+  z-index: 0;
+}
+
+.island {
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
+  width: var(--island-w, 300px);
+  height: var(--island-h, 46px);
+  max-width: calc(100vw - 32px);
+  border-radius: var(--island-r, 23px);
+  background: var(--ml-dock-glass);
+  backdrop-filter: blur(34px) saturate(195%);
+  -webkit-backdrop-filter: blur(34px) saturate(195%);
+  box-shadow:
+    var(--ml-dock-shadow),
+    inset 0 1px 0.5px var(--ml-dock-specular),
+    inset 0 -1px 1px var(--ml-dock-caustic-bottom);
+  color: var(--ml-ink-primary);
+  cursor: pointer;
+  overflow: hidden;
+  will-change: width, height, border-radius;
+  transition: box-shadow 240ms ease, background-color 220ms ease;
+}
+
+.island[data-state='magnet'],
+.island[data-state='expanded'] {
+  background: var(--ml-dock-glass-strong);
+  box-shadow:
+    var(--ml-dock-shadow-lifted),
+    inset 0 1px 0.5px var(--ml-dock-specular),
+    inset 0 -1px 1px var(--ml-dock-caustic-bottom);
+}
+
+.bottomAnchor[data-render-engine='webgl'] .island,
+.bottomAnchor[data-render-engine='webgl'] .island[data-state='magnet'],
+.bottomAnchor[data-render-engine='webgl'] .island[data-state='expanded'] {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.bottomAnchor[data-render-engine='webgl'] .island::before,
+.bottomAnchor[data-render-engine='webgl'] .island::after,
+.bottomAnchor[data-render-engine='webgl'] .islandNoise,
+.bottomAnchor[data-render-engine='webgl'] .islandAura,
+.bottomAnchor[data-render-engine='webgl'] .launchSweep,
+.bottomAnchor[data-render-engine='webgl'] .islandRipple {
+  display: none;
+  opacity: 0;
+}
+
+.bottomAnchor[data-render-engine='css'] .islandGlCanvas,
+.bottomAnchor[data-render-engine='css'] .islandFxCanvas {
+  display: none;
+}
+
+.island[data-state='expanded'] {
+  cursor: default;
+}
+
+.island[data-state='receding'] {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.island[data-state='launching'] {
+  pointer-events: none;
+}
+
+.islandNoise {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.036;
+  background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  z-index: 0;
+}
+
+.island::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      260px circle at var(--sx, 50%) var(--sy, 50%),
+      color-mix(in srgb, var(--ml-island-aura) 18%, rgba(255, 255, 255, 0.22)),
+      transparent 68%
+    ),
+    radial-gradient(
+      120px circle at var(--sx, 50%) var(--sy, 50%),
+      rgba(255, 255, 255, 0.14),
+      transparent 72%
+    );
+  opacity: var(--sheen-alpha, 0);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.island::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--ml-ring-angle),
+    transparent 0deg,
+    color-mix(in srgb, var(--ml-island-aura) 72%, #ffffff) 48deg,
+    color-mix(in srgb, var(--ml-ink-primary) 26%, transparent) 118deg,
+    transparent 185deg,
+    color-mix(in srgb, var(--ml-island-aura) 48%, #f8d8a8) 268deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--prism-alpha, 0);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.islandVfxLayer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.islandRipple {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin-left: -12px;
+  margin-top: -12px;
+  border-radius: 50%;
+  border: 1.25px solid color-mix(in srgb, var(--ml-island-aura) 75%, #ffffff);
+  background: radial-gradient(circle, color-mix(in srgb, var(--ml-island-aura) 22%, transparent), transparent 68%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.keyPulseBar {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 0;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ml-island-aura) 82%, #ffffff) 50%,
+    transparent 100%
+  );
+  opacity: var(--cadence-energy, 0);
+  transform: scaleX(calc(0.45 + var(--cadence-energy, 0) * 0.55));
+  filter: blur(0.4px);
+}
+
+.launchSweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    transparent 0%,
+    color-mix(in srgb, var(--ml-island-aura) 28%, rgba(255, 255, 255, 0.36)) 48%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: translateY(100%);
+}
+
+.island[data-state='launching'] .launchSweep {
+  animation: launchIgnition 510ms var(--ml-ease-morph) forwards;
+}
+
+@keyframes launchIgnition {
+  0% {
+    opacity: 0;
+    transform: translateY(90%);
+  }
+  35% {
+    opacity: 0.95;
+    transform: translateY(10%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-110%);
+  }
+}
+
+.islandView {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(-50%, 6px, 0) scale(0.975);
+  filter: blur(2.5px);
+  will-change: opacity, transform;
+  transition:
+    opacity 155ms ease,
+    transform 245ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 175ms ease,
+    visibility 0ms linear 165ms;
+}
+
+.islandView.isActive {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0) scale(1);
+  filter: blur(0px);
+  transition:
+    opacity 230ms ease 50ms,
+    transform 310ms cubic-bezier(0.22, 1, 0.36, 1) 15ms,
+    filter 220ms ease 25ms,
+    visibility 0ms linear 0ms;
+}
+
+/* View A: Resting Living Pill */
+.viewResting {
+  width: var(--resting-w, 300px);
+  height: 46px;
+  padding: 0 12px 0 14px;
+  align-items: center;
+  gap: 10px;
+}
+
+.sparkMark {
+  color: var(--ml-ink-secondary);
+  flex-shrink: 0;
+  display: inline-flex;
+  transition: transform 240ms var(--ml-ease-morph), color 200ms ease;
+}
+
+.pillHint {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ml-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kbdHint {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ml-keycap-bg);
+  color: var(--ml-ink-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* View B: Single Magnetic Drop Dock */
+.viewMagnet {
+  width: var(--magnet-w, 596px);
+  padding: 10px;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.pocket {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--ml-pocket-bg);
+  border: 1px dashed var(--ml-pocket-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 3px;
+  transition:
+    transform 240ms var(--ml-ease-bounce),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+.pocket[data-hover='true'] {
+  transform: scale(1.028) translateY(-1.5px);
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--ml-island-aura) 68%, transparent);
+  background: color-mix(in srgb, var(--ml-island-aura) 14%, transparent);
+  box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--ml-island-aura) 34%, transparent);
+}
+
+.pocketTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ml-ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pocketSub {
+  font-size: 11.5px;
+  color: var(--ml-ink-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* View C: Compact Fanned Card-Deck Pill */
+.viewCompact {
+  width: var(--compact-w, 348px);
+  height: 48px;
+  padding: 0 7px 0 12px;
+  align-items: center;
+  gap: 10px;
+}
+
+.fannedDeck {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding-right: 4px;
+  flex-shrink: 0;
+}
+
+.fannedCard {
+  width: 26px;
+  height: 30px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid var(--ml-bg-layer-1);
+  background: var(--ml-card-fill);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--ml-ink-secondary);
+  transition: transform 280ms var(--ml-ease-bounce), margin 260ms var(--ml-ease-morph);
+}
+
+.fannedCard img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fannedCard:nth-child(1) {
+  transform: rotate(-7deg);
+  z-index: 1;
+}
+
+.fannedCard:nth-child(2) {
+  margin-left: -10px;
+  transform: rotate(1deg) translateY(-1px);
+  z-index: 2;
+}
+
+.fannedCard:nth-child(3) {
+  margin-left: -10px;
+  transform: rotate(8deg);
+  z-index: 3;
+}
+
+.island[data-state='compact']:hover .fannedCard:nth-child(1) {
+  transform: rotate(-12deg) translateX(-2px);
+}
+
+.island[data-state='compact']:hover .fannedCard:nth-child(2) {
+  transform: rotate(0deg) translateY(-2px);
+}
+
+.island[data-state='compact']:hover .fannedCard:nth-child(3) {
+  transform: rotate(13deg) translateX(2px);
+}
+
+.fannedExtra {
+  margin-left: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ml-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.compactDraft {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ml-ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compactDraftMuted {
+  color: var(--ml-ink-tertiary);
+}
+
+/* View D: Expanded Studio Island */
+.viewExpanded {
+  width: var(--expanded-w, 676px);
+  flex-direction: column;
+  padding: 10px 14px 11px;
+  gap: 8px;
+}
+
+.trayWrap {
+  display: none;
+}
+
+.trayOpen {
+  display: block;
+}
+
+.trayInner {
+  overflow: hidden;
+}
+
+.trayRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+.trayItems {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-x: auto;
+  padding: 5px 2px 2px;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.trayItems::-webkit-scrollbar {
+  display: none;
+}
+
+.trayChip {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  background: var(--ml-card-fill);
+  border: 0.5px solid var(--ml-border-l2);
+  flex-shrink: 0;
+  transition: transform 200ms var(--ml-ease-bounce);
+}
+
+.trayChip:hover {
+  transform: translateY(-2px);
+}
+
+.trayChipPulsing {
+  animation: chipPulse 460ms var(--ml-ease-bounce);
+}
+
+.island[data-state='launching'] .trayChip {
+  transform: translateY(-14px) scale(0.86);
+  opacity: 0;
+  transition: transform 350ms var(--ml-ease-morph), opacity 280ms ease;
+}
+
+@keyframes chipPulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 var(--ml-island-aura);
+  }
+  45% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ml-island-aura) 28%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.trayChipMedia {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--ml-ink-secondary);
+}
+
+.trayChipMedia img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.trayChipRemove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--ml-bg-layer-1);
+  border-radius: 50%;
+  background: var(--ml-primary-fill);
+  color: var(--ml-primary-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.75);
+  transition: opacity 140ms ease, transform 180ms var(--ml-ease-bounce);
+}
+
+.trayChip:hover .trayChipRemove,
+.trayChip:focus-within .trayChipRemove {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (hover: none) {
+  .trayChipRemove {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.trayClearBtn {
+  border: none;
+  background: transparent;
+  color: var(--ml-ink-tertiary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.trayClearBtn:hover {
+  background: var(--ml-card-fill-hover);
+  color: var(--ml-ink-primary);
+}
+
+.textareaRow {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  overflow: hidden;
+}
+
+.composerTextarea {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  height: var(--ta-h, 28px);
+  min-height: 28px;
+  max-height: 128px;
+  border: none;
+  background: transparent;
+  color: var(--ml-ink-primary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  resize: none;
+  outline: none;
+  padding: 2px;
+  overflow-y: auto;
+  transition: opacity 200ms ease, transform 240ms var(--ml-ease-morph);
+}
+
+.composerTextarea::placeholder {
+  color: var(--ml-ink-tertiary);
+}
+
+.island[data-state='launching'] .composerTextarea {
+  opacity: 0.2;
+  transform: translateY(-6px);
+}
+
+.composerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.sendBtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--ml-primary-fill);
+  color: var(--ml-primary-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: opacity 150ms ease, background-color 180ms ease;
+}
+
+.sendBtn svg {
+  transform: translateY(-0.5px);
+  transition: transform 200ms var(--ml-ease-morph);
+}
+
+.sendBtn:hover:not(:disabled) svg {
+  transform: translateY(-1.5px);
+}
+
+.sendBtn:active:not(:disabled) {
+  transform: scale(0.90);
+}
+
+.sendBtn:disabled {
+  opacity: 0.26;
+  cursor: not-allowed;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.8px solid currentColor;
+  border-top-color: transparent;
+  animation: spin 680ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Per-style Expanded Content Reveal & Collapse (3 random styles: levitate, horizon, silk) */
+.islandSurface[data-pop='silk'] .viewExpanded > * {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  transition:
+    opacity calc(150ms / var(--pop-ts, 0.9)) ease,
+    transform calc(200ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.islandSurface[data-pop='silk'] .viewExpanded.isActive > * {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity calc(210ms / var(--pop-ts, 0.9)) ease calc(35ms / var(--pop-ts, 0.9)),
+    transform calc(260ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1) calc(20ms / var(--pop-ts, 0.9));
+}
+
+.islandSurface[data-pop='horizon'] .viewExpanded > * {
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition:
+    opacity calc(130ms / var(--pop-ts, 0.9)) ease,
+    transform calc(180ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.islandSurface[data-pop='horizon'] .viewExpanded > .textareaRow {
+  clip-path: inset(100% 0 0 0);
+  transition:
+    opacity calc(140ms / var(--pop-ts, 0.9)) ease,
+    clip-path calc(170ms / var(--pop-ts, 0.9)) cubic-bezier(0.4, 0, 0.2, 1),
+    transform calc(170ms / var(--pop-ts, 0.9)) ease;
+}
+
+.islandSurface[data-pop='horizon'] .viewExpanded.isActive > * {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity calc(200ms / var(--pop-ts, 0.9)) ease calc(145ms / var(--pop-ts, 0.9)),
+    transform calc(240ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1) calc(135ms / var(--pop-ts, 0.9));
+}
+
+.islandSurface[data-pop='horizon'] .viewExpanded.isActive > .composerFooter {
+  transition:
+    opacity calc(190ms / var(--pop-ts, 0.9)) ease calc(55ms / var(--pop-ts, 0.9)),
+    transform calc(220ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1) calc(45ms / var(--pop-ts, 0.9));
+}
+
+.islandSurface[data-pop='horizon'] .viewExpanded.isActive > .textareaRow {
+  clip-path: inset(0 0 0 0);
+  transition:
+    opacity calc(200ms / var(--pop-ts, 0.9)) ease calc(145ms / var(--pop-ts, 0.9)),
+    clip-path calc(260ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1) calc(145ms / var(--pop-ts, 0.9)),
+    transform calc(240ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1) calc(145ms / var(--pop-ts, 0.9));
+}
+
+.islandSurface[data-pop='levitate'] .viewExpanded > * {
+  opacity: 0;
+  filter: blur(8px);
+  transform: translate3d(0, 10px, 0);
+  transition:
+    opacity calc(160ms / var(--pop-ts, 0.9)) ease,
+    filter calc(170ms / var(--pop-ts, 0.9)) ease,
+    transform calc(200ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.islandSurface[data-pop='levitate'] .viewExpanded.isActive > * {
+  opacity: 1;
+  filter: blur(0px);
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity calc(240ms / var(--pop-ts, 0.9)) ease calc((var(--i, 0) * 40ms + 50ms) / var(--pop-ts, 0.9)),
+    filter calc(260ms / var(--pop-ts, 0.9)) ease calc((var(--i, 0) * 40ms + 40ms) / var(--pop-ts, 0.9)),
+    transform calc(280ms / var(--pop-ts, 0.9)) cubic-bezier(0.22, 1, 0.36, 1) calc((var(--i, 0) * 40ms + 40ms) / var(--pop-ts, 0.9));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .islandSurface,
+  .island,
+  .islandView,
+  .sparkMark,
+  .pocket,
+  .fannedCard,
+  .trayChip,
+  .trayChipRemove,
+  .composerTextarea,
+  .sendBtn,
+  .islandSurface[data-pop] .viewExpanded > * {
+    transition: none;
+    animation: none;
+    filter: none;
+    clip-path: none;
+  }
+}

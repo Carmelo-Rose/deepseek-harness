@@ -15,6 +15,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {
   MediaAssetId,
   MediaAssetRecord,
@@ -24,6 +25,7 @@ import type {
 } from '@deepseek-ai/dsh-media-library/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { readDraggedMediaAsset } from './drag.ts'
+import { type LibraryComposerSubmitPayload } from './LibraryComposerIsland.tsx'
 import { mediaLibraryLocales } from './locales.ts'
 import { MediaLibraryPanel, type MediaLibraryPanelFace } from './MediaLibraryPanel.tsx'
 import { MediaLibraryPanelIcon } from './MediaLibraryPanelIcon.tsx'
@@ -45,12 +47,22 @@ export { MediaLibraryPage, type MediaLibraryPageProps } from './MediaLibraryPage
 export { MediaLibraryTab, type MediaLibraryTabProps } from './MediaLibraryTab.tsx'
 export { MediaPickerModal, type MediaPickerModalProps } from './MediaPickerModal.tsx'
 export {
+  LibraryComposerIsland,
+  type LibraryComposerIslandProps,
+  type LibraryComposerSubmitPayload,
+} from './LibraryComposerIsland.tsx'
+export {
   MediaLibraryOverlayToast,
   MediaLibraryToast,
   type MediaLibraryNotice,
   type MediaLibraryToastProps,
 } from './MediaLibraryToast.tsx'
-export { startMediaAssetDrag, readDraggedMediaAsset } from './drag.ts'
+export {
+  getActiveDraggedMediaAsset,
+  readDraggedMediaAsset,
+  startMediaAssetDrag,
+  subscribeActiveMediaDrag,
+} from './drag.ts'
 export { uploadMediaFiles, mediaAssetContentUrl, type UploadFileOutcome } from './upload.ts'
 export {
   createLibraryMentionSource,
@@ -348,6 +360,36 @@ export function apply(ctx: Context): void {
       anchor.click()
     },
     subscribe: listener => ctx.remote.$on('media-library/changed', () => { listener() }),
+    submitComposer: async (payload: LibraryComposerSubmitPayload) => {
+      const uiWorkspace = ctx.get('uiWorkspace')
+      const sessions = ctx.get('sessions')
+      const conversation = ctx.get('conversation')
+      if (uiWorkspace === undefined || sessions === undefined || conversation === undefined) return
+      try {
+        const files = payload.assets.length > 0
+          ? await Promise.all(payload.assets.map(asset => service.fetchFile(asset)))
+          : []
+        const trimmed = payload.text.trim()
+        const sessionId = await uiWorkspace.startSession(undefined, {
+          fresh: true,
+          ...(trimmed.length > 0 ? { prompt: trimmed, clearPreviousDraft: true } : {}),
+        })
+        if (sessionId === undefined) return
+        const liveScope = sessions.scope(sessionId)
+        if (liveScope === undefined) return
+        if (files.length > 0) {
+          const drafts = conversation.createDrafts(sessionId, files, { upload: 'manual' })
+          if (drafts.length > 0 && !conversation.input.for(liveScope).addAttachments(drafts.map(item => item.id))) {
+            conversation.releaseDraftAttachments(drafts)
+            throw new Error('Failed to attach media assets to session composer')
+          }
+        }
+        conversation.input.for(liveScope).submit()
+      } catch (error: unknown) {
+        noticeState.show(t('mediaLibrary.composer.submitFailed'), 'error')
+        throw error
+      }
+    },
   }
 
   ctx.provide('mediaLibrary', service)
