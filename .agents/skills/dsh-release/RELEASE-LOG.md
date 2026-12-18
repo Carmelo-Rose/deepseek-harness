@@ -22,6 +22,14 @@
 - 回滚方式（具体目录名以当时 release-check 输出为准）
 ```
 
+## 2026-12-18（`f65247f4d7a`，发票插件漏包热修，服务机时间）
+
+- 用户指定以正式版 `315424a27cfc5a810aeea7ba40c37506c915ced2` 为基准，只增加 `f65247f4d7a4677f52bc3c7d472fa60537617ad5`。Plan、构建前、切换前和重试前分别于 2026-12-18 UTC 01:09:38、01:11:10、01:23:26、01:27:21 刷新，DSH main `81fbbedf04dcb756f029ee13682890fb4121f675`、BC main `7748fa068b8162ecb56de699cfecbfc029529dcd` 均未变化。保留线上独有改动，不引入 main 其他功能。分支 `codex/hotfix-invoice-chunks-315424a` 尚未合入 main，后续集成财务版时须保留打包规则和候选文件比对。
+- 正式目录 `D:/hyk_sort/releases/baoluo-dsh-runtime-20261218-f65247f4d7a4`，封印 `85d2895669daa9c660fe7641d9adafc552c7e23f26b8532b18bfcec032b438e4`。沿用 Console cwd `D:/hyk_sort/releases/baoluo-gateway-20261217-eb04fc24-console`，dist/bin.js SHA-256 `236D40BD31AA0585FDFA3CC2CAE38A28AEC28922D5A06DEE8FE58FA53DF1E724`。未改网关、角色、入口、上游、密钥、必填配置或取值。09:28:37 PID 3568 → 14072。
+- 首次切换因备份丢失 DACL 自动继承标记在替换前停止。经用户确认，服务机 legacy-switch-f65247f.mjs 对备份和暂存文件复制原 ACL 后完整校验。备份 `D:/hyk_sort/backups/dsh-invoice-f65247f-r2` 含配置和 6 份报告。切换后仅 repoRoot 变化，ACL 一致。回滚需用户授权，使用同一脚本依次指定 gateway.config.yaml、原 runtime `D:/hyk_sort/releases/baoluo-dsh-runtime-20261217-315424a27cfc`、上述网关、当前 runtime 和 cutover，复核后重启网关。
+- 构建 10/10，429 个打包产物无失败。候选入口、access、store、finance、qr 实际导入成功。公告逐条一致，保留 2026-12-17，旧版无 release-media.json，本次公告延后。release-check 通过，8 个运行后端均为新版。smoke 账号 Chrome 直接新建、选择不使用工作区后输入、新建另一会话均通过，创建返回 200 且 ID 与页面一致，草稿清空未发送。未选择会话或工作区时仍按既有设计只读。
+- scan-tenants 默认扫描 41 个账号，40 个通过，jalen 的 baoluo-qianwen-plan/qwen3.8-flash 与默认预期不符，配置早于本次发布（12 月 1 日），未修改、未回滚。按停止规则未继续跑其他业务探针。证据在服务机 dsh-tmp 的 prepare-f65247f.log、cutover-f65247f-r2.log、session-f65247f.log、pick-f65247f.log、tenants-f65247f.log。
+
 ## 2026-12-15（`fcae42b918d`，运营目录路径解析热修，服务机时间）
 
 - 基于线上 `b34d6f8138e3ed4e60314ab17772a3f008dfd88e` 增加 Windows 运营目录路径解析兼容。DSH 和 BC 远端基准在 Plan、构建前和切换前均为 `f3b04ef0ea991f915eb22c9b7365e2e84655526e`、`86d7c37aaaa75bdce89d8d0e12fbdd022d21ce89`。候选 `fcae42b918d61e33ddc96b3591b40260c9e2178d` 尚未进入远端 main。
