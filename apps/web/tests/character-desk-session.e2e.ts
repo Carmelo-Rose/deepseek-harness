@@ -25,7 +25,7 @@ it('keeps the workbench with its owning Session while navigating away and back',
   const page = await newEnglishPage(browser)
   const localOrigin = new URL(scaffold.authenticatedUrl).origin
   const blockedExternal: string[] = []
-  await page.route('**/*', route => {
+  await page.route('**/*', (route) => {
     const requestUrl = route.request().url()
     if (new URL(requestUrl).origin === localOrigin) return route.continue()
     blockedExternal.push(requestUrl)
