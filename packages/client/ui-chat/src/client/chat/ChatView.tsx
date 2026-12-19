@@ -245,6 +245,8 @@ export function ChatView({
     <div className={css.frame}>
       {scroll.initialized && (
         <TurnNavigator
+          key={sessionId}
+          sessionId={sessionId}
           items={railItems}
           activeTurn={scroll.activeTurn}
           busyTurn={scroll.busyTurn}
