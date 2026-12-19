@@ -53,7 +53,7 @@ export class VideoPromptAnalysisService extends Service {
   planHat(video: Uint8Array, productUrl: string, notes: string, signal: AbortSignal): Promise<string> {
     const encodedBytes = Math.ceil(video.byteLength * BASE64_OVERHEAD_RATIO)
     if (encodedBytes > this.config.maxInlineBase64Bytes) {
-      throw new Error(`hat-remake: analysis clip exceeds the configured inline limit (${encodedBytes} > ${this.config.maxInlineBase64Bytes} bytes)`)
+      throw /* plain-error: planHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`hat-remake: analysis clip exceeds the configured inline limit (${encodedBytes} > ${this.config.maxInlineBase64Bytes} bytes)`)
     }
     const videoUrl = `data:video/mp4;base64,${Buffer.from(video).toString('base64')}`
     return this.request(HAT_PLAN_INSTRUCTION, videoUrl, url => [

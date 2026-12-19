@@ -724,7 +724,7 @@ export class ConversationController extends Service implements IConversation {
       let operation = this.fileUploadOperations.get(attachment.id)
       if (operation === undefined || operation.controller.signal.aborted) {
         const sessionId = this.manualDraftSessions.get(attachment.id)
-        if (sessionId === undefined) throw new Error('conversation: manual draft is no longer available')
+        if (sessionId === undefined) throw /* plain-error: prepareManualUploads throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('conversation: manual draft is no longer available')
         this.beginFileUpload(sessionId, attachment)
         operation = this.fileUploadOperations.get(attachment.id)
       }
@@ -886,7 +886,7 @@ export class ConversationController extends Service implements IConversation {
   ): Promise<string> {
     const uiConversation = this.ctx.get('uiConversation')
     if (uiConversation === undefined) {
-      return Promise.reject(new Error('conversation.resolveImage: uiConversation service unavailable'))
+      return Promise.reject(/* plain-error: resolveImage constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('conversation.resolveImage: uiConversation service unavailable'))
     }
     return uiConversation.imageUrl(sessionId, attachment, variant)
   }

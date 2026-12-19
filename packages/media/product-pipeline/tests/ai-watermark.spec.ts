@@ -449,7 +449,9 @@ describe('simulated vendor product set', () => {
     const detailFolder = join(root, 'published')
     const receipt = new Map<string, string>()
     const result = await replayRun(folder, stagingRoot, detailFolder, photograph, async (branch, names) => {
-      const dir = branch === 'images' ? 'images' : branch === 'sku' ? 'SKU' : '主图'
+      let dir = '主图'
+      if (branch === 'images') dir = 'images'
+      else if (branch === 'sku') dir = 'SKU'
       for (const name of names) receipt.set(`${branch}/${name}`, sha256(await readFile(join(detailFolder, dir, name))))
     }, 'all')
     expect(result.failedBranches).toEqual([])
@@ -469,7 +471,9 @@ describe('simulated vendor product set', () => {
         expect(delivered).toEqual(await realApply(staged))
         expect(delivered.equals(staged)).toBe(false)
         published.set(`${dir}/${name}`, delivered)
-        const branch = dir === '主图' ? 'main' : dir === 'SKU' ? 'sku' : 'images'
+        let branch = 'images'
+        if (dir === '主图') branch = 'main'
+        else if (dir === 'SKU') branch = 'sku'
         expect(receipt.get(`${branch}/${name}`)).toBe(sha256(delivered))
       }
     }

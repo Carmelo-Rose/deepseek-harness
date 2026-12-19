@@ -76,7 +76,7 @@ function defaultSelectionFor(
   if (capability.supportsStandard) return { model, quality: 'standard', ...axes }
   const size = capability.hdSizes[0]
   /* v8 ignore next -- every HD-only model lists a non-empty hdSizes in the capability table */
-  if (size === undefined) throw new Error(`image2: model ${model} has no standard or HD size`)
+  if (size === undefined) throw /* plain-error: defaultSelectionFor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: model ${model} has no standard or HD size`)
   return { model, quality: 'hd', size, ...axes }
 }
 

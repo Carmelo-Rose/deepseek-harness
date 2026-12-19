@@ -368,7 +368,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       return { ctx, shutdown }
     }
     if (composed === undefined) {
-      if (testLaunch === undefined) throw new Error('dsh: profile composition missing')
+      if (testLaunch === undefined) throw /* plain-error: runProfile throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dsh: profile composition missing')
       return finish(await testLaunch())
     }
 

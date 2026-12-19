@@ -232,19 +232,20 @@ export function apply(ctx: Context, config: Config): void {
       lifetime.abort()
       await opening
     }, 'web-app: startup handoff')
+    const aborted = (): boolean => lifetime.signal.aborted
     const announceReady = async (): Promise<void> => {
-      if (lifetime.signal.aborted || ctx.get('webServer') === undefined || ANNOUNCED_ROOTS.has(ctx[Context.root])) return
+      if (aborted() || ctx.get('webServer') === undefined || ANNOUNCED_ROOTS.has(ctx[Context.root])) return
       if (config.printUrl && process.env.DSH_CONVERSATION_MODELS !== undefined) {
         const llm = ctx.get('llm')
         const candidates = process.env.DSH_CONVERSATION_MODELS.split(',').filter(Boolean)
         const checks = await Promise.allSettled(candidates.map(async (candidate) => {
-          if (llm === undefined) throw new Error('LLM runtime is unavailable')
+          if (llm === undefined) throw /* plain-error: announceReady throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('LLM runtime is unavailable')
           const [provider, model] = candidate.split('/', 2)
-          if (!provider || !model) throw new Error('Invalid managed model candidate')
+          if (!provider || !model) throw /* plain-error: announceReady throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid managed model candidate')
           await llm.resolveModelInfo('baoluo-' + provider, model)
           return candidate
         }))
-        if (lifetime.signal.aborted || ctx.get('webServer') === undefined) return
+        if (aborted() || ctx.get('webServer') === undefined) return
         const models = checks.flatMap(check => check.status === 'fulfilled' ? [check.value] : [])
         console.log('dsh conversation models v1: ' + JSON.stringify(models))
       }

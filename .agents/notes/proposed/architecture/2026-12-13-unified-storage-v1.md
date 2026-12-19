@@ -25,7 +25,7 @@ A person opening the library wants the first page quickly, even after a restart.
 
 **Upstream compatibility.** Follow the [project rules](../../../../AGENTS.md) and [profile composition model](../../../../docs/architecture.md). Prefer independent Cordis plugins, bundles and profile patches. Keep the existing Storage hub, KV APIs, agent loop and session formats intact. Before an unavoidable upstream edit, explain the missing extension point, smallest diff and expected merge cost, then obtain the user's agreement.
 
-This extends the [domain KV design](2026-07-24-domain-kv-storage-and-workspace.md) with an independent data form. It follows the distinction between authoritative and rebuildable data in [storage recovery](2026-07-28-storage-root-and-derived-medium-recovery.md). Small settings, workspace records, session logs and existing session search keep their current providers. Other products, including Image2 and compliance reports, can be assessed after V1.
+This extends the [domain KV design](../../implemented/architecture/2026-07-24-domain-kv-storage-and-workspace.md) with an independent data form. It follows the distinction between authoritative and rebuildable data in [storage recovery](2026-07-28-storage-root-and-derived-medium-recovery.md). Small settings, workspace records, session logs and existing session search keep their current providers. Other products, including Image2 and compliance reports, can be assessed after V1.
 
 The following module boundaries, data layouts and thresholds are proposals. The agreed behaviors remain the criteria for choosing an implementation.
 

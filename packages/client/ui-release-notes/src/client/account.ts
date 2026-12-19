@@ -37,12 +37,12 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
 export async function readAccountScope(fetchImpl: typeof fetch, signal: AbortSignal): Promise<ReleaseNoteScope> {
   const response = await fetchImpl(WHOAMI, { credentials: 'same-origin', cache: 'no-store', signal })
   if (response.status === 404) return { kind: 'browser' }
-  if (!response.ok) throw new Error(`release notes: gateway account lookup failed (${response.status})`)
+  if (!response.ok) throw /* plain-error: readAccountScope throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`release notes: gateway account lookup failed (${response.status})`)
   const type = response.headers.get('content-type') ?? ''
-  if (!type.includes('application/json')) throw new Error('release notes: invalid gateway account response')
+  if (!type.includes('application/json')) throw /* plain-error: readAccountScope throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('release notes: invalid gateway account response')
   const body: unknown = await response.json()
   const name = readLoginName(body)
-  if (name === undefined) throw new Error('release notes: invalid gateway account response')
+  if (name === undefined) throw /* plain-error: readAccountScope throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('release notes: invalid gateway account response')
   return { kind: 'account', name }
 }
 

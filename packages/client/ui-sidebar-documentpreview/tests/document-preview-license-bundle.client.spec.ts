@@ -118,7 +118,7 @@ describe('published document preview licenses', () => {
       )) as { notices: string; workerSource: string }
       const excel = run('tar', ['-xOf', basename(tarball), 'package/lib/client.excel.js'], dirname(tarball), task.timeout)
       expect(excel).not.toMatch(/\brequire\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
-      const code = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.source-preview.js'], packageRoot, task.timeout)
+      const code = run('tar', ['-xOf', basename(tarball), 'package/lib/client.source-preview.js'], dirname(tarball), task.timeout)
       expect(code).not.toMatch(/\brequire(?:\.async)?\((["'`])\.\/client[^"'`/]*\.js\1\)/u)
       expect(code).toContain('//! Bundled source preview license notices')
       const grammarRequire = createRequire(require.resolve('@codemirror/language-data'))

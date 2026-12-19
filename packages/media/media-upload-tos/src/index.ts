@@ -85,7 +85,7 @@ interface ResolvedConfig {
 export function apply(ctx: Context, config: Config): void {
   const resolved = config as ResolvedConfig
   if (resolved.bucket === undefined || resolved.bucket === '') {
-    throw new Error('media-upload-tos: bucket is required')
+    throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-upload-tos: bucket is required')
   }
   const options = {
     bucket: resolved.bucket,

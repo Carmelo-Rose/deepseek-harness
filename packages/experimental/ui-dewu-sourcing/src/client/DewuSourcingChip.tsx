@@ -39,14 +39,17 @@ export function DewuSourcingChip({
   const [summaryOpen, setSummaryOpen] = useState(false)
   const previousPrompt = useRef<string | null>(null)
   const activate = useCallback(() => { setFocus(DEWU_SOURCING_TOOL_ID) }, [setFocus])
+  const closeSummary = useCallback(() => { setSummaryOpen(false) }, [])
+  const toggleSummary = useCallback(() => { setSummaryOpen(value => !value) }, [])
+  const exitSourcing = useCallback(() => { setFocus(null) }, [setFocus])
+  const ignoreMenuSelect = useCallback(() => undefined, [])
 
   useEffect(() => registerActivation(activate), [activate, registerActivation])
 
-  const prompt = summary.catalogs.length === 0
-    ? t('prompt.products')
-    : summary.products.length === 0
-      ? t('prompt.catalogs')
-      : t('prompt.mixed')
+  let prompt: string
+  if (summary.catalogs.length === 0) prompt = t('prompt.products')
+  else if (summary.products.length === 0) prompt = t('prompt.catalogs')
+  else prompt = t('prompt.mixed')
 
   useEffect(() => {
     setPlaceholder(active ? t('placeholder') : null)
@@ -115,11 +118,14 @@ export function DewuSourcingChip({
       disabled: true,
     }],
   ]
-  const summaryLabel = summary.catalogs.length > 0 && summary.products.length > 0
-    ? t('summary.mixed', { catalogs: summary.catalogs.length, products: summary.products.length })
-    : summary.catalogs.length > 0
-      ? t('summary.catalogs', { count: summary.catalogs.length })
-      : t('summary.products', { count: summary.products.length })
+  let summaryLabel: string
+  if (summary.catalogs.length > 0 && summary.products.length > 0) {
+    summaryLabel = t('summary.mixed', { catalogs: summary.catalogs.length, products: summary.products.length })
+  } else if (summary.catalogs.length > 0) {
+    summaryLabel = t('summary.catalogs', { count: summary.catalogs.length })
+  } else {
+    summaryLabel = t('summary.products', { count: summary.products.length })
+  }
 
   return (
     <ModeChip focused>
@@ -132,16 +138,16 @@ export function DewuSourcingChip({
         side="top"
         compact
         items={items.length === 0 ? [{ id: 'empty', label: t('summary.empty'), disabled: true }] : items}
-        onSelect={() => undefined}
-        onClose={() => { setSummaryOpen(false) }}
+        onSelect={ignoreMenuSelect}
+        onClose={closeSummary}
         anchor={(
           <ModeChip.Segment kind="target" label={t('summary.aria')} expanded={summaryOpen}
-            onClick={() => { setSummaryOpen(value => !value) }}>
+            onClick={toggleSummary}>
             {summary.catalogs.length + summary.products.length === 0 ? t('summary.empty') : summaryLabel}
           </ModeChip.Segment>
         )}
       />
-      <ModeChip.Exit label={t('chip.close.aria')} onClick={() => { setFocus(null) }} />
+      <ModeChip.Exit label={t('chip.close.aria')} onClick={exitSourcing} />
     </ModeChip>
   )
 }

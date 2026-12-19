@@ -9,6 +9,7 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import LlmRuntime, { LlmAdapter } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -51,7 +52,8 @@ async function boot(root: string, sessionsRoot = join(root, 'sessions'), jobConf
   ctx.baseUrl = pathToFileURL(root).href + '/'
   await ctx.plugin(Loader)
   const modules = new Map<string, unknown>([
-    ['sessions', SessionStore], ['projections', SessionProjections], ['persistence', JsonlSessionPersistence],
+    ['sessions', SessionStore], ['session-data', PersistedSessionDataService],
+    ['projections', SessionProjections], ['persistence', JsonlSessionPersistence],
     ['llm', LlmRuntime], ['prompt', SystemPrompt], ['tools', ToolRuntime], ['agents', AgentRegistry],
     ['executor', NativeToolExecutor], ['loop', AgentLoop], ['jobs', LocalJobRegistry], ['job-tools', ToolJobs],
   ])
@@ -65,7 +67,7 @@ async function boot(root: string, sessionsRoot = join(root, 'sessions'), jobConf
   }
   const config = join(root, 'completion.cordis.yml')
   await writeFile(config, [
-    '- name: sessions', '- name: projections', '- name: persistence', '  config:',
+    '- name: sessions', '- name: session-data', '- name: projections', '- name: persistence', '  config:',
     '    root: ' + JSON.stringify(sessionsRoot), '    compression: none',
     '- name: llm', '- name: prompt', '- name: tools', '- name: agents', '- name: executor', '- name: loop',
     '  config:', '    agents: []', '- name: jobs', '- name: job-tools', '  config:',

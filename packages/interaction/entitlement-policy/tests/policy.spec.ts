@@ -386,7 +386,7 @@ describe('projection', () => {
     ctx.entitlementPolicy.declare('test.model', MODELS)
     ctx.entitlementPolicy.declare('test.size', SIZES)
     const session = await createProjectionSession(ctx)
-    const view = ctx.sessionProjections.snapshot(session).values['entitlements']
+    const view = ctx.sessionProjections.getProjections(session).values['entitlements']
     expect(view).toEqual({ 'test.model': ['alpha'], 'test.size': ['2K', '4K'] })
   })
 
@@ -394,7 +394,7 @@ describe('projection', () => {
     const ctx = await mount({ dailyLimits: { 'test.model': { alpha: 3 } } })
     ctx.entitlementPolicy.declare('test.model', MODELS)
     const session = await createProjectionSession(ctx)
-    expect(JSON.stringify(ctx.sessionProjections.snapshot(session).values['entitlements']))
+    expect(JSON.stringify(ctx.sessionProjections.getProjections(session).values['entitlements']))
       .not.toContain('3')
   })
 
@@ -402,9 +402,9 @@ describe('projection', () => {
     const ctx = await mount({ allow: { 'test.model': ['alpha'] } })
     ctx.entitlementPolicy.declare('test.model', MODELS)
     const session = await createProjectionSession(ctx)
-    const before = ctx.sessionProjections.snapshot(session).values['entitlements']
+    const before = ctx.sessionProjections.getProjections(session).values['entitlements']
     session.append('turn/start', { turn: 1 })
-    expect(ctx.sessionProjections.snapshot(session).values['entitlements']).toEqual(before)
+    expect(ctx.sessionProjections.getProjections(session).values['entitlements']).toEqual(before)
   })
 })
 

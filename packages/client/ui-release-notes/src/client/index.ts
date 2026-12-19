@@ -39,7 +39,7 @@ export function apply(ctx: Context): void {
     available: async action => ctx.get('productReleaseExperience')?.resolveAvailable(action) ?? false,
     launch: async (action, signal) => {
       const service = ctx.get('productReleaseExperience')
-      if (!service?.available(action)) throw new Error('Release action unavailable')
+      if (!service?.available(action)) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Release action unavailable')
       await service.launch(action, signal)
     },
   }

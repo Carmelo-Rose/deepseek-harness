@@ -66,7 +66,7 @@ import type {} from '@deepseek-ai/dsh-experimental-tool-luopan/report-access'
 import type { LuopanReportPublished } from './types.ts'
 import { readReportRecord, REPORT_RECORD } from './records.ts'
 import { authorizeReportAccess, registerReportDataRoutes, reportSummaryFields } from './report-data.ts'
-import { luopanReportsOf, setLuopanReportProjection } from './report-projection.ts'
+import { luopanReportsOf, provideLuopanReportProjection, setLuopanReportProjection } from './report-projection.ts'
 import { DeliveryError, sendJson } from './http-util.ts'
 import { registerCandidateRoutes } from './candidates.ts'
 import { beijingDate, openDailySession, type DeliveryReply, type DeliveryRequest } from './daily-session.ts'
@@ -268,6 +268,7 @@ async function deliver(
  */
 export function apply(ctx: Context, config: Config): void {
   const resolved = resolveConfig(config)
+  provideLuopanReportProjection(ctx)
   const tokenFile = resolve(resolved.tokenFile)
   let connection: DatabaseSync | undefined
   // The database is a machine-local file outside the sandbox root; opening it

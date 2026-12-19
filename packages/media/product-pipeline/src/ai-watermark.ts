@@ -34,13 +34,15 @@ const MARGIN_MIN = 8
  * One image whose mark could not be drawn. The unpublished file is named so
  * the branch can report that image and still publish the others.
  */
-export class AiWatermarkFailure extends Error {
+export class AiWatermarkFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param fileNames - deliverable file names that were not marked.
    * @param cause - renderer or encoder failure.
    */
   constructor(readonly fileNames: readonly string[], cause?: unknown) {
-    const detail = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : 'watermark failed'
+    let detail = 'watermark failed'
+    if (cause instanceof Error) detail = cause.message
+    else if (typeof cause === 'string') detail = cause
     super(`product-pipeline: AI watermark failed for ${fileNames.join(', ')}: ${detail}`, cause === undefined ? undefined : { cause })
     this.name = 'AiWatermarkFailure'
   }
@@ -84,11 +86,11 @@ export async function applyAiWatermark(input: Buffer | string): Promise<Buffer> 
 async function draw(bytes: Buffer): Promise<Buffer> {
   const meta = await sharp(bytes, { autoOrient: false, failOn: 'error' }).metadata()
   if (meta.format !== 'jpeg' && meta.format !== 'png') {
-    throw new Error('product-pipeline: AI watermark requires a JPEG or PNG')
+    throw /* plain-error: draw throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: AI watermark requires a JPEG or PNG')
   }
   /* v8 ignore start -- sharp metadata for a decoded JPEG or PNG includes both edges */
   if (meta.width < 1 || meta.height < 1) {
-    throw new Error('product-pipeline: AI watermark requires a JPEG or PNG')
+    throw /* plain-error: draw throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: AI watermark requires a JPEG or PNG')
   }
   /* v8 ignore stop */
   const width = meta.width
@@ -99,7 +101,7 @@ async function draw(bytes: Buffer): Promise<Buffer> {
   const overlayMeta = await sharp(overlay).metadata()
   /* v8 ignore start -- sharp metadata for a PNG it just encoded includes both edges */
   if (overlayMeta.width < 1 || overlayMeta.height < 1) {
-    throw new Error('product-pipeline: AI watermark overlay has no dimensions')
+    throw /* plain-error: draw throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: AI watermark overlay has no dimensions')
   }
   /* v8 ignore stop */
   const overlayWidth = overlayMeta.width
@@ -107,7 +109,7 @@ async function draw(bytes: Buffer): Promise<Buffer> {
   const left = width - margin - overlayWidth
   const top = height - margin - overlayHeight
   if (left < 0 || top < 0) {
-    throw new Error(`product-pipeline: AI watermark does not fit ${String(width)}×${String(height)}`)
+    throw /* plain-error: draw throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: AI watermark does not fit ${String(width)}×${String(height)}`)
   }
   const marked = sharp(bytes, { autoOrient: false, failOn: 'error' })
     .composite([{ input: overlay, left, top }])
@@ -130,7 +132,7 @@ async function markOverlay(fontSize: number, strokeWidth: number): Promise<Buffe
   const glyphMeta = await sharp(glyph).metadata()
   /* v8 ignore start -- sharp metadata for a PNG it just encoded includes both edges */
   if (glyphMeta.width < 1 || glyphMeta.height < 1) {
-    throw new Error('product-pipeline: AI watermark text raster has no dimensions')
+    throw /* plain-error: markOverlay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: AI watermark text raster has no dimensions')
   }
   /* v8 ignore stop */
   const glyphWidth = glyphMeta.width
@@ -157,7 +159,7 @@ async function softShadow(glyph: Buffer): Promise<{ readonly png: Buffer; readon
   const meta = await sharp(png).metadata()
   /* v8 ignore start -- sharp metadata for a PNG it just encoded includes both edges */
   if (meta.width < 1 || meta.height < 1) {
-    throw new Error('product-pipeline: AI watermark shadow has no dimensions')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: AI watermark shadow has no dimensions')
   }
   /* v8 ignore stop */
   return { png, width: meta.width, height: meta.height }

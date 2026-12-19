@@ -59,6 +59,8 @@ export interface LibraryComposerIslandProps {
   readonly t: (key: MediaLibraryMessageKey) => string
   /** Called when the user submits prompt text and/or staged assets. */
   readonly onSubmit?: ((payload: LibraryComposerSubmitPayload) => void | Promise<void>) | undefined
+  /** Whether the active theme is dark, driving the island's dark glass palette and aura color. */
+  readonly darkTheme?: boolean | undefined
 }
 
 type ComposerFsmState = 'resting' | 'primed' | 'compact' | 'expanded' | 'launching' | 'receding'
@@ -449,11 +451,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
     || target.isContentEditable
 }
 
-function readIsDarkTheme(): boolean {
-  if (typeof document === 'undefined') return false
-  return document.body.hasAttribute('data-ds-dark-theme')
-}
-
 function StagedAssetThumb({ asset }: { readonly asset: MediaAssetRecord }): React.ReactElement {
   const thumbUrl = mediaAssetContentUrl(asset, asset.kind === 'image' || asset.kind === 'video' ? 'thumb' : 'original')
   const videoPoster = useVideoPoster(
@@ -463,15 +460,17 @@ function StagedAssetThumb({ asset }: { readonly asset: MediaAssetRecord }): Reac
     return <img src={thumbUrl} alt="" draggable={false} />
   }
   if (asset.kind === 'video') {
+    let videoThumb
+    if (asset.storage.kind === 'video-remake-gateway') {
+      videoThumb = <video src={thumbUrl} preload="metadata" muted playsInline />
+    } else if (videoPoster.src !== undefined) {
+      videoThumb = <img src={videoPoster.src} alt="" draggable={false} />
+    } else {
+      videoThumb = <IconPlayOutlineRegular size={16} />
+    }
     return (
       <div ref={videoPoster.ref} className={css.trayChipVideoBox}>
-        {asset.storage.kind === 'video-remake-gateway' ? (
-          <video src={thumbUrl} preload="metadata" muted playsInline />
-        ) : videoPoster.src !== undefined ? (
-          <img src={videoPoster.src} alt="" draggable={false} />
-        ) : (
-          <IconPlayOutlineRegular size={16} />
-        )}
+        {videoThumb}
         <span className={css.trayChipPlayBadge} aria-hidden="true">
           <IconPlayOutlineRegular size={9} />
         </span>
@@ -491,7 +490,10 @@ function StagedAssetThumb({ asset }: { readonly asset: MediaAssetRecord }): Reac
  * @returns the rendered composer island element.
  */
 export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.ReactElement {
-  const { composerRef, galleryRef, scrollContainerRef, hidden = false, externalDraggingFiles = false, backdropVersion, t, onSubmit } = props
+  const {
+    composerRef, galleryRef, scrollContainerRef, hidden = false, externalDraggingFiles = false, backdropVersion, t, onSubmit,
+    darkTheme = false,
+  } = props
 
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -520,19 +522,29 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
   const onSubmitRef = useRef(onSubmit)
   onSubmitRef.current = onSubmit
 
+  const initialSimState: {
+    composerState: ComposerFsmState
+    recedeBaseState: 'resting' | 'primed' | 'compact' | 'expanded'
+    popStyle: PopStyleName
+    renderEngine: 'webgl' | 'css'
+  } = {
+    composerState: 'resting',
+    recedeBaseState: 'resting',
+    popStyle: 'levitate',
+    renderEngine: prefersReducedMotion() ? 'css' : 'webgl',
+  }
+
   const simRef = useRef({
-    composerState: 'resting' as ComposerFsmState,
-    recedeBaseState: 'resting' as 'resting' | 'primed' | 'compact' | 'expanded',
+    ...initialSimState,
     dragActive: false,
     stagedCount: 0,
     draftLen: 0,
     hidden: false,
-    popStyle: 'levitate' as PopStyleName,
     popPhase: null as PopPhase | null,
     heightDesired: 46,
     cadenceEnergy: 0,
     ringAngle: 0,
-    darkTheme: readIsDarkTheme(),
+    darkTheme,
     auraRgb: [...LIGHT_AURA_RGB] as [number, number, number],
     auraTargetRgb: [...LIGHT_AURA_RGB] as [number, number, number],
     launchPhase: 0,
@@ -543,7 +555,6 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
     stageW: 820,
     stageH: STAGE_MAX_H,
     backdropDirty: true,
-    renderEngine: (prefersReducedMotion() ? 'css' : 'webgl') as 'webgl' | 'css',
     springs: {
       width: createSpring(300, 200, 28.3),
       height: createSpring(46, 200, 28.3),
@@ -753,17 +764,16 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
   // Measure textarea height and expanded height target when content or state changes.
   useLayoutEffect(() => {
     const sim = simRef.current
-    const effective = sim.dragActive
-      ? 'magnet'
-      : (composerState === 'receding' ? recedeBaseState : composerState)
+    let effective
+    if (sim.dragActive) effective = 'magnet'
+    else if (composerState === 'receding') effective = recedeBaseState
+    else effective = composerState
     const hasContent = stagedAssets.length > 0 || draft.trim().length > 0
-    const activeKey = effective === 'magnet'
-      ? 'magnet'
-      : (effective === 'compact' || (effective === 'primed' && hasContent))
-        ? 'compact'
-        : (effective === 'expanded' || effective === 'launching')
-          ? 'expanded'
-          : 'resting'
+    let activeKey: string
+    if (effective === 'magnet') activeKey = 'magnet'
+    else if (effective === 'compact' || (effective === 'primed' && hasContent)) activeKey = 'compact'
+    else if (effective === 'expanded' || effective === 'launching') activeKey = 'expanded'
+    else activeKey = 'resting'
 
     if (activeKey === 'expanded' && textareaRef.current !== null) {
       const ta = textareaRef.current
@@ -803,22 +813,13 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
     if (!active) setPocketHovered(false)
   }), [])
 
-  // Track dark theme attribute changes on document.body.
   useEffect(() => {
-    if (typeof document === 'undefined') return
-    const syncTheme = (): void => {
-      const dark = readIsDarkTheme()
-      const sim = simRef.current
-      sim.darkTheme = dark
-      const rgb = dark ? DARK_AURA_RGB : LIGHT_AURA_RGB
-      sim.auraTargetRgb = [rgb[0], rgb[1], rgb[2]]
-      sim.backdropDirty = true
-    }
-    syncTheme()
-    const observer = new MutationObserver(syncTheme)
-    observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
-    return () => { observer.disconnect() }
-  }, [])
+    const sim = simRef.current
+    sim.darkTheme = darkTheme
+    const rgb = darkTheme ? DARK_AURA_RGB : LIGHT_AURA_RGB
+    sim.auraTargetRgb = [rgb[0], rgb[1], rgb[2]]
+    sim.backdropDirty = true
+  }, [darkTheme])
 
   // Mark backdrop dirty on container scroll.
   useEffect(() => {
@@ -985,13 +986,13 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
 
     const compileShader = (ctx: WebGL2RenderingContext, type: number, src: string): WebGLShader => {
       const sh = ctx.createShader(type)
-      if (sh === null) throw new Error('Failed to create shader')
+      if (sh === null) throw /* plain-error: compileShader throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Failed to create shader')
       ctx.shaderSource(sh, src)
       ctx.compileShader(sh)
       if (!ctx.getShaderParameter(sh, ctx.COMPILE_STATUS)) {
         const info = ctx.getShaderInfoLog(sh) ?? 'unknown error'
         ctx.deleteShader(sh)
-        throw new Error(`Shader compile failed: ${info}`)
+        throw /* plain-error: compileShader throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Shader compile failed: ${info}`)
       }
       return sh
     }
@@ -1011,7 +1012,8 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
         if (ctx === null) return false
         const vs = compileShader(ctx, ctx.VERTEX_SHADER, VERT_SRC)
         const fs = compileShader(ctx, ctx.FRAGMENT_SHADER, FRAG_SRC)
-        const prog = ctx.createProgram()
+        const createProgram = (): WebGLProgram | null => ctx.createProgram()
+        const prog = createProgram()
         if (prog === null) {
           ctx.deleteShader(vs)
           ctx.deleteShader(fs)
@@ -1195,23 +1197,29 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
 
       sim.springs.sheen.target = (fsm === 'primed' || fsm === 'magnet' || fsm === 'expanded') ? 1 : 0
       const taFocused = typeof document !== 'undefined' && document.activeElement === textareaRef.current
-      sim.springs.prism.target = (fsm === 'magnet' || fsm === 'launching' || (fsm === 'expanded' && (taFocused || sim.cadenceEnergy > 0.08)))
-        ? 0.95
-        : (fsm === 'primed' ? 0.42 : 0)
-      sim.springs.aura.target = fsm === 'magnet'
-        ? 0.95
-        : fsm === 'expanded'
-          ? 0.72
-          : hasDraft
-            ? 0.56
-            : (fsm === 'primed' ? 0.42 : 0.14)
+      let prismTarget: number
+      if (fsm === 'magnet' || fsm === 'launching' || (fsm === 'expanded' && (taFocused || sim.cadenceEnergy > 0.08))) {
+        prismTarget = 0.95
+      } else if (fsm === 'primed') {
+        prismTarget = 0.42
+      } else {
+        prismTarget = 0
+      }
+      sim.springs.prism.target = prismTarget
+      let auraTarget: number
+      if (fsm === 'magnet') auraTarget = 0.95
+      else if (fsm === 'expanded') auraTarget = 0.72
+      else if (hasDraft) auraTarget = 0.56
+      else if (fsm === 'primed') auraTarget = 0.42
+      else auraTarget = 0.14
+      sim.springs.aura.target = auraTarget
 
       if (sim.popPhase !== null) {
         const cfg = POP_STYLES[sim.popStyle]
         const elapsed = now - sim.popPhase.t0
         if (elapsed >= 900 || cfg.sequence === 'together') {
           sim.popPhase = null
-        } else if (cfg.sequence === 'widthFirst') {
+        } else {
           if (sim.popPhase.kind === 'expand') {
             const wTarget = Math.max(1, sim.springs.width.target)
             if (sim.springs.width.x < wTarget * 0.92) {
@@ -1551,13 +1559,11 @@ export function LibraryComposerIsland(props: LibraryComposerIslandProps): React.
   const visualState = dragActive ? 'magnet' : composerState
   const effectiveView = visualState === 'receding' ? recedeBaseState : visualState
   const hasContent = stagedAssets.length > 0 || draft.trim().length > 0
-  const activeKey = effectiveView === 'magnet'
-    ? 'magnet'
-    : (effectiveView === 'compact' || (effectiveView === 'primed' && hasContent))
-      ? 'compact'
-      : (effectiveView === 'expanded' || effectiveView === 'launching')
-        ? 'expanded'
-        : 'resting'
+  let activeKey: string
+  if (effectiveView === 'magnet') activeKey = 'magnet'
+  else if (effectiveView === 'compact' || (effectiveView === 'primed' && hasContent)) activeKey = 'compact'
+  else if (effectiveView === 'expanded' || effectiveView === 'launching') activeKey = 'expanded'
+  else activeKey = 'resting'
 
   const isLaunching = composerState === 'launching'
   const canSend = !isLaunching && (draft.trim().length > 0 || stagedAssets.length > 0)

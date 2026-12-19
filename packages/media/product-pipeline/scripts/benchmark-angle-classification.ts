@@ -4,7 +4,7 @@
  *   node --import tsx/esm packages/media/product-pipeline/scripts/benchmark-angle-classification.ts
  *   node --import tsx/esm packages/media/product-pipeline/scripts/benchmark-angle-classification.ts --eval 123
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,8 +34,8 @@ const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 interface LabelledImage {
   readonly filePath: string
   readonly fileName: string
-  readonly expectedSlot?: number
-  readonly expectedLabel?: string
+  readonly expectedSlot?: number | undefined
+  readonly expectedLabel?: string | undefined
 }
 
 function listReferenceCorpus(referenceRoot: string): LabelledImage[] {
@@ -108,14 +108,14 @@ const evalImages = evalFolder !== undefined
 
 type Row = {
   file: string
-  expectedSlot?: number
-  prototypeSlot?: number
-  prototypeScore?: number
-  prototypeMargin?: number
-  arkSlot?: number
-  arkConfidence?: number
-  prototypeCorrect?: boolean
-  arkCorrect?: boolean
+  expectedSlot?: number | undefined
+  prototypeSlot?: number | undefined
+  prototypeScore?: number | undefined
+  prototypeMargin?: number | undefined
+  arkSlot?: number | undefined
+  arkConfidence?: number | undefined
+  prototypeCorrect?: boolean | undefined
+  arkCorrect?: boolean | undefined
 }
 
 const rows: Row[] = []

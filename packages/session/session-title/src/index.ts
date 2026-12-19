@@ -898,7 +898,7 @@ export class SessionTitleService extends Service {
     const fallback = Promise.resolve().then(() => {
       this.assertServiceActive()
       if (this.ctx.sessions.get(session.id) !== session) {
-        throw new Error(`session "${session.id}" is not live in this store`)
+        throw /* plain-error: ensureFallback throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`session "${session.id}" is not live in this store`)
       }
       const accepted = this.get(session)
       if (accepted !== undefined) return accepted

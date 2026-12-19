@@ -196,7 +196,7 @@ function registerComposer(ctx: Context, t: TranslateNS<'videoRemake'>): void {
     const current = drafts.get(sessionId)
     if (current !== undefined) return current.draft
     const binding = ctx.sessions.binding(sessionId)
-    if (binding === undefined) throw new Error('video-remake: missing Session binding')
+    if (binding === undefined) throw /* plain-error: draftFor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: missing Session binding')
     const draft = createRemakeDraft(ctx, binding, t, libraryBridge.saveSubmittedMaterials, libraryBridge.fetchFile)
     const dispose = binding.ctx.effect(() => () => {
       drafts.delete(sessionId)

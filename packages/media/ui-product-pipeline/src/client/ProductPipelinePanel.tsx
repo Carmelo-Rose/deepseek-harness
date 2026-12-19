@@ -11,7 +11,7 @@
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductPipelinePanel
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconDownloadOutlineRegular, IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, ImageLightbox, SegmentedControl,
@@ -253,9 +253,9 @@ export interface ProductPipelinePanelProps {
    */
   onDismiss: (restoreFocus: boolean) => void
   /** The panel element itself, used as the dismiss root. */
-  panelRef: MutableRefObject<HTMLDivElement | null>
+  panelRef: RefObject<HTMLDivElement | null>
   /** The chip that opened the panel: pressing it toggles, it never dismisses. */
-  anchorRef: MutableRefObject<HTMLElement | null>
+  anchorRef: RefObject<HTMLElement | null>
   t: TranslateNS<'productPipeline'>
   /** Local click log. */
   recordUiAction?: UiActionRecorder
@@ -339,10 +339,36 @@ export function ProductPipelinePanel({
   const previewFrame = previewSamples[previewCursor]
   const previewMultiple = previewSamples.length > 1
   const previewOpen = enlarged !== null || originalGallery !== null
-  const refreshTemplates = (): void => {
+  const refreshTemplates = useCallback((): void => {
     if (previewFailed) setPreviewRetrying(true)
     onRefreshTemplates()
-  }
+  }, [previewFailed, onRefreshTemplates])
+  const retryRootBrowse = useCallback((): void => { setRootTicket(current => current + 1) }, [])
+  const retryAllCandidates = useCallback((): void => { setAllRefresh(current => current + 1) }, [])
+  const searchAllCandidates = useCallback((): void => {
+    originalWarmup.stop()
+    setBrowsePath(null)
+  }, [originalWarmup])
+  const enlargeTemplate = useCallback((choice: ProductTemplateChoice): void => {
+    setEnlarged(choice)
+    setPreviewIndex(0)
+  }, [])
+  const selectTemplate = useCallback((next: string): void => {
+    setWorkflowId(next)
+    setResetRange(null)
+  }, [])
+  const closePreview = useCallback((): void => { setEnlarged(null) }, [])
+  const openColorEditor = useCallback((): void => {
+    setMenu(false)
+    setReplaceOpen(false)
+    setEditing(true)
+  }, [])
+  const closeColorEditor = useCallback((): void => { setEditing(false) }, [])
+  const saveColorEditor = useCallback((value: ProductColors | undefined): void => {
+    setColors(value)
+    setEditing(false)
+    setView('settings')
+  }, [])
   const language = t('template.language') === 'zh' ? 'zh' : 'en'
   const needsTemplate = rangeNeedsTemplate(range)
   useEffect(() => {
@@ -447,9 +473,10 @@ export function ProductPipelinePanel({
       if (loadMorePending.current || candidatesLoading || allLoading || !list.clientHeight) return
       if (searchingAll ? allError !== null || allLoaded.current !== requestKey : candidatesError !== null) return
       if (list.scrollHeight - list.scrollTop - list.clientHeight > 72) return
-      const pending = searchingAll
-        ? hasMoreAllCandidates
-          ? onLoadMoreAllCandidates(searchNeedle).then((page) => {
+      let pending: Promise<unknown> | undefined
+      if (searchingAll) {
+        if (hasMoreAllCandidates) {
+          pending = onLoadMoreAllCandidates(searchNeedle).then((page) => {
             if (allLoaded.current !== requestKey || !page.length) return
             setAllCandidates((current) => {
               const merged = new Map((current ?? []).map(candidate => [candidate.relativePath, candidate]))
@@ -457,8 +484,12 @@ export function ProductPipelinePanel({
               return [...merged.values()]
             })
           })
-          : undefined
-        : hasMoreCandidates ? onLoadMoreCandidates(activeFolder, searchNeedle) : undefined
+        } else {
+          pending = undefined
+        }
+      } else {
+        pending = hasMoreCandidates ? onLoadMoreCandidates(activeFolder, searchNeedle) : undefined
+      }
       if (pending === undefined) return
       loadMorePending.current = true
       void pending.catch((reason: unknown) => {
@@ -602,7 +633,20 @@ export function ProductPipelinePanel({
     setReplaceOpen(false)
   }, [path, range, workflowId, draft, templates, templatesLoading])
 
-  const commit = (): void => {
+  const handleUploaded = useCallback((relativePath: string): void => {
+    // The merged search list predates this product.
+    allLoaded.current = null
+    setAllCandidates(null)
+    pendingOriginalRefresh.current = new Set([relativePath])
+    setOriginalRevision(current => current + 1)
+    onRefreshCandidates()
+    setPath(relativePath)
+  }, [onRefreshCandidates])
+  const editParameters = useCallback((): void => { setView('parameters') }, [])
+  const backToSettings = useCallback((): void => { setView('settings') }, [])
+  const cancelReplace = useCallback((): void => { setReplaceOpen(false) }, [])
+  const cancelDismiss = useCallback((): void => { onDismiss(true) }, [onDismiss])
+  const commit = useCallback((): void => {
     if (missing !== null) return
     const selection: ProductPipelineSelection = { relativePath: path, range, workflowId, colors,
       ...(parameterPage === undefined || parameterDraft === null ? {} : {
@@ -619,9 +663,9 @@ export function ProductPipelinePanel({
     void Promise.resolve().then(() => onConfirm(selection)).catch(() => {
       setSaveFailed(true)
     }).finally(() => { setSaving(false) })
-  }
+  }, [missing, path, range, workflowId, colors, parameterPage, parameterDraft, alwaysPresent, onConfirm])
 
-  const fill = (): void => {
+  const fill = useCallback((): void => {
     if (missing !== null) return
     // The composer is ours to overwrite only while it is empty or still holds
     // exactly what this chip wrote. Anything else is the operator's text, and
@@ -632,7 +676,7 @@ export function ProductPipelinePanel({
       return
     }
     commit()
-  }
+  }, [missing, draft, lastFilled, commit])
 
   /** One selectable product code; `fullPath` keeps its folders, for lists that span several. */
   const candidateRow = (
@@ -689,8 +733,10 @@ export function ProductPipelinePanel({
     )
   }
 
-  const rootTitle = rootBrowse === null ? undefined
-    : rootBrowse.relativePath === '' ? browseRootDisplayName(rootBrowse.label) : rootBrowse.relativePath.split('/').at(-1)
+  let rootTitle: string | undefined
+  if (rootBrowse === null) rootTitle = undefined
+  else if (rootBrowse.relativePath === '') rootTitle = browseRootDisplayName(rootBrowse.label)
+  else rootTitle = rootBrowse.relativePath.split('/').at(-1)
   const selectingOperations = rootBrowse?.label === OPERATIONS_BROWSE_FOLDER && rootBrowse.relativePath === ''
   const codeRows = ((): ReactNode => {
     if (rootBrowse !== null) {
@@ -698,7 +744,7 @@ export function ProductPipelinePanel({
         return (
           <div className={css.failure} role="alert">
             <p className={css.note}>{t('picker.directory.failed', { reason: rootError })}</p>
-            <Button size="sm" variant="outline" onClick={() => { setRootTicket(current => current + 1) }}>{t('picker.retry')}</Button>
+            <Button size="sm" variant="outline" onClick={retryRootBrowse}>{t('picker.retry')}</Button>
           </div>
         )
       }
@@ -777,20 +823,26 @@ export function ProductPipelinePanel({
       // Matching folders stay on top; the codes found in every folder follow.
       const hits = allCandidates === null ? null
         : allCandidates.filter(candidate => displayPath(candidate.relativePath).toLowerCase().includes(searchNeedle))
-      return <>
-        {folderRows}
-        {allError !== null ? (
+      let searchRows: ReactNode
+      if (allError !== null) {
+        searchRows = (
           <div className={css.failure} role="alert">
             <p className={css.note}>{t('picker.failed', { reason: allError })}</p>
-            <Button size="sm" variant="outline" onClick={() => { setAllRefresh(current => current + 1) }}>{t('picker.retry')}</Button>
+            <Button size="sm" variant="outline" onClick={retryAllCandidates}>{t('picker.retry')}</Button>
           </div>
-        ) : hits === null ? (
-          <p className={css.note}>{t('picker.searchAll.loading')}</p>
-        ) : hits.length > 0 ? (
-          <div role="radiogroup" aria-label={t('picker.aria')}>{hits.map(candidate => candidateRow(candidate, true))}</div>
-        ) : visible.length === 0 && (
-          <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
-        )}
+        )
+      } else if (hits === null) {
+        searchRows = <p className={css.note}>{t('picker.searchAll.loading')}</p>
+      } else if (hits.length > 0) {
+        searchRows = <div role="radiogroup" aria-label={t('picker.aria')}>{hits.map(candidate => candidateRow(candidate, true))}</div>
+      } else if (visible.length === 0) {
+        searchRows = <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
+      } else {
+        searchRows = null
+      }
+      return <>
+        {folderRows}
+        {searchRows}
         {hits !== null && (allLoading || (candidatesLoading && hasMoreAllCandidates))
           && <p className={css.note} role="status">{t('picker.searchAll.loading')}</p>}
       </>
@@ -805,7 +857,7 @@ export function ProductPipelinePanel({
       return browseFolders.length > 0 && activeFolder !== null ? (
         <div className={css.failure}>
           <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
-          <Button size="sm" variant="outline" onClick={() => { originalWarmup.stop(); setBrowsePath(null) }}>{t('picker.searchAll.action')}</Button>
+          <Button size="sm" variant="outline" onClick={searchAllCandidates}>{t('picker.searchAll.action')}</Button>
         </div>
       ) : <p className={css.note}>{t('picker.noMatch', { query: query.trim() })}</p>
     }
@@ -840,8 +892,8 @@ export function ProductPipelinePanel({
         t={t}
         uses={templateUses?.get(template.workflowId)}
         usesAggregated={templateUsesAggregated}
-        onEnlarge={(choice) => { setEnlarged(choice); setPreviewIndex(0) }}
-        onSelect={(next) => { setWorkflowId(next); setResetRange(null) }}
+        onEnlarge={enlargeTemplate}
+        onSelect={selectTemplate}
       />
     )
     const grouped = (choices: readonly ProductTemplateChoice[], section: 'stable' | 'beta'): ReactNode[] => {
@@ -901,6 +953,37 @@ export function ProductPipelinePanel({
     </>
   })()
 
+  let refreshDisabled: boolean
+  if (rootBrowse !== null) refreshDisabled = rootLoading
+  else if (searchingAll) refreshDisabled = allLoading
+  else refreshDisabled = candidatesLoading
+  let parameterTabKey: 'panel.missing.code' | 'parameters.template.required'
+  if (path === null) parameterTabKey = 'panel.missing.code'
+  else parameterTabKey = 'parameters.template.required'
+  let templateShelfContent: ReactNode = templateRows
+  if (needsTemplate && previewRetrying) templateShelfContent = <p className={css.note}>{t('template.loading')}</p>
+  let parameterSummary: string | undefined
+  if (canEditParameters) {
+    if (parameterDraft?.relativePath !== path || !parameterDraft.ready) parameterSummary = t('parameters.pending')
+    else if (!includesParameters) parameterSummary = t('parameters.excluded')
+    else if (hasParameterValues) parameterSummary = parameterValues.filter(value => value.trim() !== '').join(' · ')
+    else if (alwaysPresent) parameterSummary = t('parameters.included.empty')
+    else parameterSummary = t('parameters.excluded')
+  }
+  let footerStatus: ReactNode
+  if (missing !== null) {
+    footerStatus = <span className={css.missing} role="status">{missing}</span>
+  } else {
+    footerStatus = (
+      <span className={css.summary} role="status">
+        <span>{[path === null ? null : displayPath(path), t(`range.${range}`), needsTemplate && chosen !== undefined ? chosen.name[language] : null]
+          .filter((part): part is string => part !== null)
+          .join(' · ')}</span>
+        {canEditParameters && <span className={css.sectionTitle}>{t(includesParameters ? 'parameters.included' : 'parameters.excluded')}</span>}
+      </span>
+    )
+  }
+
   return (
     <div
       ref={panelRef}
@@ -923,7 +1006,7 @@ export function ProductPipelinePanel({
             aria-expanded={menu} disabled={saving || uploadBusy} onClick={() => { setMenu(!menu) }}>⋯</button>
           {menu && <div className={css.moreMenu}>
             <Button variant="ghost" size="sm" disabled={!path || (needsTemplate && !chosen)}
-              onClick={() => { setMenu(false); setReplaceOpen(false); setEditing(true) }}>{t('color.title')}</Button>
+              onClick={openColorEditor}>{t('color.title')}</Button>
           </div>}
         </div>}
         <button
@@ -976,11 +1059,14 @@ export function ProductPipelinePanel({
                 type="button"
                 className={css.iconButton}
                 aria-label={t(rootBrowse !== null ? 'picker.directory.refresh' : 'picker.refresh')}
-                disabled={rootBrowse !== null ? rootLoading : searchingAll ? allLoading : candidatesLoading}
+                disabled={refreshDisabled}
                 onClick={() => {
-                  const paths = selectingOperations
-                    ? rootEntries?.filter(entry => entry.kind === 'directory').map(entry => `${OPERATIONS_BROWSE_FOLDER}/${entry.name}`)
-                    : (searchingAll ? allCandidates : filtered)?.map(candidate => candidate.relativePath)
+                  let paths: readonly string[] | undefined
+                  if (selectingOperations) {
+                    paths = rootEntries?.filter(entry => entry.kind === 'directory').map(entry => `${OPERATIONS_BROWSE_FOLDER}/${entry.name}`)
+                  } else {
+                    paths = (searchingAll ? allCandidates : filtered)?.map(candidate => candidate.relativePath)
+                  }
                   originalWarmup.stop()
                   pendingOriginalRefresh.current = new Set(paths)
                   setOriginalRevision(current => current + 1)
@@ -1003,15 +1089,7 @@ export function ProductPipelinePanel({
               <ProductUploadForm
                 capability={upload}
                 onUpload={onUpload}
-                onUploaded={(relativePath) => {
-                  // The merged search list predates this product.
-                  allLoaded.current = null
-                  setAllCandidates(null)
-                  pendingOriginalRefresh.current = new Set([relativePath])
-                  setOriginalRevision(current => current + 1)
-                  onRefreshCandidates()
-                  setPath(relativePath)
-                }}
+                onUploaded={handleUploaded}
                 onBusyChange={setUploadBusy}
                 disabled={saving}
                 t={t}
@@ -1022,14 +1100,14 @@ export function ProductPipelinePanel({
         </section>
         {editing && readColors && path && <ColorEditor key={scope} read={readColors} t={t} path={path}
           template={needsTemplate ? chosen : undefined} range={range} initial={scope === previousScope.current ? colors : undefined}
-          close={() => { setEditing(false) }} save={(value) => { setColors(value); setEditing(false); setView('settings') }} />}
+          close={closeColorEditor} save={saveColorEditor} />}
         <div className={css.configPane} hidden={editing}>
           <div className={css.configurationTabs}>
             <SegmentedControl id={`${groupName}-view`} value={view} onChange={setView} disabled={saving}
               label={t('panel.views')} options={[
                 { value: 'settings', label: t('panel.settings') },
                 { value: 'parameters', label: t(alwaysPresent ? 'parameters.title' : 'parameters.optional'), disabled: !canEditParameters,
-                  ...(!canEditParameters ? { title: t(path === null ? 'panel.missing.code' : 'parameters.template.required') } : {}) },
+                  ...(!canEditParameters ? { title: t(parameterTabKey) } : {}) },
               ]} />
           </div>
           <div ref={configRef} className={css.cfgPane}>
@@ -1088,7 +1166,7 @@ export function ProductPipelinePanel({
                       </div>
                     )}
                     <div className={css.tplGrid} role="radiogroup" aria-label={t('template.aria')}>
-                      {previewRetrying ? <p className={css.note}>{t('template.loading')}</p> : templateRows}
+                      {templateShelfContent}
                     </div>
                   </>
                 ) : (
@@ -1103,13 +1181,9 @@ export function ProductPipelinePanel({
               {canEditParameters && <section className={css.parameterSummary} aria-label={t('parameters.title')}>
                 <div className={css.sectionHead}>
                   <span className={css.parameterTitle}>{t(alwaysPresent ? 'parameters.title' : 'parameters.optional')}</span>
-                  <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setView('parameters') }}>{t('parameters.edit')}</Button>
+                  <Button size="sm" variant="ghost" disabled={saving} onClick={editParameters}>{t('parameters.edit')}</Button>
                 </div>
-                <p className={css.parameterSummaryText}>{parameterDraft?.relativePath !== path || !parameterDraft.ready
-                  ? t('parameters.pending') : includesParameters
-                    ? hasParameterValues ? parameterValues.filter(value => value.trim() !== '').join(' · ')
-                      : alwaysPresent ? t('parameters.included.empty') : t('parameters.excluded')
-                    : t('parameters.excluded')}</p>
+                <p className={css.parameterSummaryText}>{parameterSummary}</p>
                 <span className={css.sectionTitle}>{t('parameters.scope', { folder: brandFolder ?? t('parameters.scope.root') })}</span>
               </section>}
             </div>
@@ -1119,7 +1193,7 @@ export function ProductPipelinePanel({
                 relativePath={path} brandFolder={brandFolder}
                 alwaysPresent={chosen.parameterPage.alwaysPresent}
                 initialEnabled={path === selection.relativePath ? selection.parameterPageEnabled : undefined}
-                visible={view === 'parameters'} onBack={() => { setView('settings') }}
+                visible={view === 'parameters'} onBack={backToSettings}
                 readHistory={readParameterHistory} onChange={setParameterDraft}
                 overflowField={overflowField} disabled={saving} t={t} />}
               {saveFailed && <p className={css.note} role="alert">{t('parameters.save.failed')}</p>}
@@ -1128,27 +1202,18 @@ export function ProductPipelinePanel({
         </div>
       </div>
       <div className={css.footer} hidden={editing}>
-        {missing !== null ? (
-          <span className={css.missing} role="status">{missing}</span>
-        ) : (
-          <span className={css.summary} role="status">
-            <span>{[path === null ? null : displayPath(path), t(`range.${range}`), needsTemplate && chosen !== undefined ? chosen.name[language] : null]
-              .filter((part): part is string => part !== null)
-              .join(' · ')}</span>
-            {canEditParameters && <span className={css.sectionTitle}>{t(includesParameters ? 'parameters.included' : 'parameters.excluded')}</span>}
-          </span>
-        )}
+        {footerStatus}
         {replaceOpen ? (
           <div className={css.replace}>
             <span className={css.replaceBody}>{t('panel.replace.body')}</span>
-            <Button size="sm" variant="ghost" onClick={() => { setReplaceOpen(false) }}>
+            <Button size="sm" variant="ghost" onClick={cancelReplace}>
               {t('panel.cancel')}
             </Button>
             <Button size="sm" variant="primary" disabled={missing !== null} onClick={commit}>{t('panel.replace.accept')}</Button>
           </div>
         ) : (
           <>
-            <Button size="sm" variant="ghost" disabled={saving || uploadBusy} onClick={() => { onDismiss(true) }}>
+            <Button size="sm" variant="ghost" disabled={saving || uploadBusy} onClick={cancelDismiss}>
               {t('panel.cancel')}
             </Button>
             <Button size="sm" variant="primary" disabled={missing !== null} onClick={fill}>
@@ -1170,7 +1235,7 @@ export function ProductPipelinePanel({
               position: t('template.preview.position', { n: previewCursor + 1, total: previewSamples.length }),
             } : {}),
           }}
-          onClose={() => { setEnlarged(null) }}
+          onClose={closePreview}
           {...(previewMultiple ? {
             onPrev: () => { setPreviewIndex(current => (current - 1 + previewSamples.length) % previewSamples.length) },
             onNext: () => { setPreviewIndex(current => (current + 1) % previewSamples.length) },

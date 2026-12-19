@@ -25,7 +25,7 @@ Status: proposed
 
 **上游兼容。** 遵守[项目准则](../../../../AGENTS.md)和[插件组合方式](../../../../docs/architecture.zh.md)。优先用独立 Cordis 插件、插件包和启动配置补丁，目标是保留现有 Storage 注册机制、键值接口、Agent 循环和会话格式。确需改上游时，先说明现有扩展点缺什么、最小改动和后续同步成本，取得用户同意后再改。
 
-本方案保留[现有 Domain KV 设计](2026-07-24-domain-kv-storage-and-workspace.zh.md)，单独扩展按需查询，沿用[存储恢复设计](2026-07-28-storage-root-and-derived-medium-recovery.zh.md)中原始数据与可重建数据的区分。小型配置、工作区记录、会话日志和会话搜索保留现有实现。Image2、商品合规等业务在第一版后另行评估。
+本方案保留[现有 Domain KV 设计](../../implemented/architecture/2026-07-24-domain-kv-storage-and-workspace.zh.md)，单独扩展按需查询，沿用[存储恢复设计](2026-07-28-storage-root-and-derived-medium-recovery.zh.md)中原始数据与可重建数据的区分。小型配置、工作区记录、会话日志和会话搜索保留现有实现。Image2、商品合规等业务在第一版后另行评估。
 
 下文的模块拆分、数据布局和性能阈值是建议方案。实现方式可以调整，验收以已确认的业务行为为准。
 

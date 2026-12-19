@@ -28,7 +28,7 @@ describe('committed WeCom credentials', () => {
     const batchSize = 16
     for (let offset = 0; offset < paths.length; offset += batchSize) {
       const batch = paths.slice(offset, offset + batchSize)
-      const results = await Promise.all(batch.map(async path => {
+      const results = await Promise.all(batch.map(async (path) => {
         const text = await readFile(path, 'utf8')
         return corpId.test(text) || assigned.test(text) ? relative(ROOT, path) : undefined
       }))

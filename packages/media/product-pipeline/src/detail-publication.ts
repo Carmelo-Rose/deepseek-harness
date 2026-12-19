@@ -103,7 +103,7 @@ export async function openDetailPublication(input: {
   const { destination, workflowId, fingerprint, baseName, slots, onlySlots } = input
   const extension = input.extension ?? '.jpg'
   if (!/^[\w-]+$/u.test(workflowId) || path.basename(baseName) !== baseName || slots.some(slot => !/^\d{2}$/u.test(slot))) {
-    throw new Error('product-pipeline: invalid recovery file name')
+    throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid recovery file name')
   }
   const root = input.isolatedRoot ?? path.join(destination, '.dsh-images', workflowId)
   const identity = { workflowId, fingerprint }
@@ -112,7 +112,7 @@ export async function openDetailPublication(input: {
   const pending = previous === undefined ? undefined : identitySchema.parse(JSON.parse(previous.toString()))
   const samePending = pending?.workflowId === workflowId && pending.fingerprint === fingerprint
   if (pending !== undefined && !samePending && onlySlots !== undefined) {
-    throw new Error('product-pipeline: sources or template changed; generate a complete images set')
+    throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: sources or template changed; generate a complete images set')
   }
   if (!samePending) {
     // The caller owns an isolated job directory or a validated template directory.
@@ -121,11 +121,11 @@ export async function openDetailPublication(input: {
     if (onlySlots !== undefined) {
       const published = await readOptional(path.join(destination, 'images', '.dsh-template.json'))
       if (published === undefined) {
-        if (input.allowInitialPartial !== true) throw new Error('product-pipeline: no matching published template; generate a complete images set')
+        if (input.allowInitialPartial !== true) throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: no matching published template; generate a complete images set')
       } else {
         const source = identitySchema.parse(JSON.parse(published.toString()))
         if (source.workflowId !== workflowId || source.fingerprint !== fingerprint) {
-          throw new Error('product-pipeline: retry template differs from published images; generate a complete images set')
+          throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: retry template differs from published images; generate a complete images set')
         }
         for (const slot of slots.filter(id => !onlySlots.includes(id))) {
           const file = `${baseName}_${slot}${extension}`
@@ -133,7 +133,7 @@ export async function openDetailPublication(input: {
           await writeFileAtomic(path.join(root, 'images', file), bytes, { mode: 0o644 })
           const saved = source.records?.find(record => record.slot === slot)
           const sha256 = createHash('sha256').update(bytes).digest('hex')
-          if (saved && saved.sha256 !== sha256) throw new Error('已发布详情页发生变化，请核对成品')
+          if (saved && saved.sha256 !== sha256) throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('已发布详情页发生变化，请核对成品')
           const record = saved ?? { slot, attempts: 0, qa: 'retained', sha256 }
           await writeFileAtomic(path.join(root, `${slot}.json`), JSON.stringify(record), { mode: 0o644 })
         }
@@ -148,7 +148,7 @@ export async function openDetailPublication(input: {
     const raw = await readOptional(path.join(root, `${slot}.json`))
     if (raw === undefined) continue
     const parsed = recordSchema.safeParse(JSON.parse(raw.toString()))
-    if (!parsed.success || parsed.data.slot !== slot) throw new Error(`product-pipeline: invalid recovery record ${slot}`)
+    if (!parsed.success || parsed.data.slot !== slot) throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: invalid recovery record ${slot}`)
     const bytes = await readOptional(path.join(root, 'images', `${baseName}_${slot}${extension}`))
     if (bytes !== undefined && createHash('sha256').update(bytes).digest('hex') === parsed.data.sha256) {
       const { slot: id, attempts, qa, sha256, warning, colorRank, colorPresence, colorId } = parsed.data
@@ -169,7 +169,7 @@ export async function openDetailPublication(input: {
     completed.splice(index, 1)
   }
   if (input.isolatedRoot && slots.some(slot => !onlySlots?.includes(slot) && !completed.some(item => item.slot === slot))) {
-    throw new Error('保留页面不完整，请核对已发布成品')
+    throw /* plain-error: openDetailPublication throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('保留页面不完整，请核对已发布成品')
   }
   return {
     root,
@@ -196,7 +196,7 @@ export async function openDetailPublication(input: {
           const publishedPath = path.join(destination, 'images', file)
           const existing = await readOptional(publishedPath)
           if (input.isolatedRoot && !onlySlots?.includes(slot) && !existing?.equals(bytes)) {
-            throw new Error('成品已更新，停止替换以保留其他页面')
+            throw /* plain-error: publish throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('成品已更新，停止替换以保留其他页面')
           }
           // A retained page copied back from the published folder is already marked.
           const marked = existing !== undefined && existing.equals(bytes) ? bytes : await markedPage(file, bytes, failures)
@@ -208,7 +208,7 @@ export async function openDetailPublication(input: {
         if (failures.length > 0) {
           const first = failures[0]
           /* v8 ignore next -- failures.length > 0 means the first page failure exists */
-          if (first === undefined) throw new Error('product-pipeline: watermark failures were recorded without a page')
+          if (first === undefined) throw /* plain-error: publish throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: watermark failures were recorded without a page')
           throw new AiWatermarkFailure(failures.flatMap(failure => [...failure.fileNames]), first.cause)
         }
         await writeFileAtomic(path.join(stage, '.dsh-template.json'), JSON.stringify({ ...identity, records: publishedRecords }), { mode: 0o644 })

@@ -314,8 +314,8 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 }
 
 function HarnessChatNode({
-  standard, owner, hookContext, usePerformanceUsage, compaction, toolOwners, fallback, renderAssistantSlot, renderUserChain, renderUserActions,
-  turnErrorOffer, memberLock,
+  standard, owner, hookContext, usePerformanceUsage, compaction, toolOwners, fallback, renderAssistantSlot, renderUserChain,
+  renderUserActions, turnErrorOffer, memberLock,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
@@ -2770,11 +2770,8 @@ describe('ChatView', () => {
   })
 
   it('animates only the latest unresolved model retry', () => {
-    const retryNode = { ...retry(2), failure: { code: 'RATE_LIMIT', message: 'HTTP 429: requests are limited' } }
-    const nextRetry = {
-      ...retry(3), turn: 2, retry: 2,
-      failure: { code: 'RATE_LIMIT', message: 'HTTP 429: requests are limited' },
-    }
+    const retryNode = retry(2)
+    const nextRetry = { ...retry(3), turn: 2, retry: 2 }
     const context = {
       kind: 'context', seq: 4, time: 4_000, content: [], source: null,
       producer: { role: 'inject', label: null },
@@ -2784,14 +2781,14 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const disclosure = view.container.querySelector('[data-retry-row]') as HTMLElement
     expect(disclosure.dataset.active).toBe('true')
-    expect(within(disclosure).getByRole('status').textContent).toBe('提供方限制了请求，正在重试（1/2） · 1s')
+    expect(within(disclosure).getByRole('status').textContent).toBe('正在重试模型请求（1/2） · 1s')
 
     act(() => {
       h.setChat({ nodes: [user(1, 'try'), nextRetry] })
     })
     expect(within(disclosure).getAllByRole('status')).toHaveLength(1)
-    expect(view.container.querySelector('details')).toBe(disclosure)
-    expect(within(disclosure).getByRole('status').textContent).toBe('提供方限制了请求，正在重试（2/2） · 1s')
+    expect(view.container.querySelector('[data-retry-row]')).toBe(disclosure)
+    expect(within(disclosure).getByRole('status').textContent).toBe('正在重试模型请求（2/2） · 1s')
 
     act(() => {
       h.setChat({
@@ -2805,7 +2802,7 @@ describe('ChatView', () => {
       h.setSession({ running: false })
     })
     expect(disclosure.dataset.active).toBeUndefined()
-    expect(within(disclosure).getByRole('status').textContent).toBe('已在提供方限流后重试（2/2） · 1s')
+    expect(within(disclosure).getByRole('status').textContent).toBe('已重试模型请求（2/2） · 1s')
 
     act(() => {
       h.setChat({ nodes: [user(1, 'try'), { ...retry(6), retryState: 'cancelled' }] })
@@ -2977,15 +2974,15 @@ describe('ChatView', () => {
       ...retry(2), failure: { code: 'RATE_LIMIT', message: '429 {"error":"upstream_provider_shared_pool"}' },
     }] }, { running: true })
     const view = render(<h.ChatView {...h.props} />)
-    const disclosure = view.container.querySelector('details') as HTMLDetailsElement
-    expect(disclosure.open).toBe(false)
-    fireEvent.click(disclosure.querySelector('summary') as HTMLElement)
-    expect(disclosure.open).toBe(true)
-    const raw = view.getByText('429 {"error":"upstream_provider_shared_pool"}')
-    const technical = raw.closest('details')
-    expect(technical).not.toBe(disclosure)
-    expect(technical?.open).toBe(false)
-    expect(technical?.querySelector('summary')?.textContent).toBe('技术详情')
+    const disclosure = view.container.querySelector('[data-retry-row]') as HTMLElement
+    expect(disclosure.querySelector('details')).toBeNull()
+    fireEvent.click(disclosure.querySelector('[data-disclosure-row]') as HTMLElement)
+    const technical = disclosure.querySelector('details') as HTMLDetailsElement
+    expect(technical).not.toBeNull()
+    expect(technical.open).toBe(false)
+    const raw = within(technical).getByText('429 {"error":"upstream_provider_shared_pool"}')
+    expect(raw.closest('details')).toBe(technical)
+    expect(technical.querySelector('summary')?.textContent).toBe('技术详情')
     expect(within(disclosure).getByText('这个模型现在太忙了，换一个模型再试一次吧')).toBeTruthy()
   })
 

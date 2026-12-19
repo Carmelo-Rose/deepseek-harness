@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const toastCss = readFileSync(fileURLToPath(new URL('../src/Toast.module.css', import.meta.url)), 'utf8')
+const toastCss = readFileSync(fileURLToPath(new URL('../src/client/Toast.module.css', import.meta.url)), 'utf8')
 
 describe('Toast.module.css', () => {
   it('gives an action a box larger than its glyphs, and opts the banner into pointer events', () => {

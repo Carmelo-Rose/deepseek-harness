@@ -29,10 +29,8 @@ export interface DesktopFileIntegrations {
   readonly canOpenPath?: () => boolean
 }
 
-/** Verified open, reveal, and file-association queries on the Host desktop. */
-export class DesktopFiles extends TypertRemoteService {
-  static inject = ['fs']
-
+/** Shared native desktop bindings used by the desktopFiles Remote and legacy Session routes. */
+export class DesktopFileBindings {
   private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
   private readonly fileApplications: typeof nativeFileApplications
   private readonly openFileApplication: typeof openNativeFileApplication
@@ -44,8 +42,11 @@ export class DesktopFiles extends TypertRemoteService {
    * @param config - optional deployment override for desktop opener detection.
    * @param internals - native command implementations.
    */
-  constructor(ctx: Context, config: { readonly nativeOpen?: boolean }, internals: DesktopFileIntegrations = {}) {
-    super(ctx, 'desktopFiles')
+  constructor(
+    private readonly ctx: Context,
+    config: { readonly nativeOpen?: boolean },
+    internals: DesktopFileIntegrations = {},
+  ) {
     this.fileApplications = internals.fileApplications ?? nativeFileApplications
     this.openFileApplication = internals.openFileApplication ?? openNativeFileApplication
     this.openPath = internals.openPath ?? openNativeAssociatedPath
@@ -58,7 +59,6 @@ export class DesktopFiles extends TypertRemoteService {
    * Report whether this deployment can hand a Host path to a native desktop.
    * @returns true when the matching open operation is available.
    */
-  @Remote
   canOpen(): boolean {
     return this.canOpenPath()
   }
@@ -79,7 +79,6 @@ export class DesktopFiles extends TypertRemoteService {
    * @returns confirmation after the native opener accepts the path.
    * @throws RemoteError when the request is invalid, has no verified Host mapping, is cancelled, or the opener fails.
    */
-  @Remote
   async open(
     request: DesktopFileOpenRequest,
     signal: AbortSignal,
@@ -109,7 +108,6 @@ export class DesktopFiles extends TypertRemoteService {
    * @returns OS application names, icons, and default selection; empty when desktop opening is unavailable.
    * @throws RemoteError when the path is invalid, the query is cancelled, or native discovery fails.
    */
-  @Remote
   async applications(
     request: { readonly path: string }, signal: AbortSignal,
   ): Promise<readonly NativeFileApplication[]> {
@@ -135,5 +133,68 @@ export class DesktopFiles extends TypertRemoteService {
     }
     signal.throwIfAborted()
     return hostPath
+  }
+}
+
+/** Verified open, reveal, and file-association queries on the Host desktop. */
+export class DesktopFiles extends TypertRemoteService {
+  static inject = ['fs']
+
+  private readonly bindings: DesktopFileBindings
+
+  /**
+   * @param ctx - Host context carrying the composed filesystem.
+   * @param config - optional deployment override for desktop opener detection.
+   * @param internals - native command implementations.
+   */
+  constructor(ctx: Context, config: { readonly nativeOpen?: boolean }, internals: DesktopFileIntegrations = {}) {
+    super(ctx, 'desktopFiles')
+    this.bindings = new DesktopFileBindings(ctx, config, internals)
+  }
+
+  /**
+   * Report whether this deployment can hand a Host path to a native desktop.
+   * @returns true when the matching open operation is available.
+   */
+  @Remote
+  canOpen(): boolean {
+    return this.bindings.canOpen()
+  }
+
+  /**
+   * Describe the serving desktop for authenticated file-action routes.
+   * @returns Host name, configured availability, and platform-specific file-manager behavior.
+   */
+  hostDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'explorer' | 'directory' | null } {
+    return this.bindings.hostDesktop()
+  }
+
+  /**
+   * Verify one path through the composed filesystem and open it on the Host desktop.
+   * @param request - Host path, already resolved by a Session-aware caller, and the requested action.
+   * @param signal - caller lifetime; abort terminates the native command.
+   * @returns confirmation after the native opener accepts the path.
+   * @throws RemoteError when the request is invalid, has no verified Host mapping, is cancelled, or the opener fails.
+   */
+  @Remote
+  async open(
+    request: DesktopFileOpenRequest,
+    signal: AbortSignal,
+  ): Promise<DesktopFileOpenValue> {
+    return this.bindings.open(request, signal)
+  }
+
+  /**
+   * Query current file handlers on the serving desktop.
+   * @param request - file path in Host filesystem syntax.
+   * @param signal - caller lifetime, propagated to filesystem and desktop queries.
+   * @returns OS application names, icons, and default selection; empty when desktop opening is unavailable.
+   * @throws RemoteError when the path is invalid, the query is cancelled, or native discovery fails.
+   */
+  @Remote
+  async applications(
+    request: { readonly path: string }, signal: AbortSignal,
+  ): Promise<readonly NativeFileApplication[]> {
+    return this.bindings.applications(request, signal)
   }
 }

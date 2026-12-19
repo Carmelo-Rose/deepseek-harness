@@ -23,10 +23,10 @@ const catalog = z.object({
  */
 export function parseGrsaiCatalog(value: unknown): readonly GrsaiModelStatus[] {
   const rows = catalog.parse(value).data.list.filter(row => row.type === 'image')
-  if (rows.length === 0) throw new Error('grsai-model-status: catalog contains no image models')
+  if (rows.length === 0) throw /* plain-error: parseGrsaiCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('grsai-model-status: catalog contains no image models')
   const seen = new Set<string>()
   return Object.freeze(rows.map((row) => {
-    if (seen.has(row.name)) throw new Error(`grsai-model-status: duplicate model ${row.name}`)
+    if (seen.has(row.name)) throw /* plain-error: parseGrsaiCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`grsai-model-status: duplicate model ${row.name}`)
     seen.add(row.name)
     const maintenance = row.closeModel === true || row.closeModel === 1
       || row.closeModel === '1' || row.closeModel === 'true'

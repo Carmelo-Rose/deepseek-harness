@@ -568,6 +568,50 @@ function SessionTree({
       : (half: 'before' | 'after') => {
         commitWorkspaceDrag(workspaceDrag, { id: workspaceId, half })
       }
+    let onDragOver: ComponentProps<'div'>['onDragOver'] = undefined
+    if (sessionMoveTarget) {
+      onDragOver = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        e.dataTransfer.dropEffect = 'move'
+        if (drag.overGroup !== group.key) {
+          setDrag(d => (d === null ? d : { ...d, over: null, overGroup: group.key }))
+        }
+      }
+    } else if (workspaceDrag !== null) {
+      onDragOver = (e) => {
+        e.preventDefault()
+        if (hoverWorkspace === undefined && parents.get(group.key) !== undefined) return
+        e.stopPropagation()
+        if (hoverWorkspace === undefined) {
+          e.dataTransfer.dropEffect = 'none'
+          if (workspaceDrag.over !== null) setWorkspaceDrag({ ...workspaceDrag, over: null })
+        } else {
+          e.dataTransfer.dropEffect = 'move'
+          hoverWorkspace(workspaceGroupHalf(e))
+        }
+      }
+    }
+    let onDrop: ComponentProps<'div'>['onDrop'] = undefined
+    if (sessionMoveTarget) {
+      onDrop = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        commitSessionMove(drag, group.key)
+      }
+    } else if (workspaceDrag !== null) {
+      onDrop = (e) => {
+        e.preventDefault()
+        if (dropWorkspace === undefined && parents.get(group.key) !== undefined) return
+        e.stopPropagation()
+        if (dropWorkspace === undefined) {
+          workspaceDropCommitted.current = true
+          setWorkspaceDrag(null)
+        } else {
+          dropWorkspace(workspaceGroupHalf(e))
+        }
+      }
+    }
     return (
     // Group section: header, descendant Workspaces, and own Session rows. The
     // inter-group breathing room is the section's own margin
@@ -581,48 +625,8 @@ function SessionTree({
           workspaceMarker === 'after' && css.workspaceDropAfter,
           sessionMoveTarget && drag.overGroup === group.key && css.sessionMoveTarget,
         )}
-        onDragOver={sessionMoveTarget
-          ? (e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            e.dataTransfer.dropEffect = 'move'
-            if (drag.overGroup !== group.key) {
-              setDrag(d => (d === null ? d : { ...d, over: null, overGroup: group.key }))
-            }
-          }
-          : workspaceDrag === null
-            ? undefined
-            : (e) => {
-              e.preventDefault()
-              if (hoverWorkspace === undefined && parents.get(group.key) !== undefined) return
-              e.stopPropagation()
-              if (hoverWorkspace === undefined) {
-                e.dataTransfer.dropEffect = 'none'
-                if (workspaceDrag.over !== null) setWorkspaceDrag({ ...workspaceDrag, over: null })
-              } else {
-                e.dataTransfer.dropEffect = 'move'
-                hoverWorkspace(workspaceGroupHalf(e))
-              }
-            }}
-        onDrop={sessionMoveTarget
-          ? (e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            commitSessionMove(drag, group.key)
-          }
-          : workspaceDrag === null
-            ? undefined
-            : (e) => {
-              e.preventDefault()
-              if (dropWorkspace === undefined && parents.get(group.key) !== undefined) return
-              e.stopPropagation()
-              if (dropWorkspace === undefined) {
-                workspaceDropCommitted.current = true
-                setWorkspaceDrag(null)
-              } else {
-                dropWorkspace(workspaceGroupHalf(e))
-              }
-            }}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
       >
         <GroupProjectRow
           newShortcut={shortcuts.find(row => row.id === 'session.new')}
@@ -1462,26 +1466,28 @@ export function WorkspaceBrowser({
       {/* Always-mounted seat keeps the region's flex slot while the list
           itself is wide-only. */}
       <div ref={wide ? bindScrollerRef : undefined} className={css.listArea} data-sidebar-list-area="">
-        {wide && (normalizedQuery !== ''
-          ? (
-            <SearchResults
-              usePanelInfo={usePanelInfo}
-              useSessionAccess={useSessionAccess}
-              useSessions={useSessions}
-              useSessionStatus={useSessionStatus}
-              open={openSearchResult}
-              onUnarchive={onSessionUnarchive}
-              workspaces={workspaces}
-              archivedSessionIds={archivedSessionIds}
-              archivedFilter={archivedFilter}
-              query={normalizedQuery}
-              remote={remoteSearch}
-              resultLimit={searchResultLimit}
-              t={t}
-            />
-          )
-          : groupBy === 'flat'
-            ? (
+        {wide && (() => {
+          if (normalizedQuery !== '') {
+            return (
+              <SearchResults
+                usePanelInfo={usePanelInfo}
+                useSessionAccess={useSessionAccess}
+                useSessions={useSessions}
+                useSessionStatus={useSessionStatus}
+                open={openSearchResult}
+                onUnarchive={onSessionUnarchive}
+                workspaces={workspaces}
+                archivedSessionIds={archivedSessionIds}
+                archivedFilter={archivedFilter}
+                query={normalizedQuery}
+                remote={remoteSearch}
+                resultLimit={searchResultLimit}
+                t={t}
+              />
+            )
+          }
+          if (groupBy === 'flat') {
+            return (
               <FlatList
                 useSessionAccess={useSessionAccess}
                 usePanelInfo={usePanelInfo}
@@ -1504,41 +1510,43 @@ export function WorkspaceBrowser({
                 t={t}
               />
             )
-            : (
-              <SessionTree
-                useRemoteAccess={useRemoteAccess}
-                useSessionAccess={useSessionAccess}
-                useWorkspaceAccess={useWorkspaceAccess}
-                usePanelInfo={usePanelInfo}
-                list={list}
-                shortcuts={shortcuts}
-                useSessionStatus={useSessionStatus}
-                onSessionRenameRequest={requestSessionRename}
-                renderSlot={renderSlot}
-                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuOpener={useContextMenuOpener}
-                workspaces={orderedWorkspaces}
-                ungroupedSessionIds={orderedUngroupedSessionIds}
-                workspaceReady={workspaceReady}
-                nestWorkspaces={groupBy === 'workspace-tree'}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
-                groupExpansion={groupExpansion}
-                setGroupExpanded={actions.setGroupExpanded}
-                setSessionOrder={saveSessionOrder}
-                rowState={rowState}
-                onLeaveArchivedOnly={leaveArchivedOnly}
-                startSession={startSession}
-                startScratchSession={startScratchSession}
-                open={guardedOpen}
-                insertWorkspaceBefore={insertWorkspaceBefore}
-                moveSession={moveSession}
-                ungroupSession={ungroupSession}
-                revealSessionId={revealSessionId}
-                onSessionRevealed={acknowledgeSessionReveal}
-                home={home}
-                t={t}
-              />
-            ))}
+          }
+          return (
+            <SessionTree
+              useRemoteAccess={useRemoteAccess}
+              useSessionAccess={useSessionAccess}
+              useWorkspaceAccess={useWorkspaceAccess}
+              usePanelInfo={usePanelInfo}
+              list={list}
+              shortcuts={shortcuts}
+              useSessionStatus={useSessionStatus}
+              onSessionRenameRequest={requestSessionRename}
+              renderSlot={renderSlot}
+              renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+              useContextMenuOpener={useContextMenuOpener}
+              workspaces={orderedWorkspaces}
+              ungroupedSessionIds={orderedUngroupedSessionIds}
+              workspaceReady={workspaceReady}
+              nestWorkspaces={groupBy === 'workspace-tree'}
+              animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
+              groupExpansion={groupExpansion}
+              setGroupExpanded={actions.setGroupExpanded}
+              setSessionOrder={saveSessionOrder}
+              rowState={rowState}
+              onLeaveArchivedOnly={leaveArchivedOnly}
+              startSession={startSession}
+              startScratchSession={startScratchSession}
+              open={guardedOpen}
+              insertWorkspaceBefore={insertWorkspaceBefore}
+              moveSession={moveSession}
+              ungroupSession={ungroupSession}
+              revealSessionId={revealSessionId}
+              onSessionRevealed={acknowledgeSessionReveal}
+              home={home}
+              t={t}
+            />
+          )
+        })()}
       </div>
 
       {workspaceActionRequest !== null && <WorkspaceDialogs key={`${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`}

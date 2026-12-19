@@ -68,7 +68,7 @@ export function apply(ctx: Context): void {
   const review = createPickReview()
   const prefill: ReportPanelActions['prefill'] = (sessionId, text) => {
     const scope = ctx.sessions.scope(brandString<SessionId>(sessionId))
-    if (scope === undefined) throw new Error(`luopan-report: Session ${sessionId} has no input scope`)
+    if (scope === undefined) throw /* plain-error: prefill throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`luopan-report: Session ${sessionId} has no input scope`)
     const input = ctx.conversation.input.for(scope)
     const state = input.state.getSnapshot()
     const focusedTool = ctx.conversation.toolFocus.storeFor(brandString<SessionId>(sessionId)).getSnapshot()
@@ -199,9 +199,10 @@ export function apply(ctx: Context): void {
       await new Promise(resolve => setTimeout(resolve, NAVIGATE_RETRY_MS))
     }
   }
-  const destination = target !== undefined
-    ? `${target.sessionId}/${target.reportId}`
-    : picksTarget === undefined ? null : `${picksTarget.sessionId}/picks/${picksTarget.pickId}`
+  let destination: string | null
+  if (target !== undefined) destination = `${target.sessionId}/${target.reportId}`
+  else if (picksTarget === undefined) destination = null
+  else destination = `${picksTarget.sessionId}/picks/${picksTarget.pickId}`
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id, locale,
     inject: () => ({ destination, navigate }),

@@ -32,7 +32,7 @@ async function boot(visible: boolean): Promise<Boot> {
   await ctx.plugin({ inject: [...settingsInject], apply: settingsApply }).await()
   const slots = ctx.get('slots') as SlotRegistry
   slots.register({ name: 'root', children: {
-    'settings.general.item': { kind: 'list', scope: 'root' },
+    'settings.general.group.data.item': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   } } as never, () => null)
   return { ctx, slots, describe, remote, access }
@@ -91,14 +91,14 @@ it('hides the upload row until business-admin access is granted and does not wri
     await vi.waitFor(() => {
       expect(ctx.configForms.get('session-log-deepseek').getSnapshot().value).toEqual({ enabled: true })
     })
-    expect(slots.entries('settings.general.item')).toHaveLength(0)
+    expect(slots.entries('settings.general.group.data.item')).toHaveLength(0)
     expect(slots.entries('shell.overlay')).toHaveLength(1)
     const form = ctx.configForms.get('session-log-deepseek')
     const set = vi.spyOn(form, 'set')
     access.set(true)
-    expect(slots.entries('settings.general.item')).toHaveLength(1)
+    expect(slots.entries('settings.general.group.data.item')).toHaveLength(1)
     access.set(false)
-    expect(slots.entries('settings.general.item')).toHaveLength(0)
+    expect(slots.entries('settings.general.group.data.item')).toHaveLength(0)
     expect(set).not.toHaveBeenCalled()
     expect(form.getSnapshot().value).toEqual({ enabled: true })
     await fiber.dispose()

@@ -103,6 +103,10 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`ui-dewu-sourcing`](ui-dewu-sourcing/README.md) | Composer entry for mixed 1688 catalog and product links | registers a `conversation.input.left` chip |
 | [`tool-luopan`](tool-luopan/README.md) | Read-only Douyin Compass board over the external luopan collector's compass.db: rounds, rank events, a full-board slice with adjacent-round ranks, and one product's trend | registers `luopan_runs`, `luopan_events`, `luopan_board`, and `luopan_product` on `ctx.tools` |
 | [`ui-tool-luopan`](ui-tool-luopan/README.md) | Web list cards for `luopan_events` and `luopan_board`: per-row thumbnail plus current, previous, and rank-delta columns | — |
+| [`feedback-ledger`](feedback-ledger/README.md) | Host-side local ledger of message ratings and session feedback with the rated exchange attached for deployment review | — |
+| [`luopan-report`](luopan-report/README.md) | Host-side luopan report delivery: folds a frozen collector batch into the tenant's daily report Session and returns report coordinates | — |
+| [`ui-luopan-report`](ui-luopan-report/README.md) | Luopan daily report cards, paged sidebar reports, and report links | — |
+| [`video-remake`](video-remake/README.md) | Baoluo video remake intake and durable manual delivery cards | — |
 | [`tool-worktree`](tool-worktree/README.md) | Optional bundle and model tool for creating and entering worktrees | `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.md) | Builds the gzip-compressed VFS image consumed by the browser worker preview | library and CLI — no ctx key |
 | [`webworker-runtime`](webworker-runtime/README.md) | Runs the harness plugin tree inside a dedicated browser worker | library and worker entry — no ctx key |

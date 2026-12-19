@@ -71,7 +71,7 @@ export interface ComfyCheckpointStore {
 }
 
 /** Expected Comfy failure; accepted/unknown submissions must not be retried as new workflows. */
-export class ComfyWorkflowFailure extends Error {
+export class ComfyWorkflowFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param code - machine-readable failure.
    * @param message - affected operation and safe next action.
@@ -112,7 +112,7 @@ export interface ComfyClientRequest {
  */
 export function resolveComfyClient(request: ComfyClientRequest): ComfyClient {
   if (request.comfyUrl === undefined || request.comfyUrl.length === 0) {
-    throw new Error('product-pipeline: comfyUrl is not configured')
+    throw /* plain-error: resolveComfyClient throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: comfyUrl is not configured')
   }
   return {
     baseUrl: request.comfyUrl.replace(/\/+$/u, ''),
@@ -148,17 +148,17 @@ export async function loadComfyWorkflow(
   values: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   if (workflowsDir === undefined || workflowsDir.length === 0) {
-    throw new Error('product-pipeline: workflowsDir is not configured')
+    throw /* plain-error: loadComfyWorkflow throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: workflowsDir is not configured')
   }
   if (kind.trim().length === 0 || isUnsafeWorkflowKind(kind.trim())) {
-    throw new Error('product-pipeline: workflow kind must be a single non-empty path segment')
+    throw /* plain-error: loadComfyWorkflow throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: workflow kind must be a single non-empty path segment')
   }
   const filePath = path.join(workflowsDir, `${kind.trim()}.json`)
   let raw: string
   try {
     raw = await readFile(filePath, 'utf8')
   } catch {
-    throw new Error(`product-pipeline: ComfyUI workflow ${kind} is missing at ${filePath}`)
+    throw /* plain-error: loadComfyWorkflow throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ComfyUI workflow ${kind} is missing at ${filePath}`)
   }
   const filled = raw.replace(
     /"\{\{([A-Z0-9_]+)\}\}"|\{\{([A-Z0-9_]+)\}\}/gu,
@@ -169,7 +169,7 @@ export async function loadComfyWorkflow(
     },
   )
   const leftover = filled.match(/\{\{([A-Z0-9_]+)\}\}/u)
-  if (leftover) throw new Error(`product-pipeline: workflow placeholder {{${leftover[1]}}} has no value`)
+  if (leftover) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: workflow placeholder {{${leftover[1]}}} has no value`)
   return JSON.parse(filled) as Record<string, unknown>
 }
 
@@ -196,7 +196,7 @@ export async function uploadComfyInput(
     const response = await fetch(`${client.baseUrl}/upload/image`, { method: 'POST', body: form, signal: boundedComfySignal(client, signal) })
     const data = await response.json().catch(() => null) as { name?: string; subfolder?: string } | null
     if (!response.ok || data?.name === undefined) {
-      throw new Error(`product-pipeline: ComfyUI input upload failed: HTTP ${response.status}`)
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ComfyUI input upload failed: HTTP ${response.status}`)
     }
     return data.subfolder ? `${data.subfolder}/${data.name}` : data.name
   })
@@ -343,14 +343,17 @@ export async function cancelComfyPrompt(client: ComfyClient, promptId: string): 
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(CANCEL_REQUEST_TIMEOUT_MS),
   })
-  try {
+  const sendCancel = async (): Promise<void> => {
     await post('/queue', { delete: [promptId] })
     const response = await fetch(`${client.baseUrl}/queue`, { signal: AbortSignal.timeout(CANCEL_REQUEST_TIMEOUT_MS) })
     if (!response.ok) return
     const queue = await response.json().catch(() => null) as { queue_running?: unknown[] } | null
     const running = (queue?.queue_running ?? []).some(entry => Array.isArray(entry) && entry[1] === promptId)
     if (running) await post('/interrupt', { prompt_id: promptId })
-  } catch {
+  }
+  try {
+    await sendCancel()
+  } catch (_cancelFailed) {
     // The prompt may already be gone or ComfyUI unreachable; the caller's own
     // failure is what it reports.
   }
@@ -371,7 +374,7 @@ export async function downloadComfyOutput(
   return await timeStage('comfy.download', { detail: file.filename }, async () => {
     const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder, type: file.type })
     const response = await fetch(`${client.baseUrl}/view?${query}`, { signal: boundedComfySignal(client, signal) })
-    if (!response.ok) throw new Error(`product-pipeline: ComfyUI output download failed: HTTP ${response.status}`)
+    if (!response.ok) throw /* plain-error: submitComfyWorkflow throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ComfyUI output download failed: HTTP ${response.status}`)
     return Buffer.from(await response.arrayBuffer())
   })
 }
@@ -409,10 +412,10 @@ async function locateComfyPrompt(client: ComfyClient, promptId: string, signal: 
   if (!response.ok) {
     const message = 'product-pipeline: ComfyUI queue query failed: HTTP ' + String(response.status)
     if (response.status >= 400 && response.status < 500) throw new ComfyWorkflowFailure('workflow-rejected', message)
-    throw new Error(message)
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(message)
   }
   const parsed = z.object({ queue_running: z.array(z.unknown()), queue_pending: z.array(z.unknown()) }).safeParse(await response.json())
-  if (!parsed.success) throw new Error('product-pipeline: ComfyUI queue response is unreadable')
+  if (!parsed.success) throw /* plain-error: pollComfyWorkflow throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: ComfyUI queue response is unreadable')
   return [...parsed.data.queue_running, ...parsed.data.queue_pending]
     .some(entry => Array.isArray(entry) && entry[1] === promptId) ? 'present' : 'missing'
 }
@@ -427,7 +430,7 @@ async function pollComfyWorkflow(client: ComfyClient, promptId: string, signal: 
   if (!response.ok) {
     const message = `product-pipeline: ComfyUI history query failed: HTTP ${response.status}`
     if (response.status >= 400 && response.status < 500) throw new ComfyWorkflowFailure('workflow-rejected', message)
-    throw new Error(message)
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(message)
   }
   const history = await response.json().catch(() => null) as Record<string, {
     status?: { completed?: boolean; status_str?: string }
@@ -538,7 +541,7 @@ export async function runLogoInpaint(
   const result = await runComfyWorkflow(client, workflow, signal)
   const file = result.outputs[0]
   /* v8 ignore next -- a succeeded Comfy workflow always includes a saved image */
-  if (file === undefined) throw new Error('product-pipeline: logo inpaint returned no image')
+  if (file === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo inpaint returned no image')
   return await downloadComfyOutput(client, file, signal)
 }
 

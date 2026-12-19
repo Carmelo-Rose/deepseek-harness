@@ -207,7 +207,7 @@ it('opens a successful screenshot to the captured image in place of the logged c
   expect(gallery.mock.lastCall?.slice(0, 2)).toEqual([
     'conversation.images.content', { images: [{ attachment: ATTACHMENT }], loadImage, align: 'start' },
   ])
-  expect(loadImage).toHaveBeenCalledExactlyOnceWith(ATTACHMENT)
+  expect(loadImage).toHaveBeenCalledExactlyOnceWith(ATTACHMENT, 'display')
   expect(view.queryByText('IN')).toBeNull()
   expect(view.queryByText('OUT')).toBeNull()
   fireEvent.click(view.getByRole('button', { name: 'Inspect' }))

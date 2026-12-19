@@ -7,7 +7,7 @@
  * until the gateway answers (or when it never does) the plain Settings button
  * is rendered in its place.
  */
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import {
   IconChevronsUpDownOutlineRegular, IconSettingsOutlineMedium, IconShieldOutlineRegular, Menu, MenuItemButton,
@@ -90,6 +90,13 @@ export function AccountAction({ wide, openSettings, t }: AccountActionProps) {
     return () => { live = false }
   }, [])
 
+  const close = useCallback((): void => { setOpen(false) }, [])
+  const selectSettings = useCallback((): void => { close(); openSettings() }, [close, openSettings])
+  const selectConsole = useCallback((): void => {
+    close()
+    window.open(CONSOLE_ROUTE, '_blank', 'noopener')
+  }, [close])
+
   if (account === undefined) {
     return (
       <button type="button" className={clsx(css.trigger, !wide && css.rail)} aria-haspopup="dialog" onClick={() => { openSettings() }}>
@@ -101,7 +108,6 @@ export function AccountAction({ wide, openSettings, t }: AccountActionProps) {
 
   const hasName = account.displayName !== ''
   const label = hasName ? account.displayName : account.name
-  const close = (): void => { setOpen(false) }
   return (
     <Menu
       open={open}
@@ -132,11 +138,11 @@ export function AccountAction({ wide, openSettings, t }: AccountActionProps) {
       )}
       header={<div className={css.identity}>{hasName ? `${label} · ${account.name}` : label}</div>}
     >
-      <MenuItemButton icon={<IconSettingsOutlineMedium size={16} />} onSelect={() => { close(); openSettings() }}>
+      <MenuItemButton icon={<IconSettingsOutlineMedium size={16} />} onSelect={selectSettings}>
         {t('settings')}
       </MenuItemButton>
       {account.console && (
-        <MenuItemButton icon={<IconShieldOutlineRegular />} onSelect={() => { close(); window.open(CONSOLE_ROUTE, '_blank', 'noopener') }}>
+        <MenuItemButton icon={<IconShieldOutlineRegular />} onSelect={selectConsole}>
           {t('console')}
         </MenuItemButton>
       )}

@@ -681,6 +681,7 @@
   min-height: auto;
 }
 
+/* css-selector-gate: The sticky composer lifts into the flow only while the local-activity slot has visible content; that visibility lives in slot DOM children, not on the scroll body. */
 .root[data-phase='active'] :where(:scope, *) .composerSeat,
 .embeddedBody[data-content-phase='active'] :where(:scope, *) .composerSeat,
 .body[data-content-phase='hero'] :where(.scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden]))) > .composerSeat {
@@ -812,18 +813,19 @@
   justify-content: center;
 }
 
-.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden])) {
-  > .composerSeat {
-    margin-block-start: auto;
-  }
+/* css-selector-gate: The hero state switches when the local-activity slot gains a visible item; the slot renders inside the scroll body so only :has() can observe it on the ancestor. */
+.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden])) > .composerSeat {
+  margin-block-start: auto;
+}
 
-  .composerHero {
-    padding-bottom: 8px;
-  }
+/* css-selector-gate: The hero state switches when the local-activity slot gains a visible item; the composer hero is a child of that conditional scroll body. */
+.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden])) .composerHero {
+  padding-bottom: 8px;
+}
 
-  :global([data-conversation-hero]) {
-    display: none;
-  }
+/* css-selector-gate: The hero state switches when the local-activity slot gains a visible item; the contributed hero layer is a child of that conditional scroll body. */
+.body[data-content-phase='hero'] .scrollBody:has(> :global([data-slot='conversation.localActivity']) > :global([data-slot-item]):not([hidden]) > :not([hidden])) :global([data-conversation-hero]) {
+  display: none;
 }
 
 /* Settling (session replaying, hero/docked unknown): keep the composer seat

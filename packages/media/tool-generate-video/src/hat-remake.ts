@@ -31,7 +31,7 @@ const probeSchema = z.object({
 export function parseHatPlan(text: string): z.infer<typeof planSchema> {
   const json = text.trim().replace(/^```(?:json)?\s*/u, '').replace(/\s*```$/u, '')
   const plan = planSchema.parse(JSON.parse(json))
-  if (!plan.supported) throw new Error(`hat-remake: unsupported source: ${plan.reason}`)
+  if (!plan.supported) throw /* plain-error: parseHatPlan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`hat-remake: unsupported source: ${plan.reason}`)
   return plan
 }
 
@@ -80,16 +80,16 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
   const analysis = ctx.get('videoPromptAnalysis')
   const images = ctx.get('imageGeneration')
   if (fs === undefined || subprocess === undefined || analysis === undefined || images === undefined) {
-    throw new Error('hat-remake: filesystem, subprocess, video-analysis, and image-generation services are required')
+    throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: filesystem, subprocess, video-analysis, and image-generation services are required')
   }
-  if (input.source.bytes > config.maxSourceBytes) throw new Error('hat-remake: source video exceeds the configured byte limit')
+  if (input.source.bytes > config.maxSourceBytes) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: source video exceeds the configured byte limit')
   assertVideoConfigured(config)
-  if (!config.enabledModels.includes('minimax-h3')) throw new Error('hat-remake: MiniMax H3 must be enabled')
+  if (!config.enabledModels.includes('minimax-h3')) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: MiniMax H3 must be enabled')
   const root = await mkdtemp(join(tmpdir(), 'dsh-hat-remake-'))
   try {
     const map = (path: string): string => {
       const mapped = fs.processPathFromHostPath(path)
-      if (mapped === undefined) throw new Error('hat-remake: requires a filesystem shared with the Host; remote-only execution is unsupported')
+      if (mapped === undefined) throw /* plain-error: map throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: requires a filesystem shared with the Host; remote-only execution is unsupported')
       return mapped
     }
     const cwd = map(root)
@@ -103,10 +103,10 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
       const outcome = await child.done
       signal.throwIfAborted()
       if (outcome.exitCode !== 0 || outcome.signal !== null) {
-        throw new Error(`hat-remake: media command failed: ${child.collected.stderr?.readFrom(0).text ?? String(outcome.exitCode)}`)
+        throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`hat-remake: media command failed: ${child.collected.stderr?.readFrom(0).text ?? String(outcome.exitCode)}`)
       }
       const output = child.collected.stdout?.readFrom(0)
-      if (output?.lossy) throw new Error('hat-remake: media inspection exceeded the output limit')
+      if (output?.lossy) throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: media inspection exceeded the output limit')
       return output?.text ?? ''
     }
     const writeStored = async (ref: FileAttachmentRef, name: string, limit: number): Promise<string> => {
@@ -116,7 +116,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
         let bytes = 0
         for await (const chunk of ctx.attachments.readFileStream(ref, signal)) {
           bytes += chunk.byteLength
-          if (bytes > limit) throw new Error('hat-remake: stored media exceeds the byte limit')
+          if (bytes > limit) throw /* plain-error: writeStored throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: stored media exceeds the byte limit')
           await file.writeFile(chunk)
         }
       } finally { await file.close() }
@@ -127,8 +127,8 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
     const source = await writeStored(input.source, 'source.mp4', config.maxSourceBytes)
     const info = await inspect(source)
     const videoStream = info.streams.find(stream => stream.codec_type === 'video')
-    if (videoStream?.width === undefined || videoStream.height === undefined) throw new Error('hat-remake: source has no readable video stream')
-    if (input.startSeconds + 10 > info.format.duration + 0.05) throw new Error('hat-remake: source must contain ten seconds from the selected start')
+    if (videoStream?.width === undefined || videoStream.height === undefined) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: source has no readable video stream')
+    if (input.startSeconds + 10 > info.format.duration + 0.05) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: source must contain ten seconds from the selected start')
     const aspectRatio = videoStream.height > videoStream.width ? 'portrait' : 'landscape'
     const hasAudio = info.streams.some(stream => stream.codec_type === 'audio')
     let remake: HatRemakeCheckpoint = { templateId: 'hat-reference-v1', stage: 'analyzing', audio: hasAudio ? 'original' : 'none', lipSync: 'unreviewed', sourceStartSeconds: input.startSeconds }
@@ -174,7 +174,7 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
         checkpoint({ remake })
       } }).result
       const corrected = result.slots[0]?.image
-      if (corrected === undefined) throw new Error(`hat-remake: reference correction failed: ${result.slots[0]?.error ?? 'no image returned'}`)
+      if (corrected === undefined) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`hat-remake: reference correction failed: ${result.slots[0]?.error ?? 'no image returned'}`)
       references.push(corrected)
       checkpoint({ references, remake })
     }
@@ -199,8 +199,8 @@ export async function remakeHat(ctx: Context, config: ResolvedConfig, input: {
       ...(audioPath === undefined ? ['-map', '0:v:0', '-an'] : ['-i', map(audioPath), '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac']),
       '-c:v', 'copy', '-t', '10', '-movflags', '+faststart', map(output)])
     const preview = await inspect(output)
-    if (Math.abs(preview.format.duration - 10) > 0.25) throw new Error('hat-remake: generated preview does not cover ten seconds')
-    if (hasAudio && !preview.streams.some(stream => stream.codec_type === 'audio')) throw new Error('hat-remake: original-audio track is missing')
+    if (Math.abs(preview.format.duration - 10) > 0.25) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: generated preview does not cover ten seconds')
+    if (hasAudio && !preview.streams.some(stream => stream.codec_type === 'audio')) throw /* plain-error: remakeHat throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: original-audio track is missing')
     const result = await ctx.attachments.saveFile({ data: await readFile(output), name: 'hat-reference-10s-480p.mp4' })
     checkpoint({ remake: { ...remake, stage: 'review' } })
     return result

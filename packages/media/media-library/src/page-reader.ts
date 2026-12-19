@@ -26,7 +26,7 @@ export class MediaPageReader {
     const fail = () => {
       if (this.worker !== thread) return
       this.worker = undefined
-      for (const pending of this.requests.values()) pending.reject(new Error('Media search unavailable. Retry the request.'))
+      for (const pending of this.requests.values()) pending.reject(/* plain-error: fail constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Media search unavailable. Retry the request.'))
       this.requests.clear()
     }
     thread.on('error', fail)
@@ -34,7 +34,7 @@ export class MediaPageReader {
     thread.on('message', (reply: { id: number; failed?: boolean; page?: MediaListResult }) => {
       const pending = this.requests.get(reply.id)
       this.requests.delete(reply.id)
-      if (reply.failed) pending?.reject(new Error('Media search failed. Check the tenant database.'))
+      if (reply.failed) pending?.reject(/* plain-error: start constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Media search failed. Check the tenant database.'))
       else pending?.resolve(reply.page)
     })
     return thread
@@ -47,7 +47,7 @@ export class MediaPageReader {
    * @returns the selected snapshot, or undefined when the writer has advanced past the revision.
    */
   async read(revision: string, query: MediaListQuery): Promise<MediaListResult | undefined> {
-    if (this.closed || this.requests.size >= 64) throw new Error('Media search busy. Retry the request.')
+    if (this.closed || this.requests.size >= 64) throw /* plain-error: read throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Media search busy. Retry the request.')
     const thread = this.worker ??= this.start()
     const id = ++this.sequence
     return new Promise((resolve, reject) => {

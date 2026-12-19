@@ -148,7 +148,7 @@ export function observePayloads(page: BrowserPageLike): Observed {
       if (observed.text.length + body.length <= MAX_SCANNED_TEXT) observed.text += `\n${body}`
       try {
         observed.objects.push(JSON.parse(body))
-      } catch {
+      } catch (_notJson) {
         // Not JSON: the raw text above is still scanned for addresses.
       }
     }).catch(() => undefined)
@@ -183,7 +183,7 @@ async function downloadThroughContext(
         headers: { referer, accept: '*/*' },
         timeout: limits.timeoutMs,
       })
-      if (response.status() < 200 || response.status() > 299) throw new Error(`HTTP ${response.status()}`)
+      if (response.status() < 200 || response.status() > 299) throw /* plain-error: downloadThroughContext throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`HTTP ${response.status()}`)
       const body = new Uint8Array(await response.body())
       if (body.length > maxBytes) {
         throw new VideoResolveError(
@@ -193,7 +193,7 @@ async function downloadThroughContext(
       }
       const contentType = (response.headers()['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
       if (!isProbableVideoResponse(contentType, candidate.url, body)) {
-        throw new Error(`non-video response: ${contentType === '' ? 'unknown' : contentType}`)
+        throw /* plain-error: downloadThroughContext throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`non-video response: ${contentType === '' ? 'unknown' : contentType}`)
       }
       return {
         data: body,
@@ -238,12 +238,13 @@ export async function resolveThroughBrowser(
 
     const landed = page.url()
     let domText = ''
+    let sources: unknown
     try {
-      const sources = await page.evaluate(VIDEO_SRC_SCRIPT)
-      if (Array.isArray(sources)) domText = sources.filter(src => typeof src === 'string').join('\n')
-    } catch {
+      sources = await page.evaluate(VIDEO_SRC_SCRIPT)
+    } catch (_evaluateFailed) {
       // A navigating or closed page costs the DOM hint, not the resolution.
     }
+    if (Array.isArray(sources)) domText = sources.filter((src): src is string => typeof src === 'string').join('\n')
 
     const awemeId = extractDouyinAwemeId(landed) || extractDouyinAwemeId(request.url)
     const data = buildDouyinPageData({

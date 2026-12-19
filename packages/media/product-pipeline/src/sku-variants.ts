@@ -87,7 +87,7 @@ export interface SkuVariantClassifierOptions {
 }
 
 /** SKU grouping could not establish a complete set of distinguishable variants. */
-export class SkuVariantClassificationFailure extends Error {
+export class SkuVariantClassificationFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure requiring a reliable SKU decision before publication. */
   readonly code = 'sku-classification-required' as const
 

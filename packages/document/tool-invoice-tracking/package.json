@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-invoice-tracking",
   "description": "Model-facing tools for registering bank receipts and supplier invoices",
-  "version": "0.2.2-rc.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },

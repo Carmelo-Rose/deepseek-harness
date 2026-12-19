@@ -891,10 +891,27 @@ Source: [`packages/experimental/exec-host-policy/src/service.ts`](../../packages
  * `guidance` registers its system prompt section in the same effect; the
  * section renders while the viewing scope's registrations resolve the tool.
  * @param tool - tool schema, execution, and optional finalization, presentation, or guidance.
+ * @param options - optional feature activation and visibility conditions for the registration.
  * @returns the exact disposer that unregisters the tool and its guidance.
  * @throws ToolCompositionError when the scope's inclusions already offer another definition with the name.
  */
-register(tool: ToolDefinition): () => void
+register(tool: ToolDefinition, options: ToolRegistrationOptions = {}): () => void
+
+/**
+ * Resolve conditional registrations before a model step. Exclusions apply
+ * to native entries and PTC bindings for the same step.
+ * @param context - exact Agent, selected model and cancellation signal.
+ * @returns a predicate admitting only definitions enabled for this step.
+ */
+async resolveActivations(context: ToolActivationContext): Promise<(tool: ToolDefinition) => boolean>
+
+/**
+ * Check whether a feature has a permitted registration for an Agent.
+ * @param feature - host feature name.
+ * @param agent - exact viewing Agent, or the unscoped host view.
+ * @returns whether at least one registration can supply the feature.
+ */
+hasFeature(feature: string, agent?: Agent): boolean
 
 /**
  * Include another registry's entries in the calling scope; they reach roots

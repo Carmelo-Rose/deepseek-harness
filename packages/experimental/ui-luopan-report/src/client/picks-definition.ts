@@ -20,7 +20,7 @@ export const picksDefinition: ConversationNodeDefinition<LuopanPicksPublished> =
   },
   start: (_context, match) => {
     const picks = readPicksRecord(match.event)
-    if (picks === undefined) throw new Error('luopan-picks: unexpected event')
+    if (picks === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan-picks: unexpected event')
     return picks
   },
   update: context => context.state,

@@ -86,7 +86,7 @@ export const productTemplateReviewDomain = defineDomain({
 })
 
 /** A refused or failed sample; the campaign retains every reserved submission. */
-export class TemplateReviewFailure extends Error {
+export class TemplateReviewFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param code - stable identity for operator recovery and admission handling.
    * @param message - affected sample and safe next action.
@@ -198,7 +198,7 @@ export class TemplateReviewLedger {
     options.signal?.throwIfAborted()
     if (cancelled()) throw new TemplateReviewFailure('generation-failed', 'template sample was cancelled before submission')
     const current = this.domain.table('campaigns').get(this.campaignKey)
-    if (current === undefined) throw new ProductPipelineStateFailure('template review campaign lookup', new Error('initialized campaign is absent'))
+    if (current === undefined) throw new ProductPipelineStateFailure('template review campaign lookup', /* plain-error: run constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('initialized campaign is absent'))
     let latestMatchingKey: string | undefined
     let latestGeneratedMatchingKey: string | undefined
     for (const [storedKey, sample] of Object.entries(current.samples)) {
@@ -232,7 +232,7 @@ export class TemplateReviewLedger {
         return { ...previous, samples: { ...previous.samples, [sampleKey]: sample } }
       }))
       const storedSample = campaign.samples[sampleKey]
-      if (storedSample === undefined) throw new ProductPipelineStateFailure('template review reserved sample read', new Error('reservation is absent'))
+      if (storedSample === undefined) throw new ProductPipelineStateFailure('template review reserved sample read', /* plain-error: run constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('reservation is absent'))
       let sample: Sample = storedSample
       if (sample.state === 'generated' && sample.result !== undefined) {
         const snapshot = resultSnapshot(sample.result)
@@ -292,10 +292,11 @@ export class TemplateReviewLedger {
       const reason = slot?.error ?? 'template sample returned no committed image'
       const taskId = slot?.taskId ?? sample.taskId
       if (slot?.errorCode === 'task-checkpoint-failed') {
-        throw new ProductPipelineStateFailure('template review accepted-task checkpoint', new Error(reason))
+        throw new ProductPipelineStateFailure('template review accepted-task checkpoint', /* plain-error: run constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(reason))
       }
-      const state = slot?.errorCode === 'submission-outcome-unknown' ? 'unknown'
-        : taskId === undefined || slot?.errorCode === 'vendor-task-failed' || slot?.errorCode === 'vendor-task-violation' ? 'failed' : 'accepted'
+      let state: 'unknown' | 'failed' | 'accepted' = 'accepted'
+      if (slot?.errorCode === 'submission-outcome-unknown') state = 'unknown'
+      else if (taskId === undefined || slot?.errorCode === 'vendor-task-failed' || slot?.errorCode === 'vendor-task-violation') state = 'failed'
       await save({ ...sample, state, ...(taskId === undefined ? {} : { taskId }), reason })
       if (state === 'unknown') throw new TemplateReviewFailure('submission-outcome-unknown', 'template sample acceptance is unknown; investigate the original task without resubmitting')
       throw new TemplateReviewFailure('generation-failed', reason)

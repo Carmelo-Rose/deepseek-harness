@@ -51,7 +51,7 @@ export interface Reconciliation {
 }
 
 /** A per-project source total or report total exceeds the exact integer range. */
-export class InventoryOverflowError extends Error {
+export class InventoryOverflowError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor() {
     super('Inventory quantity exceeds the safe integer range')
     this.name = 'InventoryOverflowError'

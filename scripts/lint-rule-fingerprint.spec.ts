@@ -36,7 +36,7 @@ const profiles = {
   // for them and the stylistic override globs `{ts,tsx}`.
   script: {
     count: 8,
-    indexes: [9],
+    indexes: [10],
     sha256: '85e510f6972fd11cca9d82b1a12aae7bc16344a08b81e3d63eaa8b95fb76ef97',
   },
 } as const satisfies Record<string, Profile>

@@ -45,7 +45,7 @@ export type ProductTemplateNamesFailureReason = 'unreadable' | 'not-json' | 'sch
  *
  * The file is never modified; template bundles and paid recovery images are unaffected.
  */
-export class ProductTemplateNamesError extends Error {
+export class ProductTemplateNamesError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure identity for handlers; never parse the message. */
   readonly code = 'template-names-invalid'
 

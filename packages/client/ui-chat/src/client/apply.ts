@@ -221,8 +221,8 @@ export function apply(ctx: Context): void {
     }),
   }, PerformanceUsageRow)))
 
-  ctx.slots.inject('settings.general.group.interaction.item', () => registerWhileUnlocked(memberLock, () => ctx.slots.register({
-    name: 'settings.general.group.interaction.item',
+  ctx.slots.inject('settings.general.group.display.item', () => registerWhileUnlocked(memberLock, () => ctx.slots.register({
+    name: 'settings.general.group.display.item',
     id: 'transcript-view',
     order: 12,
     locale: NS,

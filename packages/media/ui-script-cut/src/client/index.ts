@@ -57,17 +57,17 @@ export function apply(ctx: Context, config: Config): void {
       const query = new URLSearchParams({ session: sessionId, task: id })
       if (version !== undefined) query.set('version', String(version))
       const response = await fetch(`api/script-cut?${query}`)
-      if (!response.ok) throw new Error('script-cut: task query failed')
+      if (!response.ok) throw /* plain-error: callbacks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: task query failed')
       return viewSchema.parse(await response.json())
     },
     send: async (message: string, steer = false, jobId?: string): Promise<void> => {
       const binding = ctx.sessions.binding(sessionId)
-      if (binding === undefined) throw new Error('script-cut: session is unavailable')
+      if (binding === undefined) throw /* plain-error: callbacks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: session is unavailable')
       const result = await binding.session.prompt([{ type: 'text', text: message }], steer ? 'steer' : 'queue')
-      if (!result.ok) throw new Error(result.error.message)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.message)
       if (steer && jobId !== undefined) {
         const stopped = await ctx.jobs.kill(sessionId, jobId as JobId)
-        if (!stopped.ok) throw new Error(stopped.error.message)
+        if (!stopped.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(stopped.error.message)
       }
     },
   })

@@ -20,7 +20,7 @@ export const reportDefinition: ConversationNodeDefinition<LuopanReportPublished>
   },
   start: (_context, match) => {
     const report = readReportRecord(match.event)
-    if (report === undefined) throw new Error('luopan-report: unexpected event')
+    if (report === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan-report: unexpected event')
     return report
   },
   update: context => context.state,

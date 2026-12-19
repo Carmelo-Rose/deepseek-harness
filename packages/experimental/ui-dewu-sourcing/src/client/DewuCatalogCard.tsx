@@ -6,7 +6,7 @@
  * @module @deepseek-ai/dsh-experimental-ui-dewu-sourcing/client/DewuCatalogCard
  */
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -35,7 +35,11 @@ function CardHeader({
   status: string
   t: DewuCatalogCardProps['t']
 }) {
-  const dot = state === 'running' ? 'ongoing' : state === 'ready' ? 'done' : state === 'error' ? 'error' : 'idle'
+  let dot: 'ongoing' | 'done' | 'error' | 'idle'
+  if (state === 'running') dot = 'ongoing'
+  else if (state === 'ready') dot = 'done'
+  else if (state === 'error') dot = 'error'
+  else dot = 'idle'
   return (
     <div className={css.header}>
       <StateDot state={dot} />
@@ -53,20 +57,41 @@ function CategoryButton({
 }: {
   category: DewuCatalogCategory
   selected: boolean
-  onSelect: () => void
+  onSelect: (name: string) => void
   t: DewuCatalogCardProps['t']
 }) {
+  const select = useCallback(() => { onSelect(category.name) }, [onSelect, category.name])
   return (
     <button
       type="button"
       className={css.category}
       data-selected={selected || undefined}
       aria-pressed={selected}
-      onClick={onSelect}
+      onClick={select}
     >
       <span className={css.categoryName}>{category.name}</span>
       {category.count === undefined ? null : <span className={css.categoryCount}>{t('card.categoryCount', { count: category.count })}</span>}
     </button>
+  )
+}
+
+/** Render one catalog count choice. */
+function LimitButton({ value, selected, onLimit, t }: {
+  value: number
+  selected: boolean
+  onLimit: (value: number) => void
+  t: DewuCatalogCardProps['t']
+}) {
+  const select = useCallback(() => { onLimit(value) }, [onLimit, value])
+  return (
+    <Button
+      variant={selected ? 'outline' : 'ghost'}
+      className={selected ? `${css.limit} ${css.limitSelected}` : css.limit}
+      aria-pressed={selected}
+      onClick={select}
+    >
+      {t('card.limitValue', { count: value })}
+    </Button>
   )
 }
 
@@ -80,6 +105,19 @@ export function DewuCatalogCard({ block, clearSourcingFocus, inputActions, t }: 
   const selection = model.selection
   const [categoryName, setCategoryName] = useState<string | null>(null)
   const [limit, setLimit] = useState<number | null>(null)
+  const selected = selection?.categories.find(category => category.name === categoryName)
+  const chooseCategory = useCallback((name: string): void => { setCategoryName(name); setLimit(null) }, [])
+  const chooseLimit = useCallback((value: number): void => { setLimit(value) }, [])
+  const start = useCallback((): void => {
+    if (selection === null || selected === undefined || limit === null) return
+    clearSourcingFocus()
+    inputActions.setDraft(t('card.startDraft', {
+      url: selection.url,
+      category: selected.name,
+      count: limit,
+    }))
+    inputActions.submit()
+  }, [selection, selected, limit, clearSourcingFocus, inputActions, t])
 
   if (model.state === 'running') {
     return (
@@ -107,7 +145,6 @@ export function DewuCatalogCard({ block, clearSourcingFocus, inputActions, t }: 
     )
   }
 
-  const selected = selection.categories.find(category => category.name === categoryName)
   const canStart = selected !== undefined && limit !== null
   return (
     <section className={css.card} data-state="ready">
@@ -125,7 +162,7 @@ export function DewuCatalogCard({ block, clearSourcingFocus, inputActions, t }: 
                 key={category.name}
                 category={category}
                 selected={category.name === selected?.name}
-                onSelect={() => { setCategoryName(category.name); setLimit(null) }}
+                onSelect={chooseCategory}
                 t={t}
               />
             ))}
@@ -139,15 +176,7 @@ export function DewuCatalogCard({ block, clearSourcingFocus, inputActions, t }: 
             <legend className={css.legend}>{t('card.chooseLimit')}</legend>
             <div className={css.limits}>
               {LIMITS.map(value => (
-                <Button
-                  key={value}
-                  variant={limit === value ? 'outline' : 'ghost'}
-                  className={limit === value ? `${css.limit} ${css.limitSelected}` : css.limit}
-                  aria-pressed={limit === value}
-                  onClick={() => { setLimit(value) }}
-                >
-                  {t('card.limitValue', { count: value })}
-                </Button>
+                <LimitButton key={value} value={value} selected={limit === value} onLimit={chooseLimit} t={t} />
               ))}
             </div>
           </fieldset>
@@ -158,16 +187,7 @@ export function DewuCatalogCard({ block, clearSourcingFocus, inputActions, t }: 
           variant="primary"
           className={css.start}
           disabled={!canStart}
-          onClick={() => {
-            if (selected === undefined || limit === null) return
-            clearSourcingFocus()
-            inputActions.setDraft(t('card.startDraft', {
-              url: selection.url,
-              category: selected.name,
-              count: limit,
-            }))
-            inputActions.submit()
-          }}
+          onClick={start}
         >
           {t('card.start')}
         </Button>

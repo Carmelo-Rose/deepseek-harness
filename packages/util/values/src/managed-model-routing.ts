@@ -72,14 +72,14 @@ export function readManagedModelRoute(slot: ManagedModelSlot): ManagedModelRoute
 
 function readDeploymentFile(path: string, label: string): Buffer {
   try { return readFileSync(path) }
-  catch (error: unknown) { throw new Error(`${label} cannot be read`, { cause: error }) }
+  catch (error: unknown) { throw /* plain-error: readDeploymentFile throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${label} cannot be read`, { cause: error }) }
 }
 
 function parseObject(bytes: Buffer, label: string): Record<string, unknown> {
   let parsed: unknown
   try { parsed = JSON.parse(bytes.toString('utf8')) }
-  catch (error: unknown) { throw new Error(`${label} is invalid JSON`, { cause: error }) }
-  if (!isRecord(parsed) || parsed.version !== 1) throw new Error(`${label} has invalid version`)
+  catch (error: unknown) { throw /* plain-error: parseObject throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${label} is invalid JSON`, { cause: error }) }
+  if (!isRecord(parsed) || parsed.version !== 1) throw /* plain-error: parseObject throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${label} has invalid version`)
   return parsed
 }
 
@@ -94,13 +94,13 @@ function own(record: Record<string, unknown>, key: string): unknown {
 function readRoute(bytes: Buffer, slot: ManagedModelSlot): ManagedModelRoute | undefined {
   const { routes } = parseObject(bytes, 'managed model policy')
   if (!isRecord(routes)) {
-    throw new Error('managed model policy has invalid version or routes')
+    throw /* plain-error: readRoute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('managed model policy has invalid version or routes')
   }
   const value = own(routes, slot)
   if (value === null) return undefined
   if (!isRecord(value) || (value.provider !== 'qianwen' && value.provider !== 'qianwen-plan')
     || typeof value.model !== 'string' || value.model.trim().length === 0) {
-    throw new Error(`managed model policy has an invalid ${slot} route`)
+    throw /* plain-error: readRoute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`managed model policy has an invalid ${slot} route`)
   }
   return { provider: value.provider, model: value.model }
 }
@@ -112,12 +112,12 @@ function conversationPolicy(path: string, scope: 'tenant' | 'global'): { file: s
   const { tenantRoot, assignments, policies } = registry
   if (!tenant || !/^[a-z0-9][a-z0-9._-]{0,31}$/u.test(tenant) || !home || typeof tenantRoot !== 'string' || !isAbsolute(tenantRoot)
     || !isRecord(assignments) || !isRecord(policies) || !samePath(home, resolve(tenantRoot, tenant))) {
-    throw new Error('tenant deployment registry does not match the running tenant')
+    throw /* plain-error: conversationPolicy throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('tenant deployment registry does not match the running tenant')
   }
   const global = isRecord(registry.defaults) ? registry.defaults.newTenants : undefined
   const assignment = scope === 'global' ? global ?? own(assignments, tenant) : own(assignments, tenant)
   if (assignment === undefined) {
-    if (process.env.DSH_MODEL_POLICY_REVISION) throw new Error('running tenant has lost its model policy assignment')
+    if (process.env.DSH_MODEL_POLICY_REVISION) throw /* plain-error: conversationPolicy throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('running tenant has lost its model policy assignment')
     return undefined
   }
   const policy = isRecord(assignment) && typeof assignment.policyRevision === 'string' ? own(policies, assignment.policyRevision) : undefined
@@ -125,7 +125,7 @@ function conversationPolicy(path: string, scope: 'tenant' | 'global'): { file: s
     || typeof policy.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(policy.sha256)
     || typeof policy.keyFile !== 'string' || !isAbsolute(policy.keyFile)
     || (policy.planKeyFile !== undefined && (typeof policy.planKeyFile !== 'string' || !isAbsolute(policy.planKeyFile)))) {
-    throw new Error('tenant deployment registry has an invalid model policy assignment')
+    throw /* plain-error: conversationPolicy throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('tenant deployment registry has an invalid model policy assignment')
   }
   const { file, sha256, keyFile, planKeyFile } = policy
   return { file, sha256, keyFile, ...planKeyFile === undefined ? {} : { planKeyFile } }
@@ -163,7 +163,7 @@ export function allowedConversationRoute(
 
 function choiceRoute(value: unknown): ManagedModelRoute {
   if (!isRecord(value) || (value.provider !== 'qianwen' && value.provider !== 'qianwen-plan')
-    || typeof value.model !== 'string' || !value.model.trim()) throw new Error('Invalid conversation choice')
+    || typeof value.model !== 'string' || !value.model.trim()) throw /* plain-error: choiceRoute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid conversation choice')
   return { provider: value.provider, model: value.model }
 }
 
@@ -175,7 +175,7 @@ export function readConversationChoices(): ConversationChoices | 'disabled' | un
   const path = process.env.DSH_CONVERSATION_SELECTION_FILE
   if (!path) return undefined
   const tenant = process.env.DSH_GATEWAY_USER
-  if (!tenant) throw new Error('Missing Gateway tenant for conversation selection')
+  if (!tenant) throw /* plain-error: readConversationChoices throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Missing Gateway tenant for conversation selection')
   const legacy = process.env.DSH_GATEWAY_ADMIN === 'true' ? undefined : 'disabled'
   let bytes: Buffer
   try { bytes = readFileSync(path) }
@@ -184,19 +184,19 @@ export function readConversationChoices(): ConversationChoices | 'disabled' | un
     throw error
   }
   const policy = parseObject(bytes, 'conversation selection')
-  if (!isRecord(policy.tenants)) throw new Error('Invalid conversation tenants')
+  if (!isRecord(policy.tenants)) throw /* plain-error: readConversationChoices throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid conversation tenants')
   const entry = own(policy.tenants, tenant)
   if (entry === undefined) return legacy
-  if (!isRecord(entry)) throw new Error('Invalid conversation tenant')
+  if (!isRecord(entry)) throw /* plain-error: readConversationChoices throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid conversation tenant')
   const raw = entry.models === null ? policy.global : entry.models
-  if (!Array.isArray(raw) || !raw.length) throw new Error('Missing conversation choices')
+  if (!Array.isArray(raw) || !raw.length) throw /* plain-error: readConversationChoices throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Missing conversation choices')
   const models = raw.map(choiceRoute)
   // The global default follows BC's last publish-all. A tenant-specific
   // release can still carry a different credential for the same route.
   const preferred = entry.defaultModel === null ? publishedConversation('global').route : choiceRoute(entry.defaultModel)
   const matched = models.find(model => model.provider === preferred?.provider && model.model === preferred.model)
   const fallback = models[0]
-  if (fallback === undefined) throw new Error('Missing conversation choices')
+  if (fallback === undefined) throw /* plain-error: readConversationChoices throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Missing conversation choices')
   const defaultModel = matched ?? fallback
   return { models, defaultModel }
 }
@@ -209,7 +209,7 @@ function publishedConversation(scope: 'tenant' | 'global' = 'tenant'): {
   const policy = deployments === undefined ? undefined : conversationPolicy(deployments, scope)
   if (policy === undefined) return { route: readManagedModelRoute('conversation') }
   const bytes = readDeploymentFile(policy.file, 'managed model policy')
-  if (createHash('sha256').update(bytes).digest('hex') !== policy.sha256) throw new Error('managed model policy does not match its published digest')
+  if (createHash('sha256').update(bytes).digest('hex') !== policy.sha256) throw /* plain-error: publishedConversation throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('managed model policy does not match its published digest')
   return { route: readRoute(bytes, 'conversation'), policy }
 }
 
@@ -276,10 +276,10 @@ export function readManagedQianwenPlanKey(): string {
 }
 
 function readKeyFile(path: string | undefined, provider: string): string {
-  if (!path) throw new Error(`${provider} API key is not configured`)
+  if (!path) throw /* plain-error: readKeyFile throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${provider} API key is not configured`)
   let key: string
   try { key = readFileSync(path, 'utf8').trim() }
-  catch (error: unknown) { throw new Error(`${provider} API key cannot be read`, { cause: error }) }
-  if (!key) throw new Error(`${provider} API key is not configured`)
+  catch (error: unknown) { throw /* plain-error: readKeyFile throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${provider} API key cannot be read`, { cause: error }) }
+  if (!key) throw /* plain-error: readKeyFile throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${provider} API key is not configured`)
   return key
 }

@@ -67,8 +67,8 @@ async function originalsDirectoryIdentity(
   return listing ? `${identities.join('/')}:${modified}` : identities.join('/')
 }
 
-class ChangedOriginals extends Error {}
-class InvalidOriginal extends Error {}
+class ChangedOriginals extends /* plain-error: package-local error class; no coded public contract. */ Error {}
+class InvalidOriginal extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
 async function listOriginals(directory: string, changed: () => Promise<boolean>, signal?: AbortSignal) {
   const entries = await readdir(directory, { withFileTypes: true })

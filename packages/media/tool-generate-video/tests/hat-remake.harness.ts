@@ -35,8 +35,11 @@ export function findExecutable(name: string): string | undefined {
       const candidate = join(directory, `${name}${extension}`)
       try {
         accessSync(candidate, constants.X_OK)
-        return candidate
-      } catch { /* try the next PATH entry */ }
+      } catch (_notExecutable) {
+        /* try the next PATH entry */
+        continue
+      }
+      return candidate
     }
   }
   return undefined

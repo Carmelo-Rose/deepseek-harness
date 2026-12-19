@@ -26,5 +26,5 @@ export async function retryWhiteFieldRequest<T>(
       lastFailure = error instanceof Error ? error.message : String(error)
     }
   }
-  throw new Error(`product-pipeline: ${name} failed three times: ${lastFailure}`)
+  throw /* plain-error: retryWhiteFieldRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${name} failed three times: ${lastFailure}`)
 }

@@ -15,8 +15,12 @@ function label(row: Row): string {
 function describe(book: Book, link: Allocation): string {
   const receipt = findRow(book, link.receiptId)
   const invoice = findRow(book, link.invoiceId)
-  const warning = partyName(receipt.payer) !== partyName(invoice.payer) || partyName(receipt.payee) !== partyName(invoice.payee)
-    ? '双方名称存在差异，请核对回单户名与开票名称。' : receipt.manual ? '请复核回单原件后再分配。' : ''
+  let warning = ''
+  if (partyName(receipt.payer) !== partyName(invoice.payer) || partyName(receipt.payee) !== partyName(invoice.payee)) {
+    warning = '双方名称存在差异，请核对回单户名与开票名称。'
+  } else if (receipt.manual) {
+    warning = '请复核回单原件后再分配。'
+  }
   return [warning + label(receipt), label(invoice),
     '分配 ¥' + (link.cents / 100).toFixed(2)].join(' / ')
 }
@@ -38,7 +42,7 @@ async function ask(ctx: Context, exec: ToolExecution, questions: AskUserQuestion
  * @returns Decision disposition.
  */
 export async function review(ctx: Context, exec: ToolExecution, scope: FinanceScope,
-  request: { id: string; change: Change } | { links: Allocation[] }) {
+  request: { id: string; change: Change } | { links: Allocation[] }): Promise<string> {
   const book = await access(scope, readBook)
   const preview = structuredClone(book)
   const apply = (target: Book) => {
@@ -127,7 +131,7 @@ function decisions(book: Book, groups: Allocation[][], rowIds?: ReadonlySet<stri
 export async function confirmBatch(
   ctx: Context, exec: ToolExecution, scope: FinanceScope, book: Book,
   suggestions: Allocation[][], rowIds?: ReadonlySet<string>,
-) {
+): Promise<{ confirmed: number; pending: number }> {
   const items = decisions(book, suggestions, rowIds)
   if (!items.length) return { confirmed: 0, pending: 0 }
   const questions = items.map(({ question, options }) => ({

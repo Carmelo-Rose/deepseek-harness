@@ -1,7 +1,7 @@
 import clsx from 'clsx'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
-import { IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
+import { IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './contract/icons.ts'
 import { Menu, type MenuEntry } from './Menu.tsx'
 import { StatusTag } from './StatusTag.tsx'
 import css from './ModeChip.module.css'
@@ -98,6 +98,11 @@ function ModeChipSegment({ kind, label, children, icon, expanded, onClick, disab
 
 function ModeChipBack({ label, items, selectedId, onSelect }: ModeChipBackProps) {
   const [open, setOpen] = useState(false)
+  const handleSelect = useCallback((id: string) => {
+    setOpen(false)
+    onSelect(id)
+  }, [onSelect])
+  const handleClose = useCallback(() => { setOpen(false) }, [])
   return (
     <Menu
       open={open}
@@ -106,11 +111,8 @@ function ModeChipBack({ label, items, selectedId, onSelect }: ModeChipBackProps)
       compact
       items={items}
       selectedId={selectedId}
-      onSelect={(id) => {
-        setOpen(false)
-        onSelect(id)
-      }}
-      onClose={() => { setOpen(false) }}
+      onSelect={handleSelect}
+      onClose={handleClose}
       anchor={(
         <button
           type="button"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
@@ -55,7 +55,7 @@ export const image2LayersDefinition: ConversationNodeDefinition<LayerState> = {
   },
   start: (_context, match) => {
     const data = layersOf(match.event)
-    if (!data) throw new Error('image2-layers: missing layer task or result')
+    if (!data) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2-layers: missing layer task or result')
     return data
   },
   update: ({ state }, match) => {
@@ -108,7 +108,7 @@ function Attempt({ task, loadImage, retryLayerSplit, useConnectionState, t }: La
     }
     return () => { live = false }
   }, [task.source, loadImage, offline])
-  const retry = async (): Promise<void> => {
+  const retry = useCallback(async (): Promise<void> => {
     setRetrying(true)
     setError(undefined)
     try {
@@ -118,10 +118,14 @@ function Attempt({ task, loadImage, retryLayerSplit, useConnectionState, t }: La
     } finally {
       setRetrying(false)
     }
-  }
+  }, [retryLayerSplit, t, task])
+  const onRetry = useCallback((): void => { void retry() }, [retry])
   const running = task.status === 'running' || retrying
-  const label = offline ? t('layers.syncing') : running ? t('layers.pending')
-    : task.status === 'interrupted' ? t('layers.interrupted') : t('layers.failed')
+  let label: string
+  if (offline) label = t('layers.syncing')
+  else if (running) label = t('layers.pending')
+  else if (task.status === 'interrupted') label = t('layers.interrupted')
+  else label = t('layers.failed')
   const processing = running && !offline
   const { width, height } = task.source
   const ratio = width / height
@@ -150,7 +154,7 @@ function Attempt({ task, loadImage, retryLayerSplit, useConnectionState, t }: La
           </>}
           {!running && !offline && <>
             {(error || task.message) && <div role="alert" className={css.message}>{error ?? task.message}</div>}
-            <Button size="sm" variant="ghost" onClick={() => { void retry() }}>{t('layers.retry')}</Button>
+            <Button size="sm" variant="ghost" onClick={onRetry}>{t('layers.retry')}</Button>
           </>}
         </div>
       </div>

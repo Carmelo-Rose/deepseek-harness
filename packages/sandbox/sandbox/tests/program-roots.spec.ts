@@ -249,13 +249,14 @@ function harnessRoot(moduleFile: string): string {
   let dir = dirname(moduleFile)
   for (;;) {
     const manifest = join(dir, 'package.json')
+    let parsed: unknown
     try {
-      const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'))
-      if (typeof parsed === 'object' && parsed !== null && 'name' in parsed && parsed.name === '@deepseek-ai/dsh-root') {
-        return realpathSync.native(dir)
-      }
-    } catch {
+      parsed = JSON.parse(readFileSync(manifest, 'utf8'))
+    } catch (_unreadableManifest) {
       // Keep walking while this ancestor has no readable manifest.
+    }
+    if (typeof parsed === 'object' && parsed !== null && 'name' in parsed && parsed.name === '@deepseek-ai/dsh-root') {
+      return realpathSync.native(dir)
     }
     const parent = dirname(dir)
     if (parent === dir) throw new Error(`no @deepseek-ai/dsh-root ancestor of ${moduleFile}`)

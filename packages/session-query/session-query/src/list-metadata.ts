@@ -21,7 +21,7 @@ export function isSessionListActivity(event: SessionEvent): boolean {
   const type: string = event.type
   return event.type === 'turn/start'
     || (event.type === 'user/message' && event.data.source.kind === 'user')
-    || (type === 'command/run' && typeof event.data === 'object' && event.data !== null
+    || (type === 'command/run' && typeof event.data === 'object'
       && 'name' in event.data && event.data.name === 'inventory-reconciliation')
     || event.type.startsWith('image2/job-start')
     || event.type.startsWith('image2/layer-task')
@@ -37,7 +37,12 @@ export function isSessionListActivity(event: SessionEvent): boolean {
     || pluginType === 'plugin:video-remake/operator-v1'
 }
 
-/** Advance blankness and human-prompt recency without retaining history. */
+/**
+ * Advance blankness and human-prompt recency without retaining history.
+ * @param state - Current metadata fold state.
+ * @param event - Committed Session event to apply.
+ * @returns Updated blankness and latest human-prompt time.
+ */
 export function applySessionListMetadata(
   state: SessionListMetadata,
   event: SessionEvent,

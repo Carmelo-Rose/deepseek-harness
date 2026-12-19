@@ -3,6 +3,13 @@ import { z } from 'zod'
 
 const range = z.tuple([z.number().nonnegative(), z.number().positive()]).refine(([a, b]) => b > a)
 const retake = z.enum(['both', 'later', 'earlier', 'off'])
+
+function expectedRecommendation(talkRatio: number, overlap: number | null): 'pick' | 'trim' | 'ask' {
+  if (talkRatio < 0.2) return 'pick'
+  if (overlap === null) return 'ask'
+  if (overlap >= 0.15) return 'trim'
+  return 'ask'
+}
 const rangeString = z.string().regex(/^\d+(?:\.\d+)?-\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?-\d+(?:\.\d+)?)*$/u)
   .refine(value => value.split(',').every((part) => {
     const [start, end] = part.split('-').map(Number)
@@ -21,7 +28,7 @@ export const probeSchema = z.object({
 }).strict().refine(value => value.transcriptionAvailable === (value.transcript !== null)
   && (value.transcript === null || value.transcript.length === value.speech.length)
   && (value.transcript !== null || value.overlap === null)
-  && value.recommendation === (value.talkRatio < 0.2 ? 'pick' : value.overlap === null ? 'ask' : value.overlap >= 0.15 ? 'trim' : 'ask')
+  && value.recommendation === expectedRecommendation(value.talkRatio, value.overlap)
   && value.speech.every(([a, b]) => a < value.duration && b <= value.duration + 0.001), 'probe speech and transcription disagree')
 /** Persisted pause-trimming output, including safe filenames and each variant's removed intervals. */
 export const segmentsSchema = z.object({

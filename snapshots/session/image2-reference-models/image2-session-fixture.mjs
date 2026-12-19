@@ -19,6 +19,14 @@ const images = [image('a'), image('b'), image('c'), image('d'), image('e'), imag
 
 function data(snapshot, primary) {
   const { referenceModels, ...fields } = snapshot
+  let referenceFields
+  if (referenceModels.some(item => item.model === 'nano-banana-2.1')) {
+    referenceFields = { referenceModelsV3: referenceModels }
+  } else if (primary === 'gpt-image-2') {
+    referenceFields = { referenceModelsV2: referenceModels }
+  } else {
+    referenceFields = { referenceModels }
+  }
   return {
     jobId: primary === 'gpt-image-2' ? 'c6492638-3d6a-4e5b-96ee-2106eb7e334b' : jobId,
     prompt: '灯塔旁的日落海面',
@@ -33,11 +41,7 @@ function data(snapshot, primary) {
     variants: 2,
     snapshot: {
       ...fields,
-      ...(referenceModels.some(item => item.model === 'nano-banana-2.1')
-        ? { referenceModelsV3: referenceModels }
-        : primary === 'gpt-image-2'
-          ? { referenceModelsV2: referenceModels }
-          : { referenceModels }),
+      ...referenceFields,
     },
   }
 }

@@ -207,7 +207,7 @@ async function placeZoomed(
   // Read once: a sharp instance cannot be reused after `metadata()` consumes it.
   const input = await readFile(file)
   const { width, height } = await sharp(input).metadata()
-  if (!width || !height) throw new Error(`product-pipeline: cannot read image size: ${file}`)
+  if (!width || !height) throw /* plain-error: placeZoomed throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: cannot read image size: ${file}`)
   const aspect = rect.width / rect.height
   // The largest rect-shaped window the frame holds, then closed in by `zoom`.
   const cover = Math.min(width, height * aspect)
@@ -245,9 +245,9 @@ export async function renderTiledDisplay(
   shadowFreeForegrounds?: readonly Buffer[],
   layout?: TiledPageLayout,
 ): Promise<void> {
-  if (!representatives.length) throw new Error('product-pipeline: tiled display has no product images')
+  if (!representatives.length) throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: tiled display has no product images')
   if (shadowFreeForegrounds && shadowFreeForegrounds.length !== representatives.length) {
-    throw new Error('product-pipeline: tiled foreground count does not match colourway count')
+    throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: tiled foreground count does not match colourway count')
   }
   const { top, bottom, left, right } = PAGE.tiled
   const gapX = layout?.gapX ?? PAGE.tiled.gapX
@@ -261,11 +261,11 @@ export async function renderTiledDisplay(
   if (layout !== undefined) {
     assertImageAreas([area], width, height, 'tiled')
     if (![gapX, gapY].every(value => Number.isInteger(value) && value >= 0)) {
-      throw new Error('product-pipeline: tiled gaps must be nonnegative integers')
+      throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: tiled gaps must be nonnegative integers')
     }
     const meta = await sharp(layout.artwork).metadata()
     if (meta.width !== width || meta.height !== height) {
-      throw new Error('product-pipeline: tiled artwork size differs from page')
+      throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: tiled artwork size differs from page')
     }
   }
   // Crop first, then let the crops' own shape pick the grid. A cap lineup is
@@ -274,7 +274,7 @@ export async function renderTiledDisplay(
     const foreground = shadowFreeForegrounds?.[index]
     if (!foreground) return cropToProduct(source.path, source.metric.box, TILE_CROP_PADDING)
     const { width: sourceWidth, height: sourceHeight } = await sharp(foreground).metadata()
-    if (!sourceWidth || !sourceHeight) throw new Error('product-pipeline: cannot read shadow-free tile size')
+    if (!sourceWidth || !sourceHeight) throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot read shadow-free tile size')
     const box = source.metric.box
     const left = Math.max(0, Math.round((box.left - TILE_CROP_PADDING) * sourceWidth))
     const top = Math.max(0, Math.round((box.top - TILE_CROP_PADDING) * sourceHeight))
@@ -290,10 +290,10 @@ export async function renderTiledDisplay(
     return shape.width && shape.height ? shape.width / shape.height : DEFAULT_TILE_ASPECT
   }))
   const rects = tileRects(crops.length, area, gapX, gapY, median(shapes))
-  if (rects.length !== crops.length) throw new Error('product-pipeline: tiled layout cannot fit every colourway')
+  if (rects.length !== crops.length) throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: tiled layout cannot fit every colourway')
   const layers = await Promise.all(crops.map(async (crop, index) => {
     const rect = rects[index]
-    if (rect === undefined) throw new Error('product-pipeline: tiled layout missing cell')
+    if (rect === undefined) throw /* plain-error: renderTiledDisplay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: tiled layout missing cell')
     return {
       input: await sharp(crop)
         .resize(rect.width, rect.height, { fit: 'contain', background: layout === undefined ? '#ffffff' : '#00000000' })
@@ -337,7 +337,7 @@ export async function applyBrandMark(file: string, mark: TemplateBrandMark, asse
   // cosmetic overlay into a job-ending error.
   const input = await readFile(file)
   const { width } = await sharp(input).metadata()
-  if (!width) throw new Error(`product-pipeline: cannot read image size: ${file}`)
+  if (!width) throw /* plain-error: applyBrandMark throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: cannot read image size: ${file}`)
   const assetWidth = Math.round(width * BRAND_MARK_ASSET_WIDTH_RATIO)
   const overlay = mark.asset
     ? await sharp(await readFile(path.join(assetRoot, mark.asset)))
@@ -373,7 +373,7 @@ async function scrimStrength(crop: Buffer, rect: Rect): Promise<number> {
     .greyscale()
     .stats()
   const channel = band.channels[0]
-  if (channel === undefined) throw new Error('product-pipeline: greyscale crop has no luma channel')
+  if (channel === undefined) throw /* plain-error: scrimStrength throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: greyscale crop has no luma channel')
   const luma = channel.mean
   const span = SCRIM_FULL_STRENGTH - SCRIM_DARK_ENOUGH
   return Math.min(Math.max((luma - SCRIM_DARK_ENOUGH) / span, 0), 1)
@@ -431,7 +431,7 @@ export async function renderDetailPresentation(
   title: PageTitle,
   caption: HeroCaption,
 ): Promise<void> {
-  if (!hero || !gridSources.length) throw new Error('product-pipeline: detail presentation has no detail shots')
+  if (!hero || !gridSources.length) throw /* plain-error: renderDetailPresentation throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: detail presentation has no detail shots')
   const { hero: heroGeometry, grid } = PAGE.detail
   const heroRect: Rect = {
     left: MARGIN,

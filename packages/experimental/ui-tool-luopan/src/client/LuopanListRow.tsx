@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { IconInspectOutlineRegular, ImageLightbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
@@ -49,13 +49,15 @@ function rowTitle(row: LuopanCardRow): string {
 
 /** Session-authorized thumbnail that opens the original in a lightbox. */
 function ProductThumb({
-  image, title, loadImage, t, onOpen,
+  row, image, title, loadImage, t, openable, onOpen,
 }: {
+  row: LuopanCardRow
   image: ImageAttachmentRef | undefined
   title: string
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
-  onOpen: ((previewSrc: string) => void) | undefined
+  openable: boolean
+  onOpen: (row: LuopanCardRow, previewSrc: string) => void
 }) {
   const [src, setSrc] = useState<string | undefined>(
     image === undefined ? undefined : loadImage.peek?.(image, 'display'),
@@ -77,7 +79,7 @@ function ProductThumb({
     return <div className={css.thumbMissing}>{t('image.missing')}</div>
   }
   const alt = t('image.alt', { title })
-  if (onOpen === undefined) {
+  if (!openable) {
     return <img className={css.thumb} src={src} alt={alt} />
   }
   return (
@@ -89,7 +91,7 @@ function ProductThumb({
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        onOpen(src)
+        onOpen(row, src)
       }}
     >
       <img className={css.thumb} src={src} alt={alt} draggable={false} />
@@ -99,12 +101,13 @@ function ProductThumb({
 
 /** One product row: thumbnail, title/shop, current, previous, signed delta. */
 function ProductRow({
-  row, loadImage, t, onOpen,
+  row, loadImage, t, openable, onOpen,
 }: {
   row: LuopanCardRow
   loadImage: LuopanListRowProps['loadImage']
   t: LuopanListRowProps['t']
-  onOpen: ((previewSrc: string) => void) | undefined
+  openable: boolean
+  onOpen: (row: LuopanCardRow, previewSrc: string) => void
 }) {
   const title = rowTitle(row)
   const name = row.url.length > 0
@@ -112,7 +115,8 @@ function ProductRow({
     : <span className={css.name}>{title}</span>
   return (
     <div className={css.item} data-change={row.change}>
-      <ProductThumb image={row.image} title={title} loadImage={loadImage} t={t} onOpen={onOpen} />
+      <ProductThumb row={row} image={row.image} title={title} loadImage={loadImage} t={t}
+        openable={openable} onOpen={onOpen} />
       <div className={css.body}>
         {name}
         <span className={css.shop}>{[row.shop, row.category].filter(part => part.length > 0).join(' · ')}</span>
@@ -211,13 +215,15 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, recordUiAct
   const model = luopanCardModel(block)
   const kind = model.list?.kind ?? (toolName === 'luopan_board' ? 'board' : 'events')
   const title = t(kind === 'board' ? 'row.board' : 'row.events')
-  const status = model.state === 'running' ? t('row.running')
-    : model.state === 'error' ? t('row.failed')
-      : model.state === 'stopped' ? t('row.stopped')
-        : null
-  const summary = model.state === 'running' ? t('row.running')
-    : model.state === 'error' && model.fallbackText !== null ? firstLine(model.fallbackText)
-      : model.list?.label ?? (model.fallbackText !== null ? firstLine(model.fallbackText) : '')
+  let status: string | null
+  if (model.state === 'running') status = t('row.running')
+  else if (model.state === 'error') status = t('row.failed')
+  else if (model.state === 'stopped') status = t('row.stopped')
+  else status = null
+  let summary: string
+  if (model.state === 'running') summary = t('row.running')
+  else if (model.state === 'error' && model.fallbackText !== null) summary = firstLine(model.fallbackText)
+  else summary = model.list?.label ?? (model.fallbackText !== null ? firstLine(model.fallbackText) : '')
   const showList = model.list !== null && model.state !== 'running'
   const gallery: GalleryEntry[] = showList && model.list !== null
     ? model.list.rows.flatMap((row): GalleryEntry[] => (
@@ -230,6 +236,20 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, recordUiAct
   useEffect(() => {
     if (lightbox !== null && lightbox.index >= gallery.length) setLightbox(null)
   }, [gallery.length, lightbox])
+  const openImage = useCallback((row: LuopanCardRow, previewSrc: string) => {
+    const openIndex = row.image === undefined
+      ? -1
+      : gallery.findIndex(entry => (
+        entry.row.productId === row.productId && entry.row.scopeKey === row.scopeKey
+      ))
+    if (openIndex < 0) return
+    logUiAction(recordUiAction, 'luopan', 'open', uiActionTarget(row.productId))
+    setLightbox({ index: openIndex, previewSrc })
+  }, [gallery, recordUiAction])
+  const closeLightbox = useCallback(() => { setLightbox(null) }, [])
+  const moveLightbox = useCallback((index: number, previewSrc: string) => {
+    setLightbox({ index, previewSrc })
+  }, [])
   return (
     <div className={css.card} data-tool={toolName} data-state={model.state}>
       <div className={css.header}>
@@ -246,7 +266,7 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, recordUiAct
           </button>
         ) : null}
       </div>
-      {showList && model.list !== null ? (
+      {showList && model.list !== null && (
         <>
           <div className={css.columns} aria-hidden>
             <span />
@@ -260,30 +280,24 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, recordUiAct
             : (
               <div className={css.list}>
                 {model.list.rows.map((row) => {
-                  const openIndex = row.image === undefined
-                    ? -1
-                    : gallery.findIndex(entry => (
-                      entry.row.productId === row.productId && entry.row.scopeKey === row.scopeKey
-                    ))
+                  const openable = row.image !== undefined && gallery.some(entry => (
+                    entry.row.productId === row.productId && entry.row.scopeKey === row.scopeKey
+                  ))
                   return (
                     <ProductRow
                       key={`${row.scopeKey}:${row.productId}`}
                       loadImage={loadImage}
                       row={row}
                       t={t}
-                      onOpen={openIndex < 0
-                        ? undefined
-                        : (previewSrc) => {
-                          logUiAction(recordUiAction, 'luopan', 'open', uiActionTarget(row.productId))
-                          setLightbox({ index: openIndex, previewSrc })
-                        }}
+                      openable={openable}
+                      onOpen={openImage}
                     />
                   )
                 })}
               </div>
             )}
         </>
-      ) : null}
+      )}
       {!showList && model.fallbackText !== null ? (
         <pre className={css.fallback} data-error={model.state === 'error' || undefined}>{model.fallbackText}</pre>
       ) : null}
@@ -294,8 +308,8 @@ export function LuopanListRow({ toolName, block, inspect, loadImage, recordUiAct
           previewSrc={lightbox.previewSrc}
           loadImage={loadImage}
           t={t}
-          onClose={() => { setLightbox(null) }}
-          onMove={(index, previewSrc) => { setLightbox({ index, previewSrc }) }}
+          onClose={closeLightbox}
+          onMove={moveLightbox}
         />
       ) : null}
     </div>

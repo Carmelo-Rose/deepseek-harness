@@ -154,7 +154,7 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   // The side conversation's log offsets follow the installed Session log's event validation.
   // The Session Store declares the definition package as a peer: it checks, folds, and forks logs with the installed copy.
   '@deepseek-ai/dsh-session': [
-    'SESSION_FORMAT_VERSION', 'SessionLogOffset',
+    'SESSION_FORMAT_VERSION', 'SessionId', 'SessionLogOffset',
     'MESSAGE_PROJECTION_EVENT_TYPES', 'SessionSeq', 'assertSourceEventReferences', 'checkSessionLog',
     'deriveEventMessage', 'needsInheritedSeedMarker', 'validateSessionEventData', 'validateSurfaceMetadata',
   ],

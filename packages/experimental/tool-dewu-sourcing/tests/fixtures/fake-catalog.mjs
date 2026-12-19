@@ -85,7 +85,10 @@ if (scenario.mode === 'nocdp') {
       ? JSON.parse(readFileSync(0, 'utf8')).urls
       : undefined
     const limitIndex = argv.indexOf('--limit')
-    const limit = directUrls === undefined ? (limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])) : directUrls.length
+    let limit
+    if (directUrls !== undefined) limit = directUrls.length
+    else if (limitIndex < 0) limit = 3
+    else limit = Number(argv[limitIndex + 1])
     const total = typeof scenario.items === 'number' ? scenario.items : limit
     const categoryIndex = argv.indexOf('--category')
     const runId = typeof scenario.runId === 'string' ? scenario.runId : 'cat-run-1'
@@ -137,12 +140,19 @@ if (scenario.mode === 'nocdp') {
     } else if (scenario.mode === 'noitems') {
       writeFileSync(catalogPath, JSON.stringify({ run_id: runId }))
     } else {
+      let sourceUrl
+      if (scenario.badMeta === true) sourceUrl = 12
+      else if (argv[0] === 'offers') sourceUrl = 'direct-products'
+      else sourceUrl = argv[1] ?? ''
+      let category
+      if (scenario.badMeta === true) category = 12
+      else if (scenario.emptyCategory === true) category = ''
+      else if (categoryIndex < 0) category = ''
+      else category = argv[categoryIndex + 1]
       writeFileSync(catalogPath, JSON.stringify({
         run_id: typeof scenario.omitRunId === 'boolean' && scenario.omitRunId ? undefined : runId,
-        source_url: scenario.badMeta === true ? 12 : (argv[0] === 'offers' ? 'direct-products' : (argv[1] ?? '')),
-        category: scenario.badMeta === true
-          ? 12
-          : (scenario.emptyCategory === true ? '' : (categoryIndex < 0 ? '' : argv[categoryIndex + 1])),
+        source_url: sourceUrl,
+        category,
         items: scenario.badMeta === true
           ? [{
               offer_id: '90001',

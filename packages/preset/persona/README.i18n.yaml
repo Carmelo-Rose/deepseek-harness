@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/preset/persona/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-the-composable-persona-row-presets-mount-to-give-one-agent-its-own-system-prompt-persona-for-users-and-maintainers-configuring-or-debugging-it-kind-package-reference:
-  en: e16a4f24fb0920a2
-  zh: 3fb52ea28bce75ff
+  en: fca2b93080507b37
+  zh: 0a8c803deedc0731
 /deepseek-ai-dsh-persona:
   en: 743695093b8a920e
   zh: 3784b6641780bd27
@@ -15,14 +12,14 @@
   en: 498ddc7d3e7d6f0f
   zh: 21c7823471ff6d16
 /deepseek-ai-dsh-persona/table-of-contents:
-  en: eb6ed279e78f8b65
-  zh: 5583226de8ecca29
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
 /deepseek-ai-dsh-persona/use-this-package:
   en: 6404ae1637a12294
   zh: f0c482174d45fef3
 /deepseek-ai-dsh-persona/use-this-package/configuration:
-  en: de073342c31f9ec5
-  zh: 1b9e871f32bbb5a9
+  en: 27ced5f77911bdf2
+  zh: 785037cca5fb05ad
 /deepseek-ai-dsh-persona/use-this-package/persona-behavior:
   en: ffc337b66c15fd6e
   zh: db745c3d7a931ea0
@@ -30,8 +27,8 @@
   en: b07444ab57b3e37f
   zh: cf04dd79385603d6
 /deepseek-ai-dsh-persona/understand-the-implementation:
-  en: 57e15589824b2668
-  zh: 95f76747d673491d
+  en: 42b15ac6321706aa
+  zh: 4ed0861911abaf5d
 /deepseek-ai-dsh-persona/understand-the-implementation/how-the-row-registers:
   en: 269c2cbf5ae2f8ad
   zh: f9fe879e0cca4acf
@@ -39,11 +36,11 @@
   en: 281db27acd893366
   zh: 1bd040f55dbd9cdb
 /deepseek-ai-dsh-persona/understand-the-implementation/source-map:
-  en: 327ffb7ada75052f
-  zh: 193121480d809afd
+  en: 8c43d805ee2999a7
+  zh: d50c981e9e1db9dd
 /deepseek-ai-dsh-persona/further-exploration:
-  en: a616aff1cdfc9386
-  zh: 51f8ade9bf8b616a
+  en: 83eeab77ab6594df
+  zh: b1ad5d560825db01
 /deepseek-ai-dsh-persona/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -63,5 +60,5 @@
   en: 7ddd1309757ce8a8
   zh: 9ad789161f72047a
 /deepseek-ai-dsh-persona/known-limitations-and-deferred-work/dev-note:
-  en: 34651d247c0d1bba
-  zh: b8b78bf26d28e4d6
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

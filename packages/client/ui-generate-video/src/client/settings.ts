@@ -85,7 +85,7 @@ export function createVideoStore(): EngineStoreHandle<VideoSettings, VideoAction
         if (draft.aspectRatio === null || !model.aspectRatios.includes(draft.aspectRatio)) draft.aspectRatio = model.defaults.aspectRatio
         const range = model.resolutions.find(value => value.id === draft.resolution)
           ?? model.resolutions.find(value => value.id === model.defaults.resolution)
-        if (range === undefined) throw new Error('video settings: model catalog is missing its default resolution')
+        if (range === undefined) throw /* plain-error: createVideoStore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video settings: model catalog is missing its default resolution')
         draft.resolution = range.id
         draft.duration = Math.max(range.minSeconds, Math.min(draft.duration, range.maxSeconds))
       },
@@ -147,15 +147,21 @@ export function videoDraftOf(argsRaw: string): VideoDraft | null {
   }
   if (typeof value !== 'object' || value === null || !('prompt' in value) || typeof value.prompt !== 'string' || !value.prompt.trim()) return null
   const rawRatio = 'aspectRatio' in value ? value.aspectRatio : 'landscape'
-  const aspectRatio = rawRatio === 'landscape' ? '16:9' : rawRatio === 'portrait' ? '9:16' : rawRatio
+  let aspectRatio: unknown
+  if (rawRatio === 'landscape') aspectRatio = '16:9'
+  else if (rawRatio === 'portrait') aspectRatio = '9:16'
+  else aspectRatio = rawRatio
   if (aspectRatio !== '16:9' && aspectRatio !== '9:16' && aspectRatio !== '21:9' && aspectRatio !== '4:3' && aspectRatio !== '1:1' && aspectRatio !== '3:4') return null
   const resolution = 'resolution' in value ? value.resolution : '768p'
   if (resolution !== '480p' && resolution !== '720p' && resolution !== '768p' && resolution !== '1080p') return null
   const duration = 'duration' in value ? value.duration : 5
   if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1 || duration > 15) return null
   if (!('model' in value) && resolution === '1080p' && duration > 10) return null
-  const mode = 'inputMode' in value ? value.inputMode : 'referenceVideoAttachmentId' in value ? 'video-reference'
-    : 'firstFrame' in value || 'lastFrame' in value ? 'frames' : 'references'
+  let mode: unknown
+  if ('inputMode' in value) mode = value.inputMode
+  else if ('referenceVideoAttachmentId' in value) mode = 'video-reference'
+  else if ('firstFrame' in value || 'lastFrame' in value) mode = 'frames'
+  else mode = 'references'
   if (mode !== 'references' && mode !== 'frames' && mode !== 'video-reference') return null
   return {
     prompt: value.prompt, model: 'model' in value && typeof value.model === 'string' ? value.model as VideoModelId : null,

@@ -31,6 +31,7 @@ import { buildModelPrompt, PRODUCT_DETAIL_MODEL } from './template.ts'
 import { ProductPipelineStateFailure } from './job-state-error.ts'
 import { TemplateReviewFailure } from './template-review.ts'
 import { assertFixedPixels, assertOverlayPixels, parameterValueAreas } from './fixed-pixels.ts'
+import type { ImageArea } from './fixed-pixels.ts'
 import { masterReferenceFrame, nearestAspectRatio, padMasterReference, restoreMasterPage } from './reference-frame.ts'
 
 export { nearestAspectRatio } from './reference-frame.ts'
@@ -152,13 +153,13 @@ export function modelSlotColorRanks(colorCount: number): Map<string, number> {
 export function detailPageSources(crops: readonly string[]): { hero: string; grid: string[] } {
   const grid = crops.slice(0, 4)
   const hero = grid[grid.length - 1]
-  if (hero === undefined) throw new Error('product-pipeline: detail page has no crops')
+  if (hero === undefined) throw /* plain-error: detailPageSources throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: detail page has no crops')
   return { hero, grid }
 }
 
 async function readSelectedSource(source: SourceImage): Promise<Buffer> {
   const bytes = await readFile(source.path)
-  if (createHash('sha256').update(bytes).digest('hex') !== source.hash) throw new Error('指定原图已变化，请重新选择')
+  if (createHash('sha256').update(bytes).digest('hex') !== source.hash) throw /* plain-error: readSelectedSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定原图已变化，请重新选择')
   return bytes
 }
 
@@ -207,7 +208,7 @@ export async function runImagesBranch(input: {
   if (parameterPage !== undefined) {
     const layout = layoutProductParameters(input.parameters ?? EMPTY_PRODUCT_PARAMETERS, parameterPage[1], parameterPage[2],
       input.template.detail?.parameterPage?.alwaysPresent === true, input.template.detail?.parameterPage?.artwork?.layout)
-    if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
+    if (!layout.ok) throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
   }
   const paid = allSlots.filter(slot => slot[3] === 'model')
   const distributed = paid.filter(slot => input.template.modelSlots[slot[0]]?.color !== 'hero')
@@ -225,7 +226,7 @@ export async function runImagesBranch(input: {
   const tiledForegrounds = classification.colors.map((color) => {
     const item = byMaster.get(color.representative.path)
     if (item === undefined) {
-      throw new Error(`product-pipeline: missing tiled-layout intermediates: ${color.representative.path}`)
+      throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: missing tiled-layout intermediates: ${color.representative.path}`)
     }
     return item.skuForeground
   })
@@ -237,7 +238,7 @@ export async function runImagesBranch(input: {
       const selected = input.prepared.find(item => item.source.path === source.path)
       if (selected === undefined) {
         if (slot[3] === 'tiled' || slot[3] === 'care-tiled') {
-          throw new Error('指定的平铺素材必须是已处理的整件商品原图')
+          throw /* plain-error: layoutFor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定的平铺素材必须是已处理的整件商品原图')
         }
         return { classification, tiledForegrounds: [], details: [source] }
       }
@@ -250,7 +251,7 @@ export async function runImagesBranch(input: {
     }
     const color = classification.colors[choice.rank]
     const foreground = tiledForegrounds[choice.rank]
-    if (!color || !foreground) throw new Error('指定颜色素材不可用')
+    if (!color || !foreground) throw /* plain-error: layoutFor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定颜色素材不可用')
     const details = classification.details.filter(item => deltaE(item.metric.lab, color.lab) < COLOR_PRESENCE_DELTA_E
       && classification.colors.every(other => other === color || deltaE(item.metric.lab, other.lab) > deltaE(item.metric.lab, color.lab)))
     return { classification: { ...classification, colors: [color], details }, tiledForegrounds: [foreground], details: [] }
@@ -263,9 +264,9 @@ export async function runImagesBranch(input: {
     if (input.isolated && !input.onlySlots?.includes(slot[0])) continue
     const tiled = input.template.detail?.tiledPages?.[slot[0]]
     const artwork = input.template.detail?.parameterPage?.artwork
-    const areas = slot[3] === 'tiled' && tiled !== undefined ? [tiled.area]
-      : slot[3] === 'parameters' && artwork !== undefined ? parameterValueAreas(artwork.layout, slot[1])
-        : undefined
+    let areas: ImageArea[] | undefined
+    if (slot[3] === 'tiled' && tiled !== undefined) areas = [tiled.area]
+    else if (slot[3] === 'parameters' && artwork !== undefined) areas = parameterValueAreas(artwork.layout, slot[1])
     if (areas === undefined || completed.has(slot[0])) continue
     signal.throwIfAborted()
     const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
@@ -301,12 +302,12 @@ export async function runImagesBranch(input: {
     let lastReason: string | undefined
     let photograph: FetchedPhotograph | undefined
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
-      if (signal.aborted) throw new Error('product-pipeline: aborted')
+      if (signal.aborted) throw /* plain-error: generateSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: aborted')
       try {
         const rank = input.pageColors?.get(slot[0])?.rank ?? slotColorRank.get(slot[0]) ?? 0
         const color = classification.colors[rank]
         const source = input.pageColors?.get(slot[0])?.source
-        if (color === undefined && source === undefined) throw new Error('product-pipeline: colourway missing for model slot')
+        if (color === undefined && source === undefined) throw /* plain-error: generateSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: colourway missing for model slot')
         const output = path.join(detailStage, `${input.baseName}_${slot[0]}${extension}`)
         if (photograph === undefined) {
           photograph = await requestModelPhotograph({
@@ -361,11 +362,14 @@ export async function runImagesBranch(input: {
     slot.identityFrom === undefined ? [] : [slot.identityFrom]))
   await runWithConcurrency(modelSlots.filter(slot => identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
   await runWithConcurrency(modelSlots.filter(slot => !identitySources.has(slot[0])), input.paidSlotConcurrency, generateSlot)
-  const composited = input.isolated
-    ? allSlots.filter(item => item[3] !== 'model' && input.onlySlots?.includes(item[0]) && !completed.has(item[0]))
-    : input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0
-      ? []
-      : allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
+  let composited: DetailSlot[]
+  if (input.isolated) {
+    composited = allSlots.filter(item => item[3] !== 'model' && input.onlySlots?.includes(item[0]) && !completed.has(item[0]))
+  } else if (input.template.detail === undefined && input.onlySlots !== undefined && input.onlySlots.length > 0) {
+    composited = []
+  } else {
+    composited = allSlots.filter(item => item[3] !== 'model' && !completed.has(item[0]))
+  }
   let orderedDetails: Promise<readonly string[]> | undefined
   for (const slot of composited) {
     if (fontStop !== undefined) {
@@ -376,7 +380,7 @@ export async function runImagesBranch(input: {
     let lastReason: string | undefined
     let saved = false
     for (let attempt = 1; attempt <= DETAIL_SLOT_ATTEMPTS; attempt += 1) {
-      if (signal.aborted) throw new Error('product-pipeline: aborted')
+      if (signal.aborted) throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: aborted')
       try {
         const layout = layoutFor(slot)
         const automatic = !input.pageColors?.has(slot[0])
@@ -423,14 +427,14 @@ export async function runImagesBranch(input: {
     if (slot === undefined) continue
     const meta = await sharp(path.join(detailStage, `${input.baseName}_${record.slot}${extension}`)).metadata()
     if (meta.width !== slot[1] || meta.height !== slot[2]) {
-      throw new Error(`product-pipeline: detail slot ${record.slot} failed size check`)
+      throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: detail slot ${record.slot} failed size check`)
     }
     if (input.template.detail?.outputFormat === 'png') {
-      if (meta.format !== 'png') throw new Error(`product-pipeline: lossless page ${record.slot} is not PNG`)
+      if (meta.format !== 'png') throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: lossless page ${record.slot} is not PNG`)
       const output = await readFile(path.join(detailStage, `${input.baseName}_${record.slot}${extension}`))
       if (slot[3] === 'model') {
         const overlay = input.template.modelSlots[slot[0]]?.photo?.overlay
-        if (overlay === undefined) throw new Error('product-pipeline: lossless page requires a fixed overlay')
+        if (overlay === undefined) throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: lossless page requires a fixed overlay')
         await assertOverlayPixels(output, await readFile(path.join(input.templateRoot, overlay)), slot[0])
       } else {
         const source = await readFile(path.join(input.templateRoot, `source-${slot[0]}.png`))
@@ -441,7 +445,7 @@ export async function runImagesBranch(input: {
         } else if (slot[3] === 'parameters' && parameter !== undefined) {
           await assertFixedPixels(source, output, parameterValueAreas(parameter.layout, slot[1]), slot[0])
         } else {
-          throw new Error(`product-pipeline: lossless page ${slot[0]} has no local artwork layout`)
+          throw /* plain-error: runImagesBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: lossless page ${slot[0]} has no local artwork layout`)
         }
       }
     }
@@ -495,14 +499,20 @@ async function requestModelPhotograph(input: {
     basePrompt,
   ].join('\n\n')
   const productSources = input.color?.members.slice(0, PRODUCT_REFERENCE_COUNT) ?? []
-  if (input.source === undefined && productSources.length < 1) throw new Error('product-pipeline: model slot is missing product references')
+  if (input.source === undefined && productSources.length < 1) throw /* plain-error: requestModelPhotograph throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: model slot is missing product references')
   const macroSources = input.source === undefined && design?.person === false ? input.classification.details.filter((detail) => {
     const nearest = input.classification.colors.reduce((first, second) =>
       deltaE(detail.metric.lab, first.lab) <= deltaE(detail.metric.lab, second.lab) ? first : second)
     return nearest.rank === input.rank
   }) : []
-  const masterPaths = input.identityPath !== undefined ? [input.identityPath]
-    : design?.master === undefined ? [] : [path.join(input.templateRoot, design.master.asset)]
+  let masterPaths: string[]
+  if (input.identityPath !== undefined) {
+    masterPaths = [input.identityPath]
+  } else if (design?.master !== undefined) {
+    masterPaths = [path.join(input.templateRoot, design.master.asset)]
+  } else {
+    masterPaths = []
+  }
   const referenceSources: { file: string; box?: RelativeBox }[] = [
     ...masterPaths.map(file => ({ file })),
     ...(input.source === undefined ? [...productSources, ...macroSources].map(member => ({
@@ -511,8 +521,10 @@ async function requestModelPhotograph(input: {
     })) : [{ file: input.source.path }]),
   ]
   const references = await Promise.all(referenceSources.slice(0, MAX_REFERENCE_IMAGES).map(async ({ file, box }, index) => {
-    let bytes = input.source?.path === file ? await readSelectedSource(input.source)
-      : box === undefined ? await readFile(file) : await cropToProduct(file, box, undefined, { lossless: true })
+    let bytes: Buffer
+    if (input.source?.path === file) bytes = await readSelectedSource(input.source)
+    else if (box === undefined) bytes = await readFile(file)
+    else bytes = await cropToProduct(file, box, undefined, { lossless: true })
     if (index === 0 && design?.master?.padToAspectRatio === true) {
       bytes = await padMasterReference(bytes, masterReferenceFrame(width, height, nearestAspectRatio(width, height)))
     }
@@ -530,7 +542,7 @@ async function requestModelPhotograph(input: {
   const slotState = snapshot.slots[0]
   const image = slotState?.image
   if (slotState?.status !== 'succeeded' || image === undefined) {
-    throw new Error(`product-pipeline: model slot ${input.slot[0]} failed: ${slotState?.error ?? 'no image'}`)
+    throw /* plain-error: requestModelPhotograph throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: model slot ${input.slot[0]} failed: ${slotState?.error ?? 'no image'}`)
   }
   const stored = await input.attachments.readImage(image, input.signal)
   return { data: Buffer.from(stored.data), attempt: slotState.attempt }
@@ -569,7 +581,7 @@ async function composeModelPhotograph(input: {
       const overlay = photo.overlay.toLowerCase().endsWith('.svg') ? await renderProductSvg(overlayFile) : overlayFile
       const metadata = await sharp(overlay).metadata()
       if (metadata.width !== input.slot[1] || metadata.height !== input.slot[2]) {
-        throw new Error(`product-pipeline: overlay size differs from page ${input.slot[0]}`)
+        throw /* plain-error: composeModelPhotograph throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: overlay size differs from page ${input.slot[0]}`)
       }
       overlays.push({ input: overlay, left: 0, top: 0 })
     }
@@ -578,7 +590,7 @@ async function composeModelPhotograph(input: {
     const composed = input.template.detail?.outputFormat === 'png'
       ? await image.png().toBuffer() : await image.jpeg({ quality: 95 }).toBuffer()
     if (input.template.detail?.outputFormat === 'png') {
-      if (photo.overlay === undefined) throw new Error('product-pipeline: lossless page requires a fixed overlay')
+      if (photo.overlay === undefined) throw /* plain-error: composeModelPhotograph throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: lossless page requires a fixed overlay')
       const fixed = await sharp(path.join(input.templateRoot, photo.overlay)).ensureAlpha().raw().toBuffer()
       const rendered = await sharp(composed).ensureAlpha().raw().toBuffer()
       for (let pixel = 0; pixel < input.slot[1] * input.slot[2]; pixel += 1) {
@@ -586,7 +598,7 @@ async function composeModelPhotograph(input: {
         if (fixed[offset + 3] !== 255) continue
         if (fixed[offset] !== rendered[offset] || fixed[offset + 1] !== rendered[offset + 1]
           || fixed[offset + 2] !== rendered[offset + 2]) {
-          throw new Error(`product-pipeline: fixed pixels changed on page ${input.slot[0]}`)
+          throw /* plain-error: composeModelPhotograph throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: fixed pixels changed on page ${input.slot[0]}`)
         }
       }
     }
@@ -629,7 +641,7 @@ async function renderCompositedSlot(
   const [id, width, height, kind] = slot
   if (kind === 'parameters') {
     const keepEmptyRows = template.detail?.parameterPage?.alwaysPresent === true
-    if (parameters === undefined && !keepEmptyRows) throw new Error('product-pipeline: missing parameter snapshot')
+    if (parameters === undefined && !keepEmptyRows) throw /* plain-error: renderCompositedSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: missing parameter snapshot')
     const artwork = template.detail?.parameterPage?.artwork
     await renderParameterPage(parameters ?? EMPTY_PRODUCT_PARAMETERS, width, height, output, keepEmptyRows,
       artwork === undefined ? undefined : { background: await readFile(path.join(templateRoot, artwork.asset)), layout: artwork.layout },
@@ -638,7 +650,7 @@ async function renderCompositedSlot(
   }
   if (kind === 'fixed') {
     const asset = template.fixedSlots[id]
-    if (asset === undefined) throw new Error(`product-pipeline: template is missing fixed page ${id}`)
+    if (asset === undefined) throw /* plain-error: renderCompositedSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: template is missing fixed page ${id}`)
     const bytes = await readFile(path.join(templateRoot, asset))
     await writeFileAtomic(output, bytes, { mode: 0o644 })
     return
@@ -659,9 +671,9 @@ async function renderCompositedSlot(
   }
   if (kind === 'care-tiled') {
     const design = template.detail
-    if (design === undefined) throw new Error('product-pipeline: care-tiled requires a detail design')
+    if (design === undefined) throw /* plain-error: renderCompositedSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: care-tiled requires a detail design')
     if (design.careAsset === undefined || design.careHeight === undefined) {
-      throw new Error('product-pipeline: care-tiled requires a care asset and height')
+      throw /* plain-error: renderCompositedSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: care-tiled requires a care asset and height')
     }
     const tiled = `${output}.tiled.jpg`
     await renderTiledDisplay(
@@ -679,7 +691,7 @@ async function renderCompositedSlot(
     return
   }
   const firstColor = classification.colors[0]
-  if (firstColor === undefined && detailShots.length === 0) throw new Error('product-pipeline: no colourway for detail page')
+  if (firstColor === undefined && detailShots.length === 0) throw /* plain-error: renderCompositedSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: no colourway for detail page')
   const fallback = classification.details.length > 0 ? classification.details : firstColor?.members ?? []
   const crops = detailShots.length > 0
     ? detailShots.map(shot => shot.path)

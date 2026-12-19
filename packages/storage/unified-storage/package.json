@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-unified-storage",
   "description": "Tenant-authorized SQLite catalog queries, migration coordination and bounded Redis caching",
-  "version": "0.2.2-rc.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },

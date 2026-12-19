@@ -175,9 +175,14 @@ describe.each(['backend-first', 'loop-first'] as const)('Image2 shutdown (%s)', 
         expect(another.ok).toBe(true)
       }
     }
-    const closing = scope === 'host'
-      ? (async () => { await prepareProfileShutdown(ctx); await ctx.fiber.dispose() })()
-      : scope === 'agent' ? agent.dispose() : image2.dispose()
+    let closing: Promise<void>
+    if (scope === 'host') {
+      closing = (async () => { await prepareProfileShutdown(ctx); await ctx.fiber.dispose() })()
+    } else if (scope === 'agent') {
+      closing = agent.dispose()
+    } else {
+      closing = image2.dispose()
+    }
     const outcome = closing.then(() => undefined, (error: unknown) => error)
     try {
       await Promise.race([aborted.promise, outcome])

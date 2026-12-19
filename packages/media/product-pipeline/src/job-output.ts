@@ -106,8 +106,10 @@ export interface InterruptedProductSetOutput {
 export function renderInterruptedProductSetJobOutput(
   result: InterruptedProductSetOutput, publishedRoot: string, download?: ProductSetDownload,
 ): string {
-  const parts = [result.cancelled ? '商品任务已取消，已完成成品保留'
-    : result.publishedFiles.length > 0 ? `部分成功，已交付 ${String(result.publishedFiles.length)} 张，已完成成品保留` : '生成失败']
+  let summary = '生成失败'
+  if (result.cancelled) summary = '商品任务已取消，已完成成品保留'
+  else if (result.publishedFiles.length > 0) summary = `部分成功，已交付 ${String(result.publishedFiles.length)} 张，已完成成品保留`
+  const parts = [summary]
   if (result.main !== undefined) {
     parts.push(`主图成功 ${String(result.main.completed)}/${String(result.main.planned)} 张`)
     parts.push(...mainFailureDetails(result.main.failed))
@@ -139,7 +141,10 @@ export function renderProductSetJobOutput(result: ProductPipelineResult, downloa
     if (download === undefined && result.publishedRoot !== undefined && result.publishedRoot.trim() !== '') {
       return `\`\`\`${OUTPUT_DIRECTORY_FENCE}\n${result.publishedRoot}\n\`\`\``
     }
-    return withOutputDirectory(`${result.relativePath} ${result.range === 'main' ? '主图' : result.range === 'sku' ? 'SKU' : '套图'}已完成。`, result.publishedRoot, download)
+    let rangeLabel = '套图'
+    if (result.range === 'main') rangeLabel = '主图'
+    else if (result.range === 'sku') rangeLabel = 'SKU'
+    return withOutputDirectory(`${result.relativePath} ${rangeLabel}已完成。`, result.publishedRoot, download)
   }
   const delivered = (result.mains.length > 0 && !result.failedBranches.some(branch => branch.branch === 'main'))
     || (result.skus.length > 0 && !skuFailed) || (!imagesFailed && result.slots.length > 0)

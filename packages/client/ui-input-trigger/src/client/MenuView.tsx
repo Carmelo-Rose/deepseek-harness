@@ -4,7 +4,7 @@
  * @see [Keyboard and mouse](../../README.md#keyboard-and-mouse)
  */
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconChevronRightOutlineRegular, ReferenceIconRegular, useAnchoredMaxHeight } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -125,9 +125,9 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
         aria-activedescendant={highlight !== null ? optionId(highlight.source, highlight.index) : undefined}
         onScroll={updateOverflowHint}
       >
-        {state.groups.map(group => (group.status === 'ready' && group.items.length === 0)
-          ? null
-          : (
+        {state.groups.map((group) => {
+          if (group.status === 'ready' && group.items.length === 0) return null
+          return (
             <Fragment key={group.source}>
               {/* Source names key the dictionary open-endedly: the lookup chain
                   returns an unknown key verbatim, so an unregistered source
@@ -144,6 +144,12 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                 )
                 : group.items.map((item, index) => {
                   const active = highlight !== null && highlight.source === group.source && highlight.index === index
+                  let iconGlyph: ReactNode = null
+                  if (item.icon !== undefined) {
+                    iconGlyph = typeof item.icon === 'string'
+                      ? <ReferenceIconRegular kind={item.icon} size={14} />
+                      : <item.icon size={14} />
+                  }
                   return (
                     <Fragment key={optionId(group.source, index)}>
                       {item.section !== undefined && item.section !== group.items[index - 1]?.section
@@ -175,9 +181,7 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                           )
                           : item.icon !== undefined && (
                             <span className={css.itemIcon} aria-hidden>
-                              {typeof item.icon === 'string'
-                                ? <ReferenceIconRegular kind={item.icon} size={14} />
-                                : <item.icon size={14} />}
+                              {iconGlyph}
                             </span>
                           )}
                         <span className={css.itemName}>{item.label ?? item.name}</span>
@@ -212,7 +216,8 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                   )
                 })}
             </Fragment>
-          ))}
+          )
+        })}
       </div>
     </MenuSurface>
   )

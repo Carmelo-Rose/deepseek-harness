@@ -20,9 +20,10 @@ const ctx = new Context()
 const fiber = await ctx.plugin(LocalSubprocessRuntime)
 try {
   for (const text of ['', 'terminal-tail', `${'z'.repeat(200_000)}WINDOWS_TERMINAL_TAIL`]) {
-    const source = text.length > 100_000
-      ? 'process.stdout.write("z".repeat(200000) + "WINDOWS_TERMINAL_TAIL")'
-      : text === '' ? '' : `process.stdout.write(${JSON.stringify(text)})`
+    let source: string
+    if (text.length > 100_000) source = 'process.stdout.write("z".repeat(200000) + "WINDOWS_TERMINAL_TAIL")'
+    else if (text === '') source = ''
+    else source = `process.stdout.write(${JSON.stringify(text)})`
     const handle = await ctx.subprocess.spawnTerminal({
       argv: [process.execPath, '-e', source],
       cwd,

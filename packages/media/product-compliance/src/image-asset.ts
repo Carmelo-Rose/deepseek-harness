@@ -19,6 +19,18 @@ export interface ImageDisplayMetadata {
 }
 
 /**
+ * Decode a decoded-image metadata format into an accepted image media type.
+ * @param format - Sharp metadata format name.
+ * @returns Accepted media type, or undefined for unsupported formats.
+ */
+export function imageMediaType(format: string | undefined): 'image/jpeg' | 'image/png' | 'image/webp' | undefined {
+  if (format === 'jpeg') return 'image/jpeg'
+  if (format === 'png') return 'image/png'
+  if (format === 'webp') return 'image/webp'
+  return undefined
+}
+
+/**
  * Build one downloaded image asset with orientation-corrected display dimensions.
  * @param source - Identity and source fields recorded before the download.
  * @param relativePath - Stored path including the decoded extension.

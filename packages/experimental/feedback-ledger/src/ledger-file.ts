@@ -20,11 +20,11 @@ function positionOf(text: string): { id: string; position: Position } {
     || !('at' in value) || typeof value.at !== 'number' || !Number.isFinite(value.at)
     || !('op' in value) || (value.op !== 'put' && value.op !== 'delete')
     || !('kind' in value) || (value.kind !== 'message' && value.kind !== 'session')) {
-    throw new Error('feedback-ledger: invalid ledger row')
+    throw /* plain-error: positionOf throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('feedback-ledger: invalid ledger row')
   }
   if ('seq' in value) {
     if (typeof value.seq !== 'number' || !Number.isSafeInteger(value.seq) || value.seq < 0) {
-      throw new Error('feedback-ledger: invalid ledger sequence')
+      throw /* plain-error: positionOf throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('feedback-ledger: invalid ledger sequence')
     }
     return { id: value.id, position: { at: value.at, seq: value.seq } }
   }
@@ -98,11 +98,11 @@ export class LedgerFile {
       const pending: FeedbackLedgerLine[] = []
       for (const line of lines) {
         const previous = next.get(line.id)
-        if (line.seq === undefined) throw new Error('feedback-ledger: source sequence required for append')
+        if (line.seq === undefined) throw /* plain-error: write throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('feedback-ledger: source sequence required for append')
         if (previous?.seen.has(line.seq)) continue
         const older = previous?.seq !== undefined && line.seq < previous.seq
-        const at = previous === undefined ? line.at
-          : older ? Math.min(line.at, previous.at - 1) : Math.max(line.at, previous.at + 1)
+        let at = line.at
+        if (previous !== undefined) at = older ? Math.min(line.at, previous.at - 1) : Math.max(line.at, previous.at + 1)
         pending.push({ ...line, at })
         const seen = new Set(previous?.seen)
         seen.add(line.seq)

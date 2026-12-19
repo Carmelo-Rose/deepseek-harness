@@ -79,14 +79,15 @@ export class MediaThumbCache {
       const hit = await this.files.get(key)
       if (hit !== undefined && await isWebp(hit)) return hit
       // Preserve previews produced by older Hosts when the unified tenant cache is first mounted.
+      let legacy: Buffer | undefined
       try {
-        const legacy = await readFile(this.legacyPreviewPath(key))
-        if (await isWebp(legacy)) {
-          await this.files.put(key, legacy)
-          return legacy
-        }
-      } catch {
+        legacy = await readFile(this.legacyPreviewPath(key))
+      } catch (_legacyMissing) {
         // No usable legacy preview; encode from the authorized original below.
+      }
+      if (legacy !== undefined && await isWebp(legacy)) {
+        await this.files.put(key, legacy)
+        return legacy
       }
       const bytes = await sharp(sourcePath).rotate().resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 82 }).toBuffer()
@@ -144,7 +145,7 @@ export class MediaThumbCache {
   /** Stop queued and active ffmpeg work when the owning media-library service is disposed. */
   dispose(): void {
     this.disposed = true
-    for (const job of this.videoQueue.splice(0)) job.reject(new Error('media-library: thumbnail cache disposed'))
+    for (const job of this.videoQueue.splice(0)) job.reject(/* plain-error: dispose constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: thumbnail cache disposed'))
     for (const process of this.videoProcesses) process.kill('SIGKILL')
   }
 
@@ -174,7 +175,7 @@ export class MediaThumbCache {
 
   private async readVideoCache(key: string): Promise<MediaVideoThumbnail | undefined> {
     let bytes: Buffer | undefined
-    try { bytes = await this.files.get(key) } catch { /* Treat cache read failures as a miss. */ }
+    try { bytes = await this.files.get(key) } catch (_cacheReadFailed) { /* Treat cache read failures as a miss. */ }
     let durationSeconds = await this.readCachedDuration(key)
     if (bytes !== undefined && await isWebp(bytes)) {
       if (durationSeconds === undefined) {
@@ -219,7 +220,7 @@ export class MediaThumbCache {
     operation: () => Promise<MediaVideoThumbnail>,
     priority: VideoJob['priority'],
   ): Promise<MediaVideoThumbnail> {
-    if (this.disposed) return Promise.reject(new Error('media-library: thumbnail cache disposed'))
+    if (this.disposed) return Promise.reject(/* plain-error: scheduleVideoJob constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: thumbnail cache disposed'))
     if (this.ffmpegUnavailable !== undefined) return Promise.reject(this.ffmpegUnavailable)
     return new Promise((resolve, reject) => {
       const job = { key, operation, resolve, reject, priority }
@@ -241,7 +242,7 @@ export class MediaThumbCache {
       const job = this.videoQueue.shift()
       if (job === undefined) return
       if (this.disposed) {
-        job.reject(new Error('media-library: thumbnail cache disposed'))
+        job.reject(/* plain-error: pumpVideoQueue constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: thumbnail cache disposed'))
         continue
       }
       if (this.ffmpegUnavailable !== undefined) {
@@ -258,7 +259,7 @@ export class MediaThumbCache {
 
   private async generateVideoAndStore(sourcePath: string, key: string, maxEdge: number): Promise<MediaVideoThumbnail> {
     const sourceInfo = await lstat(sourcePath)
-    if (!sourceInfo.isFile()) throw new Error('media-library: video cover input is not a regular file')
+    if (!sourceInfo.isFile()) throw /* plain-error: generateVideoAndStore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: video cover input is not a regular file')
     const frame = await this.extractVideoFrame(sourcePath, maxEdge)
     const bytes = await sharp(frame.png)
       .resize({
@@ -278,7 +279,7 @@ export class MediaThumbCache {
   private extractVideoFrame(sourcePath: string, maxEdge: number): Promise<VideoFrame> {
     return new Promise((resolve, reject) => {
       if (this.disposed) {
-        reject(new Error('media-library: thumbnail cache disposed'))
+        reject(/* plain-error: extractVideoFrame constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: thumbnail cache disposed'))
         return
       }
       const filter = `scale=w='min(iw\\,${maxEdge})':h='min(ih\\,${maxEdge})':force_original_aspect_ratio=decrease:flags=lanczos`
@@ -294,7 +295,7 @@ export class MediaThumbCache {
       try {
         child = spawn(this.ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env })
       } catch (error) {
-        reject(error instanceof Error ? error : new Error('media-library: could not start ffmpeg'))
+        reject(error instanceof Error ? error : /* plain-error: extractVideoFrame constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: could not start ffmpeg'))
         return
       }
       this.videoProcesses.add(child)
@@ -333,20 +334,20 @@ export class MediaThumbCache {
           return
         }
         if (timedOut) {
-          reject(new Error(`media-library: ffmpeg exceeded ${this.videoTimeoutMs} ms`))
+          reject(/* plain-error: extractVideoFrame constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(`media-library: ffmpeg exceeded ${this.videoTimeoutMs} ms`))
           return
         }
         if (outputTooLarge) {
-          reject(new Error('media-library: ffmpeg thumbnail output exceeded the size limit'))
+          reject(/* plain-error: extractVideoFrame constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: ffmpeg thumbnail output exceeded the size limit'))
           return
         }
         if (code !== 0) {
-          reject(new Error(`media-library: ffmpeg exited with ${String(code)} (${String(signal)})`))
+          reject(/* plain-error: extractVideoFrame constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(`media-library: ffmpeg exited with ${String(code)} (${String(signal)})`))
           return
         }
         const png = Buffer.concat(output)
         if (png.byteLength === 0) {
-          reject(new Error('media-library: ffmpeg did not produce a video frame'))
+          reject(/* plain-error: extractVideoFrame constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('media-library: ffmpeg did not produce a video frame'))
           return
         }
         const durationSeconds = parseVideoDuration(stderr)

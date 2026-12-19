@@ -2,7 +2,7 @@
  * Diagnose prototype scores and per-slot V2.5 compose for specific mains.
  * Usage: node --import tsx/esm packages/media/product-pipeline/scripts/diagnose-mains-by-stem.ts 123 329A0033 329A0047
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {

@@ -39,9 +39,9 @@ export function apply(ctx: Context): void {
   // Hidden until Conversation resolves business-admin access. Standalone Web
   // and desktop resolve that snapshot to true; a pending or failed read stays false.
   // The registration does not write the saved upload value.
-  ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.item', () =>
+  ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.group.data.item', () =>
     registerWhileAllowed(ctx.uiConversation.developerAccess, () => ctx.slots.register({
-      name: 'settings.general.item', id: namespace, order: 90, locale, inject: face,
+      name: 'settings.general.group.data.item', id: namespace, order: 90, locale, inject: face,
     }, UploadRow)))))
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'session-log-upload-toast', locale, inject: face,

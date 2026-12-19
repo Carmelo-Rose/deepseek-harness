@@ -202,7 +202,9 @@ describe('user Content Factory', () => {
     expect(view.getAllByTestId('image')).toHaveLength(1)
     expect(b.imageCalls[0]).toMatchObject({ compact, align: 'end', loadImage: b.loadImage })
     expect(view.queryAllByRole('button')).toHaveLength(0)
-    expect(view.container.querySelector(`${USER_STACK} > [data-message-attachments]:only-child`)).not.toBeNull()
+    expect(view.container.querySelector(`${USER_STACK} > [data-slot="conversation.chat.user.attachments"]`)).not.toBeNull()
+    expect(view.container.querySelector('[data-message-attachments]')).not.toBeNull()
+    expect(view.container.querySelector('[data-message-bubble]')).toBeNull()
   })
 
   it('reuses one prepared value in unrelated parents while nested images inherit each Session', async () => {

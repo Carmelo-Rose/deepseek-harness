@@ -1,5 +1,5 @@
 /** Browse source photos from the product-code picker without changing its selection. */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconLoadingOutlineRegular, ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './ProductPipelinePanel.module.css'
@@ -68,12 +68,12 @@ function readVersions(value: object): Readonly<Record<string, string>> {
   if (!('versions' in value) || value.versions === undefined) return {}
   const versions: unknown = value.versions
   if (typeof versions !== 'object' || versions === null || Array.isArray(versions)) {
-    throw new Error('product-pipeline: invalid original preview response')
+    throw /* plain-error: readVersions throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid original preview response')
   }
   const record: Record<string, string> = {}
   for (const [name, version] of Object.entries(versions)) {
     if (typeof version !== 'string' || version === '') {
-      throw new Error('product-pipeline: invalid original preview response')
+      throw /* plain-error: readVersions throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid original preview response')
     }
     record[name] = version
   }
@@ -85,14 +85,14 @@ async function readOriginals(route: string, relativePath: string, signal: AbortS
     signal,
     ...(reload ? { cache: 'reload' as const } : {}),
   })
-  if (!response.ok) throw new Error(`product-pipeline: original preview HTTP ${response.status}`)
+  if (!response.ok) throw /* plain-error: readOriginals throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: original preview HTTP ${response.status}`)
   const value: unknown = await response.json()
   if (typeof value !== 'object' || value === null || !('files' in value)) {
-    throw new Error('product-pipeline: invalid original preview response')
+    throw /* plain-error: readOriginals throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid original preview response')
   }
   const files: unknown = value.files
   if (!Array.isArray(files) || !files.every((file): file is string => typeof file === 'string' && file !== '')) {
-    throw new Error('product-pipeline: invalid original preview response')
+    throw /* plain-error: readOriginals throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid original preview response')
   }
   return { files, versions: readVersions(value) }
 }
@@ -239,14 +239,19 @@ export function ProductOriginalThumbnail({ route, relativePath, code, watch, dis
       hoverImage.current = image
     }, 150)
   }
-  return <span ref={frame} className={css.originalTile}>
-    {files?.length === 0 ? (
-      <span className={css.originalCaption}>{t('original.empty')}</span>
-    ) : (
+  let ariaLabelKey: 'original.retry.aria' | 'original.open' | 'original.loading'
+  if (failed) ariaLabelKey = 'original.retry.aria'
+  else if (ready) ariaLabelKey = 'original.open'
+  else ariaLabelKey = 'original.loading'
+  let tileContent: ReactNode
+  if (files?.length === 0) {
+    tileContent = <span className={css.originalCaption}>{t('original.empty')}</span>
+  } else {
+    tileContent = (
       <button
         type="button"
         className={css.originalButton}
-        aria-label={t(failed ? 'original.retry.aria' : ready ? 'original.open' : 'original.loading', { code })}
+        aria-label={t(ariaLabelKey, { code })}
         aria-description={ready && files !== null && files.length > 1 ? t('original.count', { count: files.length }) : undefined}
         aria-disabled={!actionable || undefined}
         data-preview={ready || undefined}
@@ -296,7 +301,10 @@ export function ProductOriginalThumbnail({ route, relativePath, code, watch, dis
           <span className={css.originalCount} aria-hidden="true">{files.length}</span>
         )}
       </button>
-    )}
+    )
+  }
+  return <span ref={frame} className={css.originalTile}>
+    {tileContent}
   </span>
 }
 
@@ -357,11 +365,12 @@ export function ProductOriginalLightbox({ gallery, t, onClose }: {
   const multiple = files.length > 1
   const dialog = t('original.dialog', { code })
   const select = (next: number): void => { if (next !== index) { setLoadedSrc(null); setIndex(next) } }
+  const handleImageLoad = useCallback(() => { setLoadedSrc(currentSrc) }, [currentSrc])
   return (
     <ImageLightbox
       src={currentSrc}
       previewSrc={photoHref(route, relativePath, currentFile, 'thumb', versions[currentFile])}
-      onImageLoad={() => { setLoadedSrc(currentSrc) }}
+      onImageLoad={handleImageLoad}
       alt={dialog}
       labels={{
         dialog,

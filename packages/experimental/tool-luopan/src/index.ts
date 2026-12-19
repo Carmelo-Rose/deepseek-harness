@@ -135,13 +135,13 @@ export type ResolvedConfig = Required<Omit<Config, 'attachImages'>> & {
 export function resolveConfig(config: Config): ResolvedConfig {
   const attachImages = config.attachImages ?? 'auto'
   if (attachImages !== 'auto' && attachImages !== 'always' && attachImages !== 'never') {
-    throw new Error(`tool-luopan: attachImages must be 'auto', 'always', or 'never', got ${JSON.stringify(attachImages)}`)
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool-luopan: attachImages must be 'auto', 'always', or 'never', got ${JSON.stringify(attachImages)}`)
   }
   const allowedScopePrefixes = config.allowedScopePrefixes ?? ['video']
-  if (allowedScopePrefixes.some(prefix => prefix.trim() === '')) throw new Error('tool-luopan: allowedScopePrefixes cannot contain empty prefixes')
+  if (allowedScopePrefixes.some(prefix => prefix.trim() === '')) throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('tool-luopan: allowedScopePrefixes cannot contain empty prefixes')
   const defaultScopePrefix = config.defaultScopePrefix ?? 'video'
   if (allowedScopePrefixes.length > 0 && !allowedScopePrefixes.some(prefix => defaultScopePrefix.startsWith(prefix))) {
-    throw new Error('tool-luopan: defaultScopePrefix must be within allowedScopePrefixes')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('tool-luopan: defaultScopePrefix must be within allowedScopePrefixes')
   }
   return {
     allowedScopePrefixes,
@@ -363,7 +363,7 @@ const TREND_SCHEMA = {
  */
 function checkLimit(tool: string, limit: number, max: number): number {
   if (!Number.isInteger(limit) || limit < 1 || limit > max) {
-    throw new Error(`${tool}: limit must be an integer between 1 and ${max}, got ${JSON.stringify(limit)}`)
+    throw /* plain-error: checkLimit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${tool}: limit must be an integer between 1 and ${max}, got ${JSON.stringify(limit)}`)
   }
   return limit
 }
@@ -381,20 +381,20 @@ export function resolveBoardRange(args: { tail?: number; rankFrom?: number; rank
   const { tail, rankFrom, rankTo } = args
   if (tail !== undefined) {
     if (rankFrom !== undefined || rankTo !== undefined) {
-      throw new Error('luopan_board: tail 与 rankFrom/rankTo 只能提供一种')
+      throw /* plain-error: resolveBoardRange throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan_board: tail 与 rankFrom/rankTo 只能提供一种')
     }
     if (!Number.isInteger(tail) || tail < 1 || tail > MAX_ROWS) {
-      throw new Error(`luopan_board: tail must be an integer between 1 and ${MAX_ROWS}, got ${JSON.stringify(tail)}`)
+      throw /* plain-error: resolveBoardRange throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`luopan_board: tail must be an integer between 1 and ${MAX_ROWS}, got ${JSON.stringify(tail)}`)
     }
     return { kind: 'tail', tail }
   }
   for (const [name, value] of [['rankFrom', rankFrom], ['rankTo', rankTo]] as const) {
     if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
-      throw new Error(`luopan_board: ${name} must be a positive integer, got ${JSON.stringify(value)}`)
+      throw /* plain-error: resolveBoardRange throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`luopan_board: ${name} must be a positive integer, got ${JSON.stringify(value)}`)
     }
   }
   if (rankFrom !== undefined && rankTo !== undefined && rankFrom > rankTo) {
-    throw new Error(`luopan_board: rankFrom ${rankFrom} 大于 rankTo ${rankTo}`)
+    throw /* plain-error: resolveBoardRange throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`luopan_board: rankFrom ${rankFrom} 大于 rankTo ${rankTo}`)
   }
   return {
     kind: 'range',
@@ -477,15 +477,15 @@ export function apply(ctx: Context, config: Config): void {
     let report: AuthorizedLuopanReport | undefined
     if (args.reportId !== undefined) {
       const access = ctx.get('luopanReportAccess')
-      if (access === undefined || exec.agent === undefined) throw new Error('luopan: report not found')
+      if (access === undefined || exec.agent === undefined) throw /* plain-error: authorize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan: report not found')
       report = await access.resolve(exec.agent.session.id, args.reportId)
-      if (report.runIds.length === 0) throw new Error('luopan: report has no collection rounds')
-      if (args.runId !== undefined && !report.runIds.includes(args.runId)) throw new Error('luopan: round is outside this report')
+      if (report.runIds.length === 0) throw /* plain-error: authorize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan: report has no collection rounds')
+      if (args.runId !== undefined && !report.runIds.includes(args.runId)) throw /* plain-error: authorize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan: round is outside this report')
     }
     const scopePrefix = args.scopePrefix ?? report?.scopePrefixes[0] ?? resolved.defaultScopePrefix
     if (!resolved.allowedScopePrefixes.some(prefix => scopePrefix.startsWith(prefix))
       || (report !== undefined && !report.scopePrefixes.some(prefix => scopePrefix.startsWith(prefix)))) {
-      throw new Error('luopan: scope is not authorized')
+      throw /* plain-error: authorize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan: scope is not authorized')
     }
     return { scopePrefix, ...report === undefined ? {} : { report } }
   }
@@ -609,7 +609,7 @@ export function apply(ctx: Context, config: Config): void {
       const db = database()
       const runId = args.runId ?? (report === undefined ? latestRunId(db, scopePrefix) : report.runIds.at(-1))
       if (runId === undefined) {
-        throw new Error(`luopan_events: scope 前缀 ${scopePrefix} 下没有任何采集轮次；先用 luopan_runs 确认有哪些榜单和轮次`)
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`luopan_events: scope 前缀 ${scopePrefix} 下没有任何采集轮次；先用 luopan_runs 确认有哪些榜单和轮次`)
       }
       const filter = {
         runId,
@@ -617,11 +617,14 @@ export function apply(ctx: Context, config: Config): void {
         ...args.category === undefined ? {} : { category: args.category },
         ...args.eventType === undefined ? {} : { eventType: args.eventType },
       }
-      const frozen = report === undefined ? undefined : {
-        batchId: report.batchId, scopePrefix, sort: 'delta' as const, offset: 0, limit,
+      const reportArgs = {
         ...args.runId === undefined ? {} : { runId: args.runId },
         ...args.category === undefined ? {} : { category: args.category },
         ...args.eventType === undefined ? {} : { eventType: args.eventType },
+      }
+      const frozen = report === undefined ? undefined : {
+        batchId: report.batchId, scopePrefix, sort: 'delta' as const, offset: 0, limit,
+        ...reportArgs,
       }
       const events = frozen === undefined ? listEvents(db, { ...filter, limit }) : listReportBatchEvents(db, frozen)
       const total = frozen === undefined ? countEvents(db, filter) : countReportBatchEvents(db, frozen)
@@ -691,7 +694,7 @@ export function apply(ctx: Context, config: Config): void {
       const db = database()
       const runId = args.runId ?? (report === undefined ? latestSnapshotRunId(db, scopePrefix) : report.runIds.at(-1))
       if (runId === undefined) {
-        throw new Error(`luopan_board: scope 前缀 ${scopePrefix} 下没有任何榜单快照；先用 luopan_runs 确认有哪些榜单和轮次`)
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`luopan_board: scope 前缀 ${scopePrefix} 下没有任何榜单快照；先用 luopan_runs 确认有哪些榜单和轮次`)
       }
       const query = {
         runId,
@@ -740,12 +743,12 @@ export function apply(ctx: Context, config: Config): void {
       const { productId, title } = args
       let selector: ProductSelector
       if (productId !== undefined) {
-        if (title !== undefined) throw new Error('luopan_product: productId 与 title 只能提供一个')
+        if (title !== undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan_product: productId 与 title 只能提供一个')
         selector = { kind: 'id', productId }
       } else if (title !== undefined) {
         selector = { kind: 'title', title }
       } else {
-        throw new Error('luopan_product: 必须提供 productId 或 title 其中一个')
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan_product: 必须提供 productId 或 title 其中一个')
       }
       const limit = checkLimit('luopan_product', args.limit ?? resolved.productLimit, MAX_PRODUCTS)
       const throughRunId = report === undefined ? undefined : [...report.runIds].sort().at(-1)

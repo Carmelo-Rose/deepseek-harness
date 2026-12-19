@@ -40,7 +40,7 @@ async function owner(ctx: Context) {
   }
   const detach = ctx.agents.enter(agent)
   await ctx.agents.announce(agent, 'startup')
-  return { agent, dispose: async () => { await detach(); await fiber.dispose() } }
+  return { agent, dispose: async () => { detach(); await fiber.dispose() } }
 }
 
 describe('external job providers', () => {

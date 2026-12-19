@@ -61,6 +61,11 @@ export function ProductResultCard({ node, readColors, redo, prefillRetry, readPr
   const [cursor, setCursor] = useState<number | null>(null)
   const [dialog, setDialog] = useState<Element | null>(null)
   const closePreview = useCallback(() => { setDialog(null); setCursor(null) }, [])
+  const openPreview = useCallback((): void => {
+    recordUiAction('product-pipeline', 'preview', uiActionTarget(result.jobId))
+    setCursor(0)
+  }, [recordUiAction, result.jobId])
+  const retryPreview = useCallback((): void => { setAttempt(value => value + 1) }, [])
   const hasOutput = result.publishedFiles.length > 0
   useEffect(() => {
     const abort = new AbortController()
@@ -84,7 +89,7 @@ export function ProductResultCard({ node, readColors, redo, prefillRetry, readPr
   const selected = result.branches.filter(branch => branch.status !== 'not-selected')
   const legacyFailures = result.main === undefined
     ? result.branches.find(branch => branch.branch === 'main')?.failedSources ?? [] : []
-  const retry = (): void => {
+  const retry = useCallback((): void => {
     recordUiAction('product-pipeline', 'retry', uiActionTarget(result.jobId))
     const text = productSetUserMessage(result.relativePath, [
       t('prompt.range', { label: t('range.main'), range: 'main' }),
@@ -92,7 +97,7 @@ export function ProductResultCard({ node, readColors, redo, prefillRetry, readPr
       t('result.retry.sources', { sources: JSON.stringify(retryStems) }),
     ].join('\n'))
     setFeedback(prefillRetry(text))
-  }
+  }, [prefillRetry, recordUiAction, result.hasColors, result.jobId, result.relativePath, retryStems, t])
   // Only a failed directory read marks the card unavailable. An image error stays in the lightbox.
   // React portal focus bubbles to this card. Keep the extra controls inside the lightbox focus cycle.
   return <section onFocusCapture={(event) => {
@@ -104,15 +109,14 @@ export function ProductResultCard({ node, readColors, redo, prefillRetry, readPr
         <Button variant="ghost" size="sm" disabled={preview === undefined} onClick={onCopy}>
           {copied ? t('result.copied') : t('result.copy')}
         </Button>
-        <Button variant="outline" size="sm" disabled={unavailable || files.length === 0} onClick={() => {
-          recordUiAction('product-pipeline', 'preview', uiActionTarget(result.jobId))
-          setCursor(0)
-        }}>{preview === undefined && !unavailable ? t('result.preview.loading') : t('result.preview')}</Button>
+        <Button variant="outline" size="sm" disabled={unavailable || files.length === 0} onClick={openPreview}>
+          {preview === undefined && !unavailable ? t('result.preview.loading') : t('result.preview')}
+        </Button>
       </div>}
     </div>
     {hasOutput && unavailable && <div className={css.notice} role="status">
       <span>{t('result.preview.failed')}</span>
-      <Button variant="ghost" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('picker.retry')}</Button>
+      <Button variant="ghost" size="sm" onClick={retryPreview}>{t('picker.retry')}</Button>
     </div>}
     {preview !== undefined && files.length === 0 && <p className={css.hint} role="status">{t('result.preview.empty')}</p>}
     {result.overall !== 'succeeded' && <details className={css.details}>
@@ -176,16 +180,25 @@ function Redo({ file, result, read, redo, t }: PropsLocale<'productPipeline'> & 
   const [color, setColor] = useState('')
   const page = /_(\d{2})\.(?:jpg|png)$/u.exec(file)?.[1]
   const sku = /^SKU\/SKU([1-9]\d*)\.png$/u.exec(file)?.[1]
-  const target = file.startsWith('主图/') ? 'main:' + file.slice(3, -4)
-    : sku ? 'sku:' + sku : page ? 'images:' + page : undefined
-  if (!target) return null
-  const load = () => {
+  let target: string | undefined
+  if (file.startsWith('主图/')) target = 'main:' + file.slice(3, -4)
+  else if (sku) target = 'sku:' + sku
+  else if (page) target = 'images:' + page
+  else target = undefined
+  const load = useCallback((): void => {
     setView('loading')
     void read({ relativePath: result.relativePath }).then((value) => {
       setOptions(value)
       setView('choose')
     }, () => { setView('error') })
-  }
+  }, [read, result.relativePath])
+  const submitRedo = useCallback((): void => {
+    if (options === undefined || target === undefined) return
+    setView('sending')
+    void redo(result.relativePath, result.jobId, file, { version: options.version, overrides: [{ target, color }] })
+      .then(() => { setView('sent') }, () => { setView('failed') })
+  }, [color, file, options, redo, result.jobId, result.relativePath, target])
+  if (!target) return null
   return <div className={css.redo}>
     <button type="button" aria-label={t('color.more')} aria-expanded={view !== 'closed'}
       disabled={view === 'sending' || view === 'loading'}
@@ -198,11 +211,7 @@ function Redo({ file, result, read, redo, t }: PropsLocale<'productPipeline'> & 
         <strong>{t('color.redo')}</strong>
         <Swatches options={target.startsWith('sku:') || target.startsWith('images:') ? options.colors.filter(item => options.frames.some(frame => frame.stem === item.name)) : options.colors}
           value={color} choose={setColor} label={t('color.redo')} />
-        <Button variant="primary" size="sm" disabled={!color} onClick={() => {
-          setView('sending')
-          void redo(result.relativePath, result.jobId, file, { version: options.version, overrides: [{ target, color }] })
-            .then(() => { setView('sent') }, () => { setView('failed') })
-        }}>{t('color.submit')}</Button>
+        <Button variant="primary" size="sm" disabled={!color} onClick={submitRedo}>{t('color.submit')}</Button>
       </>}
       {view === 'sending' && <span role="status">{t('color.submit')}…</span>}
       {view === 'sent' && <span role="status">{t('color.sent')}</span>}

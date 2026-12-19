@@ -317,7 +317,7 @@ export function apply(ctx: Context): void {
   /** This Session's newest successful generations, for the subject panel. */
   const sessionHistory = async (sessionId: SessionId): Promise<readonly Image2HistoryPick[]> => {
     const result = await ctx.remote.image2.list({})
-    if (!result.ok) throw new Error('image2.list failed')
+    if (!result.ok) throw /* plain-error: sessionHistory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2.list failed')
     const picks: Image2HistoryPick[] = []
     for (const row of result.value.value.items) {
       if (row.sessionId !== sessionId) continue
@@ -397,7 +397,7 @@ export function apply(ctx: Context): void {
     const read = ++templateRead
     const result = await ctx.remote.image2.listTemplates({})
     if (read !== templateRead) return
-    if (!result.ok) throw new Error(result.error.code)
+    if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
     savedTemplates.actions.load({
       items: result.value.value.items,
       order: result.value.value.order.ids,
@@ -421,13 +421,13 @@ export function apply(ctx: Context): void {
       ...input.aspectRatio === undefined ? {} : { aspectRatio: input.aspectRatio },
       ...input.thumbnail === undefined ? {} : { thumbnail: input.thumbnail },
     })
-    if (!result.ok) throw new Error(result.error.code)
+    if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
     const saved = result.value.value
     const listed = await ctx.remote.image2.listTemplates({})
-    if (!listed.ok) throw new Error(listed.error.code)
+    if (!listed.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(listed.error.code)
     const order = placeImage2TemplateFirst(listed.value.value.order.ids, saved.id)
     const ordered = await ctx.remote.image2.setTemplateOrder({ ids: order })
-    if (!ordered.ok) throw new Error(ordered.error.code)
+    if (!ordered.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(ordered.error.code)
     await refreshTemplates()
     templateSaveNotice.report({ id: saved.id, title: saved.title })
   }
@@ -436,15 +436,15 @@ export function apply(ctx: Context): void {
   const templateVerbs = {
     renameTemplate: async (id: Image2SavedTemplateId, title: string): Promise<void> => {
       const result = await ctx.remote.image2.renameTemplate({ id, title })
-      if (!result.ok) throw new Error(result.error.code)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
     },
     deleteTemplate: async (id: Image2SavedTemplateId): Promise<void> => {
       const result = await ctx.remote.image2.deleteTemplate({ id })
-      if (!result.ok) throw new Error(result.error.code)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
     },
     setTemplateOrder: async (ids: readonly string[]): Promise<void> => {
       const result = await ctx.remote.image2.setTemplateOrder({ ids })
-      if (!result.ok) throw new Error(result.error.code)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
     },
   }
 
@@ -486,24 +486,29 @@ export function apply(ctx: Context): void {
     const hasBases = request.edge !== undefined || (request.baseImages?.length ?? 0) > 0
     const logoTemplate = request.inspiration?.origin === 'builtin'
       && request.inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID
-    const plan = logoTemplate ? {
-      ok: true as const,
-      generationPrompt: request.prompt,
-      slots: request.imageIds.map(draftId => ({ kind: 'draft' as const, draftId })),
-      subjectSlots: 0,
-    } : planImage2Submission({
-      draftText: request.draftText,
-      references: request.references,
-      imageIds: request.imageIds,
-      // Resolve across every live Session library, exactly as the chip codec
-      // does: a plan must never refuse a subject the codec accepted. The send's
-      // `serialize` already marked these subjects, so the chip's rail-clear
-      // teardown skipped them and they are still here.
-      subjectOf: ref => resolveSubject(ref)?.subject,
-      mention: (index, name) => t('subject.mention', { index, name }),
-      note: count => t('subject.note', { count }),
-      ...(hasBases ? { leadingSlotCount: 1 } : {}),
-    })
+    let plan
+    if (logoTemplate) {
+      plan = {
+        ok: true as const,
+        generationPrompt: request.prompt,
+        slots: request.imageIds.map(draftId => ({ kind: 'draft' as const, draftId })),
+        subjectSlots: 0,
+      }
+    } else {
+      plan = planImage2Submission({
+        draftText: request.draftText,
+        references: request.references,
+        imageIds: request.imageIds,
+        // Resolve across every live Session library, exactly as the chip codec
+        // does: a plan must never refuse a subject the codec accepted. The send's
+        // `serialize` already marked these subjects, so the chip's rail-clear
+        // teardown skipped them and they are still here.
+        subjectOf: ref => resolveSubject(ref)?.subject,
+        mention: (index, name) => t('subject.mention', { index, name }),
+        note: count => t('subject.note', { count }),
+        ...(hasBases ? { leadingSlotCount: 1 } : {}),
+      })
+    }
     if (!plan.ok) {
       return {
         ok: false,
@@ -577,10 +582,11 @@ export function apply(ctx: Context): void {
    * @param code - the Host's stable failure code.
    * @returns the localized sentence the job card shows.
    */
-  const jobFailureText = (code: 'session-not-found' | 'job-not-found' | 'slot-not-found'): string =>
-    t(code === 'job-not-found' ? 'job.error.jobNotFound'
-      : code === 'slot-not-found' ? 'job.error.slotNotFound'
-        : 'job.error.sessionNotFound')
+  const jobFailureText = (code: 'session-not-found' | 'job-not-found' | 'slot-not-found'): string => {
+    if (code === 'job-not-found') return t('job.error.jobNotFound')
+    if (code === 'slot-not-found') return t('job.error.slotNotFound')
+    return t('job.error.sessionNotFound')
+  }
 
   /**
    * Reader-facing text for a carrier-level failure of an in-place job action.
@@ -631,7 +637,7 @@ export function apply(ctx: Context): void {
     let item: Image2HistoryItem | undefined
     try {
       const result = await ctx.remote.image2.list({})
-      if (!result.ok) throw new Error('image2.list failed')
+      if (!result.ok) throw /* plain-error: reedit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2.list failed')
       item = result.value.value.items.find(row => row.jobId === jobId)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
@@ -684,11 +690,11 @@ export function apply(ctx: Context): void {
         return { id: subject.id, name: subject.name, thumbnailUrl: subject.thumbnailUrl }
       },
       notify: (notice) => {
-        report(sessionId, notice.kind === 'missing'
-          ? t('reedit.missing')
-          : notice.kind === 'subjects'
-            ? t('reedit.subjects', { count: notice.count })
-            : t('reedit.skipped', { count: notice.count }))
+        let message: string
+        if (notice.kind === 'missing') message = t('reedit.missing')
+        else if (notice.kind === 'subjects') message = t('reedit.subjects', { count: notice.count })
+        else message = t('reedit.skipped', { count: notice.count })
+        report(sessionId, message)
       },
     }, options)
   }
@@ -704,14 +710,14 @@ export function apply(ctx: Context): void {
   const splitVerbs = (sessionId: SessionId) => ({
     detectPanels: async (image: ImageAttachmentRef): Promise<readonly Image2PanelBox[]> => {
       const result = await ctx.remote.image2.detectPanels({ sessionId, image })
-      if (!result.ok) throw new Error(result.error.code)
-      if (!result.value.ok) throw new Error(result.value.error.code)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
+      if (!result.value.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.value.error.code)
       return result.value.value.boxes
     },
     splitPanels: async (image: ImageAttachmentRef, boxes: readonly Image2PanelBox[]): Promise<void> => {
       const result = await ctx.remote.image2.splitPanels({ sessionId, image, boxes })
-      if (!result.ok) throw new Error(result.error.code)
-      if (!result.value.ok) throw new Error(result.value.error.code)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
+      if (!result.value.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.value.error.code)
     },
   })
 
@@ -736,11 +742,11 @@ export function apply(ctx: Context): void {
       ...retry === undefined ? {} : { retry },
       ...instruction === undefined ? {} : { instruction },
     })
-    if (!result.ok) throw new Error(transportFailureText(result.error))
+    if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(transportFailureText(result.error))
     if (!result.value.ok) {
       const error = result.value.error
       if (error.code === 'layer-split-failed' && error.recorded === true) return
-      throw new Error(error.code === 'layer-split-failed' ? error.message : jobFailureText(error.code))
+      throw /* plain-error: commitLayers throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(error.code === 'layer-split-failed' ? error.message : jobFailureText(error.code))
     }
     if (!retry) {
       revealDeadline = Date.now() + 10_000
@@ -779,7 +785,7 @@ export function apply(ctx: Context): void {
     const startedAt = ++modelStatusReads
     void ctx.remote.image2.modelStatus().then((result) => {
       if (startedAt !== modelStatusReads) return
-      if (!result.ok) throw new Error(result.error.code)
+      if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
       modelStatusStore.set(result.value)
     }).catch(() => {
       if (startedAt !== modelStatusReads) return
@@ -868,16 +874,16 @@ export function apply(ctx: Context): void {
       ...templateVerbs,
       listHistory: async () => {
         const result = await ctx.remote.image2.list({})
-        if (!result.ok) throw new Error('image2.list failed')
+        if (!result.ok) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2.list failed')
         return result.value.value.items
       },
       setFavorite: async (jobId: Parameters<typeof ctx.remote.image2.setFavorite>[0]['jobId'], favorite: boolean) => {
         const result = await ctx.remote.image2.setFavorite({ jobId, favorite })
-        if (!result.ok) throw new Error(result.error.code)
+        if (!result.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.code)
       },
       deleteJob: async (jobId: Parameters<typeof ctx.remote.image2.delete>[0]['jobId']) => {
         const result = await ctx.remote.image2.delete({ jobId })
-        if (!result.ok) throw new Error('image2.delete failed')
+        if (!result.ok) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2.delete failed')
       },
       attachImages: (refs: readonly ImageAttachmentRef[]) => attachImages(sessionId, refs),
       listReferences: () => attachmentsOf(sessionId),
@@ -916,8 +922,12 @@ export function apply(ctx: Context): void {
         model?: Parameters<typeof ctx.remote.image2.retrySlot>[0]['model'],
       ) =>
         ctx.remote.image2.retrySlot({ sessionId, jobId, index, ...model === undefined ? {} : { model } }).then((result) => {
-          if (!result.ok) throw new Error(transportFailureText(result.error))
-          if (!result.value.ok) throw new Error(jobFailureText(result.value.error.code))
+          if (!result.ok) {
+            throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(transportFailureText(result.error))
+          }
+          if (!result.value.ok) {
+            throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(jobFailureText(result.value.error.code))
+          }
         }),
       useAsReference: (images: readonly ImageAttachmentRef[]) =>
         useImagesAsReferences(ctx, sessionId, images),

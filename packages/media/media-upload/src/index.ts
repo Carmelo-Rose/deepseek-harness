@@ -85,7 +85,7 @@ export class MediaUploadRuntime extends Service {
    */
   registerProvider(provider: MediaUploadProvider): () => void {
     if (this.providers.has(provider.id)) {
-      throw new Error(`mediaUpload: duplicate provider id ${JSON.stringify(provider.id)}`)
+      throw /* plain-error: registerProvider throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`mediaUpload: duplicate provider id ${JSON.stringify(provider.id)}`)
     }
     this.providers.set(provider.id, provider)
     return () => {

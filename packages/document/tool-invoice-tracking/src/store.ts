@@ -33,11 +33,13 @@ export function scopeOf(env: NodeJS.ProcessEnv): FinanceScope | undefined {
 export function original(data: Uint8Array): Original {
   if (data.length < 4 || data.length > 32 * 1024 * 1024) throw new FinanceError('原件不完整或超过 32 MB。')
   const head = Buffer.from(data.subarray(0, 12))
-  const ext = head.toString('ascii', 0, 5) === '%PDF-' ? 'pdf'
-    : head.readUInt16BE(0) === 0xffd8 ? 'jpg'
-      : head.toString('hex', 0, 8) === '89504e470d0a1a0a' ? 'png'
-        : head.toString('ascii', 8, 12) === 'WEBP' ? 'webp'
-          : head.toString('ascii', 0, 3) === 'GIF' ? 'gif' : ''
+  let ext: string
+  if (head.toString('ascii', 0, 5) === '%PDF-') ext = 'pdf'
+  else if (head.readUInt16BE(0) === 0xffd8) ext = 'jpg'
+  else if (head.toString('hex', 0, 8) === '89504e470d0a1a0a') ext = 'png'
+  else if (head.toString('ascii', 8, 12) === 'WEBP') ext = 'webp'
+  else if (head.toString('ascii', 0, 3) === 'GIF') ext = 'gif'
+  else ext = ''
   if (!ext) throw new FinanceError('仅支持 PDF、PNG、JPEG、GIF 或 WebP 原件。')
   return { id: createHash('sha256').update(data).digest('hex'), data, ext }
 }

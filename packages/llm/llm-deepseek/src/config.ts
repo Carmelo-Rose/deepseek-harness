@@ -145,7 +145,7 @@ function environmentReasoningEffort(config: Options, environment: LaunchEnvironm
   const value = environment?.get(REASONING_EFFORT_ENV)?.value
   if (value === undefined || value === '') return undefined
   if (!REASONING_EFFORTS.includes(value)) {
-    throw new Error(`llm-deepseek: $${REASONING_EFFORT_ENV} must be off, low, high, or max; got ${JSON.stringify(value)}`)
+    throw /* plain-error: environmentReasoningEffort throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`llm-deepseek: $${REASONING_EFFORT_ENV} must be off, low, high, or max; got ${JSON.stringify(value)}`)
   }
   return value as Options['reasoningEffort']
 }

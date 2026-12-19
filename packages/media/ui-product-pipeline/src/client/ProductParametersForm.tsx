@@ -2,7 +2,7 @@
  * Pending product facts and brand-scoped history, retained while the configuration dialog is open.
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductParametersForm
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button, Checkbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ProductParameters, ProductParameterHistory, ProductParameterHistoryRequest } from '@deepseek-ai/dsh-product-pipeline/types'
@@ -38,6 +38,30 @@ interface PendingProduct {
   history: readonly ProductParameterHistory[]
   ready: boolean
   failed: boolean
+}
+
+/** One brand-scoped copy candidate row with a handler bound to its history row. */
+function CopyRowButton({ row, brandFolder, locked, onPick }: {
+  row: ProductParameterHistory
+  brandFolder: string | undefined
+  locked: boolean
+  onPick: (row: ProductParameterHistory) => void
+}) {
+  const pick = useCallback(() => { onPick(row) }, [onPick, row])
+  return <Button size="sm" variant="outline" disabled={locked} onClick={pick}>
+    {brandFolder === undefined ? row.relativePath : row.relativePath.slice(brandFolder.length + 1)}
+  </Button>
+}
+
+/** One confirmed revision restore button with a handler bound to its version. */
+function RestoreVersionButton({ version, locked, label, onRestore }: {
+  version: ProductParameterHistory['versions'][number]
+  locked: boolean
+  label: string
+  onRestore: (version: ProductParameterHistory['versions'][number]) => void
+}) {
+  const restore = useCallback(() => { onRestore(version) }, [onRestore, version])
+  return <Button size="sm" variant="outline" disabled={locked} onClick={restore}>{label}</Button>
 }
 
 /**
@@ -117,36 +141,64 @@ export function ProductParametersForm({
     return () => { cancelled = true }
   }, [mode, brandFolder, relativePath, readHistory, copyRetry])
 
-  if (relativePath === null) return null
-
-  const update = (next: ProductParameters, enabled = current?.enabled ?? true): void => {
-    if (current === null) return
+  const update = useCallback((next: ProductParameters, enabled = current?.enabled ?? true): void => {
+    if (current === null || relativePath === null) return
     const pending = { ...current, parameters: next, enabled }
     cached.current.set(relativePath, pending)
     setEntry(pending)
-  }
+  }, [current, relativePath])
+  const back = useCallback((): void => {
+    if (mode === null) onBack()
+    else setMode(null)
+  }, [mode, onBack])
+  const toggleEnabled = useCallback((checked: boolean): void => { update(parameters, checked) }, [parameters, update])
+  const openCopy = useCallback((): void => { setMode('copy') }, [])
+  const openHistory = useCallback((): void => { setMode('history') }, [])
+  const retryLoad = useCallback((): void => { setRetry(value => value + 1) }, [])
+  const retryCopy = useCallback((): void => { setCopyRetry(value => value + 1) }, [])
+  const pickCopy = useCallback((row: ProductParameterHistory): void => {
+    const source = row.versions[0]?.parameters
+    if (source === undefined) return
+    update({ ...source, code: parameters.code }, true)
+    setMode(null)
+  }, [parameters.code, update])
+  const restoreVersion = useCallback((version: ProductParameterHistory['versions'][number]): void => {
+    update(version.parameters, true)
+    setMode(null)
+  }, [update])
+
+  if (relativePath === null) return null
+
   const scope = brandFolder === undefined ? t('parameters.scope.root') : brandFolder
   const copies = copyBrand === brandFolder
     ? copyRows.filter(row => row.relativePath.toLowerCase().includes(query.trim().toLowerCase())) : []
+  let parameterTitle: string
+  if (mode === null) parameterTitle = t('parameters.title')
+  else if (mode === 'copy') parameterTitle = t('parameters.copy')
+  else parameterTitle = t('parameters.history')
+  let parametersHintKey: 'parameters.required.hint' | 'parameters.disabled.hint' | 'parameters.hint'
+  if (alwaysPresent) parametersHintKey = 'parameters.required.hint'
+  else if (current?.enabled === false) parametersHintKey = 'parameters.disabled.hint'
+  else parametersHintKey = 'parameters.hint'
   return <section className={css.parameterEditor} aria-label={t('parameters.title')} hidden={!visible}>
     <div className={css.sectionHead}>
-      <span className={css.parameterTitle}>{mode === null ? t('parameters.title') : t(mode === 'copy' ? 'parameters.copy' : 'parameters.history')}</span>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => { if (mode === null) onBack(); else setMode(null) }}>
+      <span className={css.parameterTitle}>{parameterTitle}</span>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={back}>
         {t(mode === null ? 'parameters.back.settings' : 'parameters.back.edit')}
       </Button>
     </div>
-    {mode === null ? <>
+    {mode === null && <>
       <div className={css.sectionHead}>
         <Checkbox checked={effectiveEnabled} disabled={alwaysPresent || locked} label={t('parameters.enabled')}
-          onChange={(checked) => { update(parameters, checked) }} />
+          onChange={toggleEnabled} />
         <div className={css.parameterActions}>
-          <Button size="sm" variant="ghost" disabled={locked} onClick={() => { setMode('copy') }}>{t('parameters.copy')}</Button>
-          <Button size="sm" variant="ghost" disabled={locked} onClick={() => { setMode('history') }}>{t('parameters.history')}</Button>
+          <Button size="sm" variant="ghost" disabled={locked} onClick={openCopy}>{t('parameters.copy')}</Button>
+          <Button size="sm" variant="ghost" disabled={locked} onClick={openHistory}>{t('parameters.history')}</Button>
         </div>
       </div>
       {current?.failed && <div role="alert" className={css.failure}>
         <span>{t('parameters.load.failed')}</span>
-        <Button size="sm" variant="outline" onClick={() => { setRetry(value => value + 1) }}>{t('parameters.retry')}</Button>
+        <Button size="sm" variant="outline" onClick={retryLoad}>{t('parameters.retry')}</Button>
       </div>}
       {current?.ready !== true && !current?.failed && <span className={css.parameterSpinner} role="status" aria-label={t('parameters.loading')}><StateDot state="ongoing" /></span>}
       <div className={css.parameterFields} hidden={!effectiveEnabled}>
@@ -161,10 +213,10 @@ export function ProductParametersForm({
               onChange={(event) => { update({ ...parameters, [field]: event.target.value }) }} />}
         </div>)}
       </div>
-      <p className={css.note}>{t(alwaysPresent ? 'parameters.required.hint'
-        : current?.enabled === false ? 'parameters.disabled.hint' : 'parameters.hint')}</p>
+      <p className={css.note}>{t(parametersHintKey)}</p>
       {overflowField !== null && <p role="alert" className={css.note}>{t('parameters.overflow', { field: t(`parameters.field.${overflowField}`) })}</p>}
-    </> : <>
+    </>}
+    {mode !== null && <>
       <p className={css.note}>{t('parameters.scope', { folder: scope })}</p>
       {mode === 'copy' ? <div className={css.parameterHistory} aria-label={t('parameters.copy')}>
         <input type="search" className={css.parameterInput} value={query} aria-label={t('parameters.search')}
@@ -172,21 +224,18 @@ export function ProductParametersForm({
         {copyLoading && <span className={css.parameterSpinner} role="status" aria-label={t('parameters.loading')}><StateDot state="ongoing" /></span>}
         {copyFailed && <div role="alert" className={css.failure}>
           <span>{t('parameters.load.failed')}</span>
-          <Button size="sm" variant="outline" onClick={() => { setCopyRetry(value => value + 1) }}>{t('parameters.retry')}</Button>
+          <Button size="sm" variant="outline" onClick={retryCopy}>{t('parameters.retry')}</Button>
         </div>}
         {!copyLoading && !copyFailed && copies.length === 0 && <p className={css.note}>{t('parameters.history.empty')}</p>}
-        {!copyLoading && !copyFailed && copies.map(row => <Button key={row.relativePath} size="sm" variant="outline" disabled={locked} onClick={() => {
-          const source = row.versions[0]?.parameters
-          if (source === undefined) return
-          update({ ...source, code: parameters.code }, true)
-          setMode(null)
-        }}>{brandFolder === undefined ? row.relativePath : row.relativePath.slice(brandFolder.length + 1)}</Button>)}
+        {!copyLoading && !copyFailed && copies.map(row => <CopyRowButton key={row.relativePath} row={row}
+          brandFolder={brandFolder} locked={locked} onPick={pickCopy} />)}
       </div> : <div className={css.parameterHistory} aria-label={t('parameters.history')}>
         {(history[0]?.versions.length ?? 0) === 0 && <p className={css.note}>{t('parameters.history.empty')}</p>}
         {history[0]?.versions.map(version => <div key={version.id} className={css.parameterRevision}>
           <div className={css.sectionHead}>
             <time dateTime={new Date(version.confirmedAt).toISOString()}>{new Date(version.confirmedAt).toLocaleString(t('template.language') === 'zh' ? 'zh-CN' : 'en-US')}</time>
-            <Button size="sm" variant="outline" disabled={locked} onClick={() => { update(version.parameters, true); setMode(null) }}>{t('parameters.restore')}</Button>
+            <RestoreVersionButton version={version} locked={locked} label={t('parameters.restore')}
+              onRestore={restoreVersion} />
           </div>
           <dl className={css.parameterValues}>{PRODUCT_PARAMETER_FIELDS.map(field => <div key={field}>
             <dt>{t(`parameters.field.${field}`)}</dt><dd>{version.parameters[field] || t('parameters.blank')}</dd>

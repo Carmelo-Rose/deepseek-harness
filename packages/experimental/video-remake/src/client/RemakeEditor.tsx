@@ -1,6 +1,6 @@
 /** Inline editor for a tenant-owned request before its revision is claimed. */
-import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { RefObject, SubmitEvent } from 'react'
 import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
@@ -68,10 +68,10 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
   useEffect(() => () => { request.current?.abort() }, [])
   useEffect(() => { modeField.current?.focus({ preventScroll: true }) }, [base.revision])
 
-  const changeDraft = (): void => {
+  const changeDraft = useCallback((): void => {
     editId.current = undefined
     setProblem(undefined)
-  }
+  }, [])
 
   const add = (role: RemakeRole, files: readonly File[]): void => {
     const retained = role === 'source' ? selected.filter(item => item.role !== role).length : selected.length
@@ -98,14 +98,14 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
     changeDraft()
   }
 
-  const rebase = (): void => {
+  const rebase = useCallback((): void => {
     setBase(view)
     setRemoved([])
     setRebased(true)
     changeDraft()
-  }
+  }, [changeDraft, view])
 
-  const save = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+  const save = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     if (request.current !== undefined || blocked || base.revision == null) return
     if (roles.some(role => !selected.some(item => item.role === role))) {
@@ -160,7 +160,12 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
     }
   }
 
-  const feedback = locked ? 'editLocked' : unavailableNow ? 'editUnavailable' : stale ? 'editConflict' : problem
+  let feedback: EditProblem | 'editLocked' | 'editConflict' | undefined
+  if (locked) feedback = 'editLocked'
+  else if (unavailableNow) feedback = 'editUnavailable'
+  else if (stale) feedback = 'editConflict'
+  else feedback = problem
+  const saveLabel = busy ? 'editSaving' : 'editSave'
   return <form className={css.editForm} aria-label={t('editOrder')} aria-busy={busy}
     onSubmit={(event) => { void save(event) }}>
     <fieldset className={css.editFields} disabled={busy}>
@@ -199,7 +204,7 @@ export function RemakeEditor({ view, started, readOnly, recordRevision, onView, 
       {stale ? <Button variant="outline" size="sm" onClick={rebase}
         disabled={busy || (view.revision ?? 0) < recordRevision}>{t('editLoadLatest')}</Button>
         : <Button type="submit" variant="primary" size="sm" disabled={busy || blocked}>
-          {t(busy ? 'editSaving' : 'editSave')}
+          {t(saveLabel)}
         </Button>}
     </div>
   </form>
@@ -252,6 +257,7 @@ function EditMaterial({ role, t, add, remove, view, materials, disabled }: Props
   const input = useRef<HTMLInputElement>(null)
   const pick = useRef<HTMLButtonElement>(null)
   const label = t(materialLabels[role])
+  const chooseFile = useCallback((): void => { input.current?.click() }, [])
   return <div className={css.orderTile} role="group" aria-label={label}>
     <div className={css.editMaterialHeader}>
       <span>{label}</span>
@@ -261,29 +267,41 @@ function EditMaterial({ role, t, add, remove, view, materials, disabled }: Props
           event.currentTarget.value = ''
           if (files.length > 0) add(role, files)
         }} />
-      <Button ref={pick} size="sm" variant="outline" disabled={disabled} onClick={() => { input.current?.click() }}
+      <Button ref={pick} size="sm" variant="outline" disabled={disabled} onClick={chooseFile}
         aria-label={t(role === 'source' && materials.length > 0 ? 'editReplaceRole' : 'editAddRole', { label })}>
         {t(role === 'source' && materials.length > 0 ? 'editReplace' : 'add')}
       </Button></>}
     </div>
     {materials.length > 0 && <ul className={css.editFileList}>
-      {materials.map((material, position) => {
-        const name = material.file === undefined ? material.name : material.file.name
-        const url = view.revision != null && material.previousIndex !== undefined
-          ? remakeMaterialUrl(view.jobId, view.revision, material.previousIndex) : undefined
-        return <li key={material.id}>
-          {position === 0 && <MaterialPreview key={url ?? material.id} item={material} url={url}
-            label={name} fallback={t('materialPreviewFailed')} />}
-          <div className={css.fileRow}>
-            {url === undefined ? <span>{name}</span> : <a href={url} target="_blank" rel="noreferrer">{name}</a>}
-            {remove !== undefined && <Button size="sm" disabled={disabled} aria-label={t('remove', { label: name })}
-              onClick={() => {
-                remove(material)
-                pick.current?.focus({ preventScroll: true })
-              }} icon={<IconCloseOutlineRegular size={14} aria-hidden />} />}
-          </div>
-        </li>
-      })}
+      {materials.map((material, position) => <EditMaterialRow key={material.id}
+        material={material} position={position} view={view} pick={pick} remove={remove} disabled={disabled} t={t} />)}
     </ul>}
   </div>
+}
+
+function EditMaterialRow({ material, position, view, pick, remove, disabled, t }: PropsLocale<'videoRemake'> & {
+  material: SelectedMaterial
+  position: number
+  view: RemakeEditView
+  pick: RefObject<HTMLButtonElement | null>
+  remove?: ((material: SelectedMaterial) => void) | undefined
+  disabled: boolean
+}) {
+  const removeMaterial = useCallback((): void => {
+    if (remove === undefined) return
+    remove(material)
+    pick.current?.focus({ preventScroll: true })
+  }, [material, pick, remove])
+  const name = material.file === undefined ? material.name : material.file.name
+  const url = view.revision != null && material.previousIndex !== undefined
+    ? remakeMaterialUrl(view.jobId, view.revision, material.previousIndex) : undefined
+  return <li>
+    {position === 0 && <MaterialPreview key={url ?? material.id} item={material} url={url}
+      label={name} fallback={t('materialPreviewFailed')} />}
+    <div className={css.fileRow}>
+      {url === undefined ? <span>{name}</span> : <a href={url} target="_blank" rel="noreferrer">{name}</a>}
+      {remove !== undefined && <Button size="sm" disabled={disabled} aria-label={t('remove', { label: name })}
+        onClick={removeMaterial} icon={<IconCloseOutlineRegular size={14} aria-hidden />} />}
+    </div>
+  </li>
 }

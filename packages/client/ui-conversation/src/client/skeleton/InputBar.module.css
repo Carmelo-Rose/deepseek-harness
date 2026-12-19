@@ -275,38 +275,45 @@
   align-items: start;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]) > .accessory {
   grid-column: 1;
   grid-row: 1;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]):not(:has(> .accessory)) [data-composer-leading] {
   grid-column: 1;
   grid-row: 1;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]):not(:has(> .accessory)) [data-input-scroll] {
   grid-column: 1;
   grid-row: 2;
   min-width: 0;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]):not(:has(> .accessory)) > .row {
   grid-column: 1;
   grid-row: 3;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]):has(> .accessory) [data-composer-leading] {
   grid-column: 1;
   grid-row: 2;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]):has(> .accessory) [data-input-scroll] {
   grid-column: 1;
   grid-row: 3;
   min-width: 0;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]):has(> .accessory) > .row {
   grid-column: 1;
   grid-row: 4;
@@ -316,6 +323,7 @@
   display: inline-flex;
 }
 
+/* css-selector-gate: The leading media row is contributed by the attachments slot, so the composer card has no parent-side attribute announcing it. */
 .card:has([data-composer-leading]) .placeholder {
   white-space: pre-wrap;
   overflow: hidden;

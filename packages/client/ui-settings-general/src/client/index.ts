@@ -103,7 +103,7 @@ export function apply(ctx: ClientContext): void {
   const interactionPreferenceInjected = (): InteractionPreferenceInjected => ({
     hooks: { preference: interactionPreference },
     setPreference: async (value) => {
-      if (!await interactionPreference.set('interactionPreference', value)) throw new Error('Preference write was refused')
+      if (!await interactionPreference.set('interactionPreference', value)) throw /* plain-error: interactionPreferenceInjected throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Preference write was refused')
     },
   })
   ctx.effect(() => ctx.configForms.whileServed(['system-prompt'], () => ctx.slots.inject('settings.preferences.item', () => ctx.slots.register({

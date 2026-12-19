@@ -95,7 +95,7 @@ export async function loadAutoGoldOverlay(shadowsDir: string): Promise<AutoGoldO
     // instead of trusting a cast, so a stale or hand-edited overlay is refused.
     const parsed: unknown = JSON.parse(bytes.toString('utf8'))
     if (!isAutoGoldOverlay(parsed)) {
-      throw new Error('product-pipeline: auto-gold overlay schema is invalid')
+      throw /* plain-error: loadAutoGoldOverlay throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: auto-gold overlay schema is invalid')
     }
     return parsed
   } catch (error: unknown) {
@@ -182,7 +182,7 @@ export async function enrollAutoGold(
     const id = autoGoldIdForStem(stem, preset.angleSlot)
     const templateGoldId = preset.goldStandardIds[0]
     if (templateGoldId === undefined) {
-      throw new Error(`product-pipeline: preset ${preset.id} has no template gold for auto-gold`)
+      throw /* plain-error: enrollAutoGold throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: preset ${preset.id} has no template gold for auto-gold`)
     }
     const overlay = await loadAutoGoldOverlay(shadowsDir)
     const enrolledAt = new Date().toISOString()

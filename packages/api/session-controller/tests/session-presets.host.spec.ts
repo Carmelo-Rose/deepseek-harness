@@ -219,7 +219,7 @@ function modelSelection(seq: number): SessionEvent {
 function sessionTitle(seq: number): SessionEvent {
   return {
     type: 'session/title', seq: SessionSeq(seq), time: 1,
-    data: { title: 'Configuration-only draft', messageSeqs: [], source: { kind: 'fallback' } },
+    data: { title: 'Configuration-only draft', messageSeqs: [], source: { kind: 'user' } },
   } as never
 }
 

@@ -293,7 +293,7 @@ export class ProductCompliance extends TypertRemoteService {
     super(ctx, 'productCompliance')
     this.settings = validateConfig(config)
     if (config.browserCdpUrl === undefined && config.browserProfileDir !== undefined && !isAbsolute(config.browserProfileDir)) {
-      throw new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
+      throw /* plain-error: ProductCompliance throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browserProfileDir must be an absolute, tenant-private directory')
     }
     ctx.effect(async () => {
       // Default off. One public-IPv4 observation after the launcher installed the proxy.
@@ -311,10 +311,10 @@ export class ProductCompliance extends TypertRemoteService {
       }
       return async () => {
         this.closing = true
-        this.lifetime.abort(new Error('Inspection Host stopped'))
+        this.lifetime.abort(/* plain-error: ProductCompliance constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Inspection Host stopped'))
         await Promise.allSettled([...this.starts.values(), ...this.controls.values(), ...this.reconciliations.values()])
         const executions = [...this.active.values()]
-        for (const execution of executions) execution.controller.abort(new Error('Inspection Host stopped'))
+        for (const execution of executions) execution.controller.abort(/* plain-error: ProductCompliance constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Inspection Host stopped'))
         await Promise.all(executions.map(execution => execution.done))
         try { await this.collector?.close() }
         finally {
@@ -688,7 +688,7 @@ export class ProductCompliance extends TypertRemoteService {
       const report = await this.ownedReport(agent, id)
       const execution = this.active.get(report.id)
       if (execution !== undefined) {
-        execution.controller.abort(new Error('Inspection cancelled'))
+        execution.controller.abort(/* plain-error: cancel constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Inspection cancelled'))
         await execution.done
         return { cancelled: true }
       }
@@ -952,7 +952,8 @@ export class ProductCompliance extends TypertRemoteService {
     if (this.settings.browserCdpUrl === undefined && this.settings.browserProfileDir === undefined) return { state: 'unavailable', reason: 'not-configured' }
     try {
       const account = await this.browser().account()
-      return account.loggedIn ? { state: 'logged-in', ...(account.nick === undefined ? {} : { nick: account.nick }) } : { state: 'logged-out' }
+      if (!account.loggedIn) return { state: 'logged-out' }
+      return { state: 'logged-in', ...(account.nick === undefined ? {} : { nick: account.nick }) }
     } catch (error) {
       if (error instanceof TaobaoCollectorError && error.code === 'browser-busy') return { state: 'busy' }
       this.ctx.logger('productCompliance').warn('Taobao browser is unavailable', describe(error))
@@ -1331,10 +1332,10 @@ export class ProductCompliance extends TypertRemoteService {
               this.ctx.logger('productCompliance').error('Inspection could not commit its report; retained state requires review', error)
               return { status: 'failed', detail: 'Report persistence failed; do not treat the report as complete' }
             }).finally(() => { this.active.delete(report.id) })
-          return { cancel: () => { controller.abort(new Error('Inspection cancelled')) }, done }
+          return { cancel: () => { controller.abort(/* plain-error: launch constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Inspection cancelled')) }, done }
         },
       })
-      if (done === undefined) throw new Error('product-compliance: job did not start its producer')
+      if (done === undefined) throw /* plain-error: launch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: job did not start its producer')
     } catch (error) {
       try {
         if (!this.closing) {

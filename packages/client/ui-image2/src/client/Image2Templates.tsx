@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
   IconTrashOutlineRegular, Input, Modal,
@@ -85,11 +85,10 @@ function scrollImage2Template(
 function pullCardIntoTrack(track: HTMLElement, card: Element): void {
   const trackBox = track.getBoundingClientRect()
   const cardBox = card.getBoundingClientRect()
-  const delta = cardBox.left < trackBox.left
-    ? cardBox.left - trackBox.left
-    : cardBox.right > trackBox.right
-      ? cardBox.right - trackBox.right
-      : 0
+  let delta: number
+  if (cardBox.left < trackBox.left) delta = cardBox.left - trackBox.left
+  else if (cardBox.right > trackBox.right) delta = cardBox.right - trackBox.right
+  else delta = 0
   if (delta === 0) return
   track.scrollTo({ left: track.scrollLeft + delta, top: track.scrollTop, behavior: 'auto' })
 }
@@ -385,9 +384,9 @@ export function Image2TemplateTrack({
 }
 
 /** One row of the manage dialog: arrange it, apply it, rename it, delete it. */
-function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
+function ManageRow({ card, drag, onApply, verbs, onChanged, highlight, t }: {
   card: Image2TemplateCard
-  bind: ReturnType<CardDrag['bind']>
+  drag: CardDrag
   onApply: (card: Image2TemplateCard) => void
   verbs: Image2TemplateVerbs
   onChanged: () => void
@@ -401,6 +400,28 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
   // Only the saved rows below read this: a built-in card's id names code, not a
   // stored template, and no manage verb is offered for one.
   const id = card.id as Image2SavedTemplateId
+  const bind = drag.bind(card.id)
+  const changeName = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    setRenaming(event.target.value)
+  }, [])
+  const renameOnEnter = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || renaming === null || renaming.trim() === '') return
+    void verbs.renameTemplate(id, renaming.trim()).then(() => {
+      setRenaming(null)
+      onChanged()
+    })
+  }, [renaming, verbs, id, onChanged])
+  const applyCard = useCallback(() => { onApply(card) }, [onApply, card])
+  const startRename = useCallback(() => { setRenaming(card.title) }, [card.title])
+  const saveRename = useCallback(() => {
+    if (renaming === null) return
+    void verbs.renameTemplate(id, renaming.trim()).then(() => {
+      setRenaming(null)
+      onChanged()
+    })
+  }, [renaming, verbs, id, onChanged])
+  const confirmDelete = useCallback(() => { void verbs.deleteTemplate(id).then(onChanged) }, [verbs, id, onChanged])
+  const cancelDelete = useCallback(() => { setConfirmingDelete(false) }, [])
 
   return (
     <li {...highlightProps(highlight, css.manageRow ?? '')} data-image2-template-row={card.id} tabIndex={0} {...bind}>
@@ -415,24 +436,18 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
               autoFocus
               maxLength={IMAGE2_TEMPLATE_TITLE_MAX}
               aria-label={t('template.rename')}
-              onChange={(event) => { setRenaming(event.target.value) }}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || renaming.trim() === '') return
-                void verbs.renameTemplate(id, renaming.trim()).then(() => {
-                  setRenaming(null)
-                  onChanged()
-                })
-              }}
+              onChange={changeName}
+              onKeyDown={renameOnEnter}
             />
           )}
         <span className={css.desc}>{card.description ?? t('template.savedTag')}</span>
       </div>
       <div className={css.manageActions}>
-        <Button size="sm" variant="outline" onClick={() => { onApply(card) }}>
+        <Button size="sm" variant="outline" onClick={applyCard}>
           {t('template.use')}
         </Button>
         {saved && renaming === null && (
-          <Button size="sm" variant="ghost" onClick={() => { setRenaming(card.title) }}>
+          <Button size="sm" variant="ghost" onClick={startRename}>
             {t('template.rename')}
           </Button>
         )}
@@ -441,12 +456,7 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
             size="sm"
             variant="ghost"
             disabled={renaming.trim() === ''}
-            onClick={() => {
-              void verbs.renameTemplate(id, renaming.trim()).then(() => {
-                setRenaming(null)
-                onChanged()
-              })
-            }}
+            onClick={saveRename}
           >
             {t('template.renameSave')}
           </Button>
@@ -460,8 +470,8 @@ function ManageRow({ card, bind, onApply, verbs, onChanged, highlight, t }: {
               marker="template"
               confirmLabel={t('history.deleteYes')}
               cancelLabel={t('history.deleteNo')}
-              onConfirm={() => { void verbs.deleteTemplate(id).then(onChanged) }}
-              onCancel={() => { setConfirmingDelete(false) }}
+              onConfirm={confirmDelete}
+              onCancel={cancelDelete}
             />
           )
           : (
@@ -510,6 +520,10 @@ export function Image2TemplatesDialog({
     void verbs.setTemplateOrder(ids).then(onChanged)
   })
   const listRef = useRef<HTMLUListElement>(null)
+  const applyAndClose = useCallback((applied: Image2TemplateCard) => {
+    onApply(applied)
+    onClose()
+  }, [onApply, onClose])
   useEffect(() => {
     if (highlightId === undefined || !open) return
     const root = listRef.current
@@ -534,11 +548,8 @@ export function Image2TemplatesDialog({
           <ManageRow
             key={card.id}
             card={card}
-            bind={drag.bind(card.id)}
-            onApply={(applied) => {
-              onApply(applied)
-              onClose()
-            }}
+            drag={drag}
+            onApply={applyAndClose}
             verbs={verbs}
             onChanged={onChanged}
             highlight={card.id === highlightId}

@@ -133,13 +133,13 @@ export function resolveMediaLibraryConfig(raw: MediaLibraryConfig = {}): Resolve
   const sharedRoots: ResolvedSharedRoot[] = []
   for (const entry of raw.sharedRoots ?? []) {
     if (!SOURCE_ID_PATTERN.test(entry.id) || entry.id === 'personal') {
-      throw new Error(`media-library: invalid sharedRoots id "${entry.id}"`)
+      throw /* plain-error: resolveMediaLibraryConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: invalid sharedRoots id "${entry.id}"`)
     }
     if (seen.has(entry.id)) {
-      throw new Error(`media-library: duplicate sharedRoots id "${entry.id}"`)
+      throw /* plain-error: resolveMediaLibraryConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: duplicate sharedRoots id "${entry.id}"`)
     }
     if (!path.isAbsolute(entry.path)) {
-      throw new Error(`media-library: sharedRoots[${entry.id}].path must be an absolute path`)
+      throw /* plain-error: resolveMediaLibraryConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: sharedRoots[${entry.id}].path must be an absolute path`)
     }
     seen.add(entry.id)
     sharedRoots.push({

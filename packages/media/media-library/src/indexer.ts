@@ -154,9 +154,9 @@ export function extractMediaFromSessionEvent(
 ): readonly UpsertPersonalAssetInput[] {
   const data = event.data
   if (!isRecord(data)) return []
-  const createdAt = typeof event.timestamp === 'number'
-    ? event.timestamp
-    : (typeof event.time === 'number' ? event.time : undefined)
+  let createdAt: number | undefined
+  if (typeof event.timestamp === 'number') createdAt = event.timestamp
+  else if (typeof event.time === 'number') createdAt = event.time
 
   if (event.type === 'user/message') {
     const content = Array.isArray(data.content) ? data.content : []
@@ -248,9 +248,9 @@ export function extractMediaFromSessionEvent(
     const model = typeof data.model === 'string' ? data.model : undefined
     const aspectRatio = typeof data.aspectRatio === 'string' ? data.aspectRatio : undefined
     const resolution = typeof data.resolution === 'string' ? data.resolution : undefined
-    const durationSeconds = typeof data.durationSeconds === 'number'
-      ? data.durationSeconds
-      : (typeof data.duration === 'number' ? data.duration : undefined)
+    let durationSeconds: number | undefined
+    if (typeof data.durationSeconds === 'number') durationSeconds = data.durationSeconds
+    else if (typeof data.duration === 'number') durationSeconds = data.duration
 
     const rawContent: unknown = data.content
     const contentParts: readonly unknown[] = Array.isArray(rawContent) ? rawContent : []
@@ -321,7 +321,9 @@ export function extractMediaFromSessionEvent(
     const jobId = typeof data.jobId === 'string' ? data.jobId : undefined
     const filename = typeof data.filename === 'string' ? data.filename : undefined
     const directory = typeof data.directory === 'string' ? data.directory : ''
-    const mode = data.mode === 'both' ? 'both' : data.mode === 'person' ? 'person' : 'product'
+    let mode: 'both' | 'person' | 'product'
+    if (data.mode === 'both' || data.mode === 'person') mode = data.mode
+    else mode = 'product'
     if (jobId === undefined || filename === undefined) return []
     return [{
       kind: 'video',

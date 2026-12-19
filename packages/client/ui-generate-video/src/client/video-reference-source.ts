@@ -84,7 +84,11 @@ export function createVideoReferenceSource(deps: VideoReferenceSourceDeps, kind:
       },
       serialize: (ref) => {
         const file = deps.attachment(ref)
-        if (!matches(file)) return Promise.reject(new Error(deps.missing()))
+        if (!matches(file)) {
+          return Promise.reject(
+            /* plain-error: local failure; no coded HarnessError contract. */ new Error(deps.missing()),
+          )
+        }
         return Promise.resolve(`@${file.file.name}`)
       },
     },

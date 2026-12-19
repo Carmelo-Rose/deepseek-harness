@@ -23,6 +23,7 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-agent-team': ['TeamId', 'TeamMessageId', 'TeamTaskId'],
   '@deepseek-ai/dsh-api-remote-access': ['REMOTE_ACCESS_SNAPSHOT_KEY'],
   '@deepseek-ai/dsh-api-remotes': ['API_REMOTE_FORWARDED_EVENTS'],
+  '@deepseek-ai/dsh-api-settings-controller': ['buildModelCatalog'],
   '@deepseek-ai/dsh-api-session-controller': ['DEFAULT_DISPLAY_IMAGE_POLICY'],
   '@deepseek-ai/dsh-attachment-local': [
     'DEFAULT_IMAGE_COMPRESSION_CONCURRENCY', 'DEFAULT_MAX_IMAGES_PER_MESSAGE', 'DEFAULT_MAX_IMAGE_BYTES',
@@ -75,10 +76,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
   '@deepseek-ai/dsh-experimental-inspector': ['resolveInspectorOptions', 'startInspector'],
   '@deepseek-ai/dsh-experimental-luopan-report': ['DELIVERIES_PATH', 'TOKEN_HEADER', 'resolveConfig'],
-  '@deepseek-ai/dsh-experimental-ptc-runtime-python': [
-    'checkDoneValue', 'detachResidual', 'encodeJsonPlain', 'hasNonLosslessNumber', 'hasUnsafeIntegerToken',
-    'hostFrameParseCeiling', 'logTruncationMarker', 'readProcessStart', 'resolvePythonBin', 'validateChildFrame',
-  ],
   '@deepseek-ai/dsh-experimental-tool-dewu-bridge': [
     'parseBridgeJsonLine', 'readManifest', 'resolveConfig', 'runBridgeSearch', 'warmUpAdbServer',
   ],
@@ -141,14 +138,10 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'errorChain', 'expandAssistantStream', 'fileHandleText', 'freezeMessage', 'isAgentLoopRequest',
     'isContextWindowExceededError', 'isHarnessError', 'isQuotaExceededError', 'isTokenDelta', 'isVisibleChunk',
     'joinAssistantStreamText', 'lastAssistantStreamChunk', 'latestUserImageRefs', 'markAgentLoopRequest',
-    'normalizeApiKey', 'offloadedImageText', 'openAiContentText', 'projectFilesToText', 'projectImagesForTextModel',
+    'offloadedImageText', 'openAiContentText', 'projectFilesToText', 'projectImagesForTextModel',
     'projectOffloadedImages', 'projectToolUpdates', 'requestImageHandleText', 'requiredImageOffload',
     'resolveImageAttachmentAccess', 'resolveRetryPolicy', 'runFirstTokenTime', 'runFirstVisibleTime',
     'textOnlyImageText', 'userAgent',
-    'joinAssistantStreamText', 'lastAssistantStreamChunk', 'markAgentLoopRequest',
-    'offloadedImageText', 'projectFilesToText', 'projectImagesForTextModel', 'projectOffloadedImages',
-    'projectToolUpdates', 'requestImageHandleText', 'requiredImageOffload', 'resolveImageAttachmentAccess',
-    'resolveRetryPolicy', 'runFirstTokenTime', 'runFirstVisibleTime', 'textOnlyImageText', 'userAgent',
   ],
   '@deepseek-ai/dsh-llm-pi-ai': ['PiAiAdapter', 'supportedProtocols'],
   '@deepseek-ai/dsh-llm-replay': [
@@ -158,6 +151,12 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-llm-retry': ['RetryId'],
   '@deepseek-ai/dsh-lsp': ['LspProviderId', 'finalExtension'],
   '@deepseek-ai/dsh-mcp-client': ['createMcpToolDefinition'],
+  '@deepseek-ai/dsh-media-upload': ['Config', 'name'],
+  '@deepseek-ai/dsh-media-upload-tos': [
+    'TOS_ALGORITHM', 'TOS_MEDIA_UPLOAD_PROVIDER_ID', 'TOS_SCOPE_TERMINATOR', 'TOS_SERVICE', 'TosMediaUploadProvider',
+    'canonicalPath', 'canonicalQuery', 'credentialScope', 'defaultEndpoint', 'presignedGetUrl', 'sha256Hex',
+    'signedHeaders', 'signingKey', 'tosStamp',
+  ],
   '@deepseek-ai/dsh-office-kit': ['Config', 'OfficeKitGeneration', 'OfficeKitKey', 'OfficeSourceKey'],
   '@deepseek-ai/dsh-permission-presets': ['AUTO_PRESET', 'CUSTOM_PRESET'],
   '@deepseek-ai/dsh-persona': ['PERSONA_PREFIX_SECTION', 'PERSONA_SUFFIX_SECTION'],

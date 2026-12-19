@@ -91,7 +91,7 @@ type Field = keyof typeof HEADERS
 const REQUIRED: readonly Field[] = ['title', 'verdict']
 
 /** Refusal raised for a sheet that cannot be imported. */
-export class PickSheetError extends Error {
+export class PickSheetError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor(message: string) {
     super(message)
     this.name = 'PickSheetError'

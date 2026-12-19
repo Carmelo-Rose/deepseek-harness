@@ -286,6 +286,179 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
     if (ratio !== undefined) props.onMeasureAspect(asset.id, ratio)
   }
 
+  let thumbMedia
+  if (asset.kind === 'image') {
+    thumbMedia = (
+      <img
+        ref={imgRef}
+        src={thumbUrl}
+        alt={asset.name}
+        loading="lazy"
+        decoding="async"
+        onLoad={(e) => {
+          setImgLoaded(true)
+          reportMeasuredDimensions(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
+        }}
+        onError={() => {
+          setImgLoaded(true)
+        }}
+        className={clsx(css.thumbImg, shouldCover && css.thumbCover, imgLoaded && css.thumbImgLoaded)}
+      />
+    )
+  } else if (asset.kind === 'video') {
+    let videoPosterContent
+    if (asset.storage.kind === 'video-remake-gateway') {
+      videoPosterContent = (
+        <video
+          src={thumbUrl}
+          preload={props.nearViewport ? 'metadata' : 'none'}
+          muted
+          playsInline
+          onLoadedMetadata={(e) => {
+            if (asset.durationSeconds === undefined && Number.isFinite(e.currentTarget.duration)) {
+              setMeasuredDuration(e.currentTarget.duration)
+            }
+          }}
+          className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
+        />
+      )
+    } else if (videoPoster.failed || videoPoster.src === undefined) {
+      videoPosterContent = (
+        <div className={css.videoPosterFallback} aria-hidden="true">
+          <IconPlayOutlineRegular size={24} />
+        </div>
+      )
+    } else {
+      videoPosterContent = (
+        <img
+          src={videoPoster.src}
+          onLoad={(event) => {
+            reportMeasuredDimensions(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+          }}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
+        />
+      )
+    }
+    thumbMedia = (
+      <>
+        {videoPosterContent}
+        {previewMounted && (
+          <video
+            ref={videoRef}
+            poster={videoPoster.src}
+            src={mediaAssetContentUrl(asset, 'original')}
+            preload="none"
+            muted
+            loop
+            playsInline
+            onLoadedMetadata={(e) => {
+              reportMeasuredDimensions(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
+              if (
+                asset.durationSeconds === undefined
+                && Number.isFinite(e.currentTarget.duration)
+                && e.currentTarget.duration > 0
+              ) {
+                setMeasuredDuration(e.currentTarget.duration)
+              }
+            }}
+            onPlaying={() => { setPreviewFrameReady(true) }}
+            className={clsx(css.videoPreview, previewFrameReady && css.videoPreviewReady, shouldCover && css.thumbCover)}
+          />
+        )}
+        <span className={css.videoBadge} aria-hidden="true">
+          {!showCompactBody && <span className={css.videoLiveDot} aria-hidden="true" />}
+          <IconPlayOutlineRegular size={11} />
+          <span ref={videoTimeRef} className={css.videoBadgeTime}>{durationLabel ?? ''}</span>
+        </span>
+        {!showCompactBody && (
+          <div className={css.videoProgress} aria-hidden="true">
+            <div ref={videoProgressFillRef} className={css.videoProgressFill} />
+          </div>
+        )}
+      </>
+    )
+  } else if (asset.kind === 'audio') {
+    thumbMedia = (
+      <div className={css.audioPlaceholder}>
+        <div className={css.audioTop}>
+          <span className={css.audioKindTag}>
+            <IconMicrophoneOutlineRegular size={13} />
+            <span>{t('mediaLibrary.kind.audio')}</span>
+          </span>
+          {durationLabel !== undefined && (
+            <span className={css.audioDuration}>{durationLabel}</span>
+          )}
+        </div>
+        <div className={css.audioWaveBars} aria-hidden="true">
+          {AUDIO_WAVE_HEIGHTS.map((height, idx) => (
+            <span
+              key={idx}
+              className={css.audioWaveBar}
+              style={{ height: `${Math.round(height * 0.65)}px`, '--bar-i': idx } as WaveBarStyle}
+            />
+          ))}
+        </div>
+        <span className={css.audioName}>{asset.name}</span>
+      </div>
+    )
+  } else {
+    thumbMedia = (
+      <div className={css.filePlaceholder}>
+        <FileTypeIcon path={asset.name} size={28} />
+        <span className={css.filePlaceholderName}>{asset.name}</span>
+      </div>
+    )
+  }
+
+  let compactUseControl: React.ReactNode = false
+  if (remakeMode !== null && remakeMode !== undefined && props.onUse !== undefined) {
+    if (asset.kind === 'video') {
+      compactUseControl = (
+        <button
+          type="button"
+          className={css.iconBtn}
+          onClick={() => { props.onUse?.(asset, 'source') }}
+        >
+          {t('mediaLibrary.slot.source')}
+        </button>
+      )
+    } else {
+      compactUseControl = (
+        <div className={css.slotGroup}>
+          <button
+            type="button"
+            className={css.iconBtn}
+            onClick={() => { props.onUse?.(asset, 'product') }}
+          >
+            {t('mediaLibrary.slot.product')}
+          </button>
+          {remakeMode === 'both' && (
+            <button
+              type="button"
+              className={css.iconBtn}
+              onClick={() => { props.onUse?.(asset, 'person') }}
+            >
+              {t('mediaLibrary.slot.person')}
+            </button>
+          )}
+        </div>
+      )
+    }
+  } else if (props.onUse !== undefined) {
+    compactUseControl = (
+      <button
+        type="button"
+        className={css.iconBtn}
+        onClick={() => { props.onUse?.(asset) }}
+      >
+        {compact ? t('mediaLibrary.insert') : t('mediaLibrary.use')}
+      </button>
+    )
+  }
+
   const cardNode = (
     <div
       className={clsx(
@@ -317,115 +490,7 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
           }
         }}
       >
-        {asset.kind === 'image' ? (
-          <img
-            ref={imgRef}
-            src={thumbUrl}
-            alt={asset.name}
-            loading="lazy"
-            decoding="async"
-            onLoad={(e) => {
-              setImgLoaded(true)
-              reportMeasuredDimensions(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
-            }}
-            onError={() => {
-              setImgLoaded(true)
-            }}
-            className={clsx(css.thumbImg, shouldCover && css.thumbCover, imgLoaded && css.thumbImgLoaded)}
-          />
-        ) : asset.kind === 'video' ? (
-          <>
-            {asset.storage.kind === 'video-remake-gateway' ? (
-              <video
-                src={thumbUrl}
-                preload={props.nearViewport ? 'metadata' : 'none'}
-                muted
-                playsInline
-                onLoadedMetadata={(e) => {
-                  if (asset.durationSeconds === undefined && Number.isFinite(e.currentTarget.duration)) {
-                    setMeasuredDuration(e.currentTarget.duration)
-                  }
-                }}
-                className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
-              />
-            ) : videoPoster.failed || videoPoster.src === undefined ? (
-              <div className={css.videoPosterFallback} aria-hidden="true">
-                <IconPlayOutlineRegular size={24} />
-              </div>
-            ) : (
-              <img
-                src={videoPoster.src}
-                onLoad={(event) => {
-                  reportMeasuredDimensions(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
-                }}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className={clsx(css.thumbImg, css.thumbImgLoaded, shouldCover && css.thumbCover)}
-              />
-            )}
-            {previewMounted && (
-              <video
-                ref={videoRef}
-                poster={videoPoster.src}
-                src={mediaAssetContentUrl(asset, 'original')}
-                preload="none"
-                muted
-                loop
-                playsInline
-                onLoadedMetadata={(e) => {
-                  reportMeasuredDimensions(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
-                  if (
-                    asset.durationSeconds === undefined
-                    && Number.isFinite(e.currentTarget.duration)
-                    && e.currentTarget.duration > 0
-                  ) {
-                    setMeasuredDuration(e.currentTarget.duration)
-                  }
-                }}
-                onPlaying={() => { setPreviewFrameReady(true) }}
-                className={clsx(css.videoPreview, previewFrameReady && css.videoPreviewReady, shouldCover && css.thumbCover)}
-              />
-            )}
-            <span className={css.videoBadge} aria-hidden="true">
-              {!showCompactBody && <span className={css.videoLiveDot} aria-hidden="true" />}
-              <IconPlayOutlineRegular size={11} />
-              <span ref={videoTimeRef} className={css.videoBadgeTime}>{durationLabel ?? ''}</span>
-            </span>
-            {!showCompactBody && (
-              <div className={css.videoProgress} aria-hidden="true">
-                <div ref={videoProgressFillRef} className={css.videoProgressFill} />
-              </div>
-            )}
-          </>
-        ) : asset.kind === 'audio' ? (
-          <div className={css.audioPlaceholder}>
-            <div className={css.audioTop}>
-              <span className={css.audioKindTag}>
-                <IconMicrophoneOutlineRegular size={13} />
-                <span>{t('mediaLibrary.kind.audio')}</span>
-              </span>
-              {durationLabel !== undefined && (
-                <span className={css.audioDuration}>{durationLabel}</span>
-              )}
-            </div>
-            <div className={css.audioWaveBars} aria-hidden="true">
-              {AUDIO_WAVE_HEIGHTS.map((height, idx) => (
-                <span
-                  key={idx}
-                  className={css.audioWaveBar}
-                  style={{ height: `${Math.round(height * 0.65)}px`, '--bar-i': idx } as WaveBarStyle}
-                />
-              ))}
-            </div>
-            <span className={css.audioName}>{asset.name}</span>
-          </div>
-        ) : (
-          <div className={css.filePlaceholder}>
-            <FileTypeIcon path={asset.name} size={28} />
-            <span className={css.filePlaceholderName}>{asset.name}</span>
-          </div>
-        )}
+        {thumbMedia}
 
         {!showCompactBody && !showSubjectLabel && (asset.kind === 'image' || asset.kind === 'video') && (
           <>
@@ -544,44 +609,7 @@ export function AssetCard(props: AssetCardProps): React.ReactElement {
               </button>
             )}
 
-            {remakeMode !== null && remakeMode !== undefined && props.onUse !== undefined ? (
-              asset.kind === 'video' ? (
-                <button
-                  type="button"
-                  className={css.iconBtn}
-                  onClick={() => { props.onUse?.(asset, 'source') }}
-                >
-                  {t('mediaLibrary.slot.source')}
-                </button>
-              ) : (
-                <div className={css.slotGroup}>
-                  <button
-                    type="button"
-                    className={css.iconBtn}
-                    onClick={() => { props.onUse?.(asset, 'product') }}
-                  >
-                    {t('mediaLibrary.slot.product')}
-                  </button>
-                  {remakeMode === 'both' && (
-                    <button
-                      type="button"
-                      className={css.iconBtn}
-                      onClick={() => { props.onUse?.(asset, 'person') }}
-                    >
-                      {t('mediaLibrary.slot.person')}
-                    </button>
-                  )}
-                </div>
-              )
-            ) : props.onUse !== undefined && (
-              <button
-                type="button"
-                className={css.iconBtn}
-                onClick={() => { props.onUse?.(asset) }}
-              >
-                {compact ? t('mediaLibrary.insert') : t('mediaLibrary.use')}
-              </button>
-            )}
+            {compactUseControl}
           </div>
         </div>
       )}

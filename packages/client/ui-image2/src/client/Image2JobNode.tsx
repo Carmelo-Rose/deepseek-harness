@@ -78,34 +78,39 @@ export function Image2JobNode({
   const [saving, setSaving] = useState(false)
   // Surface action refusals such as a deleted history row or expired Session.
   const [actionError, setActionError] = useState<string | null>(null)
-  const runAction = (action: Promise<void>): Promise<void> => {
+  const runAction = useCallback((action: Promise<void>): Promise<void> => {
     setActionError(null)
     return action.catch((error: unknown) => {
       setActionError(error instanceof Error ? error.message : String(error))
     })
-  }
-  const retry = (index: number, selection?: Image2ModelSelection): Promise<void> =>
-    runAction(selection === undefined ? retrySlot(jobId, index) : retrySlot(jobId, index, selection))
+  }, [])
+  const retry = useCallback((index: number, selection?: Image2ModelSelection): Promise<void> =>
+    runAction(selection === undefined ? retrySlot(jobId, index) : retrySlot(jobId, index, selection)),
+  [jobId, retrySlot, runAction])
   const gallery = galleryFromSnapshot(snapshot, aspectRatio)
   const unconfirmed = snapshot.slots.some(slot => slot.errorCode === 'submission-outcome-unknown'
     || slot.error?.includes('接单结果未知') === true)
-  const reading = status === 'running' ? 'running'
-    : snapshot.stopped ? 'stopped'
-      : gallery === null ? 'ok'
-        : gallery.images.length === 0 ? 'failed'
-          : gallery.failedSlots.length > 0 ? 'partial'
-            : 'ok'
-  const summary = status === 'running'
-    ? t('row.progress', { done: snapshot.succeeded + (logoJob ? snapshot.failed : 0), total: variants })
-    : reading === 'stopped' ? t('row.stopped')
-      : reading === 'failed' ? t(unconfirmed ? 'row.unconfirmed' : 'row.failed')
-        : reading === 'partial' ? t(unconfirmed ? 'row.partialUnconfirmed' : 'row.partial')
-          : logoJob ? t('logoTemplate.done', { count: snapshot.succeeded })
-            : t('row.summary', {
-              succeeded: snapshot.succeeded,
-              variants,
-              ratio: aspectRatio,
-            })
+  let reading: 'running' | 'stopped' | 'ok' | 'failed' | 'partial'
+  if (status === 'running') reading = 'running'
+  else if (snapshot.stopped) reading = 'stopped'
+  else if (gallery === null) reading = 'ok'
+  else if (gallery.images.length === 0) reading = 'failed'
+  else if (gallery.failedSlots.length > 0) reading = 'partial'
+  else reading = 'ok'
+  let summary: string
+  if (status === 'running') {
+    summary = t('row.progress', { done: snapshot.succeeded + (logoJob ? snapshot.failed : 0), total: variants })
+  } else if (reading === 'stopped') summary = t('row.stopped')
+  else if (reading === 'failed') summary = t(unconfirmed ? 'row.unconfirmed' : 'row.failed')
+  else if (reading === 'partial') summary = t(unconfirmed ? 'row.partialUnconfirmed' : 'row.partial')
+  else if (logoJob) summary = t('logoTemplate.done', { count: snapshot.succeeded })
+  else {
+    summary = t('row.summary', {
+      succeeded: snapshot.succeeded,
+      variants,
+      ratio: aspectRatio,
+    })
+  }
   // Template saving requires a settled snapshot. Re-edit and sibling slot
   // actions remain available during an in-place re-run.
   const settled = status === 'completed'
@@ -121,7 +126,7 @@ export function Image2JobNode({
   }
   // Edit again only fills the composer. An occupied composer asks first.
   // A deleted row and a list failure are reported above the composer.
-  const editAgain = (replace: boolean): void => {
+  const editAgain = useCallback((replace: boolean): void => {
     if (!replace) recordUiAction('image2', 'edit', jobId)
     setEditing(true)
     setConfirmReedit(false)
@@ -129,12 +134,28 @@ export function Image2JobNode({
     void runAction(pending.then((result) => {
       if (result.kind === 'needs-confirm') setConfirmReedit(true)
     })).finally(() => { setEditing(false) })
-  }
+  }, [jobId, recordUiAction, reedit, runAction])
   // Stable continue-create callback so the gallery selection host does not
   // re-register on every render beside a tool-card gallery.
   const continueAsReference = useCallback((images: readonly ImageAttachmentRef[]) => {
     void useAsReference(images)
   }, [useAsReference])
+  const onRetrySlot = useCallback((index: number): void => { void retry(index) }, [retry])
+  const onDowngrade = useCallback((indices: readonly number[], selection: Image2ModelSelection): void => {
+    recordUiAction('image2', 'retry', jobId)
+    void Promise.all(indices.map(async index => retry(index, selection)))
+  }, [jobId, recordUiAction, retry])
+  const onReplace = useCallback((): void => { editAgain(true) }, [editAgain])
+  const onCancel = useCallback((): void => { setConfirmReedit(false) }, [])
+  const onSaveTemplate = useCallback(async (title: string): Promise<void> => {
+    recordUiAction('image2', 'save-template', jobId)
+    await saveTemplate({ ...templateDraft, title })
+  }, [jobId, recordUiAction, saveTemplate, templateDraft])
+  const onCloseTemplate = useCallback((): void => { setSaving(false) }, [])
+  let icon
+  if (reading === 'failed') icon = <StateDot state="error" />
+  else if (reading === 'stopped') icon = <StateDot state="warning" />
+  else icon = <IconSparkleRegular size={14} />
 
   // A run the reader just started must be watchable. The Chat scrollport reads
   // an unrecorded scroll as reader input, so landing at the floor hands follow
@@ -160,11 +181,7 @@ export function Image2JobNode({
         prompt={displayPrompt}
         fallbackTitle={t('job.title')}
         status={summary}
-        icon={reading === 'failed'
-          ? <StateDot state="error" />
-          : reading === 'stopped'
-            ? <StateDot state="warning" />
-            : <IconSparkleRegular size={14} />}
+        icon={icon}
         trailing={!logoJob && (settled || showReedit)
           ? (
             <span className={jobCss.actions}>
@@ -203,23 +220,14 @@ export function Image2JobNode({
           loadImage={loadImage}
           // First settle unlocks slot actions; they stay through an in-place
           // retry so a sibling failure remains actionable while one slot runs.
-          onRetry={slotActionsReady
-            ? (index: number) => { void retry(index) }
-            : undefined}
-          onRegenerate={slotActionsReady
-            ? (index: number) => { void retry(index) }
-            : undefined}
+          onRetry={slotActionsReady ? onRetrySlot : undefined}
+          onRegenerate={slotActionsReady ? onRetrySlot : undefined}
           onUseAsReference={continueAsReference}
           split={split}
           splitLayers={splitLayers}
           selectionScope={jobId}
           {...logoJob ? {} : { jobModel }}
-          onDowngrade={slotActionsReady
-            ? (indices: readonly number[], selection: Image2ModelSelection) => {
-              recordUiAction('image2', 'retry', jobId)
-              void Promise.all(indices.map(async index => retry(index, selection)))
-            }
-            : undefined}
+          onDowngrade={slotActionsReady ? onDowngrade : undefined}
           recordUiAction={recordUiAction}
           t={t}
         />
@@ -235,19 +243,16 @@ export function Image2JobNode({
       )}
       <Image2ReeditConfirm
         open={confirmReedit}
-        onReplace={() => { editAgain(true) }}
-        onCancel={() => { setConfirmReedit(false) }}
+        onReplace={onReplace}
+        onCancel={onCancel}
         t={t}
       />
       <SaveTemplateDialog
         open={saving}
         draft={templateDraft}
         loadImage={loadImage}
-        onSave={async (title: string) => {
-          recordUiAction('image2', 'save-template', jobId)
-          await saveTemplate({ ...templateDraft, title })
-        }}
-        onClose={() => { setSaving(false) }}
+        onSave={onSaveTemplate}
+        onClose={onCloseTemplate}
         t={t}
       />
     </div>

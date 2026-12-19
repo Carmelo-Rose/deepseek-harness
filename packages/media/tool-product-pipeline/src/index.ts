@@ -185,13 +185,13 @@ export function apply(ctx: Context, _config: Config): void {
     }),
     async execute(args: ProductSetArgs, exec) {
       const relativePath = typeof args.relativePath === 'string' ? args.relativePath.trim() : ''
-      if (relativePath === '') throw new Error('product_set: relativePath must be a non-empty string')
+      if (relativePath === '') throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product_set: relativePath must be a non-empty string')
       if (exec.signal.aborted) {
         const error = new HarnessError('tool call aborted', TOOL_ABORTED)
         error.name = 'AbortError'
         throw error
       }
-      if (exec.agent === undefined) throw new Error('product_set: a live owner Session is required')
+      if (exec.agent === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product_set: a live owner Session is required')
       const workflowId = typeof args.workflowId === 'string' && args.workflowId.trim() !== ''
         ? args.workflowId.trim() : DEFAULT_PRODUCT_PIPELINE_WORKFLOW_ID
       const started = await ctx.productPipeline.start({ sessionId: exec.agent.id, relativePath, workflowId,
@@ -204,7 +204,7 @@ export function apply(ctx: Context, _config: Config): void {
         ...(args.retryMain === undefined ? {} : { retryMain: args.retryMain }),
         ...(args.onlySlots === undefined ? {} : { onlySlots: args.onlySlots }),
       })
-      if (!started.ok) throw new Error('message' in started.error ? started.error.message : 'product_set: owner Session is unavailable')
+      if (!started.ok) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('message' in started.error ? started.error.message : 'product_set: owner Session is unavailable')
       return { kind: 'background', jobId: started.value.jobId } satisfies ProductSetBackgroundValue
 
     },

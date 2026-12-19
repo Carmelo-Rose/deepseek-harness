@@ -382,7 +382,7 @@ export function apply(ctx: Context, config: Config): void {
         pruneAdmitted(owner, [completionMessageId(id)])
         const sessions = ctx.get('sessions')
         if (sessions === undefined || !await sessions.flush(owner.session)) {
-          throw new Error('completion notice acknowledgement requires an attached Session durability writer')
+          throw /* plain-error: acknowledge throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('completion notice acknowledgement requires an attached Session durability writer')
         }
         await ctx.jobs.acknowledgeCompletion(id, owner.id)
       } catch (error: unknown) {
@@ -406,7 +406,7 @@ export function apply(ctx: Context, config: Config): void {
     const admitted = noticeProjection?.stateOf(owner.session)
     if (admitted === undefined) {
       if (pending.length === 0) return
-      throw new Error('durable completion delivery requires the session-projection registry and jobCompletionNotices registration')
+      throw /* plain-error: replayCompletions throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('durable completion delivery requires the session-projection registry and jobCompletionNotices registration')
     }
     pruneAdmitted(owner, admitted)
     for (const job of pending) {
@@ -416,7 +416,7 @@ export function apply(ctx: Context, config: Config): void {
         await acknowledge(job.id, owner)
       } else {
         const deliveryState = deliveryProjection?.stateOf(owner.session)
-        if (deliveryState === undefined) throw new Error('durable completion delivery requires jobCompletionDelivery registration')
+        if (deliveryState === undefined) throw /* plain-error: replayCompletions throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('durable completion delivery requires jobCompletionDelivery registration')
         const queued = [...deliveryState['next-turn'], ...deliveryState['next-step']].some(message => message.id === messageId)
         const claimed = owner.status !== 'idle' && deliveryState.claimed.includes(messageId)
         if (queued) {

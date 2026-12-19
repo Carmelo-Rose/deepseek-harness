@@ -68,7 +68,7 @@ export type MediaUploadErrorCode =
   | 'MEDIA_TOO_LARGE'
 
 /** Failure of one upload attempt, carrying a machine-readable code. */
-export class MediaUploadError extends Error {
+export class MediaUploadError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure classification for consumers and diagnostics. */
   readonly code: MediaUploadErrorCode
 

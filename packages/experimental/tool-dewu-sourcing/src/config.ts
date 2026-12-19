@@ -154,12 +154,12 @@ export interface ResolvedSourcingConfig {
 export function resolveDeviceSerials(raw: readonly string[] | undefined): readonly string[] {
   const list = (raw ?? []).map(entry => entry.trim())
   if (list.some(entry => entry.length === 0)) {
-    throw new Error('tool-dewu-sourcing: devices entries must be non-empty adb serials')
+    throw /* plain-error: resolveDeviceSerials throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('tool-dewu-sourcing: devices entries must be non-empty adb serials')
   }
   const seen = new Set<string>()
   for (const serial of list) {
     if (seen.has(serial)) {
-      throw new Error(`tool-dewu-sourcing: duplicate device serial ${JSON.stringify(serial)}`)
+      throw /* plain-error: resolveDeviceSerials throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool-dewu-sourcing: duplicate device serial ${JSON.stringify(serial)}`)
     }
     seen.add(serial)
   }

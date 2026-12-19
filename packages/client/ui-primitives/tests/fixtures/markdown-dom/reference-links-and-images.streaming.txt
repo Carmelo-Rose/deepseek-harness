@@ -2,31 +2,31 @@
   <p>
     #text "A "
     <a href="https://example.com/ref" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "full"
     #text " reference, a "
     <a href="https://example.com/collapsed" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "collapsed"
     #text " one, and a "
     <a href="https://example.com/shortcut" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "shortcut"
     #text " one."
   <p>
     #text "[missing full][nope], [missing collapsed][], ![missing image][gone]."
   <p>
-    <button aria-label="ref image，点击查看原图" class="_imageButton_404681" title="查看原图" type="button">
-      <img alt="ref image" class="_image_404681" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/ref.png">
+    <button aria-label="ref image，点击查看原图" class="_imageButton_a633fb" title="查看原图" type="button">
+      <img alt="ref image" class="_image_a633fb" decoding="async" loading="lazy" referrerpolicy="no-referrer" src="https://example.com/ref.png">

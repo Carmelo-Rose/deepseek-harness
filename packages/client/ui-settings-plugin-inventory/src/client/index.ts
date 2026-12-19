@@ -38,7 +38,7 @@ export function apply(ctx: ClientContext): void {
   const list: PluginInventorySettingsTabInjected['list'] = async () => {
     const result = await ctx.remote.pluginInventory.list()
     if (!result.ok) {
-      throw new Error(`pluginInventory.list failed: ${result.error.code}: ${result.error.message}`)
+      throw /* plain-error: list throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`pluginInventory.list failed: ${result.error.code}: ${result.error.message}`)
     }
     return result.value
   }

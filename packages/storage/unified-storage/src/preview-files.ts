@@ -17,7 +17,7 @@ export class PreviewFiles {
   constructor(private readonly cacheDir: string, private readonly maxBytes: number | (() => number)) {}
 
   private file(key: string, kind: 'webp' | 'duration') {
-    if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Invalid preview digest')
+    if (!/^[a-f0-9]{64}$/u.test(key)) throw /* plain-error: file throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid preview digest')
     return path.join(this.cacheDir, key.slice(0, 2), key + (kind === 'duration' ? '.duration' : '.webp'))
   }
 

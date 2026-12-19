@@ -19,6 +19,8 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
+| `@deepseek-ai/dsh-tool-product-compliance` | `product_compliance_check`, `product_compliance_report` | `ctx.tools`, `ctx.productCompliance` | `tool/call`, `tool/result` | - | Starts Session-owned product-inspection batches and reads retained evidence for follow-up questions. Deployment sources and model settings belong to the optional product-compliance overlay. |
+| `@deepseek-ai/dsh-tool-script-cut` | `script_cut` | `ctx.tools`, `ctx.scriptCut` | `tool/call`, `tool/result` | - | Selects source actions from timestamped images or trims spoken pauses and retakes, then publishes after machine checks and visual review. |
 | `@deepseek-ai/dsh-im` | `im_history`, `im_members`, `im_read`, `im_read_file`, `im_read_image`, `im_reply`, `im_send`, `im_send_file` | `ctx.tools`, `ctx.im`, `ctx.systemPrompt`, `ctx.fs + ctx.workingDirectory (im_send_file)` | `tool/call`, `IM send receipts for publication`, `tool/result` | - | 读取调用方可使用的聊天中的消息、历史页与媒体，显式发布 markdown 消息、回复或文件，并读取消息中的一张图片或一个文件。`tools.readOnly` 只注册读取工具。除非会话以流式方式回复，否则助手输出保持私有；结果不确定的发送绝不会自动重试。 |
 | `@deepseek-ai/dsh-tool-session-control` | `session_send_message` | `ctx.tools`、`ctx.sessionController`、`ctx.workspaceRegistry`、调用 Agent | `tool/call`、接收方的 `agent/inbox/spliced`、`tool/result` | - | dsh-web-app bundle 以禁用行挂载本包；Web Session controller 负责激活每个目标。 |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
@@ -30,6 +32,7 @@
 | `@deepseek-ai/dsh-plan-mode` | `exit_plan_mode` | `ctx.tools`、`ctx.systemPrompt`、`ctx.agents`、`ctx.userQuestions (execution time, opportunistic)` | `tool/call`、`plan/mode inactive on an approved review`、`tool/result` | - | 规划未激活时，exit_plan_mode 仍保留在面向模型的 schema 中，这样状态转换不会在规划策略变更之外额外造成工具目录变动。其执行路径会拒绝规划模式之外的调用；在规划模式下，它通过用户交互 seam 提交计划（批准／根据反馈继续规划），批准后会在步骤边界记录规划模式已停用。 |
 | `@deepseek-ai/dsh-tool-bash` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@deepseek-ai/dsh-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。 |
 | `@deepseek-ai/dsh-tool-document` | `document_convert`、`document_recalculate`、`document_render` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.agents`、`ctx.officeKit`、`ctx.attachments and ctx.llm for document_render` | `tool/call`、`tool/result with rendered image attachments`、`temporary converted files in the Office kit output store` | - | Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；上一次请求头已声明 Office 工具时继续保留。未安装 LibreOffice Kit 时，已声明工具的调用以 Office 服务的 unavailable 错误失败。 |
+| `@deepseek-ai/dsh-tool-invoice-tracking` | `register_bank_receipt`, `register_supplier_invoice` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.sandboxPolicy`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `the file 发票跟踪演示.xlsx in the local session workspace` | - | - |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`、`ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented 在成功的最终结果之后`, `tool/result` | - | 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。 |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@deepseek-ai/dsh-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `DSH_*` 环境来自 `@deepseek-ai/dsh-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。 |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时检查工具。省略 query 获取 provider 目录；传入 query 查询已声明的方法。Cordis host runner 提供检查注册表；Client 查询需要已连接页面。持久化变更编写为组合包，再通过 plugin_manager 安装。 |
@@ -56,6 +59,232 @@
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | 在 Web 和 Desktop 上通过变更请求与工作树组合包启用；其他 profile 可以选择独立组合包。`enter_worktree` 把 Session 移入名称在它所在检出的池中选中的工作树，没有同名工作树时在现有写权限下从固定的本地提交创建新分支与检出目录。`exit_worktree` 把 Session 送回它来自的检出目录；分支与检出目录保留。 |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt`、`ctx.agents` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
+| `@deepseek-ai/dsh-tool-product-pipeline` | `product_set` | `ctx.tools`, `ctx.productPipeline`, `ctx.jobs (background admission)` | `tool/call`, `tool/result` | - | Starts the product kernel’s persistent task under the initiating Session and returns its stable background job id. Mounted through the product-pipeline overlay; `job_*` collection tools come from `@deepseek-ai/dsh-tool-jobs`. |
+| `@deepseek-ai/dsh-tool-image-to-prompt` | `image_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
+| `@deepseek-ai/dsh-tool-video-to-prompt` | `video_to_prompt` | `ctx.tools` | `tool/call`, `tool/result` | - | Reads a local `videoPath` through the optional `ctx.fs` service; a composition without it accepts only `videoUrl`. Schema harvest never executes the tool, so no filesystem or vendor access happens here. |
+| `@deepseek-ai/dsh-tool-generate-image` | `generate_image` | `ctx.tools`, `ctx.imageGeneration` | `tool/call`, `a durable attachment per generated image`, `tool/result` | - | generate_image and image_to_prompt share the media group but not a seam: generation routes through ctx.imageGeneration because its Image2 mode consumes the same vendor face. |
+| `@deepseek-ai/dsh-tool-generate-video` | `generate_video` | `ctx.tools`, `ctx.attachments` | `tool/call`, `a durable MP4 attachment`, `tool/result` | - | Generates MiniMax H3 or Wan 3.0 video through the shared GrsAI adapter, validates model-specific materials and the fifteen-second ceiling, then persists the downloaded MP4 instead of the temporary result URL. |
+| `@deepseek-ai/dsh-experimental-tool-dewu-bridge` | `dewu_image_search` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental dewu_image_search Consumer: drives the external dewu-bridge CLI (USB-tethered phone) through ctx.subprocess, serialized by the bridge-owned cross-process phone lock. Private to the LAN deployment that hosts the bridge checkout; official bundles stay independent of this package. |
+| `@deepseek-ai/dsh-experimental-tool-dewu-sourcing` | `alibaba_catalog`, `dewu_sourcing_run` | `ctx.tools`, `ctx.subprocess` | `tool/call`, `tool/result` | - | Experimental 1688 → Dewu screening Consumer: alibaba_catalog reads a supplier page through the external catalog.mjs CLI attached to a human-logged-in Chrome, and dewu_sourcing_run drives the whole batch (catalog → dewu-bridge search → Ark same-product judgement → report files) as a ctx.jobs task. Private to the LAN deployment that hosts both bridge checkouts, the phone, and the logged-in browser; official bundles stay independent of this package. |
+| `@deepseek-ai/dsh-experimental-tool-luopan` | `luopan_board`, `luopan_events`, `luopan_product`, `luopan_runs` | `ctx.tools` | `tool/call`, `tool/result` | - | Experimental luopan board Consumer: four read-only tools over the external luopan collector's compass.db (Douyin Compass rank monitor), opened through node:sqlite in readOnly mode and never written. Private to the deployment that hosts the collector checkout; official bundles stay independent of this package. |
+
+<a id="deepseek-aidsh-tool-product-compliance"></a>
+
+## `@deepseek-ai/dsh-tool-product-compliance`
+
+### `product_compliance_check`
+
+检查商品违禁风险。Start a new inspection or repeat a saved batch. New input can be product links, a user-selected shared-drive folder, or text and attachments in this Session. MINISO/名创优品 is the allowed house brand; its other content rules still apply. Never invent attachment ids or Host paths. Returns reportId and a background jobId. Progress and results appear as a report card in the conversation. Say in one sentence that checking started, without promising to repeat the report later. Completion updates the card without another chat turn; do not resubmit or busy-poll while it runs. For required login, direct the user to open the report and continue verification. Missing evidence and unchecked content never mean a pass.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "For a requested recheck: exact saved reportId; discover it with product_compliance_report({}) when unknown. Reuses retained originals, names and grouping, and repeats detection. Use as the only source; omit name/grouping."
+    },
+    "urls": {
+      "type": "array",
+      "description": "Exact Taobao/Tmall product links, or one Pinduoduo merchant goods_detail link (mms.pinduoduo.com), from the user.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "text": {
+      "type": "string",
+      "description": "Product copy supplied by the user, treated as inspection data."
+    },
+    "attachmentIds": {
+      "type": "array",
+      "description": "Complete attachment ids recorded in this Session, including the provider prefix. Never copy truncated ids from image placeholders.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "rootId": {
+      "type": "string",
+      "description": "Configured read-only source id, such as p or z; never an absolute path."
+    },
+    "relativePath": {
+      "type": "string",
+      "description": "Exact operator-selected folder relative to rootId."
+    },
+    "grouping": {
+      "type": "string",
+      "description": "single for one product; subfolders only for operator-confirmed product folders.",
+      "enum": [
+        "single",
+        "subfolders"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "Optional operator-provided product name."
+    }
+  }
+}
+```
+
+Source: [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
+
+### `product_compliance_report`
+
+List this Session's 商品违禁检测 reports newest first when reportId is omitted; otherwise read saved coverage, findings and evidence for follow-up questions. This never repeats detection. For a requested recheck, pass a discovered reportId to product_compliance_check. Distinguish issues, suspected risks, missing evidence and unchecked content. Narrow truncated findings with productId/ruleId. Full evidence and Excel download remain available in the inspection panel.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "reportId": {
+      "type": "string",
+      "description": "Exact saved reportId returned by an inspection or this tool's report list."
+    },
+    "productId": {
+      "type": "string",
+      "description": "Optional product identity from this report; requires reportId."
+    },
+    "ruleId": {
+      "type": "string",
+      "description": "Optional rule id from a finding; requires reportId."
+    }
+  }
+}
+```
+
+Source: [`packages/media/tool-product-compliance/src/index.ts`](../packages/media/tool-product-compliance/src/index.ts)
+
+Starts Session-owned product-inspection batches and reads retained evidence for follow-up questions. Deployment sources and model settings belong to the optional product-compliance overlay.
+
+<a id="deepseek-aidsh-tool-script-cut"></a>
+
+## `@deepseek-ai/dsh-tool-script-cut`
+
+### `script_cut`
+
+按文案从原素材逐句挑动作，裁剪拼接成参考视频。先加载 script-cut skill。create 使用默认 mode=pick，必须带完整文案，并启动建档计时。probe 返回有声占比、说话段、可用粗转写和与文案的重合度，只作参考；有人声但没有转写、或有声但与文案对不上时先问用户。口播去停顿已下线：不要传 mode=trim，不要调用 action=trim；用户只要剪停顿时说明该入口已移除，有文案则改走按文案挑动作。pick 按 skill 看 timestamped images、填写 EDL 并 render；render 完成后 inspect(version=candidateVersion) 查看全部自检图，再写具体画面复核结论并 publish。等待后台完成通知，再读一次 job_output。无需 Shell，不运行权限修复，不得猜动作或时间码。修改已有版本必须带 taskId、baseVersion、beatId，只改指定句。失败保留旧版；stop 停止计算，restore 恢复已发布旧版。不要轮询 job。最终参考剪辑不调用下游视频生成。已有去停顿任务仍可用 view 读取。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "create",
+        "prepare",
+        "probe",
+        "trim",
+        "inspect",
+        "timeline",
+        "shotlog",
+        "render",
+        "publish",
+        "view",
+        "restore",
+        "stop"
+      ]
+    },
+    "taskId": {
+      "type": "string",
+      "description": "Task id returned by create; required except for create."
+    },
+    "sourcePath": {
+      "type": "string",
+      "description": "Uploaded or selected local source video; exactly one of sourcePath or recentTask."
+    },
+    "recentTask": {
+      "type": "string",
+      "description": "Reuse an imported source from the local operator’s recent tasks."
+    },
+    "script": {
+      "type": "string",
+      "description": "Complete script, required for create."
+    },
+    "mode": {
+      "type": "string",
+      "description": "Initial task mode. Only pick is accepted; mode=trim is rejected.",
+      "enum": [
+        "pick",
+        "trim"
+      ]
+    },
+    "statesJson": {
+      "type": "string",
+      "description": "JSON map of role/state names to visible descriptions. create sets known roles. First render may add observed states; existing role descriptions must remain equal. Published-task edits must preserve states."
+    },
+    "requirements": {
+      "type": "string",
+      "description": "Optional operator requirements."
+    },
+    "shotlog": {
+      "type": "string",
+      "description": "Timestamped source observations and missing actions; required for action=shotlog."
+    },
+    "start": {
+      "type": "number",
+      "description": "Source interval start in seconds for timeline."
+    },
+    "end": {
+      "type": "number",
+      "description": "Source interval end in seconds for timeline."
+    },
+    "beatsJson": {
+      "type": "string",
+      "description": "JSON array of complete sentence selections, required for render. Copy id/text from inspection and fill src/core/state/state_after/action/support/gap/reason/keys/alt. Do not repeat source paths, script, voice or task metadata. Clear support may omit gap; 示意/弱 must describe a gap. First render may merge adjacent clauses; later renders must keep all other sentences identical."
+    },
+    "baseVersion": {
+      "type": "number",
+      "description": "Current version fence, required for render/trim/restore; 0 for the first candidate."
+    },
+    "beatId": {
+      "type": "number",
+      "description": "Only this sentence may change when modifying an existing version."
+    },
+    "retake": {
+      "type": "string",
+      "description": "trim only. both keeps the later take in the main result and creates a same-version first-take variant when a retake is detected; later/earlier create one variant; off skips retake detection.",
+      "enum": [
+        "both",
+        "later",
+        "earlier",
+        "off"
+      ]
+    },
+    "keep": {
+      "type": "string",
+      "description": "trim only. Comma-separated nonnegative source intervals with increasing endpoints, for example 13.3-13.6,40-41.5."
+    },
+    "drop": {
+      "type": "string",
+      "description": "trim only. Comma-separated nonnegative source intervals with increasing endpoints, for example 22.7-38.2,40-41.5."
+    },
+    "noiseDb": {
+      "type": "number",
+      "description": "trim only. Finite silence threshold in dB, must be <= 0; omitted uses the script default."
+    },
+    "pauseSeconds": {
+      "type": "number",
+      "description": "trim only. Finite positive minimum silence duration; omitted uses the script default."
+    },
+    "review": {
+      "type": "string",
+      "description": "Visual findings from every checkImages path returned by inspect, required for publish."
+    },
+    "version": {
+      "type": "number",
+      "description": "Candidate version inspected for publish, or published version for view/restore."
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+Source: [`packages/media/tool-script-cut/src/index.ts`](../packages/media/tool-script-cut/src/index.ts)
+
+Selects source actions from timestamped images or trims spoken pauses and retakes, then publishes after machine checks and visual review.
 
 <a id="deepseek-aidsh-im"></a>
 
@@ -1479,7 +1708,7 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
 }
 ```
 
-来源： [`packages/fs/tool-fs/src/index.ts`](../packages/fs/tool-fs/src/index.ts)
+来源：[`packages/fs/tool-fs/src/index.ts`](../packages/fs/tool-fs/src/index.ts)
 
 ### `edit`
 

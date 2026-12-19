@@ -59,6 +59,7 @@ import { StarGlyph } from './StarGlyph.tsx'
 /** Pure props for `MediaLibraryPage`. */
 export interface MediaLibraryPageProps {
   readonly view: MediaLibraryView
+  readonly darkTheme?: boolean | undefined
   readonly activeCollectionId?: MediaCollectionId
   readonly activeSharedSourceId?: MediaSourceInfo['id']
   readonly sharedRelativePath?: string
@@ -266,11 +267,10 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
   const hasSearch = props.search.trim().length > 0
   const hasAnyFilterOrSearch = hasSearch || hasActiveFilter
 
-  const activeTabKey = isSharedMode
-    ? `shared:${props.activeSharedSourceId}`
-    : props.activeCollectionId === undefined
-      ? props.view
-      : ''
+  let activeTabKey: string
+  if (isSharedMode) activeTabKey = `shared:${props.activeSharedSourceId}`
+  else if (props.activeCollectionId === undefined) activeTabKey = props.view
+  else activeTabKey = ''
 
   const detailIndex = useMemo(
     () => detailAsset === undefined
@@ -572,7 +572,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
     return ids
   }, [isSharedMode, layoutMode, props.fit, props.kindFilter, props.sort])
 
-  const handleFilterSelect = (id: string): void => {
+  const handleFilterSelect = useCallback((id: string): void => {
     if (id.startsWith('kind:')) {
       props.onKindFilterChange(id.slice(5) as MediaAssetKind | 'all')
     } else if (id.startsWith('sort:')) {
@@ -583,7 +583,8 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
       props.onToggleFit()
     }
     setFilterOpen(false)
-  }
+  }, [props.fit, props.onKindFilterChange, props.onSortChange, props.onToggleFit])
+  const closeFilterMenu = useCallback((): void => { setFilterOpen(false) }, [])
 
   const handleDragEnter = (event: React.DragEvent): void => {
     if (isSharedMode || getActiveDraggedMediaAsset() !== undefined || !event.dataTransfer.types.includes('Files')) return
@@ -628,6 +629,27 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
     if (props.sort !== 'newest') props.onSortChange('newest')
   }
 
+  const handleCardSelect = useCallback((asset: MediaAssetRecord): void => {
+    props.onToggleSelectId(asset.id)
+  }, [props.onToggleSelectId])
+  const handleCardOpenDetail = useCallback((asset: MediaAssetRecord): void => {
+    props.onOpenDetail(asset)
+  }, [props.onOpenDetail])
+  const closeDetail = useCallback((): void => {
+    props.onOpenDetail(undefined)
+  }, [props.onOpenDetail])
+  const navigateDetail = useCallback((next: MediaAssetRecord): void => {
+    props.onOpenDetail(next)
+  }, [props.onOpenDetail])
+  const removeDetailAsset = useCallback((id: MediaAssetId): void => {
+    let adjacent
+    if (detailIndex >= 0 && detailIndex + 1 < items.length) adjacent = items[detailIndex + 1]
+    else if (detailIndex > 0) adjacent = items[detailIndex - 1]
+    else adjacent = undefined
+    props.onRemoveAssets([id])
+    props.onOpenDetail(adjacent)
+  }, [detailIndex, items, props.onOpenDetail, props.onRemoveAssets])
+
   const sharedSegments = useMemo(() => {
     const raw = props.sharedRelativePath ?? ''
     if (raw.length === 0) return []
@@ -665,15 +687,142 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
       selectionMode={selectionActive}
       previewDisabled={detailAsset !== undefined}
       t={t}
-      onSelect={selectionActive ? (a) => { props.onToggleSelectId(a.id) } : undefined}
-      onToggleSelect={!isSharedMode ? (a) => { props.onToggleSelectId(a.id) } : undefined}
-      onOpenDetail={(a) => { props.onOpenDetail(a) }}
+      onSelect={selectionActive ? handleCardSelect : undefined}
+      onToggleSelect={!isSharedMode ? handleCardSelect : undefined}
+      onOpenDetail={handleCardOpenDetail}
       onToggleFavorite={props.onToggleFavorite}
       {...mode === 'masonry' ? { onMeasureAspect: handleMeasureAspect } : {}}
       onUse={handleUseAsset}
       onImport={props.onImportAsset}
     />
   )
+
+  const renderLibraryContent = (): React.ReactNode => {
+    if (isSharedMode && props.sharedAvailable === false) {
+      return (
+        <div className={css.emptyState}>
+          <div className={css.emptyIcon} aria-hidden="true">
+            <IconFolderCloseRegular size={22} />
+          </div>
+          <div className={css.emptyTitle}>{t('mediaLibrary.sharedOffline')}</div>
+        </div>
+      )
+    }
+    if (props.loading && items.length === 0) {
+      return (
+        <div className={css.grid} aria-busy="true" aria-label={t('mediaLibrary.loading')}>
+          {Array.from({ length: SKELETON_COUNT }, (_, idx) => (
+            <div key={idx} className={css.skeletonCard} />
+          ))}
+        </div>
+      )
+    }
+    if (items.length === 0 && (props.sharedFolders?.length ?? 0) === 0) {
+      if (hasAnyFilterOrSearch) {
+        return (
+          <div className={css.emptyState}>
+            <div className={css.emptyIcon} aria-hidden="true">
+              <IconSearchOutlineRegular size={20} />
+            </div>
+            <div className={css.emptyTitle}>{t('mediaLibrary.empty.noMatch')}</div>
+            <div className={css.emptyDesc}>{t('mediaLibrary.empty.noMatchHint')}</div>
+            <button type="button" className={css.button} onClick={resetAllFilters}>
+              {t('mediaLibrary.resetFilters')}
+            </button>
+          </div>
+        )
+      }
+      if (isSharedMode) {
+        return (
+          <div className={css.emptyState}>
+            <div className={css.emptyIcon} aria-hidden="true">
+              <IconFolderCloseRegular size={20} />
+            </div>
+            <div className={css.emptyTitle}>{t('mediaLibrary.empty.sharedFolder')}</div>
+          </div>
+        )
+      }
+      if (isFavoritesView) {
+        return (
+          <div className={css.emptyState}>
+            <div className={css.emptyIcon} aria-hidden="true">
+              <StarGlyph filled={false} size={20} />
+            </div>
+            <div className={css.emptyTitle}>{t('mediaLibrary.empty.favorites')}</div>
+            <div className={css.emptyDesc}>{t('mediaLibrary.empty.favoritesHint')}</div>
+            {uploadEmptyButton}
+          </div>
+        )
+      }
+      if (props.view === 'outputs') {
+        return (
+          <div className={css.emptyState}>
+            <div className={css.emptyIcon} aria-hidden="true">
+              <IconSparkleRegular size={20} />
+            </div>
+            <div className={css.emptyTitle}>{t('mediaLibrary.empty.outputs')}</div>
+            <div className={css.emptyDesc}>{t('mediaLibrary.empty.outputsHint')}</div>
+          </div>
+        )
+      }
+      return (
+        <div className={css.emptyState}>
+          <div className={css.emptyIcon} aria-hidden="true">
+            <IconImageOutlineRegular size={20} />
+          </div>
+          <div className={css.emptyTitle}>{t('mediaLibrary.empty')}</div>
+          <div className={css.emptyDesc}>{t('mediaLibrary.empty.hint')}</div>
+          {uploadEmptyButton}
+        </div>
+      )
+    }
+    return (
+      <div ref={galleryRef} className={css.groups}>
+        {props.sharedFolders !== undefined && props.sharedFolders.length > 0 && (
+          <section className={css.group}>
+            <div className={css.grid}>
+              {props.sharedFolders.map(folder => (
+                <button
+                  key={folder.relativePath}
+                  type="button"
+                  className={css.folderCard}
+                  onClick={() => {
+                    if (props.activeSharedSourceId !== undefined) {
+                      props.onSelectSharedSource(props.activeSharedSourceId, folder.relativePath)
+                    }
+                  }}
+                >
+                  <IconFolderCloseRegular size={24} className={css.folderIcon} />
+                  <span className={css.folderName}>{folder.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {groups.map(group => (
+          <section key={group.key} className={css.group}>
+            {group.labelKey !== undefined && (
+              <h2 className={css.groupHeading}>{t(group.labelKey)}</h2>
+            )}
+            {layoutMode === 'masonry' ? (
+              <div className={css.masonry}>
+                {distributeMasonryColumns(group.items, masonryCols, measuredRatios).map((column, colIdx) => (
+                  <div key={colIdx} className={css.masonryCol}>
+                    {column.map(({ asset, aspect }) => galleryCard(asset, 'masonry', aspect))}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={css.grid}>
+                {group.items.map(asset => galleryCard(asset, 'grid'))}
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -751,7 +900,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
             {filterMenuItems.length > 0 && (
               <Menu
                 open={filterOpen}
-                onClose={() => { setFilterOpen(false) }}
+                onClose={closeFilterMenu}
                 align="end"
                 portal
                 dense
@@ -949,111 +1098,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
           </div>
         )}
 
-        {isSharedMode && props.sharedAvailable === false ? (
-          <div className={css.emptyState}>
-            <div className={css.emptyIcon} aria-hidden="true">
-              <IconFolderCloseRegular size={22} />
-            </div>
-            <div className={css.emptyTitle}>{t('mediaLibrary.sharedOffline')}</div>
-          </div>
-        ) : props.loading && items.length === 0 ? (
-          <div className={css.grid} aria-busy="true" aria-label={t('mediaLibrary.loading')}>
-            {Array.from({ length: SKELETON_COUNT }, (_, idx) => (
-              <div key={idx} className={css.skeletonCard} />
-            ))}
-          </div>
-        ) : items.length === 0 && (props.sharedFolders?.length ?? 0) === 0 ? (
-          hasAnyFilterOrSearch ? (
-            <div className={css.emptyState}>
-              <div className={css.emptyIcon} aria-hidden="true">
-                <IconSearchOutlineRegular size={20} />
-              </div>
-              <div className={css.emptyTitle}>{t('mediaLibrary.empty.noMatch')}</div>
-              <div className={css.emptyDesc}>{t('mediaLibrary.empty.noMatchHint')}</div>
-              <button type="button" className={css.button} onClick={resetAllFilters}>
-                {t('mediaLibrary.resetFilters')}
-              </button>
-            </div>
-          ) : isSharedMode ? (
-            <div className={css.emptyState}>
-              <div className={css.emptyIcon} aria-hidden="true">
-                <IconFolderCloseRegular size={20} />
-              </div>
-              <div className={css.emptyTitle}>{t('mediaLibrary.empty.sharedFolder')}</div>
-            </div>
-          ) : isFavoritesView ? (
-            <div className={css.emptyState}>
-              <div className={css.emptyIcon} aria-hidden="true">
-                <StarGlyph filled={false} size={20} />
-              </div>
-              <div className={css.emptyTitle}>{t('mediaLibrary.empty.favorites')}</div>
-              <div className={css.emptyDesc}>{t('mediaLibrary.empty.favoritesHint')}</div>
-              {uploadEmptyButton}
-            </div>
-          ) : props.view === 'outputs' ? (
-            <div className={css.emptyState}>
-              <div className={css.emptyIcon} aria-hidden="true">
-                <IconSparkleRegular size={20} />
-              </div>
-              <div className={css.emptyTitle}>{t('mediaLibrary.empty.outputs')}</div>
-              <div className={css.emptyDesc}>{t('mediaLibrary.empty.outputsHint')}</div>
-            </div>
-          ) : (
-            <div className={css.emptyState}>
-              <div className={css.emptyIcon} aria-hidden="true">
-                <IconImageOutlineRegular size={20} />
-              </div>
-              <div className={css.emptyTitle}>{t('mediaLibrary.empty')}</div>
-              <div className={css.emptyDesc}>{t('mediaLibrary.empty.hint')}</div>
-              {uploadEmptyButton}
-            </div>
-          )
-        ) : (
-          <div ref={galleryRef} className={css.groups}>
-            {props.sharedFolders !== undefined && props.sharedFolders.length > 0 && (
-              <section className={css.group}>
-                <div className={css.grid}>
-                  {props.sharedFolders.map(folder => (
-                    <button
-                      key={folder.relativePath}
-                      type="button"
-                      className={css.folderCard}
-                      onClick={() => {
-                        if (props.activeSharedSourceId !== undefined) {
-                          props.onSelectSharedSource(props.activeSharedSourceId, folder.relativePath)
-                        }
-                      }}
-                    >
-                      <IconFolderCloseRegular size={24} className={css.folderIcon} />
-                      <span className={css.folderName}>{folder.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {groups.map(group => (
-              <section key={group.key} className={css.group}>
-                {group.labelKey !== undefined && (
-                  <h2 className={css.groupHeading}>{t(group.labelKey)}</h2>
-                )}
-                {layoutMode === 'masonry' ? (
-                  <div className={css.masonry}>
-                    {distributeMasonryColumns(group.items, masonryCols, measuredRatios).map((column, colIdx) => (
-                      <div key={colIdx} className={css.masonryCol}>
-                        {column.map(({ asset, aspect }) => galleryCard(asset, 'masonry', aspect))}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className={css.grid}>
-                    {group.items.map(asset => galleryCard(asset, 'grid'))}
-                  </div>
-                )}
-              </section>
-            ))}
-          </div>
-        )}
+        {renderLibraryContent()}
 
         {props.hasMore && (
           <div className={css.loadMoreWrap}>
@@ -1147,6 +1192,7 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
         hidden={hasSelection && !isSharedMode}
         externalDraggingFiles={draggingFiles}
         backdropVersion={layoutSig}
+        darkTheme={props.darkTheme === true}
         t={t}
         onSubmit={props.onComposerSubmit}
       />
@@ -1164,19 +1210,11 @@ export function MediaLibraryPage(props: MediaLibraryPageProps): React.ReactEleme
           detailIndex={detailIndex}
           t={t}
           getCardElement={getCardElement}
-          onClose={() => { props.onOpenDetail(undefined) }}
-          onNavigate={(next) => { props.onOpenDetail(next) }}
+          onClose={closeDetail}
+          onNavigate={navigateDetail}
           onToggleFavorite={props.onToggleFavorite}
           onUpdateAsset={props.onUpdateAsset}
-          onRemoveAsset={(id) => {
-            const adjacent = (detailIndex >= 0 && detailIndex + 1 < items.length)
-              ? items[detailIndex + 1]
-              : detailIndex > 0
-                ? items[detailIndex - 1]
-                : undefined
-            props.onRemoveAssets([id])
-            props.onOpenDetail(adjacent)
-          }}
+          onRemoveAsset={removeDetailAsset}
           onUseAsset={handleUseLightboxAsset}
           onImportAsset={props.onImportAsset}
         />

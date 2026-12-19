@@ -63,7 +63,7 @@ export class Controller {
 
   constructor(private readonly settings: Settings, templates?: { build(root: string): Promise<readonly unknown[]> }) {
     this.tokenPath = z.string().min(1).parse(process.env.DSH_UNIFIED_TOKEN_FILE)
-    if (readFileSync(this.tokenPath, 'utf8').trim().length < 32) throw new Error('Storage administration token too short')
+    if (readFileSync(this.tokenPath, 'utf8').trim().length < 32) throw /* plain-error: Controller throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage administration token too short')
     this.admin = new Control(settings, templates)
   }
 
@@ -168,12 +168,13 @@ export class Controller {
         const quota = this.admin.config.publicQuotaBytes
         const hit = await this.admin.cache.execute('global', quota, 'get', hash)
         if (hit) {
+          let parsed: z.infer<typeof pageSchema> | undefined
           try {
-            const parsed = pageSchema.parse(JSON.parse(hit))
-            if (parsed.indexVersion === version) return parsed
-          } catch (_error) {
+            parsed = pageSchema.parse(JSON.parse(hit))
+          } catch (_malformedCache) {
             // Ignore malformed derived data and read the verified snapshot.
           }
+          if (parsed !== undefined && parsed.indexVersion === version) return parsed
         }
         const result = pageSchema.parse(await this.reader.run({ op: 'page', scope, request, source, version, file: join(dir, version + '.sqlite') }))
         if (published(dir).version !== version) throw new Conflict('Catalog changed. Refresh the list.')

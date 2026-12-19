@@ -162,7 +162,7 @@ function formatCatalogText(value: AlibabaCatalogValue): string {
 function resolveLimit(tool: string, limit: number | undefined, fallback: number): number {
   if (limit === undefined) return fallback
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
-    throw new Error(`${tool}: limit must be an integer between 1 and 200, got ${JSON.stringify(limit)}`)
+    throw /* plain-error: resolveLimit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${tool}: limit must be an integer between 1 and 200, got ${JSON.stringify(limit)}`)
   }
   return limit
 }
@@ -178,14 +178,14 @@ function resolveLimit(tool: string, limit: number | undefined, fallback: number)
 function requireText(tool: string, field: string, value: unknown): string {
   /* v8 ignore next -- defineTool schema admits only strings; non-strings never reach the body */
   const text = typeof value === 'string' ? value.trim() : ''
-  if (text === '') throw new Error(`${tool}: ${field} must be a non-empty string`)
+  if (text === '') throw /* plain-error: requireText throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${tool}: ${field} must be a non-empty string`)
   return text
 }
 
 /** Validate, canonicalize, and deduplicate one mixed sourcing request. */
 function resolveSources(args: DewuSourcingRunArgs, fallbackLimit: number): import('./run.ts').SourcingSource[] {
   if (!Array.isArray(args.sources) || args.sources.length === 0) {
-    throw new Error('dewu_sourcing_run: sources must contain at least one source')
+    throw /* plain-error: resolveSources throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_sourcing_run: sources must contain at least one source')
   }
   const sources: import('./run.ts').SourcingSource[] = []
   const seenCatalogs = new Set<string>()
@@ -194,15 +194,15 @@ function resolveSources(args: DewuSourcingRunArgs, fallbackLimit: number): impor
   for (const [index, source] of args.sources.entries()) {
     const urlText = requireText('dewu_sourcing_run', `sources[${String(index)}].url`, source.url)
     let url: URL
-    try { url = new URL(urlText) } catch { throw new Error(`dewu_sourcing_run: sources[${String(index)}].url must be a valid URL`) }
+    try { url = new URL(urlText) } catch { throw /* plain-error: resolveSources throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_sourcing_run: sources[${String(index)}].url must be a valid URL`) }
     const host = url.hostname.toLowerCase()
     if (url.protocol !== 'https:' || (host !== '1688.com' && !host.endsWith('.1688.com'))) {
-      throw new Error(`dewu_sourcing_run: sources[${String(index)}].url must be an HTTPS 1688 URL`)
+      throw /* plain-error: resolveSources throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_sourcing_run: sources[${String(index)}].url must be an HTTPS 1688 URL`)
     }
     url.hash = ''
     if (source.kind === 'product') {
       const match = url.pathname.match(/\/offer\/(\d+)\.html\/?$/u)
-      if (match === null) throw new Error(`dewu_sourcing_run: product source ${String(index)} must end in /offer/<id>.html`)
+      if (match === null) throw /* plain-error: resolveSources throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_sourcing_run: product source ${String(index)} must end in /offer/<id>.html`)
       const offerId = match[1] as string
       if (seenProducts.has(offerId)) continue
       seenProducts.add(offerId)
@@ -219,7 +219,7 @@ function resolveSources(args: DewuSourcingRunArgs, fallbackLimit: number): impor
     estimated += limit
   }
   if (estimated > 200) {
-    throw new Error(`dewu_sourcing_run: the batch may resolve ${String(estimated)} offers; reduce it to 200 or fewer`)
+    throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_sourcing_run: the batch may resolve ${String(estimated)} offers; reduce it to 200 or fewer`)
   }
   return sources
 }
@@ -416,7 +416,7 @@ export function apply(ctx: Context, config: Config): void {
       const sources = resolveSources(args, resolved.defaultLimit)
       const jobs = ctx.get('jobs')
       if (jobs === undefined) {
-        throw new Error('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('background jobs unavailable: load @deepseek-ai/dsh-jobs and @deepseek-ai/dsh-tool-jobs')
       }
       if (exec.signal.aborted) {
         const error = new HarnessError('tool call aborted', TOOL_ABORTED)
@@ -444,7 +444,9 @@ export function apply(ctx: Context, config: Config): void {
               if (controller.signal.aborted) {
                 return { status: 'killed' as const, detail: 'cancelled', result: '筛款已取消' }
               }
-              const failure = error instanceof Error ? error : new Error(String(error))
+              const failure = error instanceof Error
+                ? error
+                : /* plain-error: local failure; no coded HarnessError contract. */ new Error(String(error))
               return { status: 'failed' as const, detail: failure.message, result: failure.message }
             },
           ),

@@ -214,7 +214,7 @@ export class Session implements SessionInterface {
   private disposalDrain?: Promise<void>
 
   registerDisposalTask(stop: () => Promise<void>): () => void {
-    if (this.disposalStarted) throw new Error(`session "${this.id}" is disposing`)
+    if (this.disposalStarted) throw /* plain-error: registerDisposalTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`session "${this.id}" is disposing`)
     this.disposalTasks.add(stop)
     return () => { this.disposalTasks.delete(stop) }
   }
@@ -228,7 +228,7 @@ export class Session implements SessionInterface {
       const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
       if (failures.length > 0) {
         const reasons: unknown[] = failures.map((failure): unknown => failure.reason)
-        throw new AggregateError(reasons, `session "${this.id}" work disposal failed`)
+        throw /* plain-error: prepareDisposal throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new AggregateError(reasons, `session "${this.id}" work disposal failed`)
       }
     })
     return this.disposalDrain

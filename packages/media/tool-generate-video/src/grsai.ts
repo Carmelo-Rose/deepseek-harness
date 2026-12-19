@@ -36,20 +36,20 @@ async function readVendorResponse(response: Response, signal: AbortSignal,
     if (isVideoTransportFailure(error)) throw error
     throw new HarnessError(`generate_video: vendor returned invalid JSON: ${String(error)}`, 'VIDEO_VENDOR_INVALID_RESPONSE', { cause: error })
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('generate_video: vendor response must be a JSON object')
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw /* plain-error: readVendorResponse throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: vendor response must be a JSON object')
   const value = raw as Record<string, unknown>
   if ((value.id !== undefined && typeof value.id !== 'string')
     || (value.status !== undefined && typeof value.status !== 'string')
     || (value.error !== undefined && value.error !== null && typeof value.error !== 'string')
     || (value.results !== undefined && (!Array.isArray(value.results) || value.results.some((result: unknown) =>
       typeof result !== 'object' || result === null || ('url' in result && typeof result.url !== 'string'))))) {
-    throw new Error('generate_video: vendor response has invalid task or result fields')
+    throw /* plain-error: readVendorResponse throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: vendor response has invalid task or result fields')
   }
   if (typeof value.id === 'string' && value.id.length > 0) await onTaskId?.(value.id)
   if (!response.ok) throw new VideoVendorHttpError(response.status, value.error)
   if (value.status === 'failed' || value.status === 'violation') {
     await onTaskFailure?.(value.status, typeof value.error === 'string' ? value.error : undefined)
-    throw new Error(`generate_video: vendor ${value.status}: ${value.error ?? 'generation failed'}`)
+    throw /* plain-error: readVendorResponse throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: vendor ${value.status}: ${value.error ?? 'generation failed'}`)
   }
   return value
 }
@@ -112,12 +112,11 @@ function unknownSubmission(error: unknown): HarnessError {
 export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, request: VideoRequest,
   signal: AbortSignal, trace?: VideoTrace): Promise<string> {
   const { model, prompt, resolution, duration, seed, promptSkill, images, audios, firstFrame, lastFrame, videos } = request
-  const aspectRatio = model === 'minimax-h3'
-    ? request.aspectRatio === '9:16' ? 'portrait' : 'landscape'
-    : request.aspectRatio
+  let aspectRatio: VideoRequest['aspectRatio'] | 'portrait' | 'landscape' = request.aspectRatio
+  if (model === 'minimax-h3') aspectRatio = request.aspectRatio === '9:16' ? 'portrait' : 'landscape'
   const body = JSON.stringify({ model, prompt, aspectRatio, resolution, duration, seed, promptSkill,
     images, audios, firstFrame, lastFrame, videos, replyType: config.replyType })
-  if (Buffer.byteLength(body) > config.maxRequestBytes) throw new Error('generate_video: encoded request exceeds maxRequestBytes')
+  if (Buffer.byteLength(body) > config.maxRequestBytes) throw /* plain-error: generateVideoUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: encoded request exceeds maxRequestBytes')
   const submissionTimeout = AbortSignal.timeout(config.replyType === 'async' ? config.submissionTimeoutMs : config.timeoutMs)
   const submissionSignal = AbortSignal.any([signal, submissionTimeout])
   let response: Response
@@ -148,7 +147,7 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
     try {
       await response.body?.cancel()
     } catch (_error) { /* Keep the submission outcome unknown if response cleanup fails. */ }
-    throw unknownSubmission(new Error(`provider redirected submission with HTTP ${String(response.status)}`))
+    throw unknownSubmission(/* plain-error: generateVideoUrl constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(`provider redirected submission with HTTP ${String(response.status)}`))
   }
   let value: VendorResponse
   try {
@@ -169,9 +168,9 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
     if (!value.id) await trace?.('accepted')
     return completed
   }
-  if (value.status === 'succeeded') throw new Error('generate_video: completed vendor task has no downloadable video URL')
+  if (value.status === 'succeeded') throw /* plain-error: generateVideoUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: completed vendor task has no downloadable video URL')
   const id = value.id
-  if (id === undefined || id.length === 0) throw new Error(`generate_video: vendor response contained neither a video URL nor a job id: ${value.error ?? JSON.stringify(value)}`)
+  if (id === undefined || id.length === 0) throw /* plain-error: generateVideoUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: vendor response contained neither a video URL nor a job id: ${value.error ?? JSON.stringify(value)}`)
   await trace?.('polling')
   const url = new URL(config.resultUrl)
   url.searchParams.set('id', id)
@@ -194,7 +193,7 @@ export async function generateVideoUrl(config: ResolvedConfig, apiKey: string, r
     lastFailure = undefined
     const result = resultUrl(value)
     if (result !== undefined) return result
-    if (value.status === 'succeeded') throw new Error('generate_video: completed vendor task has no downloadable video URL')
+    if (value.status === 'succeeded') throw /* plain-error: generateVideoUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: completed vendor task has no downloadable video URL')
   }
   if (lastFailure !== undefined) {
     throw new HarnessError('generate_video: could not read the vendor result before timeout', 'VIDEO_RESULT_UNAVAILABLE', { cause: lastFailure })

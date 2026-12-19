@@ -211,16 +211,19 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
     ) {
       const stageMedia = stageMediaRef.current
       const stageMediaRect = stageMedia?.getBoundingClientRect()
-      const dstRect = stageMediaRect !== undefined && stageMediaRect.width > 0 && stageMediaRect.height > 0
-        ? stageMediaRect
-        : stageWrapRef.current !== null
-          ? computeLightboxMediaRect(
-            stageWrapRef.current.getBoundingClientRect(),
-            openAsset.width,
-            openAsset.height,
-            srcRect.width / srcRect.height,
-          )
-          : undefined
+      let dstRect
+      if (stageMediaRect !== undefined && stageMediaRect.width > 0 && stageMediaRect.height > 0) {
+        dstRect = stageMediaRect
+      } else if (stageWrapRef.current !== null) {
+        dstRect = computeLightboxMediaRect(
+          stageWrapRef.current.getBoundingClientRect(),
+          openAsset.width,
+          openAsset.height,
+          srcRect.width / srcRect.height,
+        )
+      } else {
+        dstRect = undefined
+      }
 
       const ghost = createMorphGhost(
         sourceMediaEl,
@@ -488,13 +491,13 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
     copiedTimerRef.current = setTimeout(() => { setCopiedPrompt(false) }, 1400)
   }
 
-  const handleKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+  const handleKeyDownCapture = useCallback((event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape' && confirmRemove) {
       event.preventDefault()
       event.stopPropagation()
       setConfirmRemove(false)
     }
-  }
+  }, [confirmRemove])
 
   const isStarred = asset.favorite || asset.pinnedSubject
   const durationLabel = formatMediaDuration(asset.durationSeconds)
@@ -503,6 +506,75 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
     : durationLabel
   const addedTime = formatAddedTime(asset.createdAt)
   const cleanRefName = (asset.name.replace(/@/g, '').trim() || asset.name)
+
+  let stageContent
+  if (asset.kind === 'image') {
+    stageContent = (
+      <img
+        ref={(node) => { stageMediaRef.current = node }}
+        src={mediaAssetContentUrl(asset, 'display')}
+        alt={asset.name}
+        className={clsx(css.lbImg, zoomed && css.lbImgZoomed)}
+        style={{ transformOrigin: zoomOrigin }}
+        onClick={(e) => {
+          if (!zoomed) {
+            const rect = e.currentTarget.getBoundingClientRect()
+            if (rect.width > 0 && rect.height > 0) {
+              const px = Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100))
+              const py = Math.max(10, Math.min(90, ((e.clientY - rect.top) / rect.height) * 100))
+              setZoomOrigin(`${px.toFixed(1)}% ${py.toFixed(1)}%`)
+            }
+          }
+          setZoomed(current => !current)
+        }}
+      />
+    )
+  } else if (asset.kind === 'video') {
+    stageContent = (
+      <video
+        key={asset.id}
+        ref={(node) => { stageMediaRef.current = node }}
+        src={mediaAssetContentUrl(asset, 'original')}
+        controls
+        playsInline
+        className={css.lbVideo}
+      />
+    )
+  } else if (asset.kind === 'audio') {
+    stageContent = (
+      <div className={css.lbAudioCard}>
+        <div className={css.lbAudioHead}>
+          <span className={css.lbAudioTitle}>{asset.name}</span>
+          {durationLabel !== undefined && (
+            <span className={css.lbAudioMeta}>{durationLabel}</span>
+          )}
+        </div>
+        <div className={css.lbAudioBars} aria-hidden="true">
+          {LIGHTBOX_WAVE_HEIGHTS.map((height, idx) => (
+            <span
+              key={idx}
+              className={css.lbAudioBar}
+              style={{ height: `${Math.round(height * 0.6)}px` }}
+            />
+          ))}
+        </div>
+        <audio
+          key={asset.id}
+          src={mediaAssetContentUrl(asset, 'original')}
+          controls
+          className={css.lbAudioControl}
+        />
+      </div>
+    )
+  } else {
+    stageContent = (
+      <div className={css.lbFileCard}>
+        <FileTypeIcon path={asset.name} size={42} />
+        <span className={css.lbFileName}>{asset.name}</span>
+        <span className={css.lbFileSize}>{fileSizeText(asset.bytes)}</span>
+      </div>
+    )
+  }
 
   return (
     <Modal
@@ -638,65 +710,7 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
                 switchingDir === 'prev' && css.lbStageSwitchingPrev,
               )}
             >
-              {asset.kind === 'image' ? (
-                <img
-                  ref={(node) => { stageMediaRef.current = node }}
-                  src={mediaAssetContentUrl(asset, 'display')}
-                  alt={asset.name}
-                  className={clsx(css.lbImg, zoomed && css.lbImgZoomed)}
-                  style={{ transformOrigin: zoomOrigin }}
-                  onClick={(e) => {
-                    if (!zoomed) {
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      if (rect.width > 0 && rect.height > 0) {
-                        const px = Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100))
-                        const py = Math.max(10, Math.min(90, ((e.clientY - rect.top) / rect.height) * 100))
-                        setZoomOrigin(`${px.toFixed(1)}% ${py.toFixed(1)}%`)
-                      }
-                    }
-                    setZoomed(current => !current)
-                  }}
-                />
-              ) : asset.kind === 'video' ? (
-                <video
-                  key={asset.id}
-                  ref={(node) => { stageMediaRef.current = node }}
-                  src={mediaAssetContentUrl(asset, 'original')}
-                  controls
-                  playsInline
-                  className={css.lbVideo}
-                />
-              ) : asset.kind === 'audio' ? (
-                <div className={css.lbAudioCard}>
-                  <div className={css.lbAudioHead}>
-                    <span className={css.lbAudioTitle}>{asset.name}</span>
-                    {durationLabel !== undefined && (
-                      <span className={css.lbAudioMeta}>{durationLabel}</span>
-                    )}
-                  </div>
-                  <div className={css.lbAudioBars} aria-hidden="true">
-                    {LIGHTBOX_WAVE_HEIGHTS.map((height, idx) => (
-                      <span
-                        key={idx}
-                        className={css.lbAudioBar}
-                        style={{ height: `${Math.round(height * 0.6)}px` }}
-                      />
-                    ))}
-                  </div>
-                  <audio
-                    key={asset.id}
-                    src={mediaAssetContentUrl(asset, 'original')}
-                    controls
-                    className={css.lbAudioControl}
-                  />
-                </div>
-              ) : (
-                <div className={css.lbFileCard}>
-                  <FileTypeIcon path={asset.name} size={42} />
-                  <span className={css.lbFileName}>{asset.name}</span>
-                  <span className={css.lbFileSize}>{fileSizeText(asset.bytes)}</span>
-                </div>
-              )}
+              {stageContent}
             </div>
 
             {nextAsset !== undefined && (
@@ -717,6 +731,11 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
             <div className={css.lbFilmstrip} role="navigation" aria-label={t('mediaLibrary.detail.filmstrip')}>
               {items.map((item, itemIdx) => {
                 const isActive = item.id === asset.id && item.sourceId === asset.sourceId
+                let filmstripThumb
+                if (item.kind === 'image') filmstripThumb = <img src={mediaAssetContentUrl(item, 'thumb')} alt="" />
+                else if (item.kind === 'video') filmstripThumb = <IconPlayOutlineRegular size={14} />
+                else if (item.kind === 'audio') filmstripThumb = <IconMicrophoneOutlineRegular size={14} />
+                else filmstripThumb = <FileTypeIcon path={item.name} size={16} />
                 return (
                   <button
                     key={`${item.sourceId}:${item.id}`}
@@ -732,15 +751,7 @@ export function MediaAssetLightbox(props: MediaAssetLightboxProps): React.ReactE
                       }
                     }}
                   >
-                    {item.kind === 'image' ? (
-                      <img src={mediaAssetContentUrl(item, 'thumb')} alt="" />
-                    ) : item.kind === 'video' ? (
-                      <IconPlayOutlineRegular size={14} />
-                    ) : item.kind === 'audio' ? (
-                      <IconMicrophoneOutlineRegular size={14} />
-                    ) : (
-                      <FileTypeIcon path={item.name} size={16} />
-                    )}
+                    {filmstripThumb}
                   </button>
                 )
               })}

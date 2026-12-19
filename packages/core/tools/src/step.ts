@@ -15,7 +15,11 @@ import { resolveToolList } from './entries.ts'
 export class ToolStep {
   private readonly entries: ReadonlyMap<string, ToolDefinition>
 
-  private constructor(readonly agent: Agent, declarations: readonly ToolDefinition[], private readonly admitted: (tool: ToolDefinition) => boolean) {
+  private constructor(
+    readonly agent: Agent,
+    declarations: readonly ToolDefinition[],
+    private readonly admitted: (tool: ToolDefinition) => boolean,
+  ) {
     this.entries = new Map(declarations.map(definition => [definition.name, definition]))
   }
 
@@ -23,6 +27,7 @@ export class ToolStep {
    * Capture the entries a registry offers an Agent now; `ctx.tools` answers from the Agent's selected root.
    * @param tools - registry whose entries the step declares.
    * @param agent - Agent whose model step this is.
+   * @param admitted - predicate selecting which offered tools belong to the step.
    * @returns the captured step.
    * @throws ToolRegistryUnavailableError when `ctx.tools` has no available root for the Agent.
    * @throws ToolCompositionError when the registry offers several definitions under one name.
@@ -31,7 +36,11 @@ export class ToolStep {
     return new ToolStep(agent, resolveToolList(tools.getAll(agent)).filter(admitted), admitted)
   }
 
-  /** Whether a registration may be included in this step's program bindings. */
+  /**
+   * Whether a registration may be included in this step's program bindings.
+   * @param definition - candidate tool definition.
+   * @returns whether the registration is admitted to the step.
+   */
   allows(definition: ToolDefinition): boolean {
     return this.admitted(definition)
   }

@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import clsx from 'clsx'
 import { writeClipboard } from '../clipboard.ts'
 import { CodeToolbar, type CodeToolbarLabels } from '../CodeToolbar.tsx'
-import { IconCheckOutlineRegular, IconCopyOutlineRegular } from '../icons/index.tsx'
+import { IconCheckOutlineRegular, IconCopyOutlineRegular } from '../contract/icons.ts'
 import { Tooltip } from '../Tooltip.tsx'
 import {
   diffFenceTokens, isDiffContent, isDiffFenceLanguage, parseDiffFence,
@@ -263,6 +263,34 @@ export function CodeBlock({
   // corner instead of spending a band of its own above a single row of text.
   // The shared card toolbar keeps its own band.
   const bare = toolbarLabels === undefined && !lineNumbers && !trimmed.includes('\n') && bannerLabel === undefined
+  let headerContent: ReactNode
+  if (toolbarLabels !== undefined) {
+    headerContent = (
+      <CodeToolbar
+        lang={lang} labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel}
+        copied={copied} wrapped={wrapped} onCopy={onCopy}
+        onWrap={wrapToggle}
+      />
+    )
+  } else {
+    headerContent = (
+      <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
+        {bannerLabel !== undefined && <div className={css.infostring} data-text-interaction-exclude="">{bannerLabel}</div>}
+        <div className={css.action}>
+          <Tooltip label={copied ? copiedLabel : copyLabel} side="bottom">
+            <button
+              type="button"
+              className={css.copyButton}
+              aria-label={copied ? copiedLabel : copyLabel}
+              onClick={onCopy}
+            >
+              {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div ref={rootRef}
@@ -275,25 +303,7 @@ export function CodeBlock({
       } as CSSProperties}>
       {/* These paired attributes are stable semantic hooks for owner styling and DOM tests. */}
       {showHeader && <div className={clsx(css.bannerWrap, bare && css.bannerWrapBare)}>
-        {toolbarLabels !== undefined ? <CodeToolbar
-          lang={lang} labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel}
-          copied={copied} wrapped={wrapped} onCopy={onCopy}
-          onWrap={wrapToggle}
-        /> : <div className={clsx(css.banner, bare && css.bannerBare)} data-code-block-banner>
-          {bannerLabel !== undefined && <div className={css.infostring} data-text-interaction-exclude="">{bannerLabel}</div>}
-          <div className={css.action}>
-            <Tooltip label={copied ? copiedLabel : copyLabel} side="bottom">
-              <button
-                type="button"
-                className={css.copyButton}
-                aria-label={copied ? copiedLabel : copyLabel}
-                onClick={onCopy}
-              >
-                {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
-              </button>
-            </Tooltip>
-          </div>
-        </div>}
+        {headerContent}
       </div>}
       <div ref={contentRef} className={css.content} data-code-block-content>{body}</div>
     </div>

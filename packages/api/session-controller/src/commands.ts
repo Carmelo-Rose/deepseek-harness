@@ -152,11 +152,16 @@ export class SessionCommandController {
       ? brandString<SessionId>(`session-${randomUUID()}`)
       : undefined
     const requestedId = request.sessionId ?? mintedId
-    const cwd = workspace !== undefined
-      ? workspace.path
-      : request.cwd ?? (managed !== undefined && requestedId !== undefined
-        ? await managed.scratch(requestedId)
-        : this.defaultCwd)
+    let cwd: string
+    if (workspace !== undefined) {
+      cwd = workspace.path
+    } else if (request.cwd !== undefined) {
+      cwd = request.cwd
+    } else if (managed !== undefined && requestedId !== undefined) {
+      cwd = await managed.scratch(requestedId)
+    } else {
+      cwd = this.defaultCwd
+    }
     let created: ApiSessionCreated
     try {
       created = await this.agents.createSession({

@@ -35,12 +35,12 @@ function isAssetMap(value: unknown): value is PdfAssetMap {
 }
 
 function parsePayload(value: unknown): PdfPayload {
-  if (typeof value !== 'object' || value === null) throw new Error('PDF.js payload is not an object')
+  if (typeof value !== 'object' || value === null) throw /* plain-error: parsePayload throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('PDF.js payload is not an object')
   const record = value as Record<string, unknown>
   if (typeof record.workerSource !== 'string' || record.workerSource.length === 0) {
-    throw new Error('PDF.js payload is missing workerSource')
+    throw /* plain-error: parsePayload throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('PDF.js payload is missing workerSource')
   }
-  if (!isAssetMap(record.assets)) throw new Error('PDF.js payload is missing assets')
+  if (!isAssetMap(record.assets)) throw /* plain-error: parsePayload throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('PDF.js payload is missing assets')
   return { workerSource: record.workerSource, assets: record.assets }
 }
 
@@ -48,7 +48,7 @@ function fetchPayload(): Promise<PdfPayload> {
   // The Host registers the absolute route; the browser resolves this document-relative
   // so a page served under an application base still reaches the same route.
   return fetch(PDF_PAYLOAD_PATH.slice(1)).then(async (response) => {
-    if (!response.ok) throw new Error(`PDF.js payload HTTP ${String(response.status)}`)
+    if (!response.ok) throw /* plain-error: fetchPayload throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`PDF.js payload HTTP ${String(response.status)}`)
     return parsePayload(await response.json())
   })
 }

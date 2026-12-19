@@ -26,6 +26,6 @@ export const NANO_LAYER_OUTPUT_CONSTRAINTS = 'Return each layer as its own full-
  */
 export function composeNanoLayerPrompt(instruction: string): string {
   const text = instruction.trim()
-  if (text === '') throw new Error('图层拆分说明不能为空')
+  if (text === '') throw /* plain-error: composeNanoLayerPrompt throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图层拆分说明不能为空')
   return `${text}\n\n${NANO_LAYER_OUTPUT_CONSTRAINTS}`
 }

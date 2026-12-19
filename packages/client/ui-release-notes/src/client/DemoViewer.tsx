@@ -1,5 +1,6 @@
 /** One shared player for automatic announcements and explicit history replay. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconPauseOutlineRegular, IconPlayOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -48,13 +49,13 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
     const target = screen.current ?? retry.current
     target?.focus({ preventScroll: true })
   }, [expanded])
-  function resize(next: boolean) {
+  const resize = useCallback((next: boolean) => {
     resume.current = video.current?.currentTime ?? 0
     restoreFocus.current = !next
     setAutoplay(playing)
     expand(next)
-  }
-  function toggle() {
+  }, [playing])
+  const toggle = useCallback(() => {
     if (animatedImage) {
       setPlaying(value => !value)
       return
@@ -67,40 +68,52 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
       if (error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError')) setPlaying(false)
       else fail(true)
     })
+  }, [animatedImage, fail])
+  const retryPlayback = useCallback(() => {
+    resume.current = 0
+    setPlaying(animatedImage)
+    setAutoplay(true)
+    fail(false)
+  }, [animatedImage, fail])
+  const expandMedia = useCallback(() => { resize(true) }, [resize])
+  const collapseMedia = useCallback(() => { resize(false) }, [resize])
+  let player: ReactNode
+  if (failed) {
+    player = (
+      <div className={css.demoBody}>
+        {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => { hidePoster(true) }} />}
+        <div className={css.toolbar}>
+          <span role="status">{t('unavailable')}</span>
+          <Button ref={retry} size="sm" variant="outline" onClick={retryPlayback}>{t('retry')}</Button>
+        </div>
+      </div>
+    )
+  } else {
+    let media: ReactNode
+    if (animatedImage) {
+      media = <img className={css.media} src={playing ? page.video : page.poster} alt={label} onError={() => { fail(true) }} />
+    } else {
+      media = <video className={css.media} ref={video} src={page.video} poster={page.poster}
+        autoPlay={autoplay} muted loop playsInline preload={autoplay ? 'auto' : 'none'}
+        onLoadedMetadata={(event) => { if (resume.current > 0) event.currentTarget.currentTime = resume.current }}
+        onPlaying={() => { setPlaying(true) }} onPause={() => { setPlaying(false) }} onError={() => { fail(true) }} />
+    }
+    player = (
+      <div className={css.demoBody}>
+        <button ref={screen} type="button" className={css.screen} aria-label={expanded ? t('close') : t('enlarge')} onClick={() => { resize(!expanded) }}>
+          {media}
+        </button>
+        <div className={css.toolbar}>
+          <Button size="sm" onClick={toggle} icon={playing ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}>
+            {playing ? t('pause') : t('play')}
+          </Button>
+          {!expanded && <Button size="sm" onClick={expandMedia}>{t('enlarge')}</Button>}
+        </div>
+      </div>
+    )
   }
-  const player = failed ? (
-    <div className={css.demoBody}>
-      {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => { hidePoster(true) }} />}
-      <div className={css.toolbar}>
-        <span role="status">{t('unavailable')}</span>
-        <Button ref={retry} size="sm" variant="outline" onClick={() => {
-          resume.current = 0
-          setPlaying(animatedImage)
-          setAutoplay(true)
-          fail(false)
-        }}>{t('retry')}</Button>
-      </div>
-    </div>
-  ) : (
-    <div className={css.demoBody}>
-      <button ref={screen} type="button" className={css.screen} aria-label={expanded ? t('close') : t('enlarge')} onClick={() => { resize(!expanded) }}>
-        {animatedImage
-          ? <img className={css.media} src={playing ? page.video : page.poster} alt={label} onError={() => { fail(true) }} />
-          : <video className={css.media} ref={video} src={page.video} poster={page.poster}
-            autoPlay={autoplay} muted loop playsInline preload={autoplay ? 'auto' : 'none'}
-            onLoadedMetadata={(event) => { if (resume.current > 0) event.currentTarget.currentTime = resume.current }}
-            onPlaying={() => { setPlaying(true) }} onPause={() => { setPlaying(false) }} onError={() => { fail(true) }} />}
-      </button>
-      <div className={css.toolbar}>
-        <Button size="sm" onClick={toggle} icon={playing ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}>
-          {playing ? t('pause') : t('play')}
-        </Button>
-        {!expanded && <Button size="sm" onClick={() => { resize(true) }}>{t('enlarge')}</Button>}
-      </div>
-    </div>
-  )
   return expanded ? (
-    <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={() => { resize(false) }}>
+    <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={collapseMedia}>
       {player}
     </Modal>
   ) : player
@@ -132,11 +145,28 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
   }, [access, action, page])
   const pending = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => { pending.current?.abort() }, [])
-  function move(next: number) {
+  const move = useCallback((next: number) => {
     setAvailablePage(undefined)
     setError(false)
     select(next)
-  }
+  }, [])
+  const movePrev = useCallback(() => { move(index - 1) }, [move, index])
+  const moveNext = useCallback(() => { move(index + 1) }, [move, index])
+  const tryNow = useCallback(() => {
+    if (action === undefined || pending.current) return
+    const request = new AbortController()
+    pending.current = request
+    setBusy(true)
+    setError(false)
+    void access.launch(action, request.signal).then(() => {
+      if (!request.signal.aborted) onLaunch()
+    }, () => {
+      if (request.signal.aborted) return
+      pending.current = undefined
+      setBusy(false)
+      setError(true)
+    })
+  }, [access, action, onLaunch])
   const body = (
     <div className={css.demoBody}>
       <Player key={page.id} page={page} label={heading} t={t} />
@@ -146,30 +176,18 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
       </div>
       {demo.pages.length > 1 && (
         <div className={css.pager}>
-          <Button size="sm" aria-label={t('previous')} disabled={busy || index === 0} onClick={() => { move(index - 1) }} icon={<IconChevronLeftOutlineRegular />} />
+          <Button size="sm" aria-label={t('previous')} disabled={busy || index === 0} onClick={movePrev}
+            icon={<IconChevronLeftOutlineRegular />} />
           <span>{index + 1} / {demo.pages.length}</span>
-          <Button size="sm" aria-label={t('next')} disabled={busy || index === demo.pages.length - 1} onClick={() => { move(index + 1) }} icon={<IconChevronRightOutlineRegular />} />
+          <Button size="sm" aria-label={t('next')} disabled={busy || index === demo.pages.length - 1} onClick={moveNext}
+            icon={<IconChevronRightOutlineRegular />} />
         </div>
       )}
       {error && <span role="alert">{t('launchFailed')}</span>}
       <div className={css.toolbar}>
         {history && <Button size="sm" disabled={busy} onClick={history}>{t('all')}</Button>}
         {action && availablePage === page && (
-          <Button variant="primary" disabled={busy} aria-busy={busy} onClick={() => {
-            if (pending.current) return
-            const request = new AbortController()
-            pending.current = request
-            setBusy(true)
-            setError(false)
-            void access.launch(action, request.signal).then(() => {
-              if (!request.signal.aborted) onLaunch()
-            }, () => {
-              if (request.signal.aborted) return
-              pending.current = undefined
-              setBusy(false)
-              setError(true)
-            })
-          }}>{t('tryNow')}</Button>
+          <Button variant="primary" disabled={busy} aria-busy={busy} onClick={tryNow}>{t('tryNow')}</Button>
         )}
       </div>
     </div>

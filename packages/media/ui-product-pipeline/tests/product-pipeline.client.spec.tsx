@@ -574,7 +574,11 @@ describe('ProductPipelineChip', () => {
     let finishB: (value: ProductPipelineListCandidatesValue) => void = () => undefined
     const a = new Promise<ProductPipelineListCandidatesValue>((resolve) => { finishA = resolve })
     const b = new Promise<ProductPipelineListCandidatesValue>((resolve) => { finishB = resolve })
-    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => folder === 'brand/A' ? a : folder === 'brand/B' ? b : root)
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string) => {
+      if (folder === 'brand/A') return a
+      if (folder === 'brand/B') return b
+      return root
+    })
     renderChip({ getCachedCandidates: folder => folder === undefined ? root : null, listCandidates })
     openPanel()
     fireEvent.click(screen.getByRole('button', { name: 'brand' }))
@@ -619,11 +623,11 @@ describe('ProductPipelineChip', () => {
   it('offers a search across all folders when a code is missing from the open folder', async () => {
     const browseFolders = ['brand/A', 'brand/B']
     const nav: ProductPipelineListCandidatesValue = { browseFolders, candidates: [] }
-    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => ({
-      browseFolders,
-      candidates: folder === 'brand/B' ? [{ relativePath: 'brand/B/sku-b', hasPublishedOutput: false }]
-        : folder === 'brand/A' ? [{ relativePath: 'brand/A/sku-a', hasPublishedOutput: false }] : [],
-    }))
+    const listCandidates = vi.fn(async (_force?: boolean, folder?: string): Promise<ProductPipelineListCandidatesValue> => {
+      if (folder === 'brand/B') return { browseFolders, candidates: [{ relativePath: 'brand/B/sku-b', hasPublishedOutput: false }] }
+      if (folder === 'brand/A') return { browseFolders, candidates: [{ relativePath: 'brand/A/sku-a', hasPublishedOutput: false }] }
+      return { browseFolders, candidates: [] }
+    })
     renderChip({ getCachedCandidates: folder => folder === undefined ? nav : null, listCandidates })
     openPanel()
     fireEvent.click(screen.getByRole('button', { name: 'brand' }))

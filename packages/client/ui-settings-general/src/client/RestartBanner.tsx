@@ -6,6 +6,7 @@
  * recovery before leaving. Plain connection loss keeps the sidebar indicator.
  */
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import {
   IconCheckOutlineRegular, IconLoadingOutlineRegular, IconWarningOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -83,16 +84,23 @@ export function RestartBanner({ useConnectionState, reconnect, t }:
     }
   }, [recovered])
 
-  const phase: Phase | undefined = restarting ? (slow ? 'slow' : 'restarting') : recovered ? 'recovered' : undefined
+  let phase: Phase | undefined
+  if (restarting) phase = slow ? 'slow' : 'restarting'
+  else if (recovered) phase = 'recovered'
+  else phase = undefined
   if (phase === undefined) return null
-  const title = phase === 'recovered' ? t('restart.recovered')
-    : phase === 'slow' ? t('restart.slowTitle') : t('restart.title')
+  let title: string
+  if (phase === 'recovered') title = t('restart.recovered')
+  else if (phase === 'slow') title = t('restart.slowTitle')
+  else title = t('restart.title')
+  let icon: ReactNode
+  if (phase === 'recovered') icon = <IconCheckOutlineRegular size={18} />
+  else if (phase === 'slow') icon = <IconWarningOutlineRegular size={18} />
+  else icon = <IconLoadingOutlineRegular className={css.spinner} size={18} />
   return (
     <div className={css.banner} data-phase={phase} data-leaving={leaving || undefined} role="status" aria-live="polite">
       <span className={css.icon} aria-hidden="true">
-        {phase === 'recovered' ? <IconCheckOutlineRegular size={18} />
-          : phase === 'slow' ? <IconWarningOutlineRegular size={18} />
-            : <IconLoadingOutlineRegular className={css.spinner} size={18} />}
+        {icon}
       </span>
       <span className={css.text}>
         <span className={css.title}>{title}</span>

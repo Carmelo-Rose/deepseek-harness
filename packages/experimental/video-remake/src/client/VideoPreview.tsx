@@ -1,5 +1,5 @@
 /** A paused video frame with a direct play target and an inline retry state. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, IconPlayOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './video-preview.module.css'
 
@@ -48,18 +48,22 @@ export function VideoPreview({ src, className, name, play, unavailable, retry, c
     })
   }
 
+  const initVideo = useCallback((): void => {
+    frame.current?.focus()
+    setStarted(false)
+    setFailed(false)
+  }, [])
+
+  const videoTabIndex = started ? 0 : -1
+
   return <div ref={frame} className={`${css.preview} ${className ?? ''}`} data-video-remake-preview
     data-compact-failure={failed && compactFailure || undefined} tabIndex={-1}>
     {failed ? <div className={css.error}>
       <p role="status">{unavailable}</p>
-      <Button size="sm" variant="outline" onClick={() => {
-        frame.current?.focus()
-        setStarted(false)
-        setFailed(false)
-      }}>{retry}</Button>
+      <Button size="sm" variant="outline" onClick={initVideo}>{retry}</Button>
     </div> : <>
       {nearby && <video ref={video} className={css.video} src={src} aria-label={name}
-        aria-hidden={!started} controls={started} controlsList="nodownload" playsInline preload="auto" tabIndex={started ? 0 : -1}
+        aria-hidden={!started} controls={started} controlsList="nodownload" playsInline preload="auto" tabIndex={videoTabIndex}
         onError={() => { setFailed(true) }} />}
       {nearby && !started && <button type="button" className={css.play} aria-label={play} onClick={start}>
         <span><IconPlayOutlineRegular size={24} aria-hidden /></span>

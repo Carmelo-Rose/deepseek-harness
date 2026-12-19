@@ -62,6 +62,13 @@ export function ComposerTools({ renderSlot, pickAttachments, useTools, usePrefer
     })
   }, [tools, preference.ids, focusedId, presence.length])
   const remaining = tools.filter(tool => tool.focusedOnly !== true && !visible.includes(tool.id))
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectTool = useCallback((id: string) => {
+    setOpen(false)
+    const activate = activations.current.get(id)
+    if (activate === undefined) throw /* plain-error: ComposerTools throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Composer shortcut has no activation: ${id}`)
+    activate()
+  }, [])
   return <div ref={row} className={css.row} data-composer-shortcuts data-focused={focusedId !== null}>
     {presence.map(tool => <ToolEntry key={tool.id} id={tool.id} renderSlot={renderSlot}
       pickAttachments={pickAttachments} activations={activations.current}
@@ -73,13 +80,8 @@ export function ComposerTools({ renderSlot, pickAttachments, useTools, usePrefer
           label: tool.label,
           ...(tool.tag === undefined ? {} : { tag: tool.tag }),
         }))}
-        onClose={() => { setOpen(false) }}
-        onSelect={(id) => {
-          setOpen(false)
-          const activate = activations.current.get(id)
-          if (activate === undefined) throw new Error(`Composer shortcut has no activation: ${id}`)
-          activate()
-        }}
+        onClose={closeMenu}
+        onSelect={selectTool}
         anchor={<button type="button" className={css.trigger} aria-haspopup="menu" aria-expanded={open && remaining.length > 0}
           onMouseDown={(event) => { event.preventDefault() }} onClick={() => { setOpen(value => !value) }}>
           {t('shortcuts.more')}

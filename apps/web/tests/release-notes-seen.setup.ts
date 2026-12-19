@@ -1,6 +1,6 @@
 /** Keep existing web tests from seeing the first-open release-note dialog. */
 import { chromium, webkit, type Browser } from 'playwright'
-import { BUNDLED_LATEST_CONFIRMED_ID } from './release-notes-latest-id.ts'
+import { BUNDLED_LATEST_CONFIRMED_ID } from '../release-notes-latest-id.ts'
 
 // Mirror the Client key so this Host test does not pull its project into the build graph.
 // A stale key lets the release dialog open and fails the web scenarios.

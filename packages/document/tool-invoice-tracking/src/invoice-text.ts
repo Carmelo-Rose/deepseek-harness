@@ -57,7 +57,7 @@ export function invoiceHeader(pieces: Piece[]): Header {
  * @param header PDF text evidence. Image-only uploads omit this argument.
  * @returns Values to register, names of corrected fields and whether to require review.
  */
-export function checkInvoice(input: Partial<Fields>, header?: Header) {
+export function checkInvoice(input: Partial<Fields>, header?: Header): { fields: Partial<Fields>; corrected: string[]; review: boolean } {
   const fields = { ...input }
   const corrected: string[] = []
   for (const key of ['number', 'payer', 'payee'] as const) {

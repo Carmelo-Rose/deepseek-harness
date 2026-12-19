@@ -169,9 +169,12 @@ export function isRecordPlaceholder(finding: ComplianceFinding): boolean {
 export function sortProducts(products: readonly ComplianceProduct[]): ComplianceProduct[] {
   return products.map((product) => {
     const findings = product.findings.filter(finding => isCurrentFinding(finding) && finding.status !== 'unchecked' && !isRecordPlaceholder(finding))
-    const priority = product.state === 'failed' || product.state === 'awaiting-user' ? 0
-      : findings.some(finding => finding.status === 'issue') ? 1
-        : findings.length > 0 ? 2 : product.state !== 'completed' ? 3 : 4
+    let priority: number
+    if (product.state === 'failed' || product.state === 'awaiting-user') priority = 0
+    else if (findings.some(finding => finding.status === 'issue')) priority = 1
+    else if (findings.length > 0) priority = 2
+    else if (product.state !== 'completed') priority = 3
+    else priority = 4
     return { product, priority }
   }).sort((left, right) => left.priority - right.priority).map(item => item.product)
 }

@@ -183,8 +183,12 @@ describe('Chat apply wiring', () => {
   it('forces the six member values, hides their rows, and restores an administrator section', async () => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())
-    const ids = () => b.runtime.slots.entries('settings.general.item').map(row => row.options.id).slice().sort()
-    const row = (id: string) => b.runtime.slots.entries('settings.general.item').find(entry => entry.options.id === id)!
+    const entries = () => [
+      ...b.runtime.slots.entries('settings.general.group.display.item'),
+      ...b.runtime.slots.entries('settings.general.group.interaction.item'),
+    ]
+    const ids = () => entries().map(row => row.options.id).slice().sort()
+    const row = (id: string) => entries().find(entry => entry.options.id === id)!
     const transcript = (row('transcript-view').inject as () => Pick<
       TranscriptViewRowInjected, 'hooks' | 'setTranscriptView' | 'setCollapseTiming' | 'setFoldedReplies'
     >)()

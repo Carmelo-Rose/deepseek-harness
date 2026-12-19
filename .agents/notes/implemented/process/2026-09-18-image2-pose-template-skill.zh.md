@@ -22,14 +22,14 @@ Status: implemented
 
 两个脚本按**性质**而不是按主题拆开：
 
-- 打包器 [packages/client/ui-image2/scripts/author-pose-master.ts](../../../../packages/client/ui-image2/scripts/author-pose-master.ts) 是确定性的，产出是提交进仓的源码。这使它成为一个生成器，而生成器就该落在它生成进去的那个包旁边，照 [product-pipeline/scripts/author-template.ts](../../../../packages/media/product-pipeline/scripts/author-template.ts) 的先例。它接门禁：[tests/author-pose-master.spec.ts](../../../../packages/client/ui-image2/tests/author-pose-master.spec.ts) 被默认 lane 的 `packages/*/*/tests/**/*.spec.{ts,tsx}` 收进去，断言补边后比例精确、原图像素零丢失、输出 JPEG 不含 EXIF/ICC/C2PA、以及生成的模块文本形状。
+- 打包器 [packages/client/ui-image2/scripts/author-pose-master.ts](../../../../packages/client/ui-image2/scripts/author-pose-master.ts) 是确定性的，产出是提交进仓的源码。这使它成为一个生成器，而生成器就该落在它生成进去的那个包旁边，照 [product-pipeline/scripts/author-template.ts](../../../../packages/media/product-pipeline/scripts/author-template.ts) 的先例。它接门禁：[tests/author-pose-master.client.spec.ts](../../../../packages/client/ui-image2/tests/author-pose-master.client.spec.ts) 被默认 lane 的 `packages/*/*/tests/**/*.spec.{ts,tsx}` 收进去，断言补边后比例精确、原图像素零丢失、输出 JPEG 不含 EXIF/ICC/C2PA、以及生成的模块文本形状。
 - 厂商驱动 `.agents/skills/dsh-add-image2-pose-template/scripts/neutralize-master.mjs` 要 key、按次计费、每次跑出来都不一样。它身上没有任何东西可以断言，所以留在 workspace 之外、CI 之外，跟记录它的那份 skill 放在一起。
 
 打包器用 `sharp`，作为 `ui-image2` 的 `devDependency` 加入——这个包此前零运行时依赖，而 devDependency 不进产物。`sharp` 替掉 `System.Drawing`，让打包路径在本仓库构建的每个平台上都能跑。
 
 ## Verification
 
-`vitest run packages/client/ui-image2/tests/author-pose-master.spec.ts` 十条断言全过。拿四张已提交的母版重跑打包器，产出为 864×1152 的 JPEG，不含 EXIF、ICC、XMP，也没有 JUMBF 盒；每个模块 163–177 KB，对比已提交的槽位 1–3 的 157–172 KB（槽位 0 仍是原生 1102×1427，当前 284 KB，打包后 168 KB）。字节刻意不与已提交的一致——已提交那套是 `System.Drawing` 编码的；这是属性与视觉验证，不是 diff 验证。槽位 0 是唯一一张原本不是 3:4 的，补边加在上下两侧，用的是采样出来的背景色，流苏完整。
+`vitest run packages/client/ui-image2/tests/author-pose-master.client.spec.ts` 十条断言全过。拿四张已提交的母版重跑打包器，产出为 864×1152 的 JPEG，不含 EXIF、ICC、XMP，也没有 JUMBF 盒；每个模块 163–177 KB，对比已提交的槽位 1–3 的 157–172 KB（槽位 0 仍是原生 1102×1427，当前 284 KB，打包后 168 KB）。字节刻意不与已提交的一致——已提交那套是 `System.Drawing` 编码的；这是属性与视觉验证，不是 diff 验证。槽位 0 是唯一一张原本不是 3:4 的，补边加在上下两侧，用的是采样出来的背景色，流苏完整。
 
 `pnpm run doc-sync` 与 `verify-md-links` 覆盖 skill 的相对链接和这份 Agent Note 的中英配对。
 

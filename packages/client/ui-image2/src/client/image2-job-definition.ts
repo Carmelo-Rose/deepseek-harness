@@ -109,7 +109,7 @@ export const image2JobDefinition: ConversationNodeDefinition<Image2JobState> = {
   start: (_context, match) => {
     const data = payloadOf(match.event)
     if (data === undefined) {
-      throw new Error('image2-job: start match is not an image2/job event')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2-job: start match is not an image2/job event')
     }
     return stateOf(data, false, false)
   },

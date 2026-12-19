@@ -26,11 +26,11 @@ export async function loadLogoStandards(
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += bytes.length
       total += bytes.length
-      if (size > config.limits.maxFileBytes || total > config.limits.maxTotalBytes) throw new Error('product-compliance: Logo standards exceed image byte limits')
+      if (size > config.limits.maxFileBytes || total > config.limits.maxTotalBytes) throw /* plain-error: loadLogoStandards throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo standards exceed image byte limits')
       chunks.push(bytes)
     }
     const data = await sharp(Buffer.concat(chunks), { limitInputPixels: config.limits.maxImagePixels }).rotate().png().toBuffer()
-    if (data.length > config.limits.maxFileBytes) throw new Error('product-compliance: normalized Logo standard exceeds the image byte limit')
+    if (data.length > config.limits.maxFileBytes) throw /* plain-error: loadLogoStandards throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: normalized Logo standard exceeds the image byte limit')
     const template = await prepareLogoReference(standard.id, data, config.logoComparison, config.limits.maxImagePixels)
     const file = await io.saveFile(data, `logo-standard-${standard.id}.png`)
     references.push({ file, template })

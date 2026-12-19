@@ -169,7 +169,11 @@ function rowOnDate(rowDate: string, date: string, filenameHasDate: boolean): boo
 }
 
 function betReason(stance: string, confidence: string, why: string): string {
-  const grasp = confidence === '' ? '' : `把握${confidence.endsWith('%') ? confidence : `${confidence}%`}`
+  let grasp = ''
+  if (confidence !== '') {
+    const percent = confidence.endsWith('%') ? confidence : `${confidence}%`
+    grasp = `把握${percent}`
+  }
   return [stance, grasp, why].filter(part => part !== '').join(' · ')
 }
 
