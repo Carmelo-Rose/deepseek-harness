@@ -479,7 +479,7 @@ describe('Hero chrome', () => {
     try {
       const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
       expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
-      expect(view.getByText('Preview')).toBeTruthy()
+      expect(view.queryByText('Preview')).toBeNull()
       random.mockReturnValue(0.99)
       view.rerender(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
       expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
