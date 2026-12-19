@@ -65,17 +65,18 @@ function recordLabel(editing: boolean, result: PickProductView['result'], t: T):
 function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: Actions & Copy & { target: PicksItemsRequest }) {
   const { sessionId, pickId } = target
   const load = useCallback((signal: AbortSignal) => loadPicks({ sessionId, pickId }, signal), [loadPicks, sessionId, pickId])
-  const { reply, failed, refreshing, retry } = usePickData(load, review)
+  const data = usePickData(load, review)
+  const { reply, failed, refreshing, retry } = data
   useEffect(() => watch(sessionId, review.invalidate), [sessionId, watch, review])
   const latest = reply?.latestPickId ?? pickId
   const current = reviewKey(sessionId, latest)
   const line = review.useLine(current)
-  const writer = usePickWriter(review, libraryApi, { sessionId, pickId: latest })
+  const writer = usePickWriter(review, libraryApi, { sessionId, pickId: latest }, load, data)
   const [overlay, setOverlay] = useState<Overlay>()
   const editTrigger = useRef<HTMLButtonElement | null>(null)
   const close = useCallback((): void => { setOverlay(undefined) }, [])
   const list = useCallback((): void => { setOverlay({ kind: 'list' }) }, [])
-  const busy = writer.busy !== undefined || refreshing || failed
+  const busy = writer.blocked
   const saved = useMemo(() => new Set(reply?.saved?.map(item => item.key)), [reply])
   const products = reply?.recommendations
   const categories = useMemo(() => [...new Set(products?.flatMap(product => product.sources
@@ -113,7 +114,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
   }, [editTrigger, overlay, setOverlay, writer])
   const notice = failed ? <div role="alert" className={css.notice}>{t('picks.failed')}
     <button type="button" onClick={retry}>{t('retry')}</button></div>
-    : writer.failed && <p role="alert" className={css.notice}>{t('picks.writeFailed')}</p>
+    : writer.failure && <p role="alert" className={css.notice}>{t(writer.failure === 'unknown' ? 'picks.writeUnknown' : 'picks.writeFailed')}</p>
   return <section className={css.board} data-luopan-picks={latest} data-picks-board="" aria-busy={refreshing}>
     <header className={css.header} data-window-drag="">
       <div className={css.bar}>

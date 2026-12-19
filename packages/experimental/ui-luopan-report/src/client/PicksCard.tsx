@@ -78,8 +78,9 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
   const line = review.useLine(key)
   const selected = useSelectedPick(pickId)
   const load = useCallback((signal: AbortSignal) => loadPicks(pickId, signal), [loadPicks, pickId])
-  const { reply, failed, retry } = usePickData(load, review)
-  const writer = usePickWriter(review, libraryApi, { sessionId, pickId })
+  const data = usePickData(load, review)
+  const { reply, failed, retry } = data
+  const writer = usePickWriter(review, libraryApi, { sessionId, pickId }, load, data)
   const view = line.view
   const rows = useMemo(() => reply ? rowsFor(view, reply, line) : [], [reply, view, line])
   const activeKey = reply && selected !== undefined ? rows[selectedRowIndex(rows, selected, reply, sessionId)]?.key : undefined
@@ -155,7 +156,9 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
         </>}
         {reply === undefined && !failed && <p className={css.picksNote} role="status">{t('picks.loading')}</p>}
         {failed && <p className={css.picksNote} role="alert">{t('picks.failed')} <button type="button" onClick={retry}>{t('retry')}</button></p>}
-        {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
+        {writer.failure && <p className={css.picksNote} role="alert">
+          {t(writer.failure === 'unknown' ? 'picks.writeUnknown' : 'picks.writeFailed')}
+        </p>}
         {reply && <>
           {main && <div className={css.picksFilters}>
             <span className={css.pickCount}>{t('picks.visibleCount', { count: rows.length })}</span>
@@ -186,7 +189,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
                 return <PickRow key={row.key} row={row} active={activeKey === row.key} t={t}
                   status={status}
                   open={openRow}
-                  action={main && product && reply.saved !== undefined ? <button type="button" disabled={added || writer.busy !== undefined}
+                  action={main && product && reply.saved !== undefined ? <button type="button" disabled={added || writer.blocked}
                     className={css.pickSave} onClick={() => { void writer.write(product, 'put') }}>
                     {t(addedLabel)}
                   </button> : undefined} />

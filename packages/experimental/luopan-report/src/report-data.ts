@@ -4,9 +4,8 @@
  *
  * Three POST routes — meta, events, board — all guarded the same two ways
  * (the candidate routes in `candidates.ts` reuse the same skeleton):
- * the composition's `connection` trust fence (Host/Origin plus the backend
- * login cookie, which the gateway relays on the browser's behalf) answers
- * before anything else, and then the report coordinates are authorized
+ * the WebServer's required Peer admission applies the composition's
+ * Connection trust fence before dispatch, and then the report coordinates are authorized
  * against this tenant's own Session log: the `luopanReports` projection must
  * contain the `reportId` for that exact Session, or the answer is a flat 404.
  * The projection names the `batchId`; only then is the shared `compass.db`
@@ -167,7 +166,7 @@ function runIdOf(body: Record<string, unknown>, runIds: readonly string[]): stri
 
 /**
  * The shared route skeleton: method, fence, body, then the route's own work.
- * @param ctx - plugin context carrying the connection fence and logger.
+ * @param ctx - plugin context carrying the logger. WebServer admits the Peer before dispatch.
  * @param req - incoming request.
  * @param res - response target.
  * @param work - the route's own work over the parsed JSON body.
@@ -180,12 +179,6 @@ export async function serve(
 ): Promise<void> {
   if (req.method !== 'POST') {
     res.writeHead(405, { allow: 'POST' })
-    res.end()
-    return
-  }
-  const admission = ctx.connection.admit(req)
-  if ('rejection' in admission) {
-    res.statusCode = admission.rejection
     res.end()
     return
   }

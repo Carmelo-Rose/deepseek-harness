@@ -1,8 +1,8 @@
 // A delivered picks Session drives the real recommendation card and its test library.
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
@@ -13,7 +13,7 @@ import { importPicks } from '../../../packages/experimental/luopan-report/src/pi
 import {
   assertFixtureInventory, launchWebScaffold, normalizeWebSessionVolatiles, rawSessionLog, recordFixture, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspaceZh, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
+import { saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 
 const directory = fileURLToPath(new URL('../../../snapshots/web/luopan-picks/', import.meta.url))
 const fixture = join(directory, 'session.v4.jsonl')
@@ -37,6 +37,14 @@ it('recovers a saved tenant pick after reload and allows the result to be withdr
       try { await resources.scaffold?.close() } finally { await rm(root, { recursive: true, force: true }) }
     }
   })
+  // The fixture isn't a pnpm workspace. Resolve its plugins from the declaring bundle, as an installed profile does.
+  const installedBundle = join(root, 'bundle')
+  await mkdir(join(installedBundle, 'node_modules', '@deepseek-ai'), { recursive: true })
+  for (const name of ['package.json', 'cordis.patch.yml']) await copyFile(join(bundleDir, name), join(installedBundle, name))
+  for (const anchor of installAnchors.slice(0, 2)) {
+    const manifest = JSON.parse(await readFile(anchor, 'utf8')) as { name: string }
+    await symlink(dirname(anchor), join(installedBundle, 'node_modules', manifest.name), 'junction')
+  }
   const overlay = join(root, 'picks.overlay.yml')
   const tokenFile = join(root, 'token')
   const csvPath = join(root, 'picks.csv')
@@ -62,7 +70,7 @@ it('recovers a saved tenant pick after reload and allows the result to be withdr
     ...bootstrap ? {} : { replayFixture: fixture, replayProvidersOnly: true },
     extraOverlayPath: overlay,
     extraInstallAnchors: installAnchors,
-    profile: { packages: [{ dir: bundleDir, enabled: true }] },
+    profile: { packages: [{ dir: installedBundle, enabled: true }] },
   })
   resources.scaffold = scaffold
   const browser = await chromium.launch()
@@ -70,9 +78,9 @@ it('recovers a saved tenant pick after reload and allows the result to be withdr
   const page = await browser.newPage({ locale: ZH_BROWSER_LOCALE, viewport: { width: 1440, height: 900 } })
   onTestFailed(() => saveFailureShot(page, 'luopan-picks'))
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
-  const workspace = await scaffold.ctx.workspaceRegistry.resolveByPath(join(scaffold.workspaceCwd, 'workspace'))
-  if (workspace === undefined) throw new Error('The connected Web workspace is missing')
+  const workspacePath = join(scaffold.workspaceCwd, 'workspace')
+  await mkdir(workspacePath)
+  const workspace = await scaffold.ctx.workspaceRegistry.create(workspacePath)
   const response = await scaffold.hostFetch(DELIVERIES_PATH, {
     method: 'POST',
     headers: { 'content-type': 'application/json', [TOKEN_HEADER]: token },
@@ -97,8 +105,23 @@ it('recovers a saved tenant pick after reload and allows the result to be withdr
     await page.screenshot({ path: join(directory, name), animations: 'disabled' })
   }
   await capture('recommendations.png')
+  // Drop only the receipt. The tenant service must have accepted the write before the browser loses it.
+  const putPath = '**/__luopan/picks/library/put'
+  const receipts: number[] = []
+  await page.route(putPath, async (route) => {
+    const committed = await route.fetch()
+    receipts.push(committed.status())
+    await route.abort('failed')
+  })
   await card.getByRole('button', { name: '加入测品', exact: true }).click()
-  await card.getByRole('button', { name: '已加入', exact: true }).waitFor()
+  const added = card.getByRole('button', { name: '已加入', exact: true })
+  await added.click()
+  const savedList = page.getByRole('dialog', { name: '测品清单' })
+  await savedList.getByRole('heading', { name: title, exact: true }).waitFor()
+  await savedList.getByRole('button', { name: '继续选品' }).click()
+  expect(receipts).toEqual([200])
+  expect(await card.getByRole('alert').allTextContents()).toEqual([])
+  await page.unroute(putPath)
   await page.reload({ waitUntil: 'load' })
   await card.getByRole('button', { name: '已加入', exact: true }).waitFor()
   const openSaved = async (): Promise<void> => {

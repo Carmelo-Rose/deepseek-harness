@@ -65,8 +65,9 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   const line = review.useLine(key)
   const chosen = selection.useSelected(address)
   const load = useCallback((signal: AbortSignal) => loadPicks({ sessionId, pickId }, signal), [loadPicks, sessionId, pickId])
-  const { reply, failed, retry } = usePickData(load, review)
-  const writer = usePickWriter(review, libraryApi, target)
+  const data = usePickData(load, review)
+  const { reply, failed, retry } = data
+  const writer = usePickWriter(review, libraryApi, target, load, data)
   if (!reply) return <div className={css.message} role="status">{t(failed ? 'picks.failed' : 'picks.loading')}
     {failed && <button type="button" onClick={retry}>{t('retry')}</button>}</div>
   if (line.view === 'prefs' || line.view === 'batch') return <section className={css.panel}>
@@ -74,7 +75,9 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
     <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
   </section>
   return <section className={css.panel}>
-    {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
+    {writer.failure && <p className={css.picksNote} role="alert">
+      {t(writer.failure === 'unknown' ? 'picks.writeUnknown' : 'picks.writeFailed')}
+    </p>}
     <PicksDetailBody address={address} cardKey={key} pickId={pickId} line={line} reply={reply} writer={writer} selection={selection}
       review={review} prefill={prefill} sessionId={sessionId} t={t} onClose={onClose} chosen={chosen} />
   </section>
@@ -140,7 +143,7 @@ function PicksDetailBody({
   } else {
     body = <PickDetail key={row.key}
       scope={detailScope(library, line.view, reply.card.category, pickId, t)}
-      row={row} entry={saved} mode={detailMode(library, line.view)} disabled={writer.busy !== undefined}
+      row={row} entry={saved} mode={detailMode(library, line.view)} disabled={writer.blocked}
       index={index} total={rows.length} t={t} note={note?.key === row.key ? note.text : undefined} onClose={onClose} onStep={step}
       onAdd={product && !saved && reply.saved !== undefined ? addProduct : undefined}
       onOpenLibrary={saved ? openLibrary : undefined}
@@ -379,25 +382,25 @@ function LibraryResult({ entry, disabled, t, onResult }: {
       <h3 className={css.picksLabel}>{t('picks.library.review')}</h3>
       <p>{t(REVIEW_KEY[result])}</p>
       <div className={css.picksActionRow}>
-        <button type="button" onClick={() => {
+        <button type="button" disabled={disabled} onClick={() => {
           section.current?.focus()
           setDraft(result)
         }}>{t('picks.library.edit')}</button>
-        <button type="button" className={css.picksQuiet} onClick={() => {
+        <button type="button" className={css.picksQuiet} disabled={disabled} onClick={() => {
           section.current?.focus()
           void onResult(null)
         }}>{t('picks.library.withdraw')}</button>
       </div>
     </> : <form onSubmit={(event) => {
       event.preventDefault()
-      if (draft === undefined) return
+      if (disabled || draft === undefined) return
       section.current?.focus()
       void onResult(draft).then((ok) => { if (ok) setDraft(undefined) })
     }}>
       <h3 className={css.picksLabel}>{libraryFormTitle(result, t)}</h3>
       <div className={css.picksChoiceList} role="radiogroup" aria-label={t('picks.library.result')}>
         {(['orders', 'clicks', 'none'] as const).map(choice => <label key={choice} className={css.picksRadio}>
-          <input type="radio" name="result" checked={draft === choice} onChange={() => { setDraft(choice) }} />
+          <input type="radio" name="result" checked={draft === choice} disabled={disabled} onChange={() => { setDraft(choice) }} />
           {t(RESULT_KEY[choice])}
         </label>)}
       </div>

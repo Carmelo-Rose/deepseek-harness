@@ -173,7 +173,7 @@ export function reviewKey(sessionId: string, pickId: string): string {
 export interface PickReviewStore {
   useLine: (key: string) => LineSnapshot
   useRevision: () => number
-  invalidate: () => void
+  invalidate: () => number
   observePublication: (date: string, pickId: string) => void
   filter: (key: string, filters: Partial<Pick<LineSnapshot, 'originFilter' | 'categoryFilter'>>) => void
   setView: (key: string, view: CardView) => void
@@ -208,7 +208,7 @@ export function createPickReview(): PickReviewStore {
   return {
     useLine: key => useSyncExternalStore(subscribe, () => current(key)),
     useRevision: () => useSyncExternalStore(subscribe, () => revision),
-    invalidate: () => { revision++; notify() },
+    invalidate: () => { const next = ++revision; notify(); return next },
     observePublication: (date, pickId) => {
       const previous = latest.get(date)
       const next = Number(pickId)
