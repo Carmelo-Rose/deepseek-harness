@@ -1643,8 +1643,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'conversation.hero.headline',
     kind: 'hoc',
     scope: 'root',
-    summary: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children` replaces that text, and the preview badge still follows it.',
-    doc: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`\nreplaces that text, and the preview badge still follows it. An owner `headline` and embedded occurrences\nrender outside this slot.',
+    summary: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children` replaces that text.',
+    doc: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`\nreplaces that text. An owner `headline` and embedded occurrences\nrender outside this slot.',
     registerOptions: [
       {
         name: 'id',
@@ -2330,7 +2330,10 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ownerProps: [
       '/** Catalog data for a model name inside the composer\'s existing controls. */\nexport interface ModelLabelOwner {\n  /** Provider identity and localized display name; contains no connection configuration. */\n  provider: Pick<ModelProviderGroup, \'id\' | \'name\'>\n  /** The exact provider\'s model catalog entry. */\n  model: ModelCatalogModel\n  /** Trigger caption, root-menu current value, or selectable model row. */\n  placement: \'trigger\' | \'menu\' | \'option\'\n  /** Whether this provider/model pair is the current selection. */\n  selected: boolean\n}',
     ],
-    ownerPropsReferences: [],
+    ownerPropsReferences: [
+      'ModelCatalogModel',
+      'ModelProviderGroup',
+    ],
     standardProps: [
       'useRemoteAccess: (action: RemoteEndpoint) => boolean',
       'useResource: UseResource',

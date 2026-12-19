@@ -479,7 +479,7 @@ describe('Hero chrome', () => {
     try {
       const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
       expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
-      expect(view.getByText('Preview')).toBeTruthy()
+      expect(view.queryByText('Preview')).toBeNull()
       random.mockReturnValue(0.99)
       view.rerender(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
       expect(view.getByText(en['hero.headline.5'])).toBeTruthy()
@@ -698,7 +698,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.headerFactory).not.toHaveBeenCalled()
     expect(b.slotCalls).not.toContain('conversation.session.header.actions')
     expect(b.view.container.querySelector('[class*="titleGroup"]')).not.toBeNull()
-    expect(b.view.getByText('预览版')).toBeTruthy()
+    expect(b.view.queryByText('预览版')).toBeNull()
     expect(b.view.queryByTestId('view-chat')).toBeNull()
     // The same machine-backed textarea is live in the hero, and the
     // persistence mirror stays bound (ConversationSession mounts chrome-hidden
@@ -797,12 +797,12 @@ describe('ConversationRoot resident composer', () => {
     expect(scroll?.parentElement).toBe(b.view.getByTestId('hero-frame'))
   })
 
-  it('passes the main home headline text to headline layers and keeps the preview badge beside them', () => {
+  it('passes the main home headline text to headline layers without a preview badge', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0)
     const b = mount(sessionSnapshotOf({ blank: true }))
     const headline = b.view.getByTestId('hero-headline')
     expect(headline.textContent).toBe('探索未至之境')
-    expect(b.view.getByText('预览版').parentElement).toBe(headline.parentElement)
+    expect(b.view.queryByText('预览版')).toBeNull()
   })
 
   it('keeps an embedded home headline out of the headline slot', () => {
