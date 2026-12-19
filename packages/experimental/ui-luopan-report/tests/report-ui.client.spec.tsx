@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { SessionSeq, type SessionId } from '@deepseek-ai/dsh-session/types'
@@ -18,6 +18,7 @@ import {
   cheapestLead, createPickSelection, groupItems, multipleOf, parsePicksAddress, picksAddress, sellingPriceOf, textSegments,
 } from '../src/client/picks-view.ts'
 import { assembleRows, climbTrajectory, createPickReview, showClimbRounds } from '../src/client/picks-review.ts'
+import { usePickWriter, type LibraryApi } from '../src/client/picks-data.ts'
 import type { LuopanPicksPublished } from '@deepseek-ai/dsh-experimental-luopan-report/types'
 import type { PickItemView, PickProductView, PicksItemsReply } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
 import { ReportLink } from '../src/client/ReportLink.tsx'
@@ -511,6 +512,43 @@ it('groups interleaved unknown verdicts once in first sheet order', () => {
   ])
 })
 
+it('cancels a previous target during readback without clearing a newer write', async () => {
+  const reply = replyWith(pickRows)
+  const first = reply.recommendations![0]!
+  const second = reply.recommendations![1]!
+  let finishRead!: (value: PicksItemsReply) => void
+  let finishPut!: (value: { product: PickProductView }) => void
+  const load = vi.fn((_signal: AbortSignal) => new Promise<PicksItemsReply>((resolve) => { finishRead = resolve }))
+  const put = vi.fn<LibraryApi['put']>()
+    .mockRejectedValueOnce(new SyntaxError('truncated receipt'))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishPut = resolve }))
+  const api = { put, result: unused, remove: unused }
+  const review = createPickReview()
+  const { result, rerender } = renderHook(({ pickId }) => usePickWriter(
+    review, api, { sessionId: testSession, pickId }, load, { reply, readRevision: 0, refreshing: false, failed: false },
+  ), { initialProps: { pickId: '1' } })
+  let oldWrite!: Promise<boolean>
+  await act(async () => { oldWrite = result.current.write(first, 'put') })
+  await waitFor(() => { expect(load).toHaveBeenCalledTimes(1) })
+  rerender({ pickId: '2' })
+  expect(load.mock.calls[0]![0].aborted).toBe(true)
+  let newWrite!: Promise<boolean>
+  await act(async () => { newWrite = result.current.write(second, 'put') })
+  expect(result.current.busy).toBe(second.key)
+  await act(async () => {
+    finishRead({ ...reply, saved: [first] })
+    expect(await oldWrite).toBe(false)
+  })
+  expect(result.current.busy).toBe(second.key)
+  expect(result.current.failure).toBeUndefined()
+  await act(async () => {
+    finishPut({ product: second })
+    expect(await newWrite).toBe(true)
+  })
+  expect(result.current.busy).toBeUndefined()
+  expect(result.current.failure).toBeUndefined()
+})
+
 describe('Daily picks board', () => {
   function mountBoard(reply: PicksItemsReply, libraryApi?: Parameters<typeof PicksBoard>[0]['libraryApi']) {
     const dismissBoard = vi.fn()
@@ -519,6 +557,105 @@ describe('Daily picks board', () => {
       {...libraryApi ? { libraryApi } : {}} dismissBoard={dismissBoard} t={t} />)
     return dismissBoard
   }
+
+  it('keeps the board readable while a failed write is waiting for a fresh list', async () => {
+    const reply = replyWith(pickRows)
+    reply.saved = [reply.recommendations![0]!]
+    let finishRead!: (value: PicksItemsReply) => void
+    const loadPicks = vi.fn(async (): Promise<PicksItemsReply> => ({ ...reply }))
+      .mockResolvedValueOnce({ ...reply })
+      .mockRejectedValueOnce(new Error('readback unavailable'))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve }))
+    const put = vi.fn(async () => { throw new Error('write unavailable') })
+    render(<PicksBoard {...standardSeat} getTarget={() => ({ sessionId: testSession, pickId: '1' })}
+      watch={() => () => {}} review={createPickReview()} loadPicks={loadPicks}
+      libraryApi={{ put, result: unused, remove: unused }} dismissBoard={unused} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: '加入测品' }))
+    await waitFor(() => { expect(loadPicks).toHaveBeenCalledTimes(3) })
+    expect(screen.getByRole('button', { name: '加入测品' })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: /测品清单/ }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByRole('heading', { name: '刺绣围巾礼盒' })).toBeTruthy()
+    expect(dialog.getByRole('button', { name: '记录结果' }).getAttribute('aria-disabled')).toBe('true')
+    expect(dialog.getByRole('button', { name: '移出' })).toHaveProperty('disabled', true)
+    await act(async () => { finishRead({ ...reply }) })
+    expect(dialog.getByRole('button', { name: '移出' })).toHaveProperty('disabled', false)
+    expect(screen.getByRole('button', { name: '加入测品' })).toHaveProperty('disabled', false)
+    expect(put).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears an unconfirmed warning only after a fresh read confirms the saved product', async () => {
+    const reply = replyWith([pickRows[0]!])
+    const product = reply.recommendations![0]!
+    let finishRead!: (value: PicksItemsReply) => void
+    const loadPicks = vi.fn(async (): Promise<PicksItemsReply> => ({ ...reply }))
+      .mockResolvedValueOnce({ ...reply, saved: [] })
+      .mockRejectedValueOnce(new Error('readback unavailable'))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve }))
+    const put = vi.fn(async () => {
+      reply.saved = [product]
+      throw new SyntaxError('truncated receipt')
+    })
+    render(<PicksBoard {...standardSeat} getTarget={() => ({ sessionId: testSession, pickId: '1' })}
+      watch={() => () => {}} review={createPickReview()} loadPicks={loadPicks}
+      libraryApi={{ put, result: unused, remove: unused }} dismissBoard={unused} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: '加入测品' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '操作结果未确认，请先查看测品清单再操作')
+    expect(screen.queryByRole('button', { name: '已加入' })).toBeNull()
+    await act(async () => { finishRead({ ...reply }) })
+    expect(await screen.findByRole('button', { name: '已加入' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(put).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the saved list without an error when the board loses a successful add receipt', async () => {
+    const reply = replyWith([pickRows[0]!])
+    const product = reply.recommendations![0]!
+    const put = vi.fn(async () => {
+      reply.saved = [product]
+      throw new SyntaxError('truncated receipt')
+    })
+    mountBoard(reply, { put, result: unused, remove: unused })
+    fireEvent.click(await screen.findByRole('button', { name: '加入测品' }))
+    expect(await screen.findByRole('button', { name: '已加入' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /测品清单.*1/ }))
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: product.item.title })).toBeTruthy()
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull()
+    expect(put).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms a lost result, withdrawal and removal receipt on the board', async () => {
+    const reply = replyWith([pickRows[0]!])
+    const product = reply.recommendations![0]!
+    reply.saved = [product]
+    const result = vi.fn(async (body: { result: NonNullable<PickProductView['result']> | null }) => {
+      if (body.result === null) delete product.result
+      else product.result = body.result
+      throw new SyntaxError('truncated receipt')
+    })
+    const remove = vi.fn(async () => {
+      reply.saved = []
+      throw new SyntaxError('truncated receipt')
+    })
+    mountBoard(reply, { put: unused, result, remove })
+    fireEvent.click(await screen.findByRole('button', { name: /测品清单/ }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: '记录结果' }))
+    fireEvent.click(dialog.getByRole('radio', { name: '起量出单' }))
+    fireEvent.click(dialog.getByRole('button', { name: '保存结果' }))
+    expect(await dialog.findByRole('button', { name: '修改结果' })).toBeTruthy()
+    expect(dialog.queryByRole('alert')).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: '修改结果' }))
+    fireEvent.click(dialog.getByRole('button', { name: '撤回结果' }))
+    expect(await dialog.findByRole('button', { name: '记录结果' })).toBeTruthy()
+    expect(dialog.queryByRole('alert')).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: '移出' }))
+    expect(await dialog.findByText(zh['board.empty'])).toBeTruthy()
+    expect(dialog.queryByRole('alert')).toBeNull()
+    expect(result).toHaveBeenCalledTimes(2)
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
 
   it('keeps publication order, filters by recommending sources, and writes only the published product key', async () => {
     const reply = replyWith([pickItem({ seq: 2, title: '针织帽', origin: 'algorithm' }), pickItem({ origin: 'algorithm' }), pickRows[2]!])
@@ -813,8 +950,116 @@ describe('Luopan picks Chat card', () => {
     })
     const panel = render(<PicksPanel {...standardSeat} useTabInfo={() => tabInfo(address)} loadPicks={load} selection={selection}
       review={review} libraryApi={api} prefill={() => 'filled'} t={t} />)
-    return { card: within(card.container), panel: within(panel.container), api }
+    return { card: within(card.container), panel: within(panel.container), api, load }
   }
+
+  it('locks card and detail mutations until a fresh list resolves after a failed write', async () => {
+    const { card, panel, api, load } = renderPicksWithPanel()
+    const read = load.getMockImplementation()!
+    const put = vi.mocked(api.put).getMockImplementation()!
+    const waiting: Array<(value: PicksItemsReply) => void> = []
+    const row = (await card.findByRole('button', { name: '查看 刺绣围巾礼盒 详情' })).parentElement!
+    const add = () => within(row).getByRole('button', { name: '加入测款' })
+    await panel.findByRole('button', { name: '加入测款' })
+    vi.mocked(api.put).mockRejectedValueOnce(new Error('write unavailable'))
+    load.mockRejectedValueOnce(new Error('readback unavailable'))
+      .mockImplementation(() => new Promise((resolve) => { waiting.push(resolve) }))
+    fireEvent.click(add())
+    await waitFor(() => { expect(waiting).toHaveLength(2) })
+    expect(add()).toHaveProperty('disabled', true)
+    expect(panel.getByRole('button', { name: '加入测款' })).toHaveProperty('disabled', true)
+    fireEvent.click(panel.getByRole('button', { name: '加入测款' }))
+    expect(api.put).toHaveBeenCalledTimes(1)
+    const fresh = await read()
+    load.mockImplementation(read)
+    await act(async () => { waiting.forEach((resolve) => { resolve(fresh) }) })
+    expect(add()).toHaveProperty('disabled', false)
+    vi.mocked(api.put).mockImplementation(put)
+    fireEvent.click(panel.getByRole('button', { name: '加入测款' }))
+    expect(await panel.findByRole('button', { name: '查看我的待测' })).toBeTruthy()
+    expect(api.put).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps result changes and removal disabled while the saved list is being reread', async () => {
+    const { card, panel, api, load } = renderPicksWithPanel()
+    await panel.findByRole('button', { name: '加入测款' })
+    fireEvent.click(panel.getByRole('button', { name: '加入测款' }))
+    fireEvent.click(await panel.findByRole('button', { name: '查看我的待测' }))
+    fireEvent.click(panel.getByRole('radio', { name: '起量出单' }))
+    fireEvent.click(panel.getByRole('button', { name: '保存结果' }))
+    await panel.findByText('这款已出单。复盘只留在这里。')
+    fireEvent.click(panel.getByRole('button', { name: '修改结果' }))
+    fireEvent.click(panel.getByRole('radio', { name: '有点击没转化' }))
+    const read = load.getMockImplementation()!
+    const waiting: Array<(value: PicksItemsReply) => void> = []
+    vi.mocked(api.result).mockRejectedValueOnce(new Error('write unavailable'))
+    load.mockRejectedValueOnce(new Error('readback unavailable'))
+      .mockImplementation(() => new Promise((resolve) => { waiting.push(resolve) }))
+    fireEvent.click(panel.getByRole('button', { name: '保存结果' }))
+    await waitFor(() => { expect(waiting).toHaveLength(2) })
+    expect(panel.getByRole('button', { name: '保存结果' })).toHaveProperty('disabled', true)
+    expect(panel.getByRole('button', { name: '移出我的待测' })).toHaveProperty('disabled', true)
+    fireEvent.click(panel.getByRole('button', { name: '取消' }))
+    expect(panel.getByRole('button', { name: '撤回结果' })).toHaveProperty('disabled', true)
+    expect(card.getByText('刺绣围巾礼盒')).toBeTruthy()
+    const fresh = await read()
+    load.mockImplementation(read)
+    await act(async () => { waiting.forEach((resolve) => { resolve(fresh) }) })
+    expect(panel.getByRole('button', { name: '撤回结果' })).toHaveProperty('disabled', false)
+  })
+
+  it('confirms a saved product after its receipt is lost in the card and detail', async () => {
+    const { card, panel, api } = renderPicksWithPanel()
+    const put = vi.mocked(api.put).getMockImplementation()!
+    vi.mocked(api.put).mockImplementation(async (...args) => {
+      await put(...args)
+      throw new SyntaxError('truncated receipt')
+    })
+    const row = (await card.findByRole('button', { name: '查看 刺绣围巾礼盒 详情' })).parentElement!
+    await panel.findByRole('heading', { name: '刺绣围巾礼盒' })
+    fireEvent.click(within(row).getByRole('button', { name: '加入测款' }))
+    expect(await within(row).findByRole('button', { name: '已加入测款' })).toBeTruthy()
+    expect(await panel.findByRole('button', { name: '查看我的待测' })).toBeTruthy()
+    expect(card.queryByRole('alert')).toBeNull()
+    expect(panel.queryByRole('alert')).toBeNull()
+    expect(api.put).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms lost result, withdrawal and removal receipts in the detail', async () => {
+    const { card, panel, api } = renderPicksWithPanel()
+    const result = vi.mocked(api.result).getMockImplementation()!
+    const remove = vi.mocked(api.remove).getMockImplementation()!
+    vi.mocked(api.result).mockImplementation(async (...args) => {
+      await result(...args)
+      throw new SyntaxError('truncated receipt')
+    })
+    vi.mocked(api.remove).mockImplementation(async (...args) => {
+      await remove(...args)
+      throw new SyntaxError('truncated receipt')
+    })
+    await panel.findByRole('heading', { name: '刺绣围巾礼盒' })
+    fireEvent.click(panel.getByRole('button', { name: '加入测款' }))
+    fireEvent.click(await panel.findByRole('button', { name: '查看我的待测' }))
+    fireEvent.click(panel.getByRole('radio', { name: '起量出单' }))
+    fireEvent.click(panel.getByRole('button', { name: '保存结果' }))
+    expect(await panel.findByText('这款已出单。复盘只留在这里。')).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: '撤回结果' }))
+    expect(await panel.findByRole('radio', { name: '起量出单', checked: false })).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: '移出我的待测' }))
+    expect(await card.findByText('还没有加入测款的商品。')).toBeTruthy()
+    expect(panel.queryByRole('alert')).toBeNull()
+    expect(card.queryByRole('alert')).toBeNull()
+  })
+
+  it('reports an unconfirmed outcome when the write and its readback both fail', async () => {
+    const { card, api, load } = renderPicksWithPanel()
+    const row = (await card.findByRole('button', { name: '查看 刺绣围巾礼盒 详情' })).parentElement!
+    vi.mocked(api.put).mockRejectedValue(new Error('write unavailable'))
+    load.mockRejectedValueOnce(new Error('read unavailable'))
+    fireEvent.click(within(row).getByRole('button', { name: '加入测款' }))
+    expect(await card.findByRole('alert')).toHaveProperty('textContent', '操作结果未确认，请先查看测品清单再操作')
+    expect(within(row).queryByRole('button', { name: '已加入测款' })).toBeNull()
+  })
 
   it('keeps the selected product and report row aligned across view changes', async () => {
     const { card, panel } = renderPicksWithPanel()

@@ -6,6 +6,7 @@
  */
 
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { request as httpRequest } from 'node:http'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader, { type ModuleLoaderV2 } from '@deepseek-ai/cordis-plugin-loader'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
+import * as Connection from '@deepseek-ai/dsh-client-connection'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
@@ -39,6 +41,9 @@ import {
   PICKS_LIBRARY_PUT_PATH,
   PICKS_LIBRARY_REMOVE_PATH,
   PICKS_LIBRARY_RESULT_PATH,
+  REPORT_BOARD_PATH,
+  REPORT_EVENTS_PATH,
+  REPORT_META_PATH,
   type PicksItemsReply,
 } from '../src/report-api.ts'
 import { importPicks } from '../src/picks-import.ts'
@@ -51,6 +56,7 @@ import { PICK_ROWS, pickCsv } from './fixtures/picks.ts'
 vi.mock('@deepseek-ai/node-addon-system/flock', () => ({ tryLockExclusive: async () => {} }))
 
 const TOKEN = 'luopan-test-token'
+const PEER_COOKIE = 'test-session=authenticated'
 const BATCH_ID = 'batch-test-1'
 const RUN_ID = '2026-09-22T01:00:00+08:00'
 
@@ -58,6 +64,13 @@ let root: string | undefined
 let context: Context | undefined
 const roots: string[] = []
 const contexts: Context[] = []
+
+/** Send a request with the test browser's credential. */
+function fetchAsPeer(url: string, init: RequestInit): Promise<Response> {
+  const headers = new Headers(init.headers)
+  headers.set('cookie', PEER_COOKIE)
+  return globalThis.fetch(url, { ...init, headers })
+}
 
 afterEach(async () => {
   for (const ctx of contexts.splice(0).reverse()) await ctx.fiber.dispose()
@@ -130,6 +143,7 @@ async function boot(options: {
     '  config:',
     "    host: '127.0.0.1'",
     '    port: 0',
+    "- name: '@deepseek-ai/dsh-client-connection'",
     ...options.storage === true
       ? [
         "- name: '@deepseek-ai/dsh-storage'",
@@ -179,12 +193,14 @@ async function boot(options: {
     },
   }
 
-  // Browser card routes require an authenticated Peer. The connection fence
-  // below separately rejects disallowed request origins.
-  ctx.on('webserver/authorize', (_request, policy) => policy === 'required'
-    ? { kind: 'allow', peer: { signal: new AbortController().signal } as never }
-    : undefined)
-  ctx.provide('connection', { admit: () => ({ peer: { signal: new AbortController().signal } }) } as never)
+  ctx.inject(['connection', 'connection.authentication'], (scope) => {
+    scope['connection.authentication'].register({
+      authenticate(request) {
+        const cookie = request.headers instanceof Headers ? request.headers.get('cookie') : request.headers.cookie
+        return cookie === PEER_COOKIE ? scope.connection.browserPeer : undefined
+      },
+    })
+  })
   ctx.provide('sessionController', sessionController as never)
   ctx.provide('workspaceRegistry', (options.workspaceRegistry ?? { get: () => undefined, resolveByPath: async () => undefined }) as never)
   await ctx.plugin(Loader)
@@ -198,6 +214,7 @@ async function boot(options: {
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlSessionPersistence],
     ['@deepseek-ai/dsh-session-title', SessionTitleService],
     ['@deepseek-ai/dsh-host-webserver', WebServer],
+    ['@deepseek-ai/dsh-client-connection', Connection],
     ['@deepseek-ai/dsh-storage', Storage],
     ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain],
@@ -234,7 +251,7 @@ function publishedEvents(sessionId: string): readonly { type: string; data: unkn
 describe('luopan report delivery route (real Loader composition)', () => {
   it('uses an unlabelled lane name for its Session title and card label', async () => {
     const app = await boot({ lane: 'custom' })
-    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const response = await globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({
@@ -253,7 +270,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
   it('publishes one card, flushes it, and returns the same id for a repeated batch', async () => {
     const created: unknown[] = []
     const app = await boot({ created })
-    const request = () => fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const request = () => globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({
@@ -315,7 +332,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
   it('resumes a stored report for delivery and report access', async () => {
     const created: unknown[] = []
     const app = await boot({ created, storage: true })
-    const deliver = (batchId = BATCH_ID) => fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const deliver = (batchId = BATCH_ID) => globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({ version: 1, lane: 'main', batchId, user: 'tenant', workspace: '', scopePrefixes: ['video'] }),
@@ -335,7 +352,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
     expect(created).toHaveLength(1)
 
     get.mockReturnValueOnce(undefined)
-    const response = await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
+    const response = await fetchAsPeer(`${app.base}${CANDIDATES_LIST_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '2' }),
@@ -359,7 +376,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
     }
     const app = await boot({ workspaceRegistry, created })
     const workspacePath = join(root!, 'workspaces', '罗盘报告')
-    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const response = await globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({
@@ -376,7 +393,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
   it('reports the failing message when delivery throws inside the tenant', async () => {
     const app = await boot()
     app.flush.mockRejectedValueOnce(new Error('disk full'))
-    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const response = await globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({
@@ -393,7 +410,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
 
   it('enforces the internal token before parsing or opening the report database', async () => {
     const app = await boot()
-    const response = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const response = await globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{',
@@ -406,7 +423,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
 
   it('stores, lists, and removes lane candidates, authorizing every call by report', async () => {
     const app = await boot({ storage: true })
-    const delivered = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const delivered = await globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({
@@ -414,7 +431,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
       }),
     })
     expect(delivered.status).toBe(200)
-    const post = (path: string, body: object) => fetch(`${app.base}${path}`, {
+    const post = (path: string, body: object) => fetchAsPeer(`${app.base}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1', ...body }),
@@ -439,7 +456,7 @@ describe('luopan report delivery route (real Loader composition)', () => {
 
   it('serves no candidate routes when the composition has no storage domain', async () => {
     const app = await boot()
-    const response = await fetch(`${app.base}${CANDIDATES_LIST_PATH}`, {
+    const response = await fetchAsPeer(`${app.base}${CANDIDATES_LIST_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId: 'luopan-main-2026-09-22', reportId: '1' }),
@@ -472,7 +489,7 @@ describe('luopan picks lane (real Loader composition)', () => {
   }
 
   function deliverPicks(base: string, batchId: string): Promise<Response> {
-    return fetch(`${base}${LuopanReport.DELIVERIES_PATH}`, {
+    return globalThis.fetch(`${base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({ version: 1, lane: 'picks', batchId, user: 'tenant', workspace: '', scopePrefixes: [] }),
@@ -480,7 +497,7 @@ describe('luopan picks lane (real Loader composition)', () => {
   }
 
   function items(base: string, body: object): Promise<Response> {
-    return fetch(`${base}${PICKS_ITEMS_PATH}`, {
+    return fetchAsPeer(`${base}${PICKS_ITEMS_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -507,14 +524,14 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(denied.status).toBe(403)
     expect(await denied.json()).toEqual({ error: 'picks access denied' })
     for (const path of [PICKS_ITEMS_PATH, PICKS_LIBRARY_PUT_PATH, PICKS_LIBRARY_REMOVE_PATH, PICKS_LIBRARY_RESULT_PATH]) {
-      const response = await fetch(`${app.base}${path}`, {
+      const response = await fetchAsPeer(`${app.base}${path}`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...coordinates, key: 'existing', result: null }),
       })
       expect(response.status).toBe(403)
       expect(await response.json()).toEqual({ error: 'picks access denied' })
     }
-    const report = await fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
+    const report = await globalThis.fetch(`${app.base}${LuopanReport.DELIVERIES_PATH}`, {
       method: 'POST', headers: { 'content-type': 'application/json', [LuopanReport.TOKEN_HEADER]: TOKEN },
       body: JSON.stringify({ version: 1, lane: 'main', batchId: BATCH_ID, user: 'tenant', workspace: '', scopePrefixes: ['video_order'] }),
     })
@@ -615,7 +632,7 @@ describe('luopan picks lane (real Loader composition)', () => {
   it('keeps a tenant selection across dates and backend restarts while another recipient follows independently', async () => {
     const first = await boot({ storage: true })
     const store = join(root!, 'storages')
-    const post = (base: string, route: string, body: object) => fetch(base + route, {
+    const post = (base: string, route: string, body: object) => fetchAsPeer(base + route, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     })
     const today = { sessionId: 'luopan-picks-2026-11-24', pickId: '1' }
@@ -702,7 +719,7 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(initial.recommendations).toHaveLength(2)
     const revised = [...PICK_ROWS[0]!]
     const prior = { ...coords, pickId: '1', key: 'product:3583464131224860917' }
-    const write = (path: string, body: object) => fetch(app.base + path, {
+    const write = (path: string, body: object) => fetchAsPeer(app.base + path, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     })
     expect((await write(PICKS_LIBRARY_PUT_PATH, prior)).status).toBe(200)
@@ -728,10 +745,30 @@ describe('luopan picks lane (real Loader composition)', () => {
     expect(view.recommendations?.map(product => product.item.productId)).toEqual(['3583464131224860917'])
   })
 
-  it('rejects the card-data route behind the connection fence', async () => {
+  it('applies the Connection source and credential checks before report and card handlers', async () => {
     const app = await boot()
     expect((await deliverPicks(app.base, await importSheet())).status).toBe(200)
-    vi.spyOn(context!.connection, 'admit').mockReturnValue({ rejection: 403 })
-    expect((await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })).status).toBe(403)
+    const request = (path: string, headers: Record<string, string>) => globalThis.fetch(`${app.base}${path}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}',
+    })
+    const requestWithHost = (path: string) => new Promise<number | undefined>((resolve, reject) => {
+      const req = httpRequest(`${app.base}${path}`, {
+        method: 'POST', headers: { cookie: PEER_COOKIE, host: 'attacker.example' },
+      }, (res) => {
+        res.resume()
+        res.on('end', () => { resolve(res.statusCode) })
+      })
+      req.on('error', reject)
+      req.end('{}')
+    })
+    for (const path of [REPORT_META_PATH, REPORT_EVENTS_PATH, REPORT_BOARD_PATH, PICKS_ITEMS_PATH]) {
+      expect((await request(path, {})).status).toBe(401)
+      expect((await request(path, { cookie: 'test-session=invalid' })).status).toBe(401)
+      expect((await request(path, { cookie: PEER_COOKIE, origin: 'https://attacker.example' })).status).toBe(403)
+      expect(await requestWithHost(path)).toBe(403)
+      expect((await request(path, { cookie: PEER_COOKIE, 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+      expect((await request(path, { cookie: PEER_COOKIE })).status).toBe(400)
+    }
+    expect((await items(app.base, { sessionId: 'luopan-picks-2026-11-24', pickId: '1' })).status).toBe(200)
   })
 })
