@@ -228,9 +228,10 @@ export function ReleaseNotesOverlay({
   const visible = visibleReleaseNotes(notes)
   const latestNote = visible[0]
   const target = promptTarget(state.phase, state.prompt, latestNote)
-  const [replay, setReplay] = useState<string>()
-  const current = state.history ? replay : target?.note.id
+  const [replay, setReplay] = useState<{ date: string; page: number }>()
+  const current = state.history ? replay?.date : target?.note.id
   const demo = current === undefined ? undefined : demos?.releases.get(current)
+  const automaticDemo = target === undefined ? undefined : demos?.releases.get(target.note.id)
   function dismiss() {
     if (state.history) {
       setReplay(undefined)
@@ -247,19 +248,25 @@ export function ReleaseNotesOverlay({
     })
     return () => { controller.abort() }
   }, [actions, prepare])
-  if (demo && demos && current) {
-    return <DemoViewer key={current} demo={demo} access={demos} language={language} t={t}
+  const card = automaticDemo?.mode === 'card' && target && demos ? (
+    <DemoViewer key={'card-' + target.note.id} demo={automaticDemo} access={demos} language={language} t={t}
+      title={t('promptTitle', { date: formatReleaseDate(target.note.id, language, t) })} date={target.note.id}
+      close={dismiss} onLaunch={() => {}} history={actions.openHistory} />
+  ) : undefined
+  if (demo && demos && current && (state.history || !card)) {
+    return <>{card}<DemoViewer key={current} demo={demo} access={demos} language={language} t={t} initialPage={replay?.page}
       title={t('promptTitle', { date: formatReleaseDate(current, language, t) })}
       close={dismiss} onLaunch={() => {
         dismiss()
         if (state.history) settings?.close?.()
         actions.closeHistory()
       }}
-      {...state.history ? {} : { history: () => { dismiss(); actions.openHistory() } }} />
+      {...state.history ? {} : { history: () => { dismiss(); actions.openHistory() } }} /></>
   }
   return (
     <>
-      {target !== undefined && !state.history && (
+      {card}
+      {target !== undefined && !card && !state.history && (
         <PromptDialog target={target} language={language} remember={remember} acknowledge={actions.acknowledge} t={t} />
       )}
       {state.history && (
@@ -275,17 +282,28 @@ export function ReleaseNotesOverlay({
                     <span className={css.date}>{formatReleaseDate(latestNote.id, language, t)}</span>
                     <span className={css.latestBadge}>{t('latest')}</span>
                   </div>
-                  <NoteItems note={latestNote} language={language} t={t} />
-                  {demos?.releases.has(latestNote.id) && (
-                    <Button size="sm" variant="outline" onClick={() => { setReplay(latestNote.id) }}>{t('watch')}</Button>
+                  {demos?.releases.get(latestNote.id) && (
+                    <section className={css.demoSection}>
+                      <h3 className={css.historyHeading}>{t('watch')}</h3>
+                      <div className={css.demoGrid}>
+                        {demos.releases.get(latestNote.id)?.pages.map((page, index) => (
+                          <button key={page.id} type="button" className={css.demoTile}
+                            onClick={() => { setReplay({ date: latestNote.id, page: index }) }}>
+                            <img src={page.poster} alt="" />
+                            <span>{noteText(page.title, language)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
                   )}
+                  <NoteItems note={latestNote} language={language} t={t} />
                 </section>
                 {visible.length > 1 && (
                   <section className={css.history}>
                     <h3 className={css.historyHeading}>{t('historyHeading')}</h3>
                     {visible.slice(1).map(note => (
                       <HistoryDay key={note.id} note={note} language={language} t={t}
-                        replay={demos?.releases.has(note.id) ? () => { setReplay(note.id) } : undefined} />
+                        replay={demos?.releases.has(note.id) ? () => { setReplay({ date: note.id, page: 0 }) } : undefined} />
                     ))}
                   </section>
                 )}

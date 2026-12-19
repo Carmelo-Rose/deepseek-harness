@@ -55,6 +55,8 @@ Use `dialog` for a centered presentation. Order pages by priority. Use MP4, WebM
 
 Omit `action` to hide the button. Product images supports `open`, `template` with a `templateId`, and `example` with a `templateId`, an `imageUrl` filename in the same directory and a string-valued `parameters` object. Examples create a separate draft and never submit it. See [the product entry](../../media/ui-product-pipeline/README.md) for template requirements.
 
+Page ids for demonstrations shown to every account are listed in `src/client/audience.ts`. Other demonstrations require their mapped feature grant. Generated pages without a mapping or a product experience action stay hidden. When bundled demonstrations require grants, the plugin requests `__gw/release-features` from the same origin using the browser session. Missing or unavailable grants hide the corresponding cards. This controls presentation only and does not protect static media URLs. Disable the plugin to stop the request.
+
 -----
 
 <a id="understand-the-implementation"></a>

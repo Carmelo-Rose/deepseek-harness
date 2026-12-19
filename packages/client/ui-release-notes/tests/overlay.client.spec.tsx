@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotTestRuntime, usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
@@ -132,12 +132,71 @@ it('pages manually, keeps actions on failure and replays a closed release from h
   expect(screen.getByText('2 / 2')).toBeTruthy()
   expect(localStorage.length).toBe(0)
   fireEvent.click(screen.getByText(zh.all))
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBeNull()
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.getByText('2 / 2')).toBeTruthy()
+  fireEvent.keyDown(screen.getByText('2 / 2'), { key: 'Escape' })
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: zh.close }))
   expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe(latest.id)
   expect(document.querySelector('video')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: zh.entry }))
   fireEvent.click(screen.getByText(zh.watch))
   fireEvent.click(await screen.findByText(zh.tryNow))
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   expect(launch).toHaveBeenCalledWith({ kind: 'open' }, expect.any(AbortSignal))
+})
+
+it('expands a card stack and selects another demo without marking it seen', async () => {
+  const releases = releaseDemos([{ date: latest.id, mode: 'card', pages: [firstPage, secondPage] }])
+  await mounted(false, [latest], 'zh', undefined, { releases, available: async () => false, launch: vi.fn() })
+  const card = await screen.findByRole('complementary')
+  const expand = screen.getByRole('button', { name: /全部演示.*2/ })
+  expect(expand.getAttribute('aria-expanded')).toBe('false')
+  expect(card.querySelectorAll('video')).toHaveLength(1)
+  fireEvent.click(expand)
+  expect(screen.getByRole('button', { name: zh.collapseDemos })).toBeTruthy()
+  fireEvent.keyDown(expand, { key: 'Escape' })
+  expect(expand.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(expand)
+  fireEvent.click(screen.getByRole('button', { name: secondPage.title.zh }))
+  expect(expand.getAttribute('aria-expanded')).toBe('false')
+  expect(card.querySelector('video')?.getAttribute('src')).toContain('more.webm')
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBeNull()
+})
+
+it('keeps the single video card free of stack controls', async () => {
+  const releases = releaseDemos([{ date: latest.id, mode: 'card', pages: [firstPage] }])
+  await mounted(false, [latest], 'zh', undefined, { releases, available: async () => false, launch: vi.fn() })
+  const card = await screen.findByRole('complementary')
+  expect(card.querySelector('video')?.autoplay).toBe(true)
+  expect(screen.queryByRole('button', { name: /全部演示/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: zh.next })).toBeNull()
+})
+
+it('keeps the card and selected page after launching and viewing history', async () => {
+  const releases = releaseDemos([{ date: latest.id, mode: 'card', pages: [firstPage, { ...secondPage, action: { kind: 'open' } }] }])
+  const launch = vi.fn(async () => {})
+  await mounted(false, [latest, older], 'zh', undefined, { releases, available: async () => true, launch })
+  const card = await screen.findByRole('complementary')
+  fireEvent.click(screen.getByRole('button', { name: zh.next }))
+  fireEvent.click(await screen.findByText(zh.tryNow))
+  await waitFor(() => { expect(launch).toHaveBeenCalledTimes(1) })
+  await waitFor(() => {
+    expect((screen.getByRole('button', { name: zh.all }) as HTMLButtonElement).disabled).toBe(false)
+  })
+  fireEvent.click(await screen.findByText(zh.tryNow))
+  await waitFor(() => { expect(launch).toHaveBeenCalledTimes(2) })
+  expect(screen.getByRole('complementary')).toBe(card)
+  const video = card.querySelector('video')
+  fireEvent.click(screen.getByText(zh.all))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.getByText('2 / 2')).toBeTruthy()
+  expect(card.querySelector('video')).toBe(video)
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBeNull()
+  fireEvent.click(within(card).getByRole('button', { name: zh.close }))
+  expect(localStorage.getItem(RELEASE_NOTES_BROWSER_SEEN_KEY)).toBe(latest.id)
 })
 
 it('keeps a single-page dialog usable when an action fails', async () => {
