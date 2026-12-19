@@ -199,6 +199,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
    * @param notify - show one notice through the Workspace notice channel.
    * @param recentViewLimit - Host-synced count of recently viewed Sessions needing no attention kept
    * besides the main-view Session; absent until a value arrives, and followed while it changes.
+   * @param autoStartScratch - optional Host-synced flag enabling an ungrouped blank Session fallback at startup when no Workspace exists.
    */
   constructor(
     ctx: Context,
@@ -208,6 +209,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     private readonly view: Pick<WorkspaceViewStoreActions, 'pinSessionOrder' | 'placeForkOrder'>,
     private readonly notify: (toast: RowToast) => void,
     recentViewLimit: ObservableSnapshot<number | undefined>,
+    private readonly autoStartScratch?: ObservableSnapshot<boolean>,
   ) {
     super(ctx, 'uiWorkspace')
     this.recentViews = new RecentSessionViews(sessions, workspaces, ctx.uiSession.sessionStatus, recentViewLimit)
@@ -760,6 +762,16 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       target = prepared?.workspaceId
     }
     if (sessionId === undefined && target !== undefined) sessionId = await this.connectWorkspace(target)
+    if (sessionId === undefined && target === undefined && !navigation.aborted && this.autoStartScratch?.getSnapshot() === true) {
+      const workspaceSessions = new Set(workspaces.items.flatMap(item => item.sessionIds))
+      const reusableScratch = sessions.ids.find((id) => {
+        const candidate = sessions.byId[id]
+        return candidate !== undefined && candidate.blank
+          && !workspaces.archivedSessionIds.includes(id)
+          && !workspaceSessions.has(id)
+      })
+      sessionId = reusableScratch ?? await this.connectScratch()
+    }
     if (sessionId !== undefined && !navigation.aborted) {
       this.replaceMain(sessionId, navigation, 'preserve')
     }

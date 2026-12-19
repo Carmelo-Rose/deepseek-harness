@@ -522,6 +522,37 @@
   cursor: pointer;
 }
 
+.card[data-hero-frost] > * {
+  position: relative;
+  z-index: 1;
+}
+
+.card[data-hero-frost] > [data-hero-frost-layer] {
+  position: absolute;
+  z-index: 0;
+}
+
+.card[data-hero-frost] > [data-hero-snow-stage] {
+  position: absolute;
+  z-index: 2;
+}
+
+.card[data-hero-frost] > .overlayAnchor {
+  z-index: 3;
+}
+
+/* Melt the inner corner frost on the very first IME keystroke before composition commits to draft. */
+.card[data-hero-frost] > .input[data-composer-composing] ~ [data-hero-frost-layer] {
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-hero-frost] > .input[data-composer-composing] ~ [data-hero-frost-layer] {
+    transition: none;
+  }
+}
+
 .standardControls { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .tools[hidden], .standardControls[hidden] { display: none; }
 .trailingActive { flex: 1; margin-left: 0; }

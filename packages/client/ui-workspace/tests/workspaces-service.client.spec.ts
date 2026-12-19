@@ -284,6 +284,7 @@ interface BenchOptions {
   readonly workspaces?: WorkspaceSnapshot
   readonly sessions?: SessionListState
   readonly configureSessions?: (sessions: FakeSessions) => void
+  readonly autoStartScratch?: boolean
 }
 
 function bench(options: BenchOptions = {}) {
@@ -320,6 +321,7 @@ function bench(options: BenchOptions = {}) {
     view.actions,
     notify,
     createSnapshotStore<number | undefined>(10),
+    createSnapshotStore<boolean>(options.autoStartScratch ?? false),
   )
   return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
 }
@@ -2065,5 +2067,30 @@ describe('UiWorkspaceService', () => {
 
     await expect(uiWorkspace.pickDirectory())
       .rejects.toThrow('directory picker is unavailable in this composition')
+  })
+
+  it('auto-creates an ungrouped scratch Session at startup when enabled and no Workspace exists', async () => {
+    const b = bench({
+      workspaces: workspaceState(),
+      sessions: sessionState([summary('history')]),
+      autoStartScratch: true,
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.create).toHaveBeenCalledWith({})
+      expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-none'), { source: 'mainView', facets: { conversation: true } })
+    })
+  })
+
+  it('reuses an existing blank ungrouped Session when autoStartScratch is enabled', async () => {
+    const blankScratch = { ...summary('blank-scratch'), blank: true }
+    const b = bench({
+      workspaces: workspaceState(),
+      sessions: sessionState([summary('history'), blankScratch]),
+      autoStartScratch: true,
+    })
+    await vi.waitFor(() => {
+      expect(b.sessions.retain).toHaveBeenCalledWith(sid('blank-scratch'), { source: 'mainView', facets: { conversation: true } })
+    })
+    expect(b.sessions.create).not.toHaveBeenCalled()
   })
 })
