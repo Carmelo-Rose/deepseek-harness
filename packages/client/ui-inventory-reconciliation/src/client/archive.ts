@@ -1,5 +1,5 @@
 /** Check the XLSX directory size before ExcelJS expands worksheet content. */
-import { unzipSync } from 'fflate'
+import { unzipSync } from 'fflate/browser'
 import { InventoryWorkbookError } from './protocol.ts'
 
 /**
