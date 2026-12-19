@@ -23,7 +23,7 @@ export function visibleDemos(
 ): ReadonlyMap<string, ReleaseDemo> {
   const result = new Map<string, ReleaseDemo>()
   for (const [date, demo] of releases) {
-    const [first, ...rest] = demo.pages.filter(page => {
+    const [first, ...rest] = demo.pages.filter((page) => {
       const feature = requiredFeature(page)
       return feature === undefined ? allAccounts.has(page.id) || !page.id.startsWith('feature-') : features.has(feature)
     })
@@ -50,7 +50,7 @@ export async function accountDemos(
         return visibleDemos(releases, new Set<string>(body.features))
       }
     }
-  } catch {
+  } catch (_error: unknown) {
     // Keep public notices available when feature resolution is offline.
   }
   return visibleDemos(releases, new Set())

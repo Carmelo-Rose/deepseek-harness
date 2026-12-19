@@ -23,8 +23,35 @@ function notes(versions: unknown[]): Record<string, unknown> {
 }
 
 it('ships the confirmed release notes', () => {
-  expect(bundledLatestConfirmedId).toBe('2026-12-03')
+  expect(bundledLatestConfirmedId).toBe('2026-12-17')
   expect(bundledReleaseNotes).toEqual([{
+    id: '2026-12-17',
+    confirmed: true,
+    features: [item('图片生成：新增爆款主图工作台')],
+    improvements: [],
+    fixes: [item('图片生成：修复生成张数与选择不符')],
+  }, {
+    id: '2026-12-10',
+    confirmed: true,
+    features: [
+      item('图片生成：新增 Nano Banana 3 和图层拆分'),
+      item('图片生成：支持批量添加或去除 Logo'),
+      item('视频复刻：新增「只换人」模式'),
+      item('商品套图：新增皮卡手套、棒球帽和流苏围巾模板'),
+    ],
+    improvements: [],
+    fixes: [],
+  }, {
+    id: '2026-12-09',
+    confirmed: true,
+    features: [
+      item('素材反推：直接输入要求即可反推图片或视频'),
+      item('视频复刻：交付后可预览成片'),
+      item('图片生成：新增「添加Logo」灵感模板'),
+    ],
+    improvements: [item('罗盘报告：默认展开商品详情')],
+    fixes: [],
+  }, {
     id: '2026-12-03',
     confirmed: true,
     features: [item('商品套图：新增名创和马克华菲详情模板')],

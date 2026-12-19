@@ -89,13 +89,13 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
     const target = screen.current ?? retry.current
     target?.focus({ preventScroll: true })
   }, [expanded])
-  function resize(next: boolean) {
+  const resize = useCallback((next: boolean) => {
     resume.current = video.current?.currentTime ?? 0
     restoreFocus.current = !next
     setAutoplay(playing)
     expand(next)
-  }
-  function toggle() {
+  }, [playing])
+  const toggle = useCallback(() => {
     if (animatedImage) {
       setPlaying(value => !value)
       return
@@ -108,18 +108,25 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
       if (error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError')) setPlaying(false)
       else fail(true)
     })
-  }
+  }, [animatedImage])
+  const retryPlayback = useCallback(() => {
+    resume.current = 0
+    setPlaying(animatedImage)
+    setAutoplay(true)
+    fail(false)
+  }, [animatedImage])
+  const expandView = useCallback(() => {
+    resize(true)
+  }, [resize])
+  const collapseView = useCallback(() => {
+    resize(false)
+  }, [resize])
   const player = failed ? (
     <div className={css.demoBody}>
       {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => { hidePoster(true) }} />}
       <div className={css.toolbar}>
         <span role="status">{t('unavailable')}</span>
-        <Button ref={retry} size="sm" variant="outline" onClick={() => {
-          resume.current = 0
-          setPlaying(animatedImage)
-          setAutoplay(true)
-          fail(false)
-        }}>{t('retry')}</Button>
+        <Button ref={retry} size="sm" variant="outline" onClick={retryPlayback}>{t('retry')}</Button>
       </div>
     </div>
   ) : (
@@ -136,12 +143,12 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
         <Button size="sm" onClick={toggle} icon={playing ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}>
           {playing ? t('pause') : t('play')}
         </Button>
-        {!expanded && <Button size="sm" onClick={() => { resize(true) }}>{t('enlarge')}</Button>}
+        {!expanded && <Button size="sm" onClick={expandView}>{t('enlarge')}</Button>}
       </div>
     </div>
   )
   return expanded ? (
-    <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={() => { resize(false) }}>
+    <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={collapseView}>
       {player}
     </Modal>
   ) : player
@@ -186,6 +193,33 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
       showAllButton.current?.focus({ preventScroll: true })
     }
   }
+  const toggleShowAll = useCallback(() => {
+    setShowAll(value => !value)
+  }, [])
+  const showPrevious = useCallback(() => {
+    move((index - 1 + demo.pages.length) % demo.pages.length)
+  }, [demo.pages.length, index, showAll])
+  const showNext = useCallback(() => {
+    move((index + 1) % demo.pages.length)
+  }, [demo.pages.length, index, showAll])
+  const launchCurrent = useCallback(() => {
+    if (!action || pending.current) return
+    const request = new AbortController()
+    pending.current = request
+    setBusy(true)
+    setError(false)
+    void access.launch(action, request.signal).then(() => {
+      if (request.signal.aborted) return
+      pending.current = undefined
+      setBusy(false)
+      onLaunch()
+    }, () => {
+      if (request.signal.aborted) return
+      pending.current = undefined
+      setBusy(false)
+      setError(true)
+    })
+  }, [access, action, onLaunch])
   const cardMode = demo.mode === 'card' && Boolean(history)
   const hasStack = cardMode && demo.pages.length > 1
   const stacked = hasStack && !showAll
@@ -206,7 +240,7 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
                 <img className={css.media} src={item.poster} alt="" />
               </button>
             )}
-            {selected && <div className={css.copy} aria-live={selected ? 'polite' : undefined}>
+            {selected && <div className={css.copy} aria-live="polite">
               <h3 className={css.headline}>{noteText(item.title, language)}</h3>
               {demo.mode !== 'card' && <p className={css.sentence}>{noteText(item.summary, language)}</p>}
             </div>}
@@ -217,39 +251,22 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
         <div className={css.toolbar}>
           {history && <Button size="sm" disabled={busy} onClick={history}>{t('all')}</Button>}
           {hasStack && <Button ref={showAllButton} size="sm" disabled={busy} aria-expanded={showAll}
-            aria-controls={deckId} onClick={() => { setShowAll(value => !value) }}>
+            aria-controls={deckId} onClick={toggleShowAll}>
             {showAll ? t('collapseDemos') : t('allDemos', { count: demo.pages.length })}
           </Button>}
         </div>
         {demo.pages.length > 1 && (
-        <div className={css.pager}>
-          <Button size="sm" aria-label={t('previous')} disabled={busy} onClick={() => { move((index - 1 + demo.pages.length) % demo.pages.length) }} icon={<IconChevronLeftOutlineRegular />} />
-          <span>{index + 1} / {demo.pages.length}</span>
-          <Button size="sm" aria-label={t('next')} disabled={busy} onClick={() => { move((index + 1) % demo.pages.length) }} icon={<IconChevronRightOutlineRegular />} />
-        </div>
+          <div className={css.pager}>
+            <Button size="sm" aria-label={t('previous')} disabled={busy} onClick={showPrevious} icon={<IconChevronLeftOutlineRegular />} />
+            <span>{index + 1} / {demo.pages.length}</span>
+            <Button size="sm" aria-label={t('next')} disabled={busy} onClick={showNext} icon={<IconChevronRightOutlineRegular />} />
+          </div>
         )}
       </div>
       {error && <span role="alert">{t('launchFailed')}</span>}
       <div className={css.toolbar}>
         {action && availablePage === page && (
-          <Button variant="primary" disabled={busy} aria-busy={busy} onClick={() => {
-            if (pending.current) return
-            const request = new AbortController()
-            pending.current = request
-            setBusy(true)
-            setError(false)
-            void access.launch(action, request.signal).then(() => {
-              if (request.signal.aborted) return
-              pending.current = undefined
-              setBusy(false)
-              onLaunch()
-            }, () => {
-              if (request.signal.aborted) return
-              pending.current = undefined
-              setBusy(false)
-              setError(true)
-            })
-          }}>{t('tryNow')}</Button>
+          <Button variant="primary" disabled={busy} aria-busy={busy} onClick={launchCurrent}>{t('tryNow')}</Button>
         )}
       </div>
     </div>

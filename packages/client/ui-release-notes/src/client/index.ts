@@ -28,6 +28,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const inject = ['slots', 'locale']
 
 /**
+ * Whether this lookup was aborted.
+ * @param signal - abort signal for the current lookup.
+ * @returns true when the caller aborted.
+ */
+function readAborted(signal: AbortSignal): boolean {
+  return signal.aborted
+}
+
+/**
  * Register the startup dialog and the General changelog for the bundled notes.
  * @param ctx - browser plugin context.
  */
@@ -52,9 +61,9 @@ export function apply(ctx: Context): void {
   }
   const prepare = async (signal: AbortSignal) => {
     const decision = await decideReleasePrompt(fetch, signal, bundledLatestConfirmedId, localStorage)
-    if (!decision || signal.aborted) return undefined
+    if (decision === undefined || signal.aborted) return undefined
     const resolved = await accountDemos(catalog, signal)
-    if (signal.aborted) return undefined
+    if (readAborted(signal)) return undefined
     allowed = resolved
     return decision
   }

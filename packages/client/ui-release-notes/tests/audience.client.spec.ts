@@ -3,7 +3,8 @@ import { visibleDemos } from '../src/client/audience.ts'
 import type { DemoPage, ReleaseDemo } from '../src/client/demos.ts'
 
 const page = (id: string, requiredFeature?: string): DemoPage => ({
-  id, requiredFeature, title: { zh: id }, summary: { zh: id }, video: 'demo.mp4', poster: 'poster.jpg',
+  id, title: { zh: id }, summary: { zh: id }, video: 'demo.mp4', poster: 'poster.jpg',
+  ...requiredFeature === undefined ? {} : { requiredFeature },
 })
 
 describe('release demo visibility', () => {
