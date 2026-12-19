@@ -41,7 +41,7 @@ function snapshotFor(sessionId: string | undefined): BookmarkSnapshot {
 }
 
 function publish(sessionId: string): void {
-  listeners.get(sessionId)?.forEach(listener => { listener() })
+  listeners.get(sessionId)?.forEach((listener) => { listener() })
 }
 
 function onStorage(event: StorageEvent): void {
@@ -99,6 +99,6 @@ export function useTurnBookmarks(sessionId: string | undefined): {
   const getSnapshot = useCallback(() => snapshotFor(sessionId), [sessionId])
   const observe = useCallback((listener: () => void) => subscribe(sessionId, listener), [sessionId])
   const snapshot = useSyncExternalStore(observe, getSnapshot, () => EMPTY)
-  const toggle = useCallback((turn: number) => toggleBookmark(sessionId, turn), [sessionId])
+  const toggle = useCallback((turn: number) => { toggleBookmark(sessionId, turn) }, [sessionId])
   return { ...snapshot, toggle }
 }

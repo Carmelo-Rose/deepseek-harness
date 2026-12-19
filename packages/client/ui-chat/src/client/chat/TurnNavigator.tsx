@@ -80,7 +80,7 @@ const TurnMark = memo(function TurnMark({
       onPointerMove={() => { onPreview(item.turn) }}
       onClick={() => { onNavigate(item) }}
       onFocus={() => { onFocusChange(item.turn) }}
-      onBlur={event => {
+      onBlur={(event) => {
         if (!event.relatedTarget?.hasAttribute('data-turn-bookmark')) onFocusChange(null)
       }}
     />
@@ -235,8 +235,14 @@ function TurnNavigatorRail(
     scrollToIndex(activeIndex, 'if-needed', behavior)
   }, [activeIndex, items.length, viewHeight, scrollToIndex])
 
-  if (items.length < 2) return null
   const preview = previewIndex === undefined ? undefined : items[previewIndex]
+  const previewedTurn = preview?.turn
+  const onToggleBookmark = useCallback(() => {
+    if (previewedTurn !== undefined) toggle(previewedTurn)
+  }, [previewedTurn, toggle])
+  const onBookmarkBlur = useCallback(() => { onFocusChange(null) }, [onFocusChange])
+
+  if (items.length < 2) return null
   const previewPosition = virtualItems.find(item => item.index === previewIndex)
   const fadeClasses = [css.scroller]
   if (scrollTop > 1) fadeClasses.push(css.fadeTop)
@@ -246,7 +252,7 @@ function TurnNavigatorRail(
       <nav
         className={css.frame}
         aria-label={t('chat.turnNavigation.label')}
-        onKeyDown={event => {
+        onKeyDown={(event) => {
           if (preview === undefined || sessionId === undefined) return
           if (event.key === 'ArrowRight' && event.target !== bookmarkRef.current) {
             event.preventDefault()
@@ -263,7 +269,7 @@ function TurnNavigatorRail(
           if (event.relatedTarget === null && getComputedStyle(event.currentTarget).display === 'none') onHiddenBlur?.()
         }}
         onPointerEnter={() => { pointerInsideRef.current = true }}
-        onPointerLeave={event => {
+        onPointerLeave={(event) => {
           pointerInsideRef.current = false
           if (!bookmarkRef.current?.matches(':focus-visible') && event.pointerType !== 'touch') setPreviewTurn(null)
         }}
@@ -308,8 +314,8 @@ function TurnNavigatorRail(
               </div>
               {sessionId !== undefined && <BookmarkButton
                 buttonRef={bookmarkRef} saved={bookmarks.has(preview.turn)} t={t}
-                onToggle={() => { toggle(preview.turn) }}
-                onBlur={() => { onFocusChange(null) }}
+                onToggle={onToggleBookmark}
+                onBlur={onBookmarkBlur}
               />}
               {saveFailed && <div role="status" className={css.saveError}>{t('chat.turnNavigation.saveFailed')}</div>}
             </div>
