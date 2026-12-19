@@ -6,9 +6,12 @@ import {
 import { defaultRangeExtractor, elementScroll, observeElementOffset, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import type { TurnRailItem } from './turn-rail-items.ts'
+import { BookmarkButton } from './TurnBookmarks.tsx'
+import { useTurnBookmarks } from './use-turn-bookmarks.ts'
 import css from './TurnNavigator.module.css'
 
 interface TurnNavigatorProps {
+  readonly sessionId?: string
   readonly items: readonly TurnRailItem[]
   readonly activeTurn: number | null
   /** Turn whose jump is still paging history in; its mark pulses. */
@@ -44,6 +47,7 @@ interface TurnMarkProps extends Pick<TurnNavigatorProps, 'onNavigate' | 't'> {
   readonly index: number
   readonly active: boolean
   readonly busy: boolean
+  readonly bookmarked: boolean
   readonly previewId: string | undefined
   readonly registerElement: (element: HTMLButtonElement | null) => void
   readonly onPreview: (turn: number | null) => void
@@ -51,7 +55,7 @@ interface TurnMarkProps extends Pick<TurnNavigatorProps, 'onNavigate' | 't'> {
 }
 
 const TurnMark = memo(function TurnMark({
-  item, index, active, busy, previewId, registerElement, onNavigate, onPreview, onFocusChange, t,
+  item, index, active, busy, bookmarked, previewId, registerElement, onNavigate, onPreview, onFocusChange, t,
 }: TurnMarkProps) {
   const classes = [css.mark]
   if (item.anchor.kind === 'unloaded') classes.push(css.markUnloaded)
@@ -69,21 +73,27 @@ const TurnMark = memo(function TurnMark({
         { turn: item.turn },
       )}
       aria-current={active ? 'true' : undefined}
+      data-bookmarked={bookmarked || undefined}
+      aria-description={bookmarked ? t('chat.turnNavigation.bookmarked') : undefined}
       aria-busy={busy ? 'true' : undefined}
       aria-describedby={previewId}
       onPointerMove={() => { onPreview(item.turn) }}
       onClick={() => { onNavigate(item) }}
       onFocus={() => { onFocusChange(item.turn) }}
-      onBlur={() => { onFocusChange(null) }}
+      onBlur={event => {
+        if (!event.relatedTarget?.hasAttribute('data-turn-bookmark')) onFocusChange(null)
+      }}
     />
   )
 })
 
 function TurnNavigatorRail(
-  { items, activeTurn, busyTurn, onNavigate, onHiddenBlur, t }: TurnNavigatorProps,
+  { sessionId, items, activeTurn, busyTurn, onNavigate, onHiddenBlur, t }: TurnNavigatorProps,
   ref: ForwardedRef<TurnNavigatorHandle>,
 ) {
   const [previewTurn, setPreviewTurn] = useState<number | null>(null)
+  const { bookmarks, toggle, saveFailed } = useTurnBookmarks(sessionId)
+  const bookmarkRef = useRef<HTMLButtonElement>(null)
   const [focusedTurn, setFocusedTurn] = useState<number | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const initialization = useRef({
@@ -236,14 +246,26 @@ function TurnNavigatorRail(
       <nav
         className={css.frame}
         aria-label={t('chat.turnNavigation.label')}
+        onKeyDown={event => {
+          if (preview === undefined || sessionId === undefined) return
+          if (event.key === 'ArrowRight' && event.target !== bookmarkRef.current) {
+            event.preventDefault()
+            bookmarkRef.current?.focus({ preventScroll: true })
+          } else if (event.key === 'Escape' || (event.key === 'ArrowLeft' && event.target === bookmarkRef.current)) {
+            event.preventDefault()
+            event.stopPropagation()
+            scrollerRef.current?.querySelector<HTMLButtonElement>('[aria-describedby]')?.focus({ preventScroll: true })
+            if (event.key === 'Escape') setPreviewTurn(null)
+          }
+        }}
         onBlur={(event) => {
           // A width change can hide the focused mark without another element taking focus.
           if (event.relatedTarget === null && getComputedStyle(event.currentTarget).display === 'none') onHiddenBlur?.()
         }}
         onPointerEnter={() => { pointerInsideRef.current = true }}
-        onPointerLeave={() => {
+        onPointerLeave={event => {
           pointerInsideRef.current = false
-          setPreviewTurn(null)
+          if (!bookmarkRef.current?.matches(':focus-visible') && event.pointerType !== 'touch') setPreviewTurn(null)
         }}
       >
         <div ref={scrollerRef} className={fadeClasses.join(' ')}>
@@ -258,7 +280,8 @@ function TurnNavigatorRail(
                   index={index}
                   active={item.turn === activeTurn}
                   busy={item.turn === busyTurn}
-                  previewId={item.turn === previewTurn ? previewId : undefined}
+                  bookmarked={bookmarks.has(item.turn)}
+                  previewId={item.turn === preview?.turn ? previewId : undefined}
                   registerElement={virtualizer.measureElement}
                   onNavigate={onNavigate}
                   onPreview={setPreviewTurn}
@@ -271,17 +294,25 @@ function TurnNavigatorRail(
         </div>
         {preview !== undefined && previewPosition !== undefined && (
           <div
-            id={previewId}
-            role="tooltip"
-            className={css.preview}
+            className={css.previewBridge}
             style={{
               '--turn-preview-center': `${String(previewPosition.start + previewPosition.size / 2 - scrollTop)}px`,
             } as CSSProperties}
           >
-            <div className={css.previewPrompt}>
-              {preview.prompt || t('chat.turnNavigation.turn', { turn: preview.turn })}
+            <div className={css.preview}>
+              <div id={previewId} role="tooltip">
+                <div className={css.previewPrompt}>
+                  {preview.prompt || t('chat.turnNavigation.turn', { turn: preview.turn })}
+                </div>
+                {preview.response !== '' && <div className={css.previewResponse}>{preview.response}</div>}
+              </div>
+              {sessionId !== undefined && <BookmarkButton
+                buttonRef={bookmarkRef} saved={bookmarks.has(preview.turn)} t={t}
+                onToggle={() => { toggle(preview.turn) }}
+                onBlur={() => { onFocusChange(null) }}
+              />}
+              {saveFailed && <div role="status" className={css.saveError}>{t('chat.turnNavigation.saveFailed')}</div>}
             </div>
-            {preview.response !== '' && <div className={css.previewResponse}>{preview.response}</div>}
           </div>
         )}
       </nav>

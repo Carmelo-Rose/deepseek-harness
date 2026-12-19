@@ -29,7 +29,6 @@
   --turn-rail-band: calc(
     var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 152px)
   );
-  --turn-preview-height: 100px;
 
   position: absolute;
   top: calc(var(--turn-rail-band) / 2);
@@ -161,27 +160,81 @@
   content: '';
 }
 
-.preview {
+.mark[data-bookmarked]::after {
   position: absolute;
-  top: clamp(
-    0px,
-    calc(var(--turn-preview-center) - var(--turn-preview-height) / 2),
-    calc(100% - var(--turn-preview-height))
-  );
-  left: calc(100% + 10px);
+  inset: 3px 2px auto auto;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+  content: '';
+}
+
+.mark[data-bookmarked]:focus-visible {
+  outline: 1px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -1px;
+}
+
+.mark[data-bookmarked]:focus-visible::after {
+  outline: none;
+}
+
+.previewBridge {
+  position: absolute;
+  top: clamp(0px, var(--turn-preview-center), 100%);
+  left: 100%;
+  padding-left: 8px;
+  transform: translateY(-50%);
+}
+
+.preview {
+  position: relative;
+  min-height: 44px;
   box-sizing: border-box;
-  width: 300px;
-  max-height: var(--turn-preview-height);
-  overflow: hidden;
-  padding: 10px 12px;
-  border: 0;
+  width: min(304px, calc(100vw - 64px));
+  padding: 12px;
   border-radius: var(--dsw-radius-lg);
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-elevation-panel);
-  pointer-events: none;
+  cursor: default;
   animation: dsh-turn-preview-enter 120ms ease-out;
-  transition: top 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bookmarkAction {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-caption);
+  cursor: pointer;
+}
+
+.bookmarkAction[aria-pressed='true'] {
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.bookmarkAction:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.bookmarkAction:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: -2px;
+}
+
+.saveError {
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-caption);
 }
 
 .previewPrompt,
@@ -192,11 +245,13 @@
 }
 
 .previewPrompt {
+  padding-right: 26px;
   font: var(--dsw-font-xs-strong-13);
   -webkit-line-clamp: 1;
 }
 
 .previewResponse {
+  overflow-wrap: anywhere;
   margin-top: 4px;
   color: var(--dsw-alias-label-caption);
   font: var(--dsw-font-xxs-12);
