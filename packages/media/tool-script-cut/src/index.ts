@@ -142,22 +142,30 @@ function register(ctx: Context): void {
         image: { type: 'string' },
       } },
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
-      presentationMeta: (args, value) => ({
-        taskId: value.taskId, action: args.action,
-        ...(value.view === undefined ? {} : { currentVersion: value.view.currentVersion }),
-        ...(value.view === undefined ? value.mode === undefined ? args.action === 'trim' ? { mode: 'trim' } : args.action === 'create' ? { mode: args.mode ?? 'pick' } : {} : { mode: value.mode } : { mode: value.view.mode }),
-      }),
+      presentationMeta: (args, value) => {
+        let modePart
+        if (value.view !== undefined) modePart = { mode: value.view.mode }
+        else if (value.mode !== undefined) modePart = { mode: value.mode }
+        else if (args.action === 'trim') modePart = { mode: 'trim' }
+        else if (args.action === 'create') modePart = { mode: args.mode ?? 'pick' }
+        else modePart = {}
+        return {
+          taskId: value.taskId, action: args.action,
+          ...(value.view === undefined ? {} : { currentVersion: value.view.currentVersion }),
+          ...modePart,
+        }
+      },
     },
     presentCall: args => ({ card: 'generic', title: '文案选段剪辑', kind: 'other', rawInput: args.action }),
     presentResult: (_args, result) => ({ card: 'generic', title: '文案选段剪辑', content: result.content }),
     async execute(args, exec) {
       exec.signal.throwIfAborted()
-      if (exec.agent === undefined) throw new Error('script_cut: an owning session is required')
+      if (exec.agent === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: an owning session is required')
       const runtime = ctx.scriptCut
       if (args.action === 'create') {
         const mode = args.mode ?? 'pick'
-        if (mode === 'trim') throw new Error(TRIM_RETIRED)
-        if (args.script === undefined) throw new Error('script_cut: script is required')
+        if (mode === 'trim') throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(TRIM_RETIRED)
+        if (args.script === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: script is required')
         const states = args.statesJson === undefined
           ? undefined
           : json.record(json.string(), json.string()).parse(JSON.parse(args.statesJson))
@@ -170,30 +178,30 @@ function register(ctx: Context): void {
         }, exec.agent, exec.signal)
         return runtime.prepare(taskId, exec.agent)
       }
-      if (args.taskId === undefined) throw new Error('script_cut: taskId is required')
+      if (args.taskId === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: taskId is required')
       const taskId = args.taskId as ScriptCutTaskId
       const owner = exec.agent.session.id
       switch (args.action) {
         case 'prepare': return runtime.prepare(taskId, exec.agent)
         case 'probe': return { taskId, probe: toolProbe(await runtime.probe(taskId, owner, exec.signal)) }
         case 'trim':
-          throw new Error(TRIM_RETIRED)
+          throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(TRIM_RETIRED)
         case 'inspect': return { taskId, inspection: await runtime.inspect(taskId, owner, args.version) }
         case 'timeline':
-          if (args.start === undefined || args.end === undefined) throw new Error('script_cut: start and end are required for timeline')
+          if (args.start === undefined || args.end === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: start and end are required for timeline')
           return { taskId, image: await runtime.timeline(taskId, args.start, args.end, owner, exec.signal) }
         case 'shotlog':
-          if (args.shotlog === undefined) throw new Error('script_cut: shotlog is required')
+          if (args.shotlog === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: shotlog is required')
           return { taskId, directory: await runtime.writeShotlog(taskId, args.shotlog, owner) }
         case 'render':
-          if (args.baseVersion === undefined || args.beatsJson === undefined) throw new Error('script_cut: baseVersion and beatsJson are required')
+          if (args.baseVersion === undefined || args.beatsJson === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: baseVersion and beatsJson are required')
           return runtime.render(taskId, args.baseVersion, args.beatsJson, args.beatId, exec.agent,
             args.statesJson === undefined ? undefined : json.record(json.string(), json.string()).parse(JSON.parse(args.statesJson)))
         case 'publish':
-          if (args.review === undefined || args.version === undefined) throw new Error('script_cut: review and inspected candidate version are required')
+          if (args.review === undefined || args.version === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: review and inspected candidate version are required')
           return { taskId, view: toolView(await runtime.publish(taskId, args.version, args.review, owner)) }
         case 'restore':
-          if (args.version === undefined || args.baseVersion === undefined) throw new Error('script_cut: version and baseVersion are required')
+          if (args.version === undefined || args.baseVersion === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script_cut: version and baseVersion are required')
           return { taskId, view: toolView(await runtime.restore(taskId, args.version, args.baseVersion, owner)) }
         case 'stop': await runtime.stop(taskId, owner); return { taskId, view: toolView(await runtime.view(taskId, owner)) }
         case 'view': return { taskId, view: toolView(await runtime.view(taskId, owner, args.version)) }

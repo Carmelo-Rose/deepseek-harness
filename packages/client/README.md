@@ -68,7 +68,6 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-approval/`](ui-approval/README.md) | Presents approval requests and returns user decisions | — |
 | [`ui-tool/`](ui-tool/README.md) | Composes Tool call trees and keyed per-Tool views | — |
 | [`ui-generate-video/`](ui-generate-video/README.md) | Presents `generate_video` wait, playback, download, stopped, and failure states | — |
-| [`ui-workflow-run/`](ui-workflow-run/README.md) | Replays durable workflow runs as nested chat disclosures | — |
 | [`ui-goal/`](ui-goal/README.md) | Presents and manages the current goal | — |
 | [`ui-trajectory/`](ui-trajectory/README.md) | Presents alternate views of agent activity | — |
 | [`ui-commands/`](ui-commands/README.md) | Provides session-aware command discovery and dispatch | — |
@@ -112,6 +111,11 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-context-menu/`](ui-context-menu/README.md) | Typed, plugin-extensible right-click context menus with captured targets | `ctx.contextMenus` |
 | [`ui-file-actions/`](ui-file-actions/README.md) | Original-file download/save and image clipboard actions for Web and Desktop | `ctx.fileActions` |
 | [`ui-file-drag/`](ui-file-drag/README.md) | Application-scoped file drag transfers and localized failure feedback | `ctx.fileDrag` |
+| [`ui-gateway-account/`](ui-gateway-account/README.md) | Gateway account launcher in the Settings seat: signed-in avatar, Settings opener, admin console link, and sign out | `ctx.accountUi`, `ctx.accountSignIn` |
+| [`ui-image2/`](ui-image2/README.md) | Image2 surface: the `generate_image` gallery tool view and the dedicated image-generation composer mode | — |
+| [`ui-inventory-reconciliation/`](ui-inventory-reconciliation/README.md) | Browser-only project inventory reconciliation from an XLSX workbook | — |
+| [`ui-media-library/`](ui-media-library/README.md) | Unified media library web UI: full-page manager, dockable sidebar tab, modal asset picker, subjects, and toast feedback | `ctx.mediaLibrary` |
+| [`ui-settings-plugin-inventory/`](ui-settings-plugin-inventory/README.md) | Read-only Cordis Loader inventory tab in the Web Plugins page | — |
 
 -----
 

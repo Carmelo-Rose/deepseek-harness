@@ -82,7 +82,10 @@ export async function deliver(directory: string, data: Uint8Array, extension: st
  * @param exec - Calling tool.
  * @returns Archive references and workspace PDF or pending disposition.
  */
-export async function retrieve(scope: FinanceScope, source: Original, directory: string, exec: ToolExecution) {
+export async function retrieve(scope: FinanceScope, source: Original, directory: string, exec: ToolExecution): Promise<
+  | { source: string; status: string; retry: string; path?: never }
+  | { source: string; status: string; path: string; retry?: never }
+> {
   if (source.ext === 'pdf') throw new FinanceError('请提供取票二维码图片。')
   const cached = await access(scope, (db) => {
     saveOriginal(db, source)

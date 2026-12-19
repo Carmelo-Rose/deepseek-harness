@@ -25,11 +25,16 @@ let cookie = ''
 let origin = ''
 async function request(path: string, method='GET', data?: object | Buffer) {
   const binary = Buffer.isBuffer(data)
+  const headers = { Origin:origin, Connection:'close', ...(cookie ? { Cookie:cookie } : {}), 'Content-Type':binary?'application/octet-stream':'application/json' }
+  const body = (() => {
+    if (!data) return undefined
+    return binary ? new Uint8Array(data) : JSON.stringify(data)
+  })()
   const res = await fetch(origin + '/api/' + path, {
     redirect:'error', method, signal:AbortSignal.timeout(120000),
     // Recording blocks this process longer than BC's idle connection timeout.
-    headers:{ Origin:origin, Connection:'close', ...(cookie ? { Cookie:cookie } : {}), 'Content-Type':binary?'application/octet-stream':'application/json' },
-    ...(data ? { body:binary ? new Uint8Array(data) : JSON.stringify(data) } : {}),
+    headers,
+    ...(body === undefined ? {} : { body }),
   })
   if (!res.ok) throw Error(`BC HTTP ${res.status} · ${(await res.text()).slice(0, 300)}`)
   return res

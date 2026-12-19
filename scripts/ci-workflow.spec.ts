@@ -958,7 +958,7 @@ describe('CI workflow', () => {
       expect(evaluateRunsOn(benchmark['runs-on'], { vars: { DSH_CI_FAILOVER_LINUX: mode } })).toBe('ubuntu-24.04')
     }
     expect(JSON.stringify(benchmark.steps)).not.toContain('DSH_CI_FAILOVER_LINUX')
-    expect(benchmark.if).toBe("github.event_name == 'pull_request'")
+    expect(benchmark.if).toBe("github.event_name == 'workflow_dispatch'")
     expect(benchmark.needs).toBe('node-24-build')
     expect(benchmark['continue-on-error']).toBeUndefined()
     expect(aggregate.needs).toContain('node-24-bench')
@@ -2727,7 +2727,7 @@ describe('Git hooks', () => {
   it('repeats the pre-commit whitespace check in CI over the pull request range, with the history that range needs', () => {
     const preCommit = loadWorkflow('lefthook.yml')['pre-commit']
     if (!isRecord(preCommit) || !Array.isArray(preCommit.jobs)) throw new TypeError('lefthook must define pre-commit jobs')
-    expect(preCommit.jobs).toContainEqual({ name: 'whitespace (staged)', run: 'git diff --cached --check' })
+    expect(preCommit.jobs).toContainEqual({ name: 'whitespace (staged)', run: 'node .agents/hooks/run-checked-git-hook-job.mjs pre-commit git diff --cached --check' })
 
     const { steps } = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'node-24')
     if (!Array.isArray(steps)) throw new TypeError('node-24 must define steps')

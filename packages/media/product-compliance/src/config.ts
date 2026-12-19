@@ -254,9 +254,9 @@ export const Config: Schema<Config> = z.object({
 function checkedWecomUserId(recipient: ComplianceWecomRecipient): string {
   const userId = recipient.userId.trim()
   const label = recipient.label.trim()
-  if (label === '' || label.length > 40) throw new Error('product-compliance: WeCom recipient label must be 1-40 characters')
+  if (label === '' || label.length > 40) throw /* plain-error: checkedWecomUserId throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: WeCom recipient label must be 1-40 characters')
   if (userId !== '' && (userId === label || !/^[A-Za-z0-9_\-@.]{1,64}$/u.test(userId))) {
-    throw new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
+    throw /* plain-error: checkedWecomUserId throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: WeCom userId must be an address-book UserID, not a display name')
   }
   return userId
 }
@@ -268,106 +268,106 @@ function checkedWecomUserId(recipient: ComplianceWecomRecipient): string {
  */
 export function validateConfig(config: Config): Config {
   for (const value of [config.productConcurrency, config.imageConcurrency]) {
-    if (!Number.isSafeInteger(value) || value < 1 || value > 16) throw new Error('product-compliance: concurrency must be an integer between 1 and 16')
+    if (!Number.isSafeInteger(value) || value < 1 || value > 16) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: concurrency must be an integer between 1 and 16')
   }
   if (!Number.isSafeInteger(config.pddPreviewTimeoutMs) || config.pddPreviewTimeoutMs < 1000 || config.pddPreviewTimeoutMs > 900_000) {
-    throw new Error('product-compliance: pddPreviewTimeoutMs must be an integer between 1000 and 900000')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: pddPreviewTimeoutMs must be an integer between 1000 and 900000')
   }
   if (!Number.isSafeInteger(config.visionRetries) || config.visionRetries < 0 || config.visionRetries > 5) {
-    throw new Error('product-compliance: visionRetries must be an integer between 0 and 5')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: visionRetries must be an integer between 0 and 5')
   }
   if (!Number.isFinite(config.visionTemperature) || config.visionTemperature < 0 || config.visionTemperature > 2) {
-    throw new Error('product-compliance: visionTemperature must be between 0 and 2')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: visionTemperature must be between 0 and 2')
   }
-  if (config.masterWorkbookPath !== undefined && !isAbsolute(config.masterWorkbookPath)) throw new Error('product-compliance: workbook path must be absolute')
+  if (config.masterWorkbookPath !== undefined && !isAbsolute(config.masterWorkbookPath)) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: workbook path must be absolute')
   if (config.masterSheetName.trim() === '' || Object.values(config.masterWorkbookLimits).some(value => !Number.isSafeInteger(value) || value < 1)) {
-    throw new Error('product-compliance: workbook sheet name and limits must be valid')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: workbook sheet name and limits must be valid')
   }
   const ids = new Set<string>()
   for (const reference of config.logoReferences) {
     if (!/^[\w-]+$/u.test(reference.id) || ids.has(reference.id) || !isAbsolute(reference.path)) {
-      throw new Error('product-compliance: Logo standards need unique names and absolute image paths')
+      throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo standards need unique names and absolute image paths')
     }
     ids.add(reference.id)
   }
-  if (config.logoReferences.length > config.limits.maxFiles) throw new Error('product-compliance: too many Logo standards')
+  if (config.logoReferences.length > config.limits.maxFiles) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: too many Logo standards')
   ids.clear()
   const comparison = config.logoComparison
   for (const key of ['sampleWidth', 'localWindowSize', 'minSourceWidth', 'maxSearchPixels'] as const) {
-    if (!Number.isSafeInteger(comparison[key]) || comparison[key] < 1) throw new Error('product-compliance: Logo comparison sizes must be positive integers')
+    if (!Number.isSafeInteger(comparison[key]) || comparison[key] < 1) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo comparison sizes must be positive integers')
   }
   for (const key of ['colorTolerance', 'maxForegroundColorDistance', 'minPartHeightRatio', 'pixelThreshold', 'maxDifferenceRatio',
     'maxLocalDifferenceRatio', 'maxAspectRatioError', 'minRegionOverlapRatio'] as const) {
-    if (!Number.isFinite(comparison[key]) || comparison[key] < 0 || comparison[key] > 1) throw new Error('product-compliance: Logo comparison ratios must be between zero and one')
+    if (!Number.isFinite(comparison[key]) || comparison[key] < 0 || comparison[key] > 1) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo comparison ratios must be between zero and one')
   }
   if (!Number.isFinite(comparison.searchPaddingRatio) || comparison.searchPaddingRatio < 0 || comparison.searchPaddingRatio > 2
-    || comparison.localWindowSize > comparison.sampleWidth) throw new Error('product-compliance: Logo search padding or comparison window is invalid')
+    || comparison.localWindowSize > comparison.sampleWidth) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo search padding or comparison window is invalid')
   if (!Number.isSafeInteger(comparison.alignmentSearchPixels)
     || comparison.alignmentSearchPixels < 0 || comparison.alignmentSearchPixels > 8
     || !Number.isSafeInteger(config.logoClaimPaddingPixels) || config.logoClaimPaddingPixels < 0 || config.logoClaimPaddingPixels > 32
     || !Number.isFinite(config.logoSizeToleranceRatio) || config.logoSizeToleranceRatio < 0 || config.logoSizeToleranceRatio > 1) {
-    throw new Error('product-compliance: Logo alignment or size tolerance is invalid')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo alignment or size tolerance is invalid')
   }
   const sizes = new Set<string>()
   for (const placement of config.logoPlacements) {
     const { width, height, box } = placement
     if (![width, height, box.x, box.y, box.width, box.height].every(Number.isSafeInteger) || width < 1 || height < 1
       || box.width < 1 || box.height < 1 || box.x + box.width > width || box.y + box.height > height || sizes.has(`${width}x${height}`)) {
-      throw new Error('product-compliance: Logo placements need unique image sizes and a rectangle inside the image')
+      throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo placements need unique image sizes and a rectangle inside the image')
     }
     sizes.add(`${width}x${height}`)
   }
   if (!Number.isSafeInteger(config.logoPlacementTolerancePixels) || config.logoPlacementTolerancePixels < 0) {
-    throw new Error('product-compliance: Logo placement tolerance must be a non-negative integer')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: Logo placement tolerance must be a non-negative integer')
   }
   for (const root of config.roots) {
-    if (!/^[\w-]+$/u.test(root.id) || ids.has(root.id)) throw new Error('product-compliance: source root ids must be unique names')
+    if (!/^[\w-]+$/u.test(root.id) || ids.has(root.id)) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: source root ids must be unique names')
     ids.add(root.id)
   }
   for (const value of Object.values(config.limits)) {
-    if (!Number.isSafeInteger(value)) throw new Error('product-compliance: intake limits must be safe integers')
+    if (!Number.isSafeInteger(value)) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: intake limits must be safe integers')
   }
   if (config.limits.tileOverlap >= Math.min(config.limits.tileWidth, config.limits.tileHeight)) {
-    throw new Error('product-compliance: tile overlap must be smaller than both tile dimensions')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: tile overlap must be smaller than both tile dimensions')
   }
   if (config.browserDnsServers.some(server => isIP(server) === 0)) {
-    throw new Error('product-compliance: browser DNS servers must be IP addresses')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browser DNS servers must be IP addresses')
   }
   if (config.browserTunnelListenPort !== undefined
     && (!Number.isSafeInteger(config.browserTunnelListenPort) || config.browserTunnelListenPort < 0
       || config.browserTunnelListenPort > 65535)) {
-    throw new Error('product-compliance: browser tunnel listen port must be an integer')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browser tunnel listen port must be an integer')
   }
   if (config.browserTunnelUrl !== undefined) {
     const tunnel = new URL(config.browserTunnelUrl)
     if (tunnel.protocol !== 'http:' || tunnel.hostname !== '127.0.0.1' || tunnel.username !== '' || tunnel.password !== ''
       || tunnel.pathname !== '/' || tunnel.search !== '' || tunnel.hash !== '') {
-      throw new Error('product-compliance: browserTunnelUrl must be an HTTP proxy on 127.0.0.1 without credentials or a path')
+      throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browserTunnelUrl must be an HTTP proxy on 127.0.0.1 without credentials or a path')
     }
   }
   const endpoint = new URL(config.visionBaseUrl)
   if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username !== '' || endpoint.password !== '') {
-    throw new Error('product-compliance: vision endpoint must be an HTTP URL without embedded credentials')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: vision endpoint must be an HTTP URL without embedded credentials')
   }
-  if (!Number.isSafeInteger(config.wecomAgentId) || config.wecomAgentId < 1) throw new Error('product-compliance: wecomAgentId must be a positive integer')
+  if (!Number.isSafeInteger(config.wecomAgentId) || config.wecomAgentId < 1) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: wecomAgentId must be a positive integer')
   if (!/^[A-Z][A-Z0-9_]*$/u.test(config.wecomCorpIdEnv) || !/^[A-Z][A-Z0-9_]*$/u.test(config.wecomSecretEnv)) {
-    throw new Error('product-compliance: WeCom credential settings must name environment variables')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: WeCom credential settings must name environment variables')
   }
   const departmentName = config.wecomDepartmentName.trim()
   if (departmentName === '' || departmentName.length > 64 || /[\r\n]/u.test(departmentName)) {
-    throw new Error('product-compliance: wecomDepartmentName must be 1-64 characters')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: wecomDepartmentName must be 1-64 characters')
   }
   const wecomIds = new Set<string>()
   for (const recipient of config.wecomRecipients) {
     const userId = checkedWecomUserId(recipient)
-    if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
+    if (userId !== '' && wecomIds.has(userId)) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: WeCom userIds must be unique')
     if (userId !== '') wecomIds.add(userId)
   }
   const demoIds = new Set<string>()
   for (const recipient of config.wecomDemoRecipients) {
     const userId = checkedWecomUserId(recipient)
-    if (userId !== '' && wecomIds.has(userId)) throw new Error('product-compliance: demo WeCom userIds must not repeat a live recipient')
-    if (userId !== '' && demoIds.has(userId)) throw new Error('product-compliance: WeCom userIds must be unique')
+    if (userId !== '' && wecomIds.has(userId)) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: demo WeCom userIds must not repeat a live recipient')
+    if (userId !== '' && demoIds.has(userId)) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: WeCom userIds must be unique')
     if (userId !== '') demoIds.add(userId)
   }
   const shareIds = new Set<string>()
@@ -375,23 +375,23 @@ export function validateConfig(config: Config): Config {
     const accountId = recipient.accountId.trim()
     const label = recipient.label.trim()
     if (label === '' || label.length > 40 || !/^[\w@.-]{1,128}$/u.test(accountId) || shareIds.has(accountId)) {
-      throw new Error('product-compliance: share recipients need a unique account id and a 1-40 character label')
+      throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: share recipients need a unique account id and a 1-40 character label')
     }
     shareIds.add(accountId)
   }
   if (config.browserCdpUrl !== undefined) {
-    if (config.browserTunnelUrl === undefined) throw new Error('product-compliance: shared Chrome requires browserTunnelUrl')
+    if (config.browserTunnelUrl === undefined) throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: shared Chrome requires browserTunnelUrl')
     const cdp = new URL(config.browserCdpUrl)
     if (!['http:', 'ws:'].includes(cdp.protocol) || !['127.0.0.1', 'localhost', '[::1]'].includes(cdp.hostname)) {
-      throw new Error('product-compliance: browserCdpUrl must point at a Chrome on this Host (http://127.0.0.1:<port>)')
+      throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browserCdpUrl must point at a Chrome on this Host (http://127.0.0.1:<port>)')
     }
   }
   if (config.browserStartTask.trim() !== '' && config.browserCdpUrl === undefined) {
-    throw new Error('product-compliance: browserStartTask requires browserCdpUrl')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browserStartTask requires browserCdpUrl')
   }
   if (!Number.isSafeInteger(config.browserStartTimeoutMs)
     || config.browserStartTimeoutMs < 1000 || config.browserStartTimeoutMs > 120_000) {
-    throw new Error('product-compliance: browserStartTimeoutMs must be an integer between 1000 and 120000')
+    throw /* plain-error: validateConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-compliance: browserStartTimeoutMs must be an integer between 1000 and 120000')
   }
   return config
 }

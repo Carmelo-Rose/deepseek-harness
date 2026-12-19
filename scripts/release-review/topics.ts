@@ -37,10 +37,11 @@ function suggest(title: string, revision: string): Topic {
   const feature = head ?? title
   const change = rest.join('：') || title
   const ai = /生成|反推|拆分|复刻/.test(title) && !/保存|下载|预览|工单|撤单|目录|查看|找回|导出/.test(change)
-  const steps = /素材库/.test(title) ? ['打开输入框的素材入口', '选中已有素材', '展示输入框里的附件']
-    : /双轨/.test(title) ? ['打开视频复刻工作台', '选择已授权的示例订单', '对照原视频与复刻轨道']
-      : /推荐商品/.test(title) ? ['打开罗盘报告', '浏览每日推荐商品', '展开商品详情']
-        : ['打开' + feature, '演示“' + change + '”', '停留展示操作结果']
+  let steps: string[]
+  if (/素材库/.test(title)) steps = ['打开输入框的素材入口', '选中已有素材', '展示输入框里的附件']
+  else if (/双轨/.test(title)) steps = ['打开视频复刻工作台', '选择已授权的示例订单', '对照原视频与复刻轨道']
+  else if (/推荐商品/.test(title)) steps = ['打开罗盘报告', '浏览每日推荐商品', '展开商品详情']
+  else steps = ['打开' + feature, '演示“' + change + '”', '停留展示操作结果']
   return {
     id: 'feature-' + sha256(revision + title).slice(0, 10), commit: revision, title, access: '',
     reason: /修复/.test(title) ? '优先写入文字日志，只有能清楚对比修复前后时才建议录制。'

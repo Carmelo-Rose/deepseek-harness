@@ -2,7 +2,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '@deepseek-ai/cordis'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions'
 import { expect, it, onTestFinished } from 'vitest'
@@ -31,7 +30,7 @@ function answer(select: (question: AskUserQuestionItem) => string[]) {
     ask: async ({ questions }: { questions: AskUserQuestionItem[] }) => ({
       answers: questions.map(question => ({ id: question.id, selected: select(question) })),
     }),
-  }) } as unknown as Context
+  }) } as never
 }
 
 it('keeps a skipped split pending, then commits only the selected combination', async () => {

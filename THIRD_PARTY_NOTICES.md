@@ -126,15 +126,16 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`execa`](https://github.com/sindresorhus/execa) | MIT |
 | [`fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) | MIT |
 | [`fflate`](https://github.com/101arrowz/fflate) | MIT |
-| [`google-auth-library`](https://github.com/googleapis/google-cloud-node-core) | Apache-2.0 |
 | [`file-type`](https://github.com/sindresorhus/file-type) | MIT |
 | [`fuzzysort`](https://github.com/farzher/fuzzysort) | MIT |
+| [`google-auth-library`](https://github.com/googleapis/google-cloud-node-core) | Apache-2.0 |
 | [`got`](https://github.com/sindresorhus/got) | MIT |
 | [`hast-util-raw`](https://github.com/syntax-tree/hast-util-raw) | MIT |
 | [`hosted-git-info`](https://github.com/npm/hosted-git-info) | ISC |
 | [`immer`](https://github.com/immerjs/immer) | MIT |
 | [`ipaddr.js`](https://github.com/whitequark/ipaddr.js) | MIT |
 | [`js-yaml`](https://github.com/nodeca/js-yaml) | MIT |
+| [`jsqr`](https://github.com/cozmo/jsQR) | Apache-2.0 |
 | [`katex`](https://github.com/KaTeX/KaTeX) | MIT |
 | [`koffi`](https://github.com/Koromix/koffi) | MIT |
 | [`lexical`](https://github.com/facebook/lexical) | MIT |
@@ -164,9 +165,8 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`pdfjs-dist`](https://github.com/mozilla/pdf.js) | Apache-2.0 |
 | [`picomatch`](https://github.com/micromatch/picomatch) | MIT |
 | [`pixelmatch`](https://github.com/mapbox/pixelmatch) | ISC |
+| [`playwright`](https://github.com/microsoft/playwright) | Apache-2.0 |
 | [`playwright-core`](https://github.com/microsoft/playwright) | Apache-2.0 |
-| [`react`](https://github.com/facebook/react) | MIT |
-| [`react-dom`](https://github.com/facebook/react) | MIT |
 | [`protobufjs`](https://github.com/protobufjs/protobuf.js) | BSD-3-Clause |
 | [`qrcode.react`](https://github.com/zpao/qrcode.react) | ISC |
 | [`react`](https://github.com/react/react) | MIT |
@@ -187,8 +187,8 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`string_decoder`](https://github.com/nodejs/string_decoder) | MIT |
 | [`supports-color`](https://github.com/chalk/supports-color) | MIT |
 | [`tar`](https://github.com/isaacs/node-tar) | BlueOak-1.0.0 |
-| [`tslib`](https://github.com/Microsoft/tslib) | 0BSD |
 | [`tencentcloud-sdk-nodejs-teo`](https://github.com/tencentcloud/tencentcloud-sdk-nodejs) | Apache-2.0 |
+| [`tslib`](https://github.com/Microsoft/tslib) | 0BSD |
 | [`tsx`](https://github.com/privatenumber/tsx) | MIT |
 | [`turndown`](https://github.com/mixmark-io/turndown) | MIT |
 | [`typescript`](https://github.com/microsoft/TypeScript) | Apache-2.0 |
@@ -291,7 +291,6 @@ External packages **directly declared** for development, tests, types, or toolin
 | [`@types/use-sync-external-store`](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [`@types/ws`](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [`@types/yauzl`](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
-| [`@vitejs/plugin-react`](https://github.com/vitejs/vite-plugin-react) | MIT |
 | [`@vitest/coverage-v8`](https://github.com/vitest-dev/vitest) | MIT |
 | [`@vitest/spy`](https://github.com/vitest-dev/vitest) | MIT |
 | [`@yao-pkg/pkg`](https://github.com/yao-pkg/pkg) | MIT |
@@ -320,7 +319,6 @@ External packages **directly declared** for development, tests, types, or toolin
 | [`node-api-headers`](https://github.com/nodejs/node-api-headers) | MIT |
 | [`oxlint`](https://github.com/oxc-project/oxc) | MIT |
 | [`oxlint-tsgolint`](https://github.com/oxc-project/tsgolint) | MIT |
-| [`playwright`](https://github.com/microsoft/playwright) | Apache-2.0 |
 | [`pnpm`](https://github.com/pnpm/pnpm) | MIT |
 | [`publint`](https://github.com/publint/publint) | MIT |
 | [`selfsigned`](https://github.com/jfromaniello/selfsigned) | MIT |
@@ -328,8 +326,8 @@ External packages **directly declared** for development, tests, types, or toolin
 | [`tsdown`](https://github.com/rolldown/tsdown) | MIT |
 | [`tsrs`](https://github.com/oxc-project/tsrs) | Apache-2.0 |
 | [`typescript-language-server`](https://github.com/typescript-language-server/typescript-language-server) | Apache-2.0 |
-| [`unrun`](https://github.com/Gugustinette/unrun) | MIT |
 | [`typescript7`](https://github.com/microsoft/TypeScript) | Apache-2.0 |
+| [`unrun`](https://github.com/Gugustinette/unrun) | MIT |
 | [`vite`](https://github.com/vitejs/vite) | MIT |
 | [`vite-tsconfig-paths`](https://github.com/aleclarson/vite-tsconfig-paths) | MIT |
 | [`vitepress`](https://github.com/vuejs/vitepress) | MIT |

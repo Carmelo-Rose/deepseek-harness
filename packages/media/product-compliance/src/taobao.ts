@@ -8,7 +8,7 @@ import { z } from 'zod'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceBrowserAction, ComplianceBrowserFrame, ComplianceControlId, ComplianceCoverage, ComplianceReportId } from './types.ts'
 import { ensureCdpBrowser, type BrowserStartResult } from './browser-start.ts'
-import { imageAsset } from './image-asset.ts'
+import { imageAsset, imageMediaType } from './image-asset.ts'
 import { decodeTaobaoText, parseTaobaoData, parseTaobaoPayload, taobaoChallengeHtml, type TaobaoDom } from './taobao-parse.ts'
 import { normalizeTaobaoUrl, taobaoItemId, taobaoNetworkUrl, TaobaoCollectorError, type TaobaoTransport, type TaobaoTransportResponse } from './taobao-policy.ts'
 import { TaobaoTunnel } from './taobao-tunnel.ts'
@@ -723,7 +723,7 @@ export class TaobaoCollector {
         })
         this.acquisitionCleanup = cleanup
         const reason: unknown = signal.reason
-        reject(reason instanceof Error ? reason : new Error('Browser acquisition cancelled', { cause: reason }))
+        reject(reason instanceof Error ? reason : /* plain-error: abort constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Browser acquisition cancelled', { cause: reason }))
       }
       signal.addEventListener('abort', abort, { once: true })
       if (signal.aborted) { abort(); return }
@@ -736,7 +736,7 @@ export class TaobaoCollector {
         if (settled) return
         settled = true
         signal.removeEventListener('abort', abort)
-        reject(error instanceof Error ? error : new Error('Browser acquisition failed', { cause: error }))
+        reject(error instanceof Error ? error : /* plain-error: acquire constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Browser acquisition failed', { cause: error }))
       })
     })
   }
@@ -971,8 +971,12 @@ export class TaobaoCollector {
       const productDom = dom.challenge ? { ...dom, title: '', main: [], sku: [], detail: [], detailText: '', payloads: [] } : dom
       const parsed = parseTaobaoData(this.payloads, productDom, this.options.maxAssets, taobaoItemId(source) || taobaoItemId(page.url()))
       const hostname = new URL(page.url()).hostname
-      const sourceUrl = parsed.itemId === '' ? source
-        : `https://${hostname === 'tmall.com' || hostname.endsWith('.tmall.com') ? 'detail.tmall.com' : 'item.taobao.com'}/item.htm?id=${parsed.itemId}`
+      let sourceUrl: string
+      if (parsed.itemId === '') sourceUrl = source
+      else {
+        const itemHost = hostname === 'tmall.com' || hostname.endsWith('.tmall.com') ? 'detail.tmall.com' : 'item.taobao.com'
+        sourceUrl = `https://${itemHost}/item.htm?id=${parsed.itemId}`
+      }
       const assets: ComplianceAsset[] = []
       for (const part of ['title', 'sku', 'detail'] as const) {
         const texts = parsed.texts.filter(entry => entry.part === part).map(({ text, location }) => ({ text, location }))
@@ -985,8 +989,7 @@ export class TaobaoCollector {
           const url = taobaoNetworkUrl(image.url.replace(/^http:/i, 'https:'))
           const captured = this.images.get(url.toString()) ?? await this.download(url, sourceUrl, signal)
           const metadata = await sharp(captured.body, { limitInputPixels: this.options.maxImagePixels }).metadata()
-          const mediaType = metadata.format === 'jpeg' ? 'image/jpeg' : metadata.format === 'png' ? 'image/png'
-            : metadata.format === 'webp' ? 'image/webp' : undefined
+          const mediaType = imageMediaType(metadata.format)
           if (mediaType === undefined) throw new TaobaoCollectorError('browser-operation')
           const extension = mediaType === 'image/jpeg' ? 'jpg' : mediaType.split('/')[1]
           const relativePath = `${base.relativePath}.${extension}`
@@ -1003,7 +1006,16 @@ export class TaobaoCollector {
         const matching = assets.filter(asset => asset.part === part)
         const readable = matching.some(asset => asset.kind !== 'unsupported')
         const full = readable && (part === 'title' || parsed.complete[part]) && matching.every(asset => asset.kind !== 'unsupported') && !parsed.truncated && !this.budgetExceeded && !dom.challenge
-        return { part, status: full ? 'complete' : readable ? 'partial' : 'missing', ...(!full ? { reason: dom.challenge ? '需人工完成淘宝登录或验证' : readable ? '仅取得部分素材，未取得部分未检测' : '未取得该部位素材，未检测' } : {}) }
+        let status: ComplianceCoverage['status']
+        if (full) status = 'complete'
+        else if (readable) status = 'partial'
+        else status = 'missing'
+        if (full) return { part, status }
+        let reason: string
+        if (dom.challenge) reason = '需人工完成淘宝登录或验证'
+        else if (readable) reason = '仅取得部分素材，未取得部分未检测'
+        else reason = '未取得该部位素材，未检测'
+        return { part, status, reason }
       })
       return { name: parsed.title || parsed.itemId || '淘宝商品', sourceUrl, assets, coverage, requiresLogin: dom.challenge }
     } finally {

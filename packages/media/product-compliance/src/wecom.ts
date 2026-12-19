@@ -11,7 +11,7 @@ export const WECOM_USER_ID = /^[A-Za-z0-9_\-@.]{1,64}$/u
 const WECOM_ORIGIN = 'https://qyapi.weixin.qq.com'
 
 /** Failures that must be shown to the operator. The message never includes credentials. */
-export class WeComSendError extends Error {
+export class WeComSendError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure identity. */
   readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
     | 'rate-limited' | 'wecom-rejected' | 'in-progress'
@@ -214,13 +214,18 @@ function rejected(payload: WeComPayload, message: string): WeComSendError {
  * @returns one sentence. It does not include credential values.
  */
 export function explainWeComFailure(code: number | undefined, errmsg: string | undefined): string {
-  const known = code === 40014 || code === 41001 || code === 42001 ? '企业微信访问凭证无效或已过期，请联系管理员核对服务机上的企业 ID 和应用 Secret'
-    : code === 45009 ? '发送过于频繁，企业微信限制同一成员每分钟 30 次应用消息，请稍后再试'
-      : code === 81013 || errmsg?.startsWith('invaliduser:') ? '该成员不在「Agent应用」的可见范围内，或 UserID 不是通讯录中的成员 ID'
-        : code === 60011 ? '应用无权向该成员发消息，请确认可见范围包含该 UserID'
-          : code === 60020 ? '企业微信拒绝了服务器出口 IP。需要由管理员把该出口的公网 IPv4 加入企业可信 IP'
-            : '企业微信没有接受这次发送'
-  const suffix = code === undefined ? '' : `（${code}${errmsg === undefined || errmsg === '' ? '' : ` ${errmsg}`}）`
+  let known: string
+  if (code === 40014 || code === 41001 || code === 42001) known = '企业微信访问凭证无效或已过期，请联系管理员核对服务机上的企业 ID 和应用 Secret'
+  else if (code === 45009) known = '发送过于频繁，企业微信限制同一成员每分钟 30 次应用消息，请稍后再试'
+  else if (code === 81013 || errmsg?.startsWith('invaliduser:')) known = '该成员不在「Agent应用」的可见范围内，或 UserID 不是通讯录中的成员 ID'
+  else if (code === 60011) known = '应用无权向该成员发消息，请确认可见范围包含该 UserID'
+  else if (code === 60020) known = '企业微信拒绝了服务器出口 IP。需要由管理员把该出口的公网 IPv4 加入企业可信 IP'
+  else known = '企业微信没有接受这次发送'
+  let suffix = ''
+  if (code !== undefined) {
+    const detail = errmsg === undefined || errmsg === '' ? '' : ` ${errmsg}`
+    suffix = `（${code}${detail}）`
+  }
   return `${known}${suffix}`
 }
 

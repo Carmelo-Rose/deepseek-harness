@@ -37,7 +37,9 @@ function oneReason(error: string, fallback: string): string {
  */
 function variantLabel(keep: 'later' | 'earlier' | 'off', automatic: boolean, t: Translate): string {
   if (!automatic) return t('trim.variant.default')
-  return t(keep === 'earlier' ? 'trim.variant.earlier' : keep === 'later' ? 'trim.variant.later' : 'trim.variant.default')
+  if (keep === 'earlier') return t('trim.variant.earlier')
+  if (keep === 'later') return t('trim.variant.later')
+  return t('trim.variant.default')
 }
 
 /**

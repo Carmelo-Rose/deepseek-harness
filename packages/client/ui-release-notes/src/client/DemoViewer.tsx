@@ -1,5 +1,6 @@
 /** One shared player for automatic announcements and explicit history replay. */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconPauseOutlineRegular, IconPlayOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -108,45 +109,54 @@ function Player({ page, label, t }: { page: DemoPage; label: string; t: Text }) 
       if (error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError')) setPlaying(false)
       else fail(true)
     })
-  }, [animatedImage])
+  }, [animatedImage, fail])
   const retryPlayback = useCallback(() => {
     resume.current = 0
     setPlaying(animatedImage)
     setAutoplay(true)
     fail(false)
-  }, [animatedImage])
+  }, [animatedImage, fail])
   const expandView = useCallback(() => {
     resize(true)
   }, [resize])
   const collapseView = useCallback(() => {
     resize(false)
   }, [resize])
-  const player = failed ? (
-    <div className={css.demoBody}>
-      {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => { hidePoster(true) }} />}
-      <div className={css.toolbar}>
-        <span role="status">{t('unavailable')}</span>
-        <Button ref={retry} size="sm" variant="outline" onClick={retryPlayback}>{t('retry')}</Button>
+  let player: ReactNode
+  if (failed) {
+    player = (
+      <div className={css.demoBody}>
+        {!noPoster && <img src={page.poster} alt={label} className={css.media} onError={() => { hidePoster(true) }} />}
+        <div className={css.toolbar}>
+          <span role="status">{t('unavailable')}</span>
+          <Button ref={retry} size="sm" variant="outline" onClick={retryPlayback}>{t('retry')}</Button>
+        </div>
       </div>
-    </div>
-  ) : (
-    <div className={css.demoBody}>
-      <button ref={screen} type="button" className={css.screen} aria-label={expanded ? t('close') : t('enlarge')} onClick={() => { resize(!expanded) }}>
-        {animatedImage
-          ? <img className={css.media} src={playing ? page.video : page.poster} alt={label} onError={() => { fail(true) }} />
-          : <video className={css.media} ref={bindVideo} src={page.video} poster={page.poster}
-            autoPlay={autoplay} muted loop playsInline preload={autoplay ? 'auto' : 'none'}
-            onLoadedMetadata={(event) => { if (resume.current > 0) event.currentTarget.currentTime = resume.current }}
-            onPlaying={() => { setPlaying(true) }} onPause={() => { setPlaying(false) }} onError={() => { fail(true) }} />}
-      </button>
-      <div className={css.toolbar}>
-        <Button size="sm" onClick={toggle} icon={playing ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}>
-          {playing ? t('pause') : t('play')}
-        </Button>
-        {!expanded && <Button size="sm" onClick={expandView}>{t('enlarge')}</Button>}
+    )
+  } else {
+    let media: ReactNode
+    if (animatedImage) {
+      media = <img className={css.media} src={playing ? page.video : page.poster} alt={label} onError={() => { fail(true) }} />
+    } else {
+      media = <video className={css.media} ref={bindVideo} src={page.video} poster={page.poster}
+        autoPlay={autoplay} muted loop playsInline preload={autoplay ? 'auto' : 'none'}
+        onLoadedMetadata={(event) => { if (resume.current > 0) event.currentTarget.currentTime = resume.current }}
+        onPlaying={() => { setPlaying(true) }} onPause={() => { setPlaying(false) }} onError={() => { fail(true) }} />
+    }
+    player = (
+      <div className={css.demoBody}>
+        <button ref={screen} type="button" className={css.screen} aria-label={expanded ? t('close') : t('enlarge')} onClick={() => { resize(!expanded) }}>
+          {media}
+        </button>
+        <div className={css.toolbar}>
+          <Button size="sm" onClick={toggle} icon={playing ? <IconPauseOutlineRegular /> : <IconPlayOutlineRegular />}>
+            {playing ? t('pause') : t('play')}
+          </Button>
+          {!expanded && <Button size="sm" onClick={expandView}>{t('enlarge')}</Button>}
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
   return expanded ? (
     <Modal open title={label} closeLabel={t('close')} className={css.expanded} contentClassName={css.content} onClose={collapseView}>
       {player}
@@ -183,7 +193,7 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
   }, [access, action, page])
   const pending = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => { pending.current?.abort() }, [])
-  function move(next: number) {
+  const move = useCallback((next: number) => {
     if (next === index) return
     setAvailablePage(undefined)
     setError(false)
@@ -192,16 +202,16 @@ export function DemoViewer({ demo, access, title, language, t, close, history, o
       setShowAll(false)
       showAllButton.current?.focus({ preventScroll: true })
     }
-  }
+  }, [index, showAll])
   const toggleShowAll = useCallback(() => {
     setShowAll(value => !value)
   }, [])
   const showPrevious = useCallback(() => {
     move((index - 1 + demo.pages.length) % demo.pages.length)
-  }, [demo.pages.length, index, showAll])
+  }, [demo.pages.length, index, move])
   const showNext = useCallback(() => {
     move((index + 1) % demo.pages.length)
-  }, [demo.pages.length, index, showAll])
+  }, [demo.pages.length, index, move])
   const launchCurrent = useCallback(() => {
     if (!action || pending.current) return
     const request = new AbortController()

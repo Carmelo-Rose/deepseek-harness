@@ -40,11 +40,11 @@ export class BootPage {
       const template = container.ownerDocument.createElement('template')
       template.innerHTML = bootMarkerMarkup('loading')
       const created = template.content.firstElementChild
-      if (!(created instanceof HTMLElement)) throw new Error('web boot: boot marker markup is empty')
+      if (!(created instanceof HTMLElement)) throw /* plain-error: BootPage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('web boot: boot marker markup is empty')
       this.root = created
       const createdCard = created.querySelector<HTMLElement>('[data-dsh-boot-phase]')
       const createdStatus = created.querySelector<HTMLElement>('[data-dsh-boot-status]')
-      if (createdCard === null || createdStatus === null) throw new Error('web boot: boot marker markup is incomplete')
+      if (createdCard === null || createdStatus === null) throw /* plain-error: BootPage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('web boot: boot marker markup is incomplete')
       this.card = createdCard
       this.status = createdStatus
       container.append(created)

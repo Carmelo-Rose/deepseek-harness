@@ -65,10 +65,13 @@ describe('operator repair and cancellation records', () => {
   })
 
   it('allows the extra base-video attachment only on a repair task and validates delivery versions', () => {
-    const files = Array.from({ length: 17 }, (_, index) => ({
-      role: index === 16 ? 'source' as const : index === 0 ? 'source' as const : 'product' as const,
-      name: `asset-${index}.${index < 2 ? 'mp4' : 'png'}`,
-    }))
+    const files = Array.from({ length: 17 }, (_, index) => {
+      const role = index === 16 || index === 0 ? 'source' as const : 'product' as const
+      return {
+        role,
+        name: `asset-${index}.${index < 2 ? 'mp4' : 'png'}`,
+      }
+    })
     expect(operatorRecordSchema.safeParse({ ...task(), files }).success).toBe(false)
     expect(operatorRecordSchema.safeParse({ ...task(repair), files }).success).toBe(true)
     expect(operatorRecordSchema.safeParse({ ...task(repair), files: task(repair).files.slice(0, 2) }).success).toBe(false)

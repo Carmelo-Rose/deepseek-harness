@@ -134,15 +134,15 @@ export function openPicksDatabaseForWrite(path: string, busyTimeoutMs = 10_000):
   try {
     db.exec('BEGIN IMMEDIATE')
     if (db.prepare('PRAGMA application_id').get()?.application_id !== 0) {
-      throw new Error('expected a public picks database, file belongs to another application')
+      throw /* plain-error: openPicksDatabaseForWrite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('expected a public picks database, file belongs to another application')
     }
     const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*'").all()
     if (tables.length > 0 && !['pick_batch', 'pick_item'].every(name => tables.some(table => table.name === name))) {
-      throw new Error('expected an empty database or an existing public picks database')
+      throw /* plain-error: openPicksDatabaseForWrite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('expected an empty database or an existing public picks database')
     }
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version)
     if (version > SCHEMA_VERSION) {
-      throw new Error('unsupported public picks database version')
+      throw /* plain-error: openPicksDatabaseForWrite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('unsupported public picks database version')
     }
     db.exec(SCHEMA)
     if (version < SCHEMA_VERSION) {
@@ -244,7 +244,7 @@ export function pickPublicationOrder(db: DatabaseSync, batchId: string): number 
   const row = hasTable(db, 'pick_publication_order')
     ? db.prepare('SELECT position FROM pick_publication_order WHERE batch_id = ?').get(batchId)
     : db.prepare('SELECT rowid AS position FROM pick_batch WHERE batch_id = ?').get(batchId)
-  if (row === undefined) throw new Error(`missing publication order for ${batchId}`)
+  if (row === undefined) throw /* plain-error: pickPublicationOrder throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`missing publication order for ${batchId}`)
   return Number(row.position)
 }
 

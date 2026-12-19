@@ -2,7 +2,7 @@
 import type { JobId } from '@deepseek-ai/dsh-jobs'
 
 /** A persistence or metering failure that must stop dependent model submissions and terminal cleanup. */
-export class ProductPipelineStateFailure extends Error {
+export class ProductPipelineStateFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure identity; the last committed state remains available for recovery. */
   readonly code = 'job-state-outcome-unknown'
   /**

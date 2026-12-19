@@ -64,14 +64,14 @@ export function loadUiActionCatalog(text: string): UiActionCatalog {
   try {
     parsed = JSON.parse(text)
   } catch (error: unknown) {
-    throw new Error('ui-action-log: catalog is not JSON', { cause: error })
+    throw /* plain-error: loadUiActionCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('ui-action-log: catalog is not JSON', { cause: error })
   }
   const result = catalogSchema.safeParse(parsed)
-  if (!result.success) throw new Error('ui-action-log: catalog does not match version 1')
+  if (!result.success) throw /* plain-error: loadUiActionCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('ui-action-log: catalog does not match version 1')
   const keys = new Set<string>()
   for (const entry of result.data.entries) {
     const key = pairKey(entry.plugin, entry.action)
-    if (keys.has(key)) throw new Error(`ui-action-log: duplicate catalog pair ${entry.plugin}/${entry.action}`)
+    if (keys.has(key)) throw /* plain-error: loadUiActionCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`ui-action-log: duplicate catalog pair ${entry.plugin}/${entry.action}`)
     keys.add(key)
   }
   return {

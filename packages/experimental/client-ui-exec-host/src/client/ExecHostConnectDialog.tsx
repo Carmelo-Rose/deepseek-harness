@@ -68,8 +68,8 @@ export function ExecHostConnectDialog({ opening, onRetry, onCancel, t }: ExecHos
       title={t(failure === undefined ? 'connectTitle' : 'connectFailedTitle', { host })}
       closeLabel={t('close')}
       {...failure === undefined ? {} : { tone: 'warning' }}
-      className={css.dialog as string}
-      contentClassName={css.content as string}
+      className={css.dialog}
+      contentClassName={css.content}
       footer={(
         <>
           <Button variant="outline" ref={cancel} data-modal-autofocus="" onClick={onCancel}>{t('cancel')}</Button>

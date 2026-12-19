@@ -28,7 +28,10 @@ export function apply(ctx) {
             const body = JSON.parse(Buffer.concat(chunks).toString())
             const imageUrl = body.messages[1].content[0].image_url.url
             const rgb = await sharp(Buffer.from(imageUrl.split(',')[1], 'base64')).resize(1, 1).raw().toBuffer()
-            const part = rgb[0] > 100 ? (rgb[1] > 100 ? 'strap' : 'front') : rgb[1] > 100 ? 'crown' : 'brim'
+            let part
+            if (rgb[0] > 100) part = rgb[1] > 100 ? 'strap' : 'front'
+            else if (rgb[1] > 100) part = 'crown'
+            else part = 'brim'
             json({ choices: [{ message: { content: JSON.stringify({ part, confidence: 0.99 }) } }] })
           })().catch(error => { response.writeHead(500).end(String(error)) })
         })

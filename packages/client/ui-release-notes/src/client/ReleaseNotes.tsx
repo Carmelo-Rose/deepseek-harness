@@ -213,7 +213,7 @@ function PromptDialog({ target, language, remember, acknowledge, t }: {
   const dismiss = useCallback(() => {
     remember(target.scope, target.note.id)
     acknowledge()
-  }, [acknowledge, remember, target.note.id, target.scope])
+  }, [acknowledge, remember, target])
   return (
     <Modal open title={t('promptTitle', { date: formatReleaseDate(target.note.id, language, t) })} closeLabel={t('close')} onClose={dismiss}
       className={css.dialog} contentClassName={css.content}

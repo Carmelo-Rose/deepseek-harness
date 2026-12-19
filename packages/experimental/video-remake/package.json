@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-video-remake",
   "description": "Baoluo video remake intake and durable manual delivery cards",
-  "version": "0.2.2-rc.2",
+  "version": "0.3.0-rc.4",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

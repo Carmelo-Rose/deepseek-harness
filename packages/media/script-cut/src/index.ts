@@ -92,10 +92,10 @@ export default class ScriptCutRuntime extends Service {
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'scriptCut')
-    if (!path.isAbsolute(config.rootDir) || config.sourceRoots.some(root => !path.isAbsolute(root))) throw new Error('script-cut: rootDir and sourceRoots must be absolute paths')
+    if (!path.isAbsolute(config.rootDir) || config.sourceRoots.some(root => !path.isAbsolute(root))) throw /* plain-error: ScriptCutRuntime throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: rootDir and sourceRoots must be absolute paths')
     this.root = path.resolve(config.rootDir)
     this.scripts = config.scriptsDir === undefined ? fileURLToPath(new URL('../skill/scripts/', import.meta.url)) : path.resolve(config.scriptsDir)
-    if (!statSync(path.join(this.scripts, 'init_job.py')).isFile()) throw new Error('script-cut: scriptsDir must contain the calculators')
+    if (!statSync(path.join(this.scripts, 'init_job.py')).isFile()) throw /* plain-error: ScriptCutRuntime throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: scriptsDir must contain the calculators')
     this.config = { rootDir: config.rootDir, sourceRoots: config.sourceRoots, python: config.python ?? 'python', timeoutMs: config.timeoutMs ?? 900_000, graceMs: config.graceMs ?? 3000, outputBytes: config.outputBytes ?? 65536, maxSourceBytes: config.maxSourceBytes ?? 1024 ** 3, recentLimit: config.recentLimit ?? 30, motionOnly: config.motionOnly ?? true }
     this.ready = this.recover()
     this.registerSkill()
@@ -116,7 +116,7 @@ export default class ScriptCutRuntime extends Service {
   }
 
   private foregroundOperation<T>(run: () => Promise<T>): Promise<T> {
-    if (this.lifecycle.signal.aborted) return Promise.reject(new Error('script-cut: runtime is stopping'))
+    if (this.lifecycle.signal.aborted) return Promise.reject(/* plain-error: foregroundOperation constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('script-cut: runtime is stopping'))
     const operation = Promise.resolve().then(run)
     const settled = operation.then(() => undefined, () => undefined)
     this.foreground.add(settled)
@@ -128,7 +128,7 @@ export default class ScriptCutRuntime extends Service {
     const file = fileURLToPath(new URL('../skill/SKILL.md', import.meta.url))
     const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/u, '')
     const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/u.exec(raw)
-    if (front === null || front[1] === undefined) throw new Error('script-cut: bundled skill requires frontmatter')
+    if (front === null || front[1] === undefined) throw /* plain-error: registerSkill throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: bundled skill requires frontmatter')
     const meta = json.object({ name: json.literal('script-cut'), description: json.string().min(1) }).parse(parseYaml(front[1]))
     const candidate: SkillCandidate = { name: meta.name, description: meta.description, invocation: { modelInvocable: true, userInvocable: true }, provider: 'script-cut-bundled', source: 'bundled', rank: BUNDLED_SKILL_RANK, resourceBase: { kind: 'directory', path: path.dirname(file) }, locator: file, path: file }
     const provider: SkillProvider = { name: 'script-cut-bundled', list: () => Promise.resolve([candidate]), get: () => {
@@ -139,19 +139,19 @@ export default class ScriptCutRuntime extends Service {
   }
 
   private directory(id: string): string {
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(id)) throw new Error('script-cut: invalid task id')
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(id)) throw /* plain-error: directory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: invalid task id')
     return path.join(this.root, id)
   }
   private async load(id: ScriptCutTaskId, session: SessionId): Promise<Task> {
     await this.ready
     const task = taskSchema.parse(await readJson(path.join(this.directory(id), 'task.json')))
-    if (task.id !== id || task.sessionId !== session) throw new Error('script-cut: task belongs to another session')
+    if (task.id !== id || task.sessionId !== session) throw /* plain-error: load throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: task belongs to another session')
     return task
   }
   private async save(task: Task): Promise<void> { await writeJson(path.join(this.directory(task.id), 'task.json'), task) }
   private claim(id: string): void {
-    if (this.lifecycle.signal.aborted) throw new Error('script-cut: runtime is stopping')
-    if (this.busy.has(id)) throw new Error('script-cut: this task already has a modification in progress')
+    if (this.lifecycle.signal.aborted) throw /* plain-error: claim throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: runtime is stopping')
+    if (this.busy.has(id)) throw /* plain-error: claim throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: this task already has a modification in progress')
     this.busy.add(id)
   }
   private async recover(): Promise<void> {
@@ -183,8 +183,8 @@ export default class ScriptCutRuntime extends Service {
     try {
       const outcome = await child.done
       signal.throwIfAborted()
-      if (deadline.aborted) throw new Error(`script-cut: ${script} exceeded the stage timeout`)
-      if (outcome.exitCode !== 0) throw new Error(`script-cut: ${script} failed (${outcome.exitCode}, ${outcome.signal}): ${child.collected.stderr?.readFrom(0).text ?? ''}\n${child.collected.stdout?.readFrom(0).text ?? ''}`)
+      if (deadline.aborted) throw /* plain-error: python throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`script-cut: ${script} exceeded the stage timeout`)
+      if (outcome.exitCode !== 0) throw /* plain-error: python throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`script-cut: ${script} failed (${outcome.exitCode}, ${outcome.signal}): ${child.collected.stderr?.readFrom(0).text ?? ''}\n${child.collected.stdout?.readFrom(0).text ?? ''}`)
       return child.collected.stdout?.readFrom(0).text ?? ''
     } finally { child.terminate(); await child.waitForExit() }
   }
@@ -203,11 +203,11 @@ export default class ScriptCutRuntime extends Service {
   private async createTask(request: ScriptCutCreateRequest, owner: Agent, signal: AbortSignal): Promise<ScriptCutTaskId> {
     await this.ready
     signal.throwIfAborted()
-    if (this.lifecycle.signal.aborted) throw new Error('script-cut: runtime is stopping')
+    if (this.lifecycle.signal.aborted) throw /* plain-error: createTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: runtime is stopping')
     const mode = request.mode ?? 'pick'
     const script = request.script?.trim() ?? ''
     if ((mode === 'pick' && script === '') || (request.sourcePath === undefined) === (request.recentTask === undefined)) {
-      throw new Error(mode === 'pick'
+      throw /* plain-error: createTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(mode === 'pick'
         ? 'script-cut: provide a script and exactly one sourcePath or recentTask'
         : 'script-cut: provide exactly one sourcePath or recentTask')
     }
@@ -218,16 +218,16 @@ export default class ScriptCutRuntime extends Service {
     if (request.recentTask !== undefined) {
       const recent = taskSchema.parse(await readJson(path.join(this.directory(request.recentTask), 'task.json')))
       const relative = path.relative(this.root, recent.source)
-      if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('script-cut: recent source is outside local task storage')
+      if (relative.startsWith('..') || path.isAbsolute(relative)) throw /* plain-error: createTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: recent source is outside local task storage')
       source = recent.source; sourceName = recent.sourceName
     } else {
       const inputPath = request.sourcePath
-      if (inputPath === undefined) throw new Error('script-cut: sourcePath is required')
+      if (inputPath === undefined) throw /* plain-error: createTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: sourcePath is required')
       const original = await realpath(inputPath)
       const roots = await Promise.all(this.config.sourceRoots.map(root => realpath(root)))
-      if (!roots.some((root) => { const relative = path.relative(root, original); return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) })) throw new Error('script-cut: video is outside configured sourceRoots')
+      if (!roots.some((root) => { const relative = path.relative(root, original); return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) })) throw /* plain-error: createTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: video is outside configured sourceRoots')
       const info = await stat(original)
-      if (!info.isFile() || info.size > this.config.maxSourceBytes || !/\.(mov|mp4|mkv|webm|avi)$/iu.test(original)) throw new Error('script-cut: source must be a supported video within maxSourceBytes')
+      if (!info.isFile() || info.size > this.config.maxSourceBytes || !/\.(mov|mp4|mkv|webm|avi)$/iu.test(original)) throw /* plain-error: createTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: source must be a supported video within maxSourceBytes')
       sourceName = path.basename(original)
       source = path.join(directory, `source${path.extname(original).toLowerCase()}`)
       await mkdir(directory, { recursive: true })
@@ -292,8 +292,8 @@ export default class ScriptCutRuntime extends Service {
     let allocated: Task | undefined
     try {
       const task = await this.load(id, owner.session.id)
-      if (baseVersion !== task.currentVersion) throw new Error('script-cut: the current version changed; reload before modifying')
-      if (task.mode !== 'trim' && (task.currentVersion !== 0 || task.versions.length > 0)) throw new Error('script-cut: published pick tasks cannot switch to trim; create a new task')
+      if (baseVersion !== task.currentVersion) throw /* plain-error: trimTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: the current version changed; reload before modifying')
+      if (task.mode !== 'trim' && (task.currentVersion !== 0 || task.versions.length > 0)) throw /* plain-error: trimTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: published pick tasks cannot switch to trim; create a new task')
       const version = task.nextVersion++
       const directory = path.join(this.directory(id), `v${version}`)
       task.mode = 'trim'; task.candidate = { version, directory: `v${version}`, baseVersion }; task.stage = 'rendering'; task.error = ''
@@ -329,11 +329,11 @@ export default class ScriptCutRuntime extends Service {
 
   private async trimOutputs(task: Task, directory: string): Promise<json.infer<typeof segmentsSchema>> {
     const result = segmentsSchema.parse(await readJson(path.join(directory, 'out/segments.json')))
-    if (result.source !== task.source) throw new Error('script-cut: trim output belongs to another source')
+    if (result.source !== task.source) throw /* plain-error: trimOutputs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: trim output belongs to another source')
     for (const variant of Object.values(result.variants)) {
       for (const file of [variant.file, variant.sheet]) {
         const info = await lstat(path.join(directory, 'out', file))
-        if (!info.isFile() || info.size === 0) throw new Error('script-cut: trim output must contain nonempty video and cut-point images')
+        if (!info.isFile() || info.size === 0) throw /* plain-error: trimOutputs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: trim output must contain nonempty video and cut-point images')
       }
     }
     return result
@@ -381,7 +381,7 @@ export default class ScriptCutRuntime extends Service {
     this.claim(id)
     try {
       const task = await this.load(id, owner.session.id)
-      if (task.mode !== 'pick') throw new Error('script-cut: trim tasks use trim rather than prepare')
+      if (task.mode !== 'pick') throw /* plain-error: prepareTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: trim tasks use trim rather than prepare')
       const directory = path.join(this.directory(id), 'draft')
       return this.launch(task, owner, directory, async (signal, progress) => {
         await progress('indexing')
@@ -418,15 +418,15 @@ export default class ScriptCutRuntime extends Service {
     let allocated: Task | undefined
     try {
       const task = await this.load(id, owner.session.id)
-      if (task.mode !== 'pick') throw new Error('script-cut: trim tasks use trim rather than render')
-      if (baseVersion !== task.currentVersion) throw new Error('script-cut: the current version changed; reload before modifying')
+      if (task.mode !== 'pick') throw /* plain-error: renderTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: trim tasks use trim rather than render')
+      if (baseVersion !== task.currentVersion) throw /* plain-error: renderTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: the current version changed; reload before modifying')
       const baseDir = baseVersion === 0 ? path.join(this.directory(id), 'draft') : this.versionDirectory(task, baseVersion)
       const base = edlSchema.parse(await readJson(path.join(baseDir, 'edl.json')))
       const edl: Edl = { ...base, beats: json.array(beatSchema).min(1).parse(JSON.parse(beatsJson)) }
       if (observedStates !== undefined) {
         for (const [state, description] of Object.entries(observedStates)) {
           if (base.states[state] !== undefined && base.states[state] !== description) {
-            throw new Error('script-cut: existing product roles cannot be changed by selection')
+            throw /* plain-error: renderTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: existing product roles cannot be changed by selection')
           }
         }
         edl.states = { ...base.states, ...observedStates }
@@ -434,13 +434,13 @@ export default class ScriptCutRuntime extends Service {
       for (const beat of edl.beats) {
         if (beat.src === null || beat.core === null || beat.action.trim() === '' || beat.reason.trim() === ''
           || beat.state.trim() === '' || beat.state_after.trim() === '' || beat.support === '') {
-          throw new Error(`script-cut: sentence ${beat.id} requires selected ranges, states, action, support and reason`)
+          throw /* plain-error: renderTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`script-cut: sentence ${beat.id} requires selected ranges, states, action, support and reason`)
         }
         if (beat.core[0] < beat.src[0] || beat.core[1] > beat.src[1]) {
-          throw new Error(`script-cut: sentence ${beat.id} source selection must contain the complete action core`)
+          throw /* plain-error: renderTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`script-cut: sentence ${beat.id} source selection must contain the complete action core`)
         }
         if (beat.support !== '清楚' && beat.gap.trim() === '') {
-          throw new Error(`script-cut: sentence ${beat.id} must disclose unsupported claims or missing material`)
+          throw /* plain-error: renderTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`script-cut: sentence ${beat.id} must disclose unsupported claims or missing material`)
         }
       }
       if (baseVersion !== 0) this.assertSentenceEdit(base, edl, beatId)
@@ -474,12 +474,12 @@ export default class ScriptCutRuntime extends Service {
     }
   }
   private assertSentenceEdit(base: Edl, next: Edl, beatId: number | undefined): void {
-    if (beatId === undefined || !base.beats.some(beat => beat.id === beatId)) throw new Error('script-cut: an existing version requires a valid beatId')
-    if (base.beats.length !== next.beats.length || JSON.stringify({ ...base, beats: [] }) !== JSON.stringify({ ...next, beats: [] })) throw new Error('script-cut: sentence modification cannot change task settings or split sentences')
+    if (beatId === undefined || !base.beats.some(beat => beat.id === beatId)) throw /* plain-error: assertSentenceEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: an existing version requires a valid beatId')
+    if (base.beats.length !== next.beats.length || JSON.stringify({ ...base, beats: [] }) !== JSON.stringify({ ...next, beats: [] })) throw /* plain-error: assertSentenceEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: sentence modification cannot change task settings or split sentences')
     for (const [i, before] of base.beats.entries()) {
       const after = next.beats[i]
-      if (after === undefined) throw new Error('script-cut: selected sentence is missing')
-      if (before.id !== after.id || before.text !== after.text || before.pause_after !== after.pause_after || (before.id !== beatId && JSON.stringify(before) !== JSON.stringify(after))) throw new Error('script-cut: only the selected sentence may change')
+      if (after === undefined) throw /* plain-error: assertSentenceEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: selected sentence is missing')
+      if (before.id !== after.id || before.text !== after.text || before.pause_after !== after.pause_after || (before.id !== beatId && JSON.stringify(before) !== JSON.stringify(after))) throw /* plain-error: assertSentenceEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: only the selected sentence may change')
     }
   }
 
@@ -493,7 +493,10 @@ export default class ScriptCutRuntime extends Service {
   async inspect(id: ScriptCutTaskId, owner: SessionId, version?: number): Promise<ScriptCutInspection> {
     const task = await this.load(id, owner)
     const inspected = version ?? (task.mode === 'trim' ? (task.candidate?.version ?? task.currentVersion) || undefined : undefined)
-    const directory = inspected === undefined ? path.join(this.directory(id), 'draft') : task.candidate?.version === inspected ? path.join(this.directory(id), `v${inspected}`) : this.versionDirectory(task, inspected)
+    let directory: string
+    if (inspected === undefined) directory = path.join(this.directory(id), 'draft')
+    else if (task.candidate?.version === inspected) directory = path.join(this.directory(id), `v${inspected}`)
+    else directory = this.versionDirectory(task, inspected)
     if (task.mode === 'trim') {
       const result = await this.trimOutputs(task, directory)
       return { mode: 'trim', directory, segmentsJson: JSON.stringify(result), edlJson: '', timingJson: '', selfcheckJson: '', shotlog: '', catalog: [], checkImages: Object.values(result.variants).map(variant => path.join(directory, 'out', variant.sheet)) }
@@ -529,7 +532,7 @@ export default class ScriptCutRuntime extends Service {
     this.claim(id)
     try {
       const task = await this.load(id, owner)
-      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw new Error('script-cut: timeline requires an increasing nonnegative interval')
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) throw /* plain-error: createTimeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: timeline requires an increasing nonnegative interval')
       const directory = path.join(this.directory(id), 'observations')
       await mkdir(directory, { recursive: true })
       const image = path.join(directory, `${randomUUID()}.jpg`)
@@ -553,10 +556,10 @@ export default class ScriptCutRuntime extends Service {
     this.claim(id)
     try {
       const task = await this.load(id, owner)
-      if (markdown.trim() === '') throw new Error('script-cut: shotlog must contain timestamped observations')
+      if (markdown.trim() === '') throw /* plain-error: saveShotlog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: shotlog must contain timestamped observations')
       const index = path.join(path.dirname(task.source), `${path.parse(task.source).name}.index`)
       const relative = path.relative(this.root, index)
-      if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('script-cut: source index is outside task storage')
+      if (relative.startsWith('..') || path.isAbsolute(relative)) throw /* plain-error: saveShotlog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: source index is outside task storage')
       await mkdir(index, { recursive: true })
       const file = path.join(index, '场记.md')
       await writeFile(file, `${markdown.trim()}\n`, 'utf8')
@@ -565,7 +568,7 @@ export default class ScriptCutRuntime extends Service {
   }
   private versionDirectory(task: Task, version: number): string {
     const entry = task.versions.find(item => item.version === version)
-    if (entry === undefined || entry.directory !== `v${version}`) throw new Error('script-cut: version is not published')
+    if (entry === undefined || entry.directory !== `v${version}`) throw /* plain-error: versionDirectory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: version is not published')
     return path.join(this.directory(task.id), entry.directory)
   }
 
@@ -588,20 +591,20 @@ export default class ScriptCutRuntime extends Service {
     try {
       const task = await this.load(id, owner)
       const candidate = task.candidate
-      if (task.stage !== 'reviewing' || candidate === null || review.trim() === '') throw new Error('script-cut: candidate must pass checks and receive a visual review before publication')
-      if (candidate.version !== version || candidate.directory !== `v${version}`) throw new Error('script-cut: the reviewed candidate changed; inspect the latest candidate before publication')
-      if (task.currentVersion !== candidate.baseVersion) throw new Error('script-cut: current version changed during review')
+      if (task.stage !== 'reviewing' || candidate === null || review.trim() === '') throw /* plain-error: publishCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: candidate must pass checks and receive a visual review before publication')
+      if (candidate.version !== version || candidate.directory !== `v${version}`) throw /* plain-error: publishCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: the reviewed candidate changed; inspect the latest candidate before publication')
+      if (task.currentVersion !== candidate.baseVersion) throw /* plain-error: publishCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: current version changed during review')
       const directory = path.join(this.directory(id), candidate.directory)
       if (task.mode === 'trim') {
         await this.trimOutputs(task, directory)
       } else {
         const check = checkSchema.parse(await readJson(path.join(directory, 'out/selfcheck.json')))
-        if (!check.pass) throw new Error('script-cut: candidate has failed checks')
+        if (!check.pass) throw /* plain-error: publishCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: candidate has failed checks')
         const unexplained = check.sync.filter(item => item.must && !new RegExp(`#${item.beat}\\s*不修[:：]\\s*\\S`, 'u').test(review))
         if (unexplained.length > 0) {
           const detail = unexplained.map(item => `#${item.beat}「${item.word}」picture ${item.delta > 0 ? 'late' : 'early'} ${Math.abs(item.delta).toFixed(2)}s (move src ${item.shift > 0 ? 'later' : 'earlier'} ${Math.abs(item.shift).toFixed(2)}s)`).join('; ')
           const lines = [...new Set(unexplained.map(item => `#${item.beat} 不修：<reason>`))].join(' / ')
-          throw new Error(`script-cut: keyword timing must be fixed before publication: ${detail}. Move src or use extend and render again; if the action core or material prevents it, add review lines ${lines}`)
+          throw /* plain-error: publishCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`script-cut: keyword timing must be fixed before publication: ${detail}. Move src or use extend and render again; if the action core or material prevents it, add review lines ${lines}`)
         }
         const edl = edlSchema.parse(await readJson(path.join(directory, 'edl.json')))
         for (const file of ['参考剪辑_无字幕.mp4', '样片_配音字幕.mp4', 'cut_report.json', '自检_逐句.jpg']) await stat(path.join(directory, 'out', file))
@@ -630,7 +633,7 @@ export default class ScriptCutRuntime extends Service {
     this.claim(id)
     try {
       const task = await this.load(id, owner)
-      if (task.currentVersion !== baseVersion) throw new Error('script-cut: current version changed; reload before restoring')
+      if (task.currentVersion !== baseVersion) throw /* plain-error: restoreVersion throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: current version changed; reload before restoring')
       this.versionDirectory(task, version)
       task.currentVersion = version; task.stage = 'ready'; task.candidate = null; task.error = ''
       await this.save(task)
@@ -733,7 +736,7 @@ export default class ScriptCutRuntime extends Service {
     try {
       const query = new URL(request.url).searchParams
       const session = query.get('session') as SessionId | null
-      if (session === null || session === '') throw new Error('script-cut: session is required')
+      if (session === null || session === '') throw /* plain-error: fetch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: session is required')
       const id = query.get('task') as ScriptCutTaskId | null
       if (id === null) return Response.json(await this.recent(session))
       const version = query.has('version') ? Number(query.get('version')) : undefined
@@ -746,9 +749,9 @@ export default class ScriptCutRuntime extends Service {
         if (asset === 'source') return await mediaResponse(request, task.source, path.extname(task.source).toLowerCase() === '.mov' ? 'video/quicktime' : 'video/mp4')
         if (asset === 'report') return await mediaResponse(request, path.join(directory, 'out/segments.json'), 'application/json')
         const name = query.get('variant') ?? '去停顿'
-        if (name !== '去停顿' && name !== '去停顿_留第一遍') throw new Error('script-cut: unsupported trim variant')
+        if (name !== '去停顿' && name !== '去停顿_留第一遍') throw /* plain-error: fetch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: unsupported trim variant')
         const variant = result.variants[name]
-        if (variant === undefined || !['trim-video', 'trim-sheet'].includes(asset)) throw new Error('script-cut: unsupported trim asset')
+        if (variant === undefined || !['trim-video', 'trim-sheet'].includes(asset)) throw /* plain-error: fetch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: unsupported trim asset')
         return await mediaResponse(request, path.join(directory, 'out', asset === 'trim-video' ? variant.file : variant.sheet), asset === 'trim-video' ? 'video/mp4' : 'image/jpeg')
       }
       const files: Record<string, readonly [string, string]> = {
@@ -756,7 +759,7 @@ export default class ScriptCutRuntime extends Service {
         reference: [path.join(directory, 'out/参考剪辑_无字幕.mp4'), 'video/mp4'], report: [path.join(directory, 'out/cut_report.json'), 'application/json'], edl: [path.join(directory, 'edl.json'), 'application/json'],
       }
       const file = files[asset]
-      if (file === undefined) throw new Error('script-cut: unsupported asset')
+      if (file === undefined) throw /* plain-error: fetch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('script-cut: unsupported asset')
       return await mediaResponse(request, file[0], file[1])
     } catch (error: unknown) {
       return new Response(error instanceof Error ? error.message : String(error), { status: 400 })

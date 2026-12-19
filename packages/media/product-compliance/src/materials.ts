@@ -30,7 +30,7 @@ export interface ComplianceMaterialIO {
 
 interface ArchiveEntry { readonly name: string; readonly size: number; readonly checksum: number; readonly directory: boolean }
 const PARTS: readonly Exclude<CompliancePart, 'unclassified'>[] = ['title', 'main', 'sku', 'detail']
-class MaterialInputError extends Error {}
+class MaterialInputError extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 class MaterialLimitError extends MaterialInputError {
   constructor(readonly code: 'files' | 'total' | 'products' | 'text') {
     super({ files: '素材文件数量超限', total: '素材总数量或总大小超限', products: '商品数量超限', text: '文字内容超限' }[code])
@@ -165,8 +165,10 @@ function unpackArchive(bytes: Uint8Array, limits: ComplianceLimits, signal: Abor
 }
 
 function decodeText(bytes: Uint8Array): string {
-  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
-    : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8'
+  let encoding: string
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le'
+  else if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be'
+  else encoding = 'utf-8'
   return new TextDecoder(encoding, { fatal: true }).decode(bytes)
 }
 
@@ -184,7 +186,7 @@ async function parseMaterial(
   try {
     if (['.jpg', '.jpeg', '.png', '.webp'].includes(extension)) {
       const metadata = await sharp(bytes, { limitInputPixels: limits.maxImagePixels }).metadata()
-      if (!metadata.width || !metadata.height || !['jpeg', 'png', 'webp'].includes(metadata.format)) throw new Error('图片无法识别')
+      if (!metadata.width || !metadata.height || !['jpeg', 'png', 'webp'].includes(metadata.format)) throw /* plain-error: parseMaterial throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片无法识别')
       const swap = metadata.orientation !== undefined && metadata.orientation >= 5
       return assetOf(input, 'image', { mediaType: `image/${metadata.format}`, width: swap ? metadata.height : metadata.width, height: swap ? metadata.width : metadata.height })
     }
@@ -316,9 +318,11 @@ export async function prepareMaterials(
   const groups = new Map<string, ComplianceAsset[]>(requestedGroups?.map((_group, index) => [String(index), []]))
   for (const asset of assets) {
     const path = wrapper === undefined ? asset.relativePath : asset.relativePath.slice(wrapper.length + 1)
-    const name = requestedGroups === undefined
-      ? grouping === 'single' ? wrapper ?? '素材' : path.includes('/') ? path.slice(0, path.indexOf('/')) : '根目录素材'
-      : String(assetGroups.get(asset.id))
+    let name: string
+    if (requestedGroups !== undefined) name = String(assetGroups.get(asset.id))
+    else if (grouping === 'single') name = wrapper ?? '素材'
+    else if (path.includes('/')) name = path.slice(0, path.indexOf('/'))
+    else name = '根目录素材'
     const group = groups.get(name) ?? []
     group.push(asset)
     groups.set(name, group)

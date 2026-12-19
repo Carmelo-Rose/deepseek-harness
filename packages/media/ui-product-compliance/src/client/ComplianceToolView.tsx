@@ -17,7 +17,11 @@ export function ComplianceToolView(props: Props) {
   }
   const urls = props.block.args.value('urls')
   const count = Array.isArray(urls) ? urls.filter(url => typeof url === 'string').length : 0
+  let label: string
+  if (props.phase !== 'result') label = t('toolSubmitting')
+  else if (count === 0) label = t('toolSubmitted')
+  else label = t('toolSubmittedLinks', { count })
   return <p data-tool="product_compliance_check" role="status">
-    {props.phase !== 'result' ? t('toolSubmitting') : count === 0 ? t('toolSubmitted') : t('toolSubmittedLinks', { count })}
+    {label}
   </p>
 }

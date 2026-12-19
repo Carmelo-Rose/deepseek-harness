@@ -3,10 +3,9 @@
  * Usage from repo root:
  *   node --import tsx/esm packages/media/product-pipeline/scripts/export-slot56-gold-regression.ts
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
 import { measureProductBox } from '../src/calibrated-shadow.ts'
@@ -77,13 +76,14 @@ for (const entry of ENTRIES) {
   for (const suffix of ['input', 'birefnet-mask', 'product', 'ps-mask', 'shadow', 'preview'] as const) {
     const file = `${entry.goldId}-${suffix}.png`
     const bytes = readFileSync(path.join(bundleRoot, file))
+    let kind = 'mask'
+    if (suffix === 'input') kind = 'input'
+    else if (suffix === 'product') kind = 'product'
+    else if (suffix === 'shadow') kind = 'shadow'
+    else if (suffix === 'preview') kind = 'preview'
     regressionHashes.push({
       id: `${entry.goldId}-${suffix}`,
-      kind: suffix === 'input' ? 'input'
-        : suffix === 'product' ? 'product'
-          : suffix === 'shadow' ? 'shadow'
-            : suffix === 'preview' ? 'preview'
-              : 'mask',
+      kind,
       file: `regression/${file}`,
       sha256: sha256(bytes),
     })

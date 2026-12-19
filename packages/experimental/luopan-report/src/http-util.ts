@@ -7,7 +7,7 @@
 import type { ServerResponse } from 'node:http'
 
 /** A refusal with a wire status; anything else is an internal failure. */
-export class DeliveryError extends Error {
+export class DeliveryError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor(readonly status: number, message: string) {
     super(message)
     this.name = 'DeliveryError'

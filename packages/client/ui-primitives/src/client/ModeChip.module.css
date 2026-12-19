@@ -184,6 +184,7 @@
    container is InputBar .row (anonymous query: CSS modules hash container
    names per module, so a name declared here could never match that sheet). */
 @container (max-width: 460px) {
+  /* css-selector-gate: Mode segments conditionally render an icon glyph; no parent class marks icon presence for the label collapse. */
   .segment.param:has(.icon) .text {
     display: none;
   }
@@ -194,6 +195,7 @@
 }
 
 @container (max-width: 380px) {
+  /* css-selector-gate: Mode segments conditionally render an icon glyph; no parent class marks icon presence for the label collapse. */
   .segment.identity:has(.icon) .text,
   .segment.target:has(.icon) .text,
   .segment.identity:has(.icon) :global([data-status-tag]),

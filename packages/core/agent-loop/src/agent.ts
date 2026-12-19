@@ -470,7 +470,7 @@ export class ReactLoopAgent implements Agent {
           const remainingMs = retryDeadline - Date.now()
           if (remainingMs <= 0) throw retryDeadlineError(lastRetryFailure)
           deadlineTimer = setTimeout(() => {
-            attemptDeadline?.abort(new Error('model-request retry deadline elapsed'))
+            attemptDeadline?.abort(/* plain-error: step constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('model-request retry deadline elapsed'))
           }, remainingMs)
         }
         const { config, preparedCall } = await this.prepareRequest(turn, step, decision.selection, requestSignal)

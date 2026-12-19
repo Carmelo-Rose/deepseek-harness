@@ -290,11 +290,19 @@ function scoreCandidate(
   const rankScore = Math.max(0, 45 * (1 - (rankCurrent - 1) / 200))
   const streakBonus = allStepsClimbed && trajectoryLength >= 3 ? 5 : 0
   const consistencyScore = Math.min(25, (consecutiveRounds - 1) * 10 + streakBonus)
-  const momentumScore = signal === 'high_new_entry'
-    ? (rankCurrent <= 30 ? 16 : rankCurrent <= 80 ? 11 : 5)
-    : Math.min(20, Math.max(0, delta) * 0.12)
+  let momentumScore: number
+  if (signal === 'high_new_entry') {
+    if (rankCurrent <= 30) momentumScore = 16
+    else if (rankCurrent <= 80) momentumScore = 11
+    else momentumScore = 5
+  } else momentumScore = Math.min(20, Math.max(0, delta) * 0.12)
   const payLow = parseBandLower(payAmount)
-  const payScore = payLow >= 5000 ? 10 : payLow >= 2500 ? 8 : payLow >= 1000 ? 6 : payLow >= 500 ? 4 : payLow > 0 ? 2 : 0
+  let payScore = 0
+  if (payLow >= 5000) payScore = 10
+  else if (payLow >= 2500) payScore = 8
+  else if (payLow >= 1000) payScore = 6
+  else if (payLow >= 500) payScore = 4
+  else if (payLow > 0) payScore = 2
   const bounds = parsePriceBounds(price)
   const ultraLowPenalty = bounds !== undefined && bounds.max <= ultraLowPriceMax ? 12 : 0
   return Math.round((rankScore + consistencyScore + momentumScore + payScore - ultraLowPenalty) * 10) / 10
@@ -536,9 +544,12 @@ export function selectReportRecommendations(
       : [{ runId: seed.runId, label: roundLabel(seed.runId), rank: seed.rankCurrent }]
     const firstPoint = track !== undefined ? track.first.rank : seed.rankCurrent
     const lastRunId = track !== undefined ? track.latest.runId : seed.runId
-    const consecutiveRounds = track !== undefined && board !== undefined
-      ? countConsecutiveBoardRounds(board.runs, new Set(track.all.map(obs => obs.runId)), lastRunId)
-      : (seed.rankPrevious === undefined ? 1 : 2)
+    let consecutiveRounds = 1
+    if (track !== undefined && board !== undefined) {
+      consecutiveRounds = countConsecutiveBoardRounds(board.runs, new Set(track.all.map(obs => obs.runId)), lastRunId)
+    } else if (seed.rankPrevious !== undefined) {
+      consecutiveRounds = 2
+    }
     let allStepsClimbed = recentRanks.length >= 2
     let previousRank: number | undefined
     for (const point of recentRanks) {

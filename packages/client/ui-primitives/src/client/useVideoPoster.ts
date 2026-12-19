@@ -31,11 +31,11 @@ function trim(): void {
 async function requestPoster(url: string, signal: AbortSignal): Promise<Poster> {
   const response = await fetch(url, { signal })
   if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
-    throw new Error('Video poster unavailable')
+    throw /* plain-error: requestPoster throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Video poster unavailable')
   }
   const duration = Number(response.headers.get('x-media-duration-seconds'))
   const blob = await response.blob()
-  if (!blob.size) throw new Error('Empty video poster')
+  if (!blob.size) throw /* plain-error: requestPoster throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Empty video poster')
   const policy = response.headers.get('cache-control')?.split(',').map(value => value.trim()) ?? []
   const scoped = new URL(url, window.location.href).searchParams.has('posterScope')
   const reusable = !policy.includes('no-store') && (policy.includes('immutable') || (scoped && !!response.headers.get('etag')))

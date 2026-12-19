@@ -76,8 +76,10 @@ export function complianceOverview(report: ComplianceReport): ComplianceOverview
   for (const kind of kinds) {
     for (const product of report.products) {
       for (const finding of product.findings.filter(isCurrentComplianceFinding)) {
-        const matched = kind === 'fix' ? finding.status === 'issue'
-          : kind === 'confirm' ? isOverviewConfirmation(finding) : finding.status === 'unchecked'
+        let matched: boolean
+        if (kind === 'fix') matched = finding.status === 'issue'
+        else if (kind === 'confirm') matched = isOverviewConfirmation(finding)
+        else matched = finding.status === 'unchecked'
         if (!matched || priority.length >= OVERVIEW_PRIORITY_LIMIT) continue
         priority.push({
           productId: product.id, productName: product.name, findingId: finding.id, kind,

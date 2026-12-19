@@ -46,7 +46,7 @@ export class PreviewWork {
           if (index < 0) return
           this.queue.splice(index, 1)
           const reason: unknown = controller.signal.reason
-          reject(reason instanceof Error ? reason : new Error('Preview work aborted', { cause: reason }))
+          reject(reason instanceof Error ? reason : /* plain-error: cancelQueued constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Preview work aborted', { cause: reason }))
         }
         const start = () => {
           controller.signal.removeEventListener('abort', cancelQueued)

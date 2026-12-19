@@ -9,7 +9,7 @@ const settings = z.strictObject({
 }).parse(workerData)
 const db = new MediaLibrarySqliteStore(settings.file, true)
 const port = parentPort
-if (!port) throw new Error('Media library page worker requires a parent port')
+if (!port) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Media library page worker requires a parent port')
 port.on('message', ({ id, revision, query }: { id: number; revision: string; query: MediaListQuery }) => {
   try {
     const page = db.snapshot(revision, query, settings.maximum, settings.fallback)

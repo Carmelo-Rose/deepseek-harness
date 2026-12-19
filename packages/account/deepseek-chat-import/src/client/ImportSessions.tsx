@@ -133,13 +133,13 @@ export function ImportSessionsRow(props: ImportSessionsRowProps) {
   // The Host is asked when the user opens the import, and the dialog waits for the answer, so its sources do not
   // change under the user.
   const openDialog = (): void => { void readHostLimits().then((maxSessions) => { setDialog({ maxSessions }) }) }
+  let descriptionKey: 'settings.memberDescription' | 'settings.memberArchive' | 'settings.description' = 'settings.description'
+  if (props.memberView) descriptionKey = accountOffered ? 'settings.memberDescription' : 'settings.memberArchive'
   return (
     <div className={css.row}>
       <div className={css.rowText}>
         <div className={css.rowTitle}>{t(props.memberView ? 'settings.memberTitle' : 'settings.title')}</div>
-        <div className={css.rowDescription}>{props.memberView
-          ? t(accountOffered ? 'settings.memberDescription' : 'settings.memberArchive')
-          : t('settings.description')}</div>
+        <div className={css.rowDescription}>{t(descriptionKey)}</div>
       </div>
       <button type="button" className={css.rowAction} onClick={openDialog}>{t('settings.action')}</button>
       {dialog !== null && <ImportDialog {...props} maxSessions={dialog.maxSessions} onClose={closeDialog} />}

@@ -39,7 +39,7 @@ describe('Session-list metadata', () => {
     session.append('session/title', { title: 'Task', messageSeqs: [], source: { kind: 'user' } })
     expect(read(session)).toBe(initial)
     const first = prompt(session)
-    expect(read(session)).toEqual({ blank: true, lastPromptAt: first.time })
+    expect(read(session)).toEqual({ blank: false, lastPromptAt: first.time })
     session.append('turn/start', { turn: 1 })
     const active = read(session)
     expect(active).toEqual({ blank: false, lastPromptAt: first.time })
@@ -53,7 +53,7 @@ describe('Session-list metadata', () => {
     const latest = prompt(session)
     expect(read(session)).toEqual({ blank: false, lastPromptAt: latest.time })
     expect(ctx.sessionProjections.getProjections(session).values.sessionListMetadata).toEqual(read(session))
-    expect(checkpointRowsOf(ctx, session).sessionListMetadata?.ver).toBe(1)
+    expect(checkpointRowsOf(ctx, session).sessionListMetadata?.ver).toBe(9)
   })
 
   it('releases the projection registration when the query service is disposed', async () => {

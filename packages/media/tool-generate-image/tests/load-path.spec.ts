@@ -54,10 +54,10 @@ describe('dsh-tool-generate-image real-load-path guard', () => {
   it('boots over ctx.tools through the unwrapped module without an inject error', async () => {
     const ctx = new Context()
     await ctx.plugin(MemorySessionDataService)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolRegistry)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(MemoryStore)
     await ctx.plugin(ImageGenerationService, { baseUrl: 'https://mono-image.example' })
 

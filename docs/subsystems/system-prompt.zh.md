@@ -242,8 +242,7 @@ Presentation waterfall over assembled sections, contexts, and variables. Scope-f
  * A supplied signal controls only this explicit assembly request and must not
  * be retained to control later turns. A registered complete section is
  * restored after this waterfall, so listeners cannot add to or replace
- * that scope's system prompt. The registry then appends the concise
- * answer-style section when that preference is selected.
+ * that scope's system prompt.
  * @param assembly - the mutable assembly built from registered providers.
  * @param context - the caller's per-assembly context.
  * @mode waterfall

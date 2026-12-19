@@ -85,12 +85,14 @@ withoutAccountAccess('opens no account stream and registers no account surface w
 }, 60_000)
 
 it('lets other plugins open sign-in from a click and withdraws the entry on unload', async ({ start, mock }) => {
+  vi.stubGlobal('dshDesktop', {})
   const open = vi.spyOn(window, 'open').mockReturnValue(null)
   const c = await start()
   mock.remote.account.startSignIn.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
   c.ctx.get('accountSignIn')!.open()
-  // The tab preopens synchronously inside the caller's click, before the Host responds.
-  expect(open).toHaveBeenCalledOnce()
+  // Desktop hands authorization to the native shell rather than opening a browser tab.
+  expect(open).not.toHaveBeenCalled()
+  expect(mock.remote.account.startSignIn).toHaveBeenCalledOnce()
   expect(operations(c).hooks.account.getSnapshot()).toMatchObject({ loginVisible: true })
   await vi.waitFor(() => { expect(operations(c).hooks.account.getSnapshot()).toMatchObject({ loginFailed: true }) })
   await c.unload(SELF)
@@ -98,6 +100,7 @@ it('lets other plugins open sign-in from a click and withdraws the entry on unlo
 }, 60_000)
 
 it('gives the home greeting the shared account state, and withdraws the layer on unload', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const entry = greetingEntry(c)
   expect(entry?.options.id).toBe('account-greeting')

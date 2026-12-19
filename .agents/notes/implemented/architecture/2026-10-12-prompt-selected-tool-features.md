@@ -14,7 +14,7 @@ The [tool registry](../../../../packages/core/tools/README.md) retains feature-t
 
 The composer captures focus identity, direct submission, and the prompt feature before asynchronous encoding. Direct-mode interceptors accept only their captured mode and reject an exited or unavailable mode. Feature metadata travels with the admitted message, including queue edits and steering. An unavailable selected feature fails admission; removing its last permitted definition after admission makes assembly fail instead of silently substituting ordinary tools.
 
-Shared Image2, video-generation, and video-analysis providers remain independent of model visibility. Reverse prompting continues through the Agent loop so existing tool events, cancellation, results, and cards retain their owners. [Declarative presets](2026-09-18-declarative-agent-presets.md) still own plugin revisions; [Host-plane ownership](2026-08-10-host-plane-ownership-after-presets.md) still owns shared providers and projections.
+Shared Image2, video-generation, and video-analysis providers remain independent of model visibility. Reverse prompting continues through the Agent loop so existing tool events, cancellation, results, and cards retain their owners. [Declarative presets](../../archived/architecture/2026-09-18-declarative-agent-presets.md) still own plugin revisions; [Host-plane ownership](2026-08-10-host-plane-ownership-after-presets.md) still owns shared providers and projections.
 
 ## Alternatives considered
 

@@ -1,4 +1,4 @@
-import type { IconProps } from './icons/props.ts'
+import type { IconProps } from './contract/icons.ts'
 
 /** Invariant product brand wordmark; not per-locale copy. */
 const BAOLUO_WORDMARK = 'Baoluo'

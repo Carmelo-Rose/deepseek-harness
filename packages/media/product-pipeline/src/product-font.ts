@@ -35,7 +35,7 @@ export const PRODUCT_FONT_STACK = `'${PRODUCT_FONT_FAMILY}'`
  * `deterministic` is true: repeating the same call cannot succeed until the
  * missing face or unwritable directory is fixed.
  */
-export class ProductFontError extends Error {
+export class ProductFontError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** True when the same call cannot succeed until the missing face or directory is fixed. */
   readonly deterministic = true
 

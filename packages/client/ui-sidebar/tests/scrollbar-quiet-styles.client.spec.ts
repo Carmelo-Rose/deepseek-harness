@@ -36,7 +36,7 @@ describe('SidebarRoot.module.css quiet column', () => {
   it('fades both halves of the pair out after a delay, and only on the way to quiet', () => {
     const transition = quietDeclarations().find(part => part.startsWith('transition:'))
     expect(transition?.replace(/\s+/g, ' ')).toBe(
-      'transition: --dsh-scrollbar-thumb 200ms linear 500ms, --dsh-scrollbar-thumb-hover 200ms linear 500ms',
+      'transition: --dsh-scrollbar-thumb 200ms linear var(--sidebar-scrollbar-linger, 500ms), --dsh-scrollbar-thumb-hover 200ms linear var(--sidebar-scrollbar-linger, 500ms)',
     )
     // A reveal has no transition: the base rule declares none.
     const base = /(?:^|\})\s*\.root\s*\{([^{}]*)\}/.exec(declarationText)

@@ -132,7 +132,7 @@ export interface ShareCommitPorts {
  * A share post failed before or instead of a per-login result.
  * The message is fixed and does not include the gateway body or the share token.
  */
-export class GatewayShareError extends Error {
+export class GatewayShareError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** `too_large` is a size refusal. `refused` is every other transport or body refusal. */
   readonly reason: 'too_large' | 'refused'
 
@@ -239,9 +239,9 @@ export function shareRequestFits(body: string): boolean {
  * @throws when this Host has no local attachment root. Chunks are not written anywhere else.
  */
 export function shareStagingDirectory(attachments: object): string {
-  if (!('root' in attachments)) throw new Error('Share staging requires the local attachment store')
+  if (!('root' in attachments)) throw /* plain-error: shareStagingDirectory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Share staging requires the local attachment store')
   const root = attachments.root
-  if (typeof root !== 'string' || !isAbsolute(root)) throw new Error('Share staging requires the local attachment store')
+  if (typeof root !== 'string' || !isAbsolute(root)) throw /* plain-error: shareStagingDirectory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Share staging requires the local attachment store')
   return resolve(root, '..', '..', 'share-staging')
 }
 
@@ -1268,6 +1268,6 @@ function sendJson(res: ServerResponse, status: number, payload: unknown, close =
 
 /* v8 ignore start -- sendCommit lists every outcome before this fallback */
 function assertNever(value: never): never {
-  throw new Error(`Unexpected share delivery outcome: ${String(value)}`)
+  throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Unexpected share delivery outcome: ${String(value)}`)
 }
 /* v8 ignore stop */

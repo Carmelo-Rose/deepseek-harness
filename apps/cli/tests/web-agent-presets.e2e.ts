@@ -429,7 +429,7 @@ describe('the shipped Web composition', () => {
       // the Web tools are added when its creation finds the route ready.
       expect((await toolNames(ctx, handle.agent)).filter(name => name !== 'glob' && name !== 'grep')).toEqual([
         'apply_patch', 'ask_user_question', PLATFORM_SHELL_TOOL, 'cordis_inspect', 'create_goal', 'edit',
-         'document_convert', 'document_recalculate', 'document_render',
+        'document_convert', 'document_recalculate', 'document_render',
         'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'plugin_manager', 'present', 'read', 'read_image',
         'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
         'send_message', 'skill',

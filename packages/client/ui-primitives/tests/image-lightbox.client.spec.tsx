@@ -62,7 +62,8 @@ function stripPlacement(frame: number, count: number): { offset: number; content
   const tokens = justify.split(/\s+/)
   const centers = tokens.includes('center')
   const safe = tokens.includes('safe')
-  const offset = centers && (safe ? content <= inner : true) ? (inner - content) / 2 : 0
+  let offset = 0
+  if (centers && (safe ? content <= inner : true)) offset = (inner - content) / 2
   return { offset, content, center: padding + offset + content / 2 }
 }
 

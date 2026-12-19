@@ -1,5 +1,5 @@
 /** Report reading with category chips, scroll-loaded rows, and one report-level follow-up. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ImageLightbox, MenuSurface, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -154,6 +154,12 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null)
   const toastSeq = useRef(0)
   const catalogRef = useRef<HTMLDivElement>(null)
+  const handleZoom = useCallback((image: { src: string; alt: string }): void => {
+    logUiAction(props.recordUiAction, 'luopan-report', 'zoom')
+    setPreview(image)
+  }, [props.recordUiAction])
+  const closePreview = useCallback((): void => { setPreview(null) }, [])
+  const dismissToast = useCallback((): void => { setToast(null) }, [])
   useEffect(() => {
     if (!catalogOpen) return
     const close = (event: PointerEvent): void => {
@@ -217,12 +223,16 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
   }
 
   const latest = meta.runIds.at(-1)
-  const roundOptions = view === 'events'
-    ? meta.runIds.length > 1
+  let roundOptions: string[][]
+  if (view === 'events') {
+    roundOptions = meta.runIds.length > 1
       ? [['', t('allRounds')], ...meta.runIds.map(id => [id, roundLabel(id)])]
       : meta.runIds.map(id => [id === latest ? '' : id, roundLabel(id)])
-    : [['', t('latestRound', { round: latest === undefined ? '—' : roundLabel(latest) })],
+  } else {
+    roundOptions = [['', t('latestRound', { round: latest === undefined ? '—' : roundLabel(latest) })],
       ...meta.runIds.filter(id => id !== latest).map(id => [id, roundLabel(id)])]
+  }
+  const eventLabel = isEventType(eventType) ? t(`event.${eventType}`) : eventType
   const shownCategories = visibleCategories(meta.scopes, meta.scopeCounts, scopeKey)
 
   return <section className={css.panel}>
@@ -272,8 +282,8 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
             {meta.eventTypes.filter(isEventType).map(type => <option key={type} value={type}>{t(`event.${type}`)}</option>)}
           </select>
         </label>
-        : <button className={css.activeChip} aria-label={t('removeFilter', { name: isEventType(eventType) ? t(`event.${eventType}`) : eventType })}
-          onClick={() => { setEventType('') }}>{isEventType(eventType) ? t(`event.${eventType}`) : eventType}<span aria-hidden="true">×</span></button>)}
+        : <button className={css.activeChip} aria-label={t('removeFilter', { name: eventLabel })}
+          onClick={() => { setEventType('') }}>{eventLabel}<span aria-hidden="true">×</span></button>)}
       <div className={css.toolEnd}>
         {searchOpen || searchInput !== ''
           ? <label className={css.search}>
@@ -299,17 +309,14 @@ function ReportBody(props: { coordinates: ReportAccessRequest } & ReportPanelAct
     </div>
 
     <ReportRows key={JSON.stringify([view, filters])} coordinates={coordinates} api={api} view={view} filters={filters} layout={layout}
-      onZoom={(image) => {
-        logUiAction(props.recordUiAction, 'luopan-report', 'zoom')
-        setPreview(image)
-      }} t={t} />
+      onZoom={handleZoom} t={t} />
 
     {preview !== null && <ImageLightbox src={preview.src} alt={preview.alt}
       labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
-      onClose={() => { setPreview(null) }} />}
+      onClose={closePreview} />}
 
     {toast !== null && <Toast key={toast.seq} text={toast.text}
-      {...toast.tone === undefined ? {} : { tone: toast.tone }} onDone={() => { setToast(null) }} />}
+      {...toast.tone === undefined ? {} : { tone: toast.tone }} onDone={dismissToast} />}
   </section>
 }
 
@@ -384,6 +391,15 @@ function ReportRows(props: ReportRowsProps & Copy) {
   const initial = total === undefined
   // Board rows are already ordered by rank, so they lead with the rank.
   const emphasis: Sort = view === 'board' ? 'rank' : filters.sort
+  let status: React.ReactNode
+  if (total === undefined) status = failed ? t('failed') : t('loading')
+  else if (total > 0) {
+    status = <>
+      {loading && <span className={css.spin} aria-hidden="true" />}
+      <span>{t('loaded', { loaded: rows.length, total })}</span>
+      {failed && <span>{t('loadMoreFailed')}</span>}
+    </>
+  }
   return <>
     <div ref={scroller} className={css.rows} aria-label={t(view)} tabIndex={0}>
       {total === 0 && <p className={css.empty}>{t('empty')}</p>}
@@ -402,13 +418,7 @@ function ReportRows(props: ReportRowsProps & Copy) {
       </div>
     </div>
     <div className={css.status} role="status">
-      {total === undefined
-        ? failed ? t('failed') : t('loading')
-        : total > 0 && <>
-          {loading && <span className={css.spin} aria-hidden="true" />}
-          <span>{t('loaded', { loaded: rows.length, total })}</span>
-          {failed && <span>{t('loadMoreFailed')}</span>}
-        </>}
+      {status}
       {failed && <button onClick={() => { if (next !== null) load(next) }}>{t('retry')}</button>}
     </div>
   </>
@@ -420,10 +430,11 @@ function movementOf(row: ReportRow, t: Copy['t']) {
   const rank = current === undefined ? '—' : `#${current}`
   const delta = row.rankDelta ?? 0
   const isNew = ('eventType' in row ? row.eventType === 'NEW_ENTRY' : row.change === 'new') || row.rankPrevious === undefined
-  const move = isNew ? { text: t('newEntry'), tone: css.fresh }
-    : delta > 0 ? { text: `↑${delta}`, tone: css.up }
-      : delta < 0 ? { text: `↓${Math.abs(delta)}`, tone: css.down }
-        : { text: t('unchanged'), tone: css.flat }
+  let move: { text: string; tone: string | undefined }
+  if (isNew) move = { text: t('newEntry'), tone: css.fresh }
+  else if (delta > 0) move = { text: `↑${delta}`, tone: css.up }
+  else if (delta < 0) move = { text: `↓${Math.abs(delta)}`, tone: css.down }
+  else move = { text: t('unchanged'), tone: css.flat }
   const path = isNew || current === undefined ? rank : `#${String(row.rankPrevious)} → ${rank}`
   return { rank, move, path }
 }

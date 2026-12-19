@@ -39,7 +39,7 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 }
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
-export interface UiWorkspace {
+export interface UiWorkspace extends Pick<IWorkspaces, 'archiveAllSessions' | 'pinSession' | 'unpinSession'> {
   /**
    * Read the currently selected main Session without retaining or opening it.
    * @returns selected main Session id, or undefined while no main Session is selected.
@@ -123,25 +123,6 @@ export interface UiWorkspace {
    * @param sessionId - Session to unarchive.
    */
   unarchiveSession(sessionId: SessionId): Promise<void>
-  /**
-   * Archive every Session in a Workspace and clear the current selection when it is among them.
-   * @param workspaceId - Workspace whose Sessions are archived.
-   * @returns the Sessions archived by the Host.
-   */
-  archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]>
-  /**
-   * Pin a Session on the Host, then lead it in its accounts' saved orders
-   * (its Workspace group or Ungrouped, and the flat list). The order write
-   * reads the memberships current at completion, so reorders that landed
-   * while the Host call was pending keep their positions.
-   * @param sessionId - Session to pin.
-   */
-  pinSession(sessionId: SessionId): Promise<void>
-  /**
-   * Unpin a Session on the Host; saved positions stay as they are.
-   * @param sessionId - Session to unpin.
-   */
-  unpinSession(sessionId: SessionId): Promise<void>
   /**
    * Open the Host-native directory picker; rejects when the composition has no picker Remote.
    * @returns the selected directory, or null when cancelled.
@@ -506,7 +487,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   ): Promise<SessionId> {
     const workspace = this.workspaces.list.getSnapshot().items
       .find(item => item.workspaceId === workspaceId)
-    if (workspace === undefined) throw new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
+    if (workspace === undefined) throw /* plain-error: createFreshInWorkspace throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`uiWorkspace.connectWorkspace: unknown workspace ${workspaceId}`)
     return this.createNamed({
       workspaceId,
       ...(agentPreset === undefined ? {} : { agentPreset }),
@@ -633,7 +614,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private draftPreparationFailed(): never {
     const message = this.ctx.locale.bind('workspace')('draft.initializationFailed')
     this.notify({ kind: 'createFailed', message })
-    throw new Error(message)
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(message)
   }
 
   async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {
@@ -664,7 +645,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   /** Keep a fork beside its source in each manually ordered account. */
   private placeFork(childId: SessionId, sourceId: SessionId): void {
-    const { items, pinnedSessionIds, archivedSessionIds } = this.workspaces.list.getSnapshot()
+    const { items, pinnedSessionIds, archivedSessionIds, phase } = this.workspaces.list.getSnapshot()
+    if (this.lifetime.signal.aborted || phase !== 'ready') return
     this.view.placeForkOrder(
       childId, sourceId, pinOrderAccounts(items, sourceId),
       pinOrderSource(items, this.sessions.list.getSnapshot(), { pinnedSessionIds, archivedSessionIds }),
@@ -699,7 +681,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const provided = this.ctx.get('remote.directoryPicker') as ClientRemote['directoryPicker'] | undefined
     const directoryPicker = this.directoryPicker ?? provided
     if (directoryPicker === undefined) {
-      throw new Error('directory picker is unavailable in this composition')
+      throw /* plain-error: requireDirectoryPicker throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('directory picker is unavailable in this composition')
     }
     return directoryPicker
   }

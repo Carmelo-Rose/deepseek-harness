@@ -42,7 +42,7 @@ function rootJobId(job: RemakeRecord): string {
 
 function withRound(rounds: readonly RemakeRoundData[], replies: readonly RemakeReplyRecord[]): RemakeStatusData {
   const last = rounds.at(-1)
-  if (last === undefined) throw new Error('video-remake: status node has no submitted round')
+  if (last === undefined) throw /* plain-error: withRound throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: status node has no submitted round')
   return { record: last.record, replies, rounds }
 }
 
@@ -60,7 +60,7 @@ export function statusDefinition(): ConversationNodeDefinition<RemakeStatusData>
     },
     start(_context, match) {
       const job = record(match.event)
-      if (job === undefined || job.stage === 'reply') throw new Error('video-remake: matched event is missing its record')
+      if (job === undefined || job.stage === 'reply') throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: matched event is missing its record')
       return withRound([{ record: job }], [])
     },
     update(context, match) {
@@ -105,7 +105,7 @@ export function deliveryDefinition(): ConversationNodeDefinition<RemakeDeliveryR
     },
     start(_context, match) {
       const job = record(match.event)
-      if (job === undefined || job.stage !== 'delivered') throw new Error('video-remake: matched event is missing its delivery record')
+      if (job === undefined || job.stage !== 'delivered') throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: matched event is missing its delivery record')
       return job
     },
     update(context, match) {

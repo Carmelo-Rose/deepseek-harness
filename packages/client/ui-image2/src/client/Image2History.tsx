@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconImageOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
@@ -44,11 +44,13 @@ function clockTime(at: number): string {
 }
 
 /** One stored image of a history row: the picture, and its download action. */
-function HistoryThumb({ image, label, loadImage, onOpen, t }: {
+function HistoryThumb({ image, label, loadImage, images, index, onOpenImage, t }: {
   image: ImageAttachmentRef
   label: string
   loadImage: Image2HistoryVerbs['loadImage']
-  onOpen: () => void
+  images: readonly ImageAttachmentRef[]
+  index: number
+  onOpenImage: (images: readonly ImageAttachmentRef[], index: number) => void
   t: TranslateNS<'image2'>
 }) {
   const [src, setSrc] = useState<string | null>(null)
@@ -70,6 +72,7 @@ function HistoryThumb({ image, label, loadImage, onOpen, t }: {
     })
     return () => { live = false }
   }, [image, loadImage])
+  const open = useCallback(() => { onOpenImage(images, index) }, [onOpenImage, images, index])
 
   useEffect(() => {
     if (!reached) return
@@ -91,7 +94,7 @@ function HistoryThumb({ image, label, loadImage, onOpen, t }: {
         className={css.thumbOpen}
         disabled={src === null && !failed}
         aria-label={t('gallery.openNamed', { name: label })}
-        onClick={src !== null ? onOpen : load}
+        onClick={src !== null ? open : load}
       >
         {src !== null && (
           <img className={css.thumbImage} src={src} alt={label} decoding="async" draggable={false} />
@@ -148,6 +151,13 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
       }
     })
   }, [displayPrompt])
+  const confirmDelete = useCallback(() => { void verbs.deleteJob(item.jobId).then(onChanged) }, [verbs, item.jobId, onChanged])
+  const cancelDelete = useCallback(() => { setConfirmingDelete(false) }, [])
+  const useAsReference = useCallback((refs: readonly ImageAttachmentRef[]) => {
+    void verbs.attachImages(refs)
+  }, [verbs])
+  const restore = useCallback(() => { onRestore(item) }, [onRestore, item])
+  const saveTemplate = useCallback(() => { onSaveTemplate(item) }, [onSaveTemplate, item])
 
   return (
     <li className={css.row} data-image2-history-row={item.jobId}>
@@ -185,8 +195,8 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
               marker="history"
               confirmLabel={t('history.deleteYes')}
               cancelLabel={t('history.deleteNo')}
-              onConfirm={() => { void verbs.deleteJob(item.jobId).then(onChanged) }}
-              onCancel={() => { setConfirmingDelete(false) }}
+              onConfirm={confirmDelete}
+              onCancel={cancelDelete}
             />
           ) : (
             <button
@@ -211,7 +221,9 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
               image={image}
               label={title}
               loadImage={verbs.loadImage}
-              onOpen={() => { onOpenImage(images, index) }}
+              images={images}
+              index={index}
+              onOpenImage={onOpenImage}
               t={t}
             />
           ))}
@@ -221,7 +233,7 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
         <ReferenceModelResults
           models={item.snapshot.referenceModels}
           loadImage={verbs.loadImage}
-          onUseAsReference={(images) => { void verbs.attachImages(images) }}
+          onUseAsReference={useAsReference}
           t={t}
         />
       )}
@@ -251,12 +263,12 @@ function HistoryRow({ item, verbs, onRestore, onSaveTemplate, onOpenImage, onCha
           size="sm"
           variant="outline"
           icon={<IconRefreshOutlineRegular />}
-          onClick={() => { onRestore(item) }}
+          onClick={restore}
         >
           {t('history.reuse')}
         </Button>
         {images.length > 0 && logoOperation === undefined && (
-          <Button size="sm" variant="ghost" onClick={() => { onSaveTemplate(item) }}>
+          <Button size="sm" variant="ghost" onClick={saveTemplate}>
             {t('template.save.action')}
           </Button>
         )}
@@ -339,9 +351,10 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
   const remaining = matched.length - page.length
 
   const savingImages = saving === null ? [] : image2HistoryImages(saving)
-  const savingDraft: Image2SaveTemplateDraft | null = saving === null
-    ? null
-    : {
+  let savingDraft: Image2SaveTemplateDraft | null
+  if (saving === null) savingDraft = null
+  else {
+    savingDraft = {
       prompt: saving.prompt,
       model: saving.model,
       aspectRatio: saving.aspectRatio,
@@ -350,6 +363,28 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
       /* v8 ignore next -- a row with no image offers no save action */
       ...savingImages[0] === undefined ? {} : { thumbnail: savingImages[0] },
     }
+  }
+  const handleClose = useCallback(() => { if (viewing === null) onClose() }, [viewing, onClose])
+  const handleSearch = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    setQuery(event.target.value)
+    setVisible(IMAGE2_HISTORY_PAGE)
+  }, [])
+  const createFirst = useCallback(() => { (onCreateFirst ?? onClose)() }, [onCreateFirst, onClose])
+  const handleSaveTemplate = useCallback((row: Image2HistoryItem) => { setSaving(row) }, [])
+  const handleOpenImage = useCallback((images: readonly ImageAttachmentRef[], index: number) => {
+    setViewing({ images, index })
+  }, [])
+  const showMore = useCallback(() => { setVisible(current => current + IMAGE2_HISTORY_PAGE) }, [])
+  const handleCursor = useCallback((next: number) => {
+    if (viewing !== null) setViewing({ images: viewing.images, index: next })
+  }, [viewing])
+  const closeLightbox = useCallback(() => { setViewing(null) }, [])
+  const saveSavingTemplate = useCallback(async (title: string) => {
+    /* v8 ignore next -- the dialog is open only while a row is being saved */
+    if (savingDraft === null) return
+    await verbs.saveTemplate({ ...savingDraft, title })
+  }, [savingDraft, verbs])
+  const closeSave = useCallback(() => { setSaving(null) }, [])
 
   return (
     <>
@@ -357,7 +392,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
         open={open}
         // While a picture is open on top, Escape and the backdrop belong to the
         // lightbox: closing the whole history under it would be a surprise.
-        onClose={() => { if (viewing === null) onClose() }}
+        onClose={handleClose}
         title={t('history.title')}
         closeLabel={t('history.close')}
         className={css.dialog}
@@ -371,10 +406,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
               icon={<IconSearchOutlineRegular size={14} />}
               placeholder={t('history.search')}
               aria-label={t('history.search')}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setVisible(IMAGE2_HISTORY_PAGE)
-              }}
+              onChange={handleSearch}
             />
             <button
               type="button"
@@ -403,7 +435,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
             <Button
               size="sm"
               variant="outline"
-              onClick={() => { (onCreateFirst ?? onClose)() }}
+              onClick={createFirst}
             >
               {t('history.empty.action')}
             </Button>
@@ -424,10 +456,8 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
                   item={item}
                   verbs={verbs}
                   onRestore={onRestore}
-                  onSaveTemplate={(row) => { setSaving(row) }}
-                  onOpenImage={(images, index) => {
-                    setViewing({ images, index })
-                  }}
+                  onSaveTemplate={handleSaveTemplate}
+                  onOpenImage={handleOpenImage}
                   onChanged={refresh}
                   t={t}
                 />
@@ -440,7 +470,7 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
             className={css.more}
             size="sm"
             variant="outline"
-            onClick={() => { setVisible(current => current + IMAGE2_HISTORY_PAGE) }}
+            onClick={showMore}
           >
             {t('history.more', { count: remaining })}
           </Button>
@@ -449,19 +479,15 @@ export function Image2HistoryDialog({ open, onClose, onRestore, onCreateFirst, v
       {viewing !== null && (
         <Image2Lightbox src={lightboxSrc} name={undefined} t={t} cursor={viewing.index}
           total={viewing.images.length}
-          onCursor={(next) => { setViewing({ images: viewing.images, index: next }) }}
-          onClose={() => { setViewing(null) }} />
+          onCursor={handleCursor}
+          onClose={closeLightbox} />
       )}
       <SaveTemplateDialog
         open={saving !== null}
         draft={savingDraft}
         loadImage={verbs.loadImage}
-        onSave={async (title: string) => {
-          /* v8 ignore next -- the dialog is open only while a row is being saved */
-          if (savingDraft === null) return
-          await verbs.saveTemplate({ ...savingDraft, title })
-        }}
-        onClose={() => { setSaving(null) }}
+        onSave={saveSavingTemplate}
+        onClose={closeSave}
         t={t}
       />
     </>

@@ -230,7 +230,7 @@ function BillingField(props: {
   const id = `plugin-config-web-${capability}-billing`
   const labelId = `${id}-label`
   const selectBilling = useCallback((mode: string) => {
-    /* v8 ignore next */
+    /* v8 ignore next -- Every option offered by the select is in BILLINGS, so the stored-billing fallback is unreachable from the UI. */
     onSelect(capability, BILLINGS.find(entry => entry === mode) ?? billing.value)
   }, [billing.value, capability, onSelect])
   return (

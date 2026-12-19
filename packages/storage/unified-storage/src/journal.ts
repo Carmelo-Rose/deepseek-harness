@@ -19,7 +19,7 @@ export class LegacyJournal implements StorageBackend {
     this.db = new DatabaseSync(join(dir, 'legacy-history.sqlite'))
     try {
       const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-      if (version !== 0 && version !== SCHEMA_VERSION) throw new Error('Unknown legacy journal version')
+      if (version !== 0 && version !== SCHEMA_VERSION) throw /* plain-error: LegacyJournal throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown legacy journal version')
       this.db.exec(`
         PRAGMA journal_mode=WAL;
         PRAGMA synchronous=FULL;
@@ -61,7 +61,7 @@ export class LegacyJournal implements StorageBackend {
       const row = this.db.prepare('INSERT INTO backups(unit,format,created,checkpoint,checksum,body) VALUES(?,?,?,?,?,?)')
         .run(descriptor.name, descriptor.version, Date.now(), checkpoint, hash, body)
       const saved = this.db.prepare('SELECT body FROM backups WHERE id=?').get(row.lastInsertRowid) as { body: string }
-      if (digest(saved.body) !== hash) throw new Error('Legacy backup did not round-trip')
+      if (digest(saved.body) !== hash) throw /* plain-error: capture throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Legacy backup did not round-trip')
       // A crash between the JSON write and receipt leaves an intent. The
       // reopened backend's actual contents supersede that uncertain result.
       this.db.prepare("UPDATE changes SET state='superseded' WHERE unit=? AND state='pending' AND id<=?")
@@ -75,7 +75,7 @@ export class LegacyJournal implements StorageBackend {
 
   private async wrap(descriptor: KvUnitDescriptor): Promise<KvUnit> {
     if (this.closing) throw new StorageError('closed', 'Legacy migration history is closed')
-    if (descriptor.name !== units.media && descriptor.name !== units.jobs) throw new Error('Unsupported migration dataset')
+    if (descriptor.name !== units.media && descriptor.name !== units.jobs) throw /* plain-error: wrap throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unsupported migration dataset')
     const unit = await this.source.open(descriptor)
     let failure: StorageError | undefined
     let closed = false
@@ -109,7 +109,7 @@ export class LegacyJournal implements StorageBackend {
       setGlobal: value => update({ op: 'global', value }, () => unit.setGlobal(value)),
       ...(unit.backupRecord ? { backupRecord: (table: string, key: string) =>
         update({ op: 'backup', table, key }, () => {
-          if (!unit.backupRecord) throw new Error('Backup is unavailable for this unit')
+          if (!unit.backupRecord) throw /* plain-error: wrap throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Backup is unavailable for this unit')
           return unit.backupRecord(table, key)
         }) } : {}),
       close: async () => {

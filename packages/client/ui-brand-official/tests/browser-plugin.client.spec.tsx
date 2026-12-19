@@ -39,8 +39,8 @@ async function bench(declare = true) {
 }
 
 describe('official browser-brand plugin', () => {
-  it('declares only the slot service it uses', () => {
-    expect(inject).toEqual(['slots'])
+  it('declares the slot registry and the theme owner of the useTheme prop', () => {
+    expect(inject).toEqual(['slots', 'theme'])
   })
 
   it('keeps local branding and leaves the home frame empty', async () => {

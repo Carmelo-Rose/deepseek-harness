@@ -450,7 +450,7 @@ describe('UiWorkspaceService', () => {
     b.uiWorkspace.openSession(sid('target'))
 
     expect(b.uiWorkspace.currentSessionId()).toBe(sid('target'))
-    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('target'), { source: 'mainView' })
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('target'), { source: 'mainView', facets: { conversation: true } })
   })
 
   it('keeps the current panel when retaining the target fails', () => {
@@ -467,7 +467,7 @@ describe('UiWorkspaceService', () => {
     })
     b.uiWorkspace.startScratchSession()
     await vi.waitFor(() => {
-      expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-none'), { source: 'mainView' })
+      expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-none'), { source: 'mainView', facets: { conversation: true } })
     })
     expect(b.sessions.create).toHaveBeenCalledWith({})
   })
@@ -493,7 +493,7 @@ describe('UiWorkspaceService', () => {
       expect(warning).toHaveBeenCalledWith('scratch session failed:', expect.any(Error))
     })
     expect(b.notify).not.toHaveBeenCalled()
-    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen'), { source: 'mainView' })
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen'), { source: 'mainView', facets: { conversation: true } })
   })
 
   it('releases a newly retained target when Workspace preparation throws', async () => {
@@ -567,7 +567,7 @@ describe('UiWorkspaceService', () => {
     staleResume()
 
     expect(b.sessions.create).not.toHaveBeenCalled()
-    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen'), { source: 'mainView' })
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen'), { source: 'mainView', facets: { conversation: true } })
   })
 
   it.each(['disposal', 'a later navigation'] as const)('keeps a creation refused after %s silent', async (kind) => {
@@ -989,7 +989,7 @@ describe('UiWorkspaceService', () => {
     const empty = bench({ workspaces: workspaceState() })
     empty.uiWorkspace.startSession()
     await vi.waitFor(() => {
-      expect(empty.sessions.retain).toHaveBeenCalledWith(sid('created-none'), { source: 'mainView' })
+      expect(empty.sessions.retain).toHaveBeenCalledWith(sid('created-none'), { source: 'mainView', facets: { conversation: true } })
     })
     expect(empty.sessions.create).toHaveBeenCalledExactlyOnceWith({})
 
@@ -1027,7 +1027,7 @@ describe('UiWorkspaceService', () => {
 
       await vi.waitFor(() => {
         expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('recent') })
-        expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-recent'), { source: 'mainView' })
+        expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-recent'), { source: 'mainView', facets: { conversation: true } })
       })
     },
   )
@@ -1046,7 +1046,8 @@ describe('UiWorkspaceService', () => {
 
       await vi.waitFor(() => {
         expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(
-          target === 'panel' ? sid('saved') : sid('chosen'), { source: 'mainView' },
+          target === 'panel' ? sid('saved') : sid('chosen'),
+          { source: 'mainView', facets: { conversation: true } },
         )
       })
       expect(b.sessions.create).not.toHaveBeenCalled()
@@ -1068,7 +1069,7 @@ describe('UiWorkspaceService', () => {
 
     await vi.waitFor(() => {
       expect(b.notify).toHaveBeenCalledExactlyOnceWith({ kind: 'createFailed', message: failure.message })
-      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('saved'), { source: 'mainView' })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('saved'), { source: 'mainView', facets: { conversation: true } })
     })
     expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('recent') })
     expect(warning).toHaveBeenCalledExactlyOnceWith('new session failed:', failure)
@@ -1086,7 +1087,7 @@ describe('UiWorkspaceService', () => {
     b.layout.selectPanel('other-panel' as MainPanelId)
     b.sessions.list.set(sessionState([summary('saved', { cwd: '/w/recent' })]))
     await vi.waitFor(() => {
-      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('saved'), { source: 'mainView' })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('saved'), { source: 'mainView', facets: { conversation: true } })
     })
 
     created.resolve(sid('superseded'))
@@ -1112,7 +1113,7 @@ describe('UiWorkspaceService', () => {
     created.resolve(sid('chosen-session'))
     await opening
 
-    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen-session'), { source: 'mainView' })
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('chosen-session'), { source: 'mainView', facets: { conversation: true } })
   })
 
   it('lets only the latest pending New Session request select after catalog readiness', async () => {
@@ -1123,7 +1124,7 @@ describe('UiWorkspaceService', () => {
 
     await vi.waitFor(() => {
       expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('recent') })
-      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-recent'), { source: 'mainView' })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-recent'), { source: 'mainView', facets: { conversation: true } })
     })
   })
 
@@ -1133,7 +1134,7 @@ describe('UiWorkspaceService', () => {
 
     expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({})
     await vi.waitFor(() => {
-      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-none'), { source: 'mainView' })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-none'), { source: 'mainView', facets: { conversation: true } })
     })
     b.sessions.list.set(sessionState())
     expect(b.workspaces.initializeDefault).not.toHaveBeenCalled()
@@ -1150,7 +1151,7 @@ describe('UiWorkspaceService', () => {
     b.uiWorkspace.startSession()
     second.resolve(sid('second'))
     await vi.waitFor(() => {
-      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('second'), { source: 'mainView' })
+      expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('second'), { source: 'mainView', facets: { conversation: true } })
     })
     first.resolve(sid('first'))
     await setImmediate()
@@ -2033,6 +2034,7 @@ describe('UiWorkspaceService', () => {
     const workspaces = new FakeWorkspaces(workspaceState([], [], 'pending'))
     const sessions = new FakeSessions(sessionState([], 'pending'))
     const view = createWorkspaceViewStore().create()
+    ctx.provide('uiSession', { sessionStatus: new MutableSource<SessionStatusSnapshot>(new Map()) } as never)
     const uiWorkspace = new UiWorkspaceService(
       ctx,
       undefined,
@@ -2052,6 +2054,7 @@ describe('UiWorkspaceService', () => {
     const workspaces = new FakeWorkspaces(workspaceState([], [], 'pending'))
     const sessions = new FakeSessions(sessionState([], 'pending'))
     const view = createWorkspaceViewStore().create()
+    ctx.provide('uiSession', { sessionStatus: new MutableSource<SessionStatusSnapshot>(new Map()) } as never)
     const uiWorkspace = new UiWorkspaceService(
       ctx,
       undefined,

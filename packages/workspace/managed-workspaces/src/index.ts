@@ -15,7 +15,7 @@ export type ManagedWorkspaceErrorCode =
   | 'workspace-retire-failed'
 
 /** Provider failure with a Remote-safe code and details. */
-export class ManagedWorkspaceError extends Error {
+export class ManagedWorkspaceError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param code - Stable business code.
    * @param details - JSON-safe error details.

@@ -478,7 +478,14 @@ export const ToolRow = memo(function ToolRow({
     variant, bodyText, cardBody, outputText, state,
   ])
   return (
-    <div className={css.root} data-variant={variant} data-tool={toolName} data-state={state} data-has-trailing={trailing !== undefined}>
+    <div
+      className={css.root}
+      data-inspect-scope
+      data-variant={variant}
+      data-tool={toolName}
+      data-state={state}
+      data-has-trailing={trailing !== undefined}
+    >
       {status !== null && <span className={css.visuallyHidden}>{status}</span>}
       <DisclosureRow
         rowClassName={css.row}

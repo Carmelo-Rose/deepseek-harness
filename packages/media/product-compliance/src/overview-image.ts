@@ -55,7 +55,10 @@ export function overviewSvg(overview: ComplianceOverview): string {
     ? `<text x="32" y="${188 + products.length * 36 + 16}" font-size="14" fill="#57534e">另有 ${hiddenProducts} 个商品</text>` : ''
   const priorityTop = 188 + products.length * 36 + (hiddenProducts > 0 ? 36 : 8) + 28
   const rows = priority.map((action, index) => {
-    const label = action.kind === 'fix' ? '要改' : action.kind === 'confirm' ? '需确认' : '暂无法判定'
+    let label: string
+    if (action.kind === 'fix') label = '要改'
+    else if (action.kind === 'confirm') label = '需确认'
+    else label = '暂无法判定'
     const y = priorityTop + index * 28
     return `<text x="32" y="${y}" font-size="16" fill="#1c1917">${index + 1}. ${xml(clip(action.productName, 10))} · ${label} · ${xml(clip(action.summary, 28))}</text>`
   }).join('')

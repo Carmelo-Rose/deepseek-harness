@@ -81,7 +81,7 @@ export interface DeliverySettings {
 /**
  * A forward failure with a stable reason. `wecomCode` is set only for WeCom responses.
  */
-export class ComplianceDeliveryError extends Error {
+export class ComplianceDeliveryError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure identity. */
   readonly reason: 'not-configured' | 'missing-userid' | 'display-name' | 'unknown-recipient' | 'already-sent'
     | 'rate-limited' | 'wecom-rejected' | 'in-progress' | 'not-shared' | 'sign-in-required' | 'unknown-account'

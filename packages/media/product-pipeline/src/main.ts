@@ -77,13 +77,13 @@ export function parseWhiteFieldQaReport(nodeOutput: Record<string, unknown> | un
   const text = [...reportStrings(nodeOutput?.text), ...reportStrings(nodeOutput?.report)].join('\n').trim()
   const matches = [...text.matchAll(/product_delta_max=([0-9]+(?:\.[0-9]+)?)/gu)]
   if (text.length === 0 || matches.length !== 1) {
-    throw new Error('product-pipeline: WhiteField node 9 did not return a valid QA report')
+    throw /* plain-error: parseWhiteFieldQaReport throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: WhiteField node 9 did not return a valid QA report')
   }
   const raw = matches[0]?.[1]
-  if (raw === undefined) throw new Error('product-pipeline: WhiteField node 9 did not return a valid QA report')
+  if (raw === undefined) throw /* plain-error: parseWhiteFieldQaReport throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: WhiteField node 9 did not return a valid QA report')
   const productDeltaMax = Number(raw)
   if (raw !== '0.000' || productDeltaMax !== 0) {
-    throw new Error(`product-pipeline: WhiteField QA failed: product_delta_max=${raw}`)
+    throw /* plain-error: parseWhiteFieldQaReport throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: WhiteField QA failed: product_delta_max=${raw}`)
   }
   return { text, productDeltaMax }
 }
@@ -130,7 +130,7 @@ export async function runWhiteFieldWorkflow(
   const extension = path.extname(source.path).toLowerCase() || '.jpg'
   const sourceBytes = await readFile(source.path)
   if (createHash('sha256').update(sourceBytes).digest('hex') !== source.hash) {
-    throw new Error('product-pipeline: original changed after admission; start a new job for the changed original')
+    throw /* plain-error: runWhiteFieldWorkflow throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: original changed after admission; start a new job for the changed original')
   }
   const inputImage = await uploadComfyInput(
     comfy,
@@ -183,13 +183,13 @@ export async function requestWhiteFieldMain(
       )
       const main = result.outputs.find(output => output.nodeId === '15')
       if (main === undefined || !/_main/iu.test(main.filename)) {
-        throw new Error('product-pipeline: WhiteField node 15 did not return a _main image')
+        throw /* plain-error: requestWhiteFieldMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: WhiteField node 15 did not return a _main image')
       }
       const image = await downloadComfyOutput(comfy, main, signal)
       const metadata = await sharp(image).metadata()
       if (metadata.width !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE
         || metadata.height !== WHITE_FIELD_MAIN_PARAMS.SQUARE_SIDE) {
-        throw new Error(
+        throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
           `product-pipeline: WhiteField main is not 800×800 (got ${metadata.width}\u00d7${metadata.height})`,
         )
       }
@@ -213,7 +213,7 @@ export function selectMainSourceStems(
   const wanted = [...new Set(onlyMain.map(stem => stem.trim().toLocaleLowerCase()))]
   const invalid = wanted.filter(stem => !byStem.has(stem))
   if (invalid.length > 0) {
-    throw new Error(`product-pipeline: onlyMain names stems that are not eligible mains: ${invalid.join(', ')}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: onlyMain names stems that are not eligible mains: ${invalid.join(', ')}`)
   }
   return wanted.flatMap((stem) => {
     const matched = byStem.get(stem)
@@ -311,7 +311,7 @@ export async function runMainBranch(
 ): Promise<MainBranchResult> {
   const eligibleShots = prepared.filter(item => isFullArticleShot(item.metric))
   if (eligibleShots.length === 0) {
-    throw new Error('product-pipeline: no usable whole-article shot for 主图')
+    throw /* plain-error: runMainBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: no usable whole-article shot for 主图')
   }
   const selectedStems = selectMainSourceStems(eligibleShots.map(item => item.source.stem), onlyMain)
   const byStem = new Map(eligibleShots.map(item => [item.source.stem, item]))
@@ -333,7 +333,7 @@ export async function runMainBranch(
   const records: MainRecord[] = []
   const failedMain: FailedMainFrame[] = []
   await runWithConcurrency(shots, concurrency, async ({ item, target }) => {
-    if (signal.aborted) throw new Error('product-pipeline: aborted')
+    if (signal.aborted) throw /* plain-error: runMainBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: aborted')
     try {
       await timeStage('main.frame', { stem: item.source.stem, folderKey }, async () => {
         const fileName = `${target.stem}.png`

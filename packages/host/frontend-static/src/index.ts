@@ -115,7 +115,7 @@ function byteStream(nodeStream: ReturnType<typeof createReadStream>): ReadableSt
       if (next.done) controller.close()
       else {
         const chunk: unknown = next.value
-        if (!(chunk instanceof Uint8Array)) throw new Error('frontend-static: media chunk is not bytes')
+        if (!(chunk instanceof Uint8Array)) throw /* plain-error: pull throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('frontend-static: media chunk is not bytes')
         const copy = new Uint8Array(chunk.byteLength)
         copy.set(chunk)
         controller.enqueue(copy)
@@ -269,11 +269,11 @@ export function apply(ctx: Context, config: Config): void {
   const distIndex = resolve(config.distIndex)
   const distRoot = dirname(distIndex)
   if (config.releaseMediaDir !== undefined && !isFullyQualifiedAbsolutePath(config.releaseMediaDir)) {
-    throw new Error('releaseMediaDir must be an absolute path')
+    throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('releaseMediaDir must be an absolute path')
   }
   const releaseMediaDir = config.releaseMediaDir === undefined ? undefined : resolve(config.releaseMediaDir)
   if (releaseMediaDir !== undefined && isInside(distRoot, releaseMediaDir)) {
-    throw new Error('releaseMediaDir must be outside the public frontend dist')
+    throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('releaseMediaDir must be outside the public frontend dist')
   }
   ctx.effect(() => ctx.webServer.registerFallback({
     auth: (request) => {
@@ -291,7 +291,7 @@ export function apply(ctx: Context, config: Config): void {
       }
       const target = resolve(normalize(join(distRoot, decodeURIComponent(pathname))))
       if (target !== distRoot && target !== distIndex) return serveStatic(request, distRoot, distIndex)
-      if (peer === undefined) throw new Error('frontend-static: index requires an admitted Peer')
+      if (peer === undefined) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('frontend-static: index requires an admitted Peer')
       return serveStatic(request, distRoot, distIndex, (html) => {
         request.signal.throwIfAborted()
         peer.signal.throwIfAborted()

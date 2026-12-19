@@ -82,12 +82,13 @@ function setScenario(scenario: Record<string, unknown>): void {
 async function waitForBusyEmit(initial: number, timeoutMs = 5_000): Promise<void> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
+    let scenario: { times?: number } | undefined
     try {
-      const scenario = JSON.parse(readFileSync(join(bridgeRoot as string, 'fake-scenario.json'), 'utf8')) as { times?: number }
-      if (scenario.times === initial - 1) break
-    } catch {
+      scenario = JSON.parse(readFileSync(join(bridgeRoot as string, 'fake-scenario.json'), 'utf8')) as { times?: number }
+    } catch (_scenarioNotReady) {
       // ENOENT or mid-write JSON while the stub rewrites the scenario file; keep polling.
     }
+    if (scenario?.times === initial - 1) break
     if (Date.now() >= deadline) throw new Error('dewu spec: timed out waiting for the first busy spawn to settle')
     await new Promise(resolve => setTimeout(resolve, 20))
   }

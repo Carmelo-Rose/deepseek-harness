@@ -29,7 +29,7 @@ export type ProductRootFailure = 'missing' | 'denied' | 'unavailable'
  * is carried for Host-side logs only; {@link productRootFailureText} renders the
  * operator-facing message without it.
  */
-export class ProductRootFailureError extends Error {
+export class ProductRootFailureError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure identity shared by every picker catalog call. */
   readonly code = 'root-unavailable'
   /**
@@ -96,7 +96,7 @@ export async function assertProductFolder(absolute: string, subject = 'product f
   const info = await stat(absolute).catch((error: unknown) => {
     throw toRootFailure(error, subject, absolute)
   })
-  if (!info.isDirectory()) throw new ProductRootFailureError('missing', subject, absolute, new Error('not a directory'))
+  if (!info.isDirectory()) throw new ProductRootFailureError('missing', subject, absolute, /* plain-error: assertProductFolder constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('not a directory'))
   return info
 }
 
@@ -192,16 +192,16 @@ export function browseChildPath(root: string, relativePath: string): string {
   const style = pathStyle(root)
   if (relativePath === '') return root
   if (style.isAbsolute(relativePath) || path.win32.isAbsolute(relativePath) || path.posix.isAbsolute(relativePath)) {
-    throw new Error('product-pipeline: browse path must be relative to the browse root')
+    throw /* plain-error: browseChildPath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: browse path must be relative to the browse root')
   }
   const parts = relativePath.split('/')
   if (parts.some(part => part === '' || part === '.' || part === '..' || part.includes('\\') || part.includes(':'))) {
-    throw new Error('product-pipeline: browse path must stay inside the browse root')
+    throw /* plain-error: browseChildPath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: browse path must stay inside the browse root')
   }
   const resolved = style.join(root, ...parts)
   const relative = style.relative(root, resolved)
   if (relative.startsWith('..') || style.isAbsolute(relative)) {
-    throw new Error('product-pipeline: browse path must stay inside the browse root')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: browse path must stay inside the browse root')
   }
   return resolved
 }
@@ -250,7 +250,7 @@ export async function listDirectoryEntries(absolute: string): Promise<readonly P
  */
 export function flatProductOutputName(relativePath: string, suffix = ''): string {
   const [first, ...rest] = relativePath.split('/')
-  if (first === undefined || first === '') throw new Error('product-pipeline: empty product path')
+  if (first === undefined || first === '') throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: empty product path')
   const name = rest.reduce((acc, segment) => segment.startsWith(`${acc}-`) ? segment : `${acc}-${segment}`, first)
   return `${name}${suffix}`
 }

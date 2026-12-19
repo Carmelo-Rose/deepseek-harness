@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-generate-video",
   "description": "MiniMax H3 and Wan 3.0 video generation with model-aware materials and durable MP4 attachments",
-  "version": "0.2.2-rc.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },

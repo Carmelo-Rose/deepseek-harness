@@ -4,9 +4,10 @@
  * @module @deepseek-ai/dsh-client-ui-media-library/src/client/MediaLibraryPanel
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {
   MediaAssetId,
   MediaAssetKind,
@@ -130,6 +131,7 @@ export type MediaLibraryPanelProps = PropsRuntime<'main'>
  */
 export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
   const { t } = props
+  const darkTheme = props.useTheme(snapshot => snapshot.active.colorScheme) === 'dark'
   const [view, setView] = useState<MediaLibraryView>('all')
   const [collectionId, setCollectionId] = useState<MediaCollectionId | undefined>(undefined)
   const [sharedSourceId, setSharedSourceId] = useState<MediaSourceInfo['id'] | undefined>(undefined)
@@ -156,6 +158,8 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
   const requestId = useRef(0)
   const cursorRef = useRef<string | undefined>(undefined)
   cursorRef.current = cursor
+  const hostRef = useRef(props)
+  hostRef.current = props
 
   useEffect(() => {
     const timer = setTimeout(() => { setDebouncedSearch(search) }, 200)
@@ -169,25 +173,31 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
     try {
       const pageCursor = append ? cursorRef.current : undefined
       const queryText = debouncedSearch.trim()
-      const listed = sharedSourceId !== undefined && append ? Promise.resolve(undefined) : props.list({
-        view,
-        ...collectionId === undefined ? {} : { collectionId },
-        ...queryText.length === 0 ? {} : { query: queryText },
-        ...kind === 'all' ? {} : { kinds: [kind] },
-        ...role === 'all' ? {} : { roles: [role] },
-        sort,
-        ...pageCursor === undefined ? {} : { cursor: pageCursor },
-        limit: 80,
-      })
-      const browsed = sharedSourceId === undefined
-        ? Promise.resolve(undefined)
-        : props.browse({
+      let listed: Promise<MediaListResult | undefined>
+      if (sharedSourceId !== undefined && append) listed = Promise.resolve(undefined)
+      else {
+        listed = props.list({
+          view,
+          ...collectionId === undefined ? {} : { collectionId },
+          ...queryText.length === 0 ? {} : { query: queryText },
+          ...kind === 'all' ? {} : { kinds: [kind] },
+          ...role === 'all' ? {} : { roles: [role] },
+          sort,
+          ...pageCursor === undefined ? {} : { cursor: pageCursor },
+          limit: 80,
+        })
+      }
+      let browsed: Promise<MediaBrowseResult | undefined>
+      if (sharedSourceId === undefined) browsed = Promise.resolve(undefined)
+      else {
+        browsed = props.browse({
           sourceId: sharedSourceId,
           ...sharedPath.length === 0 ? {} : { relativePath: sharedPath },
           ...queryText.length === 0 ? {} : { query: queryText },
           ...pageCursor === undefined ? {} : { cursor: pageCursor },
           limit: 80,
         })
+      }
       const [listResult, browseResult, nextSources, nextCollections] = await Promise.all([
         listed,
         browsed,
@@ -249,9 +259,90 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
 
   useEffect(() => props.subscribe(() => { void reloadRef.current(false) }), [props.subscribe])
 
+  const changeView = useCallback((next: MediaLibraryView): void => {
+    setView(next)
+    setCollectionId(undefined)
+    setSharedSourceId(undefined)
+    setSharedPath('')
+  }, [])
+  const selectCollection = useCallback((id: MediaCollectionId): void => {
+    setCollectionId(id)
+    setSharedSourceId(undefined)
+    setSharedPath('')
+  }, [])
+  const createCollectionHandler = useCallback((name: string): void => {
+    void hostRef.current.createCollection(name)
+  }, [])
+  const selectSharedSource = useCallback((sourceId: MediaSourceInfo['id'], relativePath?: string): void => {
+    setSharedSourceId(sourceId)
+    setSharedPath(relativePath ?? '')
+    setCollectionId(undefined)
+  }, [])
+  const toggleFit = useCallback((): void => {
+    setFit(current => current === 'cover' ? 'contain' : 'cover')
+  }, [])
+  const toggleMultiSelect = useCallback((): void => {
+    setMultiSelect(current => !current)
+    setSelectedIds(new Set())
+  }, [])
+  const toggleSelectId = useCallback((id: MediaAssetId): void => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+  const clearSelection = useCallback((): void => {
+    setMultiSelect(false)
+    setSelectedIds(new Set())
+  }, [])
+  const uploadFiles = useCallback((files: readonly File[], options?: {
+    readonly favorite?: boolean
+    readonly pinnedSubject?: boolean
+  }): void => {
+    setUploading(true)
+    void hostRef.current.upload(files, {
+      ...collectionId === undefined ? {} : { collectionId },
+      ...options?.favorite === undefined ? {} : { favorite: options.favorite },
+      ...options?.pinnedSubject === undefined ? {} : { pinnedSubject: options.pinnedSubject },
+    }).finally(() => {
+      setUploading(false)
+    })
+  }, [collectionId])
+  const loadMore = useCallback((): void => { void reload(true) }, [reload])
+  const refreshExpired = useCallback((): void => { void reload(false) }, [reload])
+  const toggleFavoriteHandler = useCallback((asset: MediaAssetRecord): void => {
+    void hostRef.current.toggleFavorite(asset)
+    const next = !(asset.favorite || asset.pinnedSubject)
+    setDetail(current => current?.id === asset.id ? { ...current, favorite: next, pinnedSubject: next } : current)
+  }, [])
+  const importAssetHandler = useCallback((asset: MediaAssetRecord): void => {
+    void hostRef.current.importAsset(asset)
+  }, [])
+  const updateAssetHandler = useCallback((id: MediaAssetId, patch: {
+    readonly name?: string
+    readonly role?: MediaAssetRole
+    readonly pinnedSubject?: boolean
+    readonly note?: string
+  }): void => {
+    void hostRef.current.update({ id, ...patch })
+    setDetail(current => current?.id === id ? { ...current, ...patch } : current)
+  }, [])
+  const removeAssets = useCallback((ids: readonly MediaAssetId[]): void => {
+    void hostRef.current.remove(ids)
+    setDetail(undefined)
+    setMultiSelect(false)
+    setSelectedIds(new Set())
+  }, [])
+  const downloadZipHandler = useCallback((ids: readonly MediaAssetId[]): void => {
+    hostRef.current.downloadZip(ids)
+  }, [])
+
   return (
     <MediaLibraryPage
       view={view}
+      darkTheme={darkTheme}
       {...collectionId === undefined ? {} : { activeCollectionId: collectionId }}
       {...sharedSourceId === undefined ? {} : { activeSharedSourceId: sharedSourceId }}
       sharedRelativePath={sharedPath}
@@ -274,74 +365,27 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
       selectedIds={selectedIds}
       {...detail === undefined ? {} : { detailAsset: detail }}
       t={t}
-      onViewChange={(next) => {
-        setView(next)
-        setCollectionId(undefined)
-        setSharedSourceId(undefined)
-        setSharedPath('')
-      }}
-      onSelectCollection={(id) => {
-        setCollectionId(id)
-        setSharedSourceId(undefined)
-        setSharedPath('')
-      }}
-      onCreateCollection={(name) => { void props.createCollection(name) }}
-      onSelectSharedSource={(sourceId, relativePath) => {
-        setSharedSourceId(sourceId)
-        setSharedPath(relativePath ?? '')
-        setCollectionId(undefined)
-      }}
+      onViewChange={changeView}
+      onSelectCollection={selectCollection}
+      onCreateCollection={createCollectionHandler}
+      onSelectSharedSource={selectSharedSource}
       onSearchChange={setSearch}
       onKindFilterChange={setKind}
       onRoleFilterChange={setRole}
       onSortChange={setSort}
-      onToggleFit={() => { setFit(current => current === 'cover' ? 'contain' : 'cover') }}
-      onToggleMultiSelect={() => {
-        setMultiSelect(current => !current)
-        setSelectedIds(new Set())
-      }}
-      onToggleSelectId={(id) => {
-        setSelectedIds((current) => {
-          const next = new Set(current)
-          if (next.has(id)) next.delete(id)
-          else next.add(id)
-          return next
-        })
-      }}
-      onClearSelection={() => {
-        setMultiSelect(false)
-        setSelectedIds(new Set())
-      }}
-      onUploadFiles={(files, options) => {
-        setUploading(true)
-        void props.upload(files, {
-          ...collectionId === undefined ? {} : { collectionId },
-          ...options?.favorite === undefined ? {} : { favorite: options.favorite },
-          ...options?.pinnedSubject === undefined ? {} : { pinnedSubject: options.pinnedSubject },
-        }).finally(() => {
-          setUploading(false)
-        })
-      }}
-      onLoadMore={() => { void reload(true) }}
-      onRefreshExpired={() => { void reload(false) }}
+      onToggleFit={toggleFit}
+      onToggleMultiSelect={toggleMultiSelect}
+      onToggleSelectId={toggleSelectId}
+      onClearSelection={clearSelection}
+      onUploadFiles={uploadFiles}
+      onLoadMore={loadMore}
+      onRefreshExpired={refreshExpired}
       onOpenDetail={setDetail}
-      onToggleFavorite={(asset) => {
-        void props.toggleFavorite(asset)
-        const next = !(asset.favorite || asset.pinnedSubject)
-        setDetail(current => current?.id === asset.id ? { ...current, favorite: next, pinnedSubject: next } : current)
-      }}
-      onImportAsset={(asset) => { void props.importAsset(asset) }}
-      onUpdateAsset={(id, patch) => {
-        void props.update({ id, ...patch })
-        setDetail(current => current?.id === id ? { ...current, ...patch } : current)
-      }}
-      onRemoveAssets={(ids) => {
-        void props.remove(ids)
-        setDetail(undefined)
-        setMultiSelect(false)
-        setSelectedIds(new Set())
-      }}
-      onDownloadZip={(ids) => { props.downloadZip(ids) }}
+      onToggleFavorite={toggleFavoriteHandler}
+      onImportAsset={importAssetHandler}
+      onUpdateAsset={updateAssetHandler}
+      onRemoveAssets={removeAssets}
+      onDownloadZip={downloadZipHandler}
       onComposerSubmit={props.submitComposer}
     />
   )

@@ -105,11 +105,14 @@ export function complianceCheckResults(product: ComplianceProduct, legacy = fals
     const inapplicable = product.state === 'completed' && product.sourceUrl === undefined && product.assets.length > 0
       && group.mainImagesOnly === true && !product.assets.some(asset => asset.part === 'main' || asset.part === 'unclassified')
       && !product.coverage.some(section => section.part === 'main')
-    const status: ComplianceCheckStatus = findings.some(finding => finding.status === 'issue') ? 'fix'
-      : findings.some(finding => finding.status !== 'unchecked') ? 'confirm'
-        : findings.some(finding => finding.status === 'unchecked') ? 'unchecked' : inapplicable ? 'not-applicable'
-          : group.requiresMaster === true && (legacy || product.masterRecord === undefined) ? 'unchecked'
-            : incomplete ? partial ? 'partial' : 'unchecked' : 'ok'
+    let status: ComplianceCheckStatus
+    if (findings.some(finding => finding.status === 'issue')) status = 'fix'
+    else if (findings.some(finding => finding.status !== 'unchecked')) status = 'confirm'
+    else if (findings.some(finding => finding.status === 'unchecked')) status = 'unchecked'
+    else if (inapplicable) status = 'not-applicable'
+    else if (group.requiresMaster === true && (legacy || product.masterRecord === undefined)) status = 'unchecked'
+    else if (incomplete) status = partial ? 'partial' : 'unchecked'
+    else status = 'ok'
     return { group, status, findings }
   })
 }

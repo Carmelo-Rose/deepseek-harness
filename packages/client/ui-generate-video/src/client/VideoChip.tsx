@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, IconSlidersTwoOutlineRegular, IconSparkleRegular, IconVideoGenerateOutlineRegular, Menu, ModeChip, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerAttachmentPresentation, ComposerSubmitInterceptor, ComposerSubmitRequest, ComposerToolChipInjected, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { DirectVideoRequest } from '@deepseek-ai/dsh-tool-generate-video/types'
+import type { DirectVideoRequest, VideoResolution } from '@deepseek-ai/dsh-tool-generate-video/types'
 import { VIDEO_TOOL_ID, audioReferences, type createVideoStore, type VideoSettings } from './settings.ts'
 import { GENERATE_VIDEO_REFERENCE_SOURCE } from './video-reference-source.ts'
 import { VideoDuration } from './VideoDuration.tsx'
@@ -55,6 +55,21 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
   const activate = useCallback(() => { setFocus(VIDEO_TOOL_ID) }, [setFocus])
   const toggleMode = useCallback(() => { setOpen(value => value === 'mode' ? null : 'mode') }, [])
   const closeMenu = useCallback(() => { setOpen(null) }, [])
+  const toggleModelMenu = useCallback(() => { setOpen(value => value === 'model' ? null : 'model') }, [])
+  const toggleParametersMenu = useCallback(() => { setOpen(value => value === 'parameters' ? null : 'parameters') }, [])
+  const selectModel = useCallback((id: string): void => {
+    const candidate = models.find(value => value.id === id)
+    if (candidate === undefined) return
+    actions.setModel(candidate)
+    setOpen(null)
+  }, [actions, models])
+  const changeResolution = useCallback((next: VideoResolution): void => {
+    actions.setResolution(next)
+  }, [actions])
+  const exit = useCallback((): void => {
+    setOpen(null)
+    setFocus(null)
+  }, [setFocus])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
   useEffect(() => {
     if (!active) return
@@ -124,22 +139,17 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
       }, { fallback: <ModeChip.Segment kind="identity" label={t('title')} icon={<IconVideoGenerateOutlineRegular size={14} />}>
         <span className={css.compactLabel}>{t('chip.label')}</span>
       </ModeChip.Segment> })}
-      <Menu open={open === 'model'} portal side="top" compact listClassName={css.modelMenu} onClose={() => { setOpen(null) }}
+      <Menu open={open === 'model'} portal side="top" compact listClassName={css.modelMenu} onClose={closeMenu}
         anchor={<ModeChip.Segment kind="param" label={t('models.label')} expanded={open === 'model'} icon={<IconSparkleRegular size={14} />}
-          onClick={() => { setOpen(open === 'model' ? null : 'model') }}>
+          onClick={toggleModelMenu}>
           <span className={css.modelLabel}>{settings.requireModelSelection ? t('models.choose') : model?.displayName ?? t('models.label')}</span>
         </ModeChip.Segment>}
         selectedId={settings.requireModelSelection ? undefined : model?.id}
         items={models.map(candidate => ({ id: candidate.id, label: candidate.displayName }))}
-        onSelect={(id) => {
-          const candidate = models.find(value => value.id === id)
-          if (candidate === undefined) return
-          actions.setModel(candidate)
-          setOpen(null)
-        }} />
-      <Menu open={open === 'parameters'} portal side="top" compact listClassName={css.parameterMenu} onClose={() => { setOpen(null) }}
+        onSelect={selectModel} />
+      <Menu open={open === 'parameters'} portal side="top" compact listClassName={css.parameterMenu} onClose={closeMenu}
         anchor={<ModeChip.Segment kind="param" label={t('composer.settings')} expanded={open === 'parameters'} icon={<IconSlidersTwoOutlineRegular size={14} />}
-          onClick={() => { setOpen(open === 'parameters' ? null : 'parameters') }}>
+          onClick={toggleParametersMenu}>
           <span className={css.summaryLabel}>
             {ratio ?? '—'}<span className={css.summaryResolution}> · {resolution ?? '—'}</span> · {t('composer.seconds', { n: settings.duration })}
           </span>
@@ -161,14 +171,14 @@ export function VideoChip({ useToolFocus, useStore, actions, setFocus, setPlaceh
               <SegmentedControl id="video-resolution" label={t('composer.resolution')}
                 value={resolution ?? model.defaults.resolution}
                 options={model.resolutions.map(value => ({ value: value.id, label: value.id }))}
-                onChange={(next) => { actions.setResolution(next) }}
+                onChange={changeResolution}
                 className={css.resolutionControl} />
             </div>
             <VideoDuration useStore={useStore} actions={actions} t={t} model={model} />
           </>}
         </section>
       </Menu>
-      <ModeChip.Exit label={t('composer.close')} onClick={() => { setOpen(null); setFocus(null) }} />
+      <ModeChip.Exit label={t('composer.close')} onClick={exit} />
     </ModeChip>
     {unsupportedMode && <p className={css.error} role="alert">{t('materials.unsupported')}</p>}
     {!ready && catalog.status !== 'loading' && <div className={css.catalogError} role="alert"><span>{t('models.unavailable')}</span>

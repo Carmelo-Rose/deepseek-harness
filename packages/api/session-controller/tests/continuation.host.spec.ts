@@ -134,7 +134,7 @@ it('publishes a complete-log result independently of the visible page and releas
   expect(ctx.sessionProjections.getProjections(session).values.conversationContinuation).toBe(ending)
   expect(changed.mock.calls.map(([, key, value]) => [key, value])).toEqual([['conversationContinuation', null], ['conversationContinuation', ending]])
   expect(checkpointRowsOf(ctx, session).conversationContinuation)
-    .toEqual({ ver: 4, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
+    .toEqual({ ver: 6, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
   session.append('turn/start', { turn: 2 })
   expect(ctx.sessionProjections.getProjections(session).values.conversationContinuation).toBeNull()
   expect(changed).toHaveBeenCalledTimes(3)
@@ -151,7 +151,7 @@ it('restores valid, absent and outdated checkpoints through the registry', async
   await ctx.sessionProjections.register(definition)
   const session = await createLiveSession(ctx, { id: brandString<SessionId>('restored') })
   const log = events(failed('SERVER'))
-  const checkpoint = { conversationContinuation: { ver: 4, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
+  const checkpoint = { conversationContinuation: { ver: 6, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
   const apply = vi.spyOn(definition, 'apply')
   const restore = (rows: typeof checkpoint | Record<string, never>) => restoreCheckpoint(ctx, rows, {
     header: session.header, events: log, inheritedEventCount: session.inheritedEventCount, eventState: 'shared-frozen',

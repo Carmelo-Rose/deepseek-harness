@@ -18,7 +18,7 @@ const INSTRUCTION = '你是帽子商品细节部位分类器。判断照片主�
 const USER_TEXT = '识别这张帽子细节照片主要展示的部位。'
 
 /** Incomplete or unreliable automatic ordering; no detail page may use the result. */
-export class DetailOrderFailure extends Error {
+export class DetailOrderFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable reason for requiring explicit detail photographs. */
   readonly code = 'detail-order-required'
 

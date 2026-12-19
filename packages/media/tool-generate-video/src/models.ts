@@ -62,7 +62,7 @@ const models: readonly VideoModelDescriptor[] = [
  */
 export function videoModel(id: string): VideoModelDescriptor {
   const model = models.find(value => value.id === id)
-  if (model === undefined) throw new Error(`generate_video: unsupported model ${id}`)
+  if (model === undefined) throw /* plain-error: videoModel throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: unsupported model ${id}`)
   return model
 }
 
@@ -74,8 +74,8 @@ export function videoModel(id: string): VideoModelDescriptor {
 export function configuredVideoModels(config: { enabledModels: readonly string[]; model: string }): readonly VideoModelDescriptor[] {
   const selected = config.enabledModels.map(videoModel)
   if (selected.length === 0 || new Set(config.enabledModels).size !== selected.length) {
-    throw new Error('generate_video: enabledModels must contain distinct supported models')
+    throw /* plain-error: configuredVideoModels throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: enabledModels must contain distinct supported models')
   }
-  if (!config.enabledModels.includes(config.model)) throw new Error('generate_video: default model must be enabled')
+  if (!config.enabledModels.includes(config.model)) throw /* plain-error: configuredVideoModels throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: default model must be enabled')
   return selected
 }

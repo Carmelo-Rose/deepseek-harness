@@ -202,7 +202,11 @@ export class PtcToolRegistry implements ToolRegistry {
   private declaredBindings(toolStep: ToolStep): ReadonlyMap<string, ToolDefinition> {
     let declared = this.stepBindings.get(toolStep)
     if (declared === undefined) {
-      declared = new Map(this.bindingEntries.resolveAll(toolStep.agent).filter(definition => toolStep.allows(definition)).map(definition => [definition.name, definition]))
+      declared = new Map(
+        this.bindingEntries.resolveAll(toolStep.agent)
+          .filter(definition => toolStep.allows(definition))
+          .map(definition => [definition.name, definition]),
+      )
       this.stepBindings.set(toolStep, declared)
     }
     return declared

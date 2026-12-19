@@ -1,6 +1,6 @@
 /** Managed workspace creation, adoption, and scratch-session dialog. */
-import { useEffect, useState } from 'react'
-import type { ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { IWorkspaces, ManagedWorkspaceCandidate, ManagedWorkspaceCandidateId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
@@ -41,11 +41,11 @@ export function ManagedWorkspaceFlow(props: DirectoryFlowOwnerProps & Injected):
     }
   }, [props.open])
 
-  const fail = (reason: unknown): void => {
+  const fail = useCallback((reason: unknown): void => {
     setLoading(false)
     setError(reason instanceof Error ? reason.message : String(reason))
-  }
-  const create = (): void => {
+  }, [])
+  const create = useCallback((): void => {
     if (name.trim() === '' || busy) return
     setLoading(true)
     setError(null)
@@ -54,8 +54,8 @@ export function ManagedWorkspaceFlow(props: DirectoryFlowOwnerProps & Injected):
       props.uiWorkspace.startSession(workspace.workspaceId)
       props.onCancel()
     }, fail)
-  }
-  const openCandidates = (): void => {
+  }, [name, busy, props.workspaces, props.uiWorkspace, props.onCancel, fail])
+  const openCandidates = useCallback((): void => {
     setPage('adopt')
     setLoading(true)
     setError(null)
@@ -64,8 +64,8 @@ export function ManagedWorkspaceFlow(props: DirectoryFlowOwnerProps & Injected):
       setSelected(value[0]?.candidateId ?? null)
       setLoading(false)
     }, fail)
-  }
-  const adopt = (): void => {
+  }, [props.workspaces, fail])
+  const adopt = useCallback((): void => {
     if (selected === null || busy) return
     setLoading(true)
     setError(null)
@@ -74,25 +74,48 @@ export function ManagedWorkspaceFlow(props: DirectoryFlowOwnerProps & Injected):
       props.uiWorkspace.startSession(workspace.workspaceId)
       props.onCancel()
     }, fail)
+  }, [selected, busy, props.workspaces, props.uiWorkspace, props.onCancel, fail])
+  const back = useCallback((): void => { setPage('choices'); setError(null) }, [])
+  const openCreate = useCallback((): void => { setPage('create') }, [])
+  const openScratch = useCallback((): void => {
+    props.uiWorkspace.startScratchSession()
+    props.onCancel()
+  }, [props.uiWorkspace, props.onCancel])
+  const handleClose = useCallback((): void => { if (!busy) props.onCancel() }, [busy, props.onCancel])
+  const changeName = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    setName(event.target.value)
+    setError(null)
+  }, [])
+
+  let footer: ReactNode
+  if (page === 'choices') footer = undefined
+  else {
+    footer = (
+      <>
+        <Button variant="outline" disabled={busy} onClick={back}>{props.t('back')}</Button>
+        <Button variant="primary" disabled={busy || (page === 'create' ? name.trim() === '' : selected === null)} onClick={page === 'create' ? create : adopt}>{props.t('confirm')}</Button>
+      </>
+    )
+  }
+  let adoptContent: ReactNode = null
+  if (page === 'adopt') {
+    if (loading) adoptContent = <div role="status">{props.t('loading')}</div>
+    else if (candidates.length === 0) adoptContent = <div className={css.empty}><p>{props.t('empty')}</p><p>{props.t('emptyHint')}</p></div>
+    else adoptContent = <div className={css.candidates} aria-label={props.t('candidates')}>{candidates.map(candidate => <label className={css.candidate} key={candidate.candidateId}><input type="radio" name="managed-candidate" checked={selected === candidate.candidateId} onChange={() => { setSelected(candidate.candidateId) }} />{candidate.name}</label>)}</div>
   }
 
   return (
     <Modal
       open={props.open}
-      onClose={() => { if (!busy) props.onCancel() }}
+      onClose={handleClose}
       closeLabel={props.t('close')}
       title={props.t('title')}
-      footer={page === 'choices' ? undefined : (
-        <>
-          <Button variant="outline" disabled={busy} onClick={() => { setPage('choices'); setError(null) }}>{props.t('back')}</Button>
-          <Button variant="primary" disabled={busy || (page === 'create' ? name.trim() === '' : selected === null)} onClick={page === 'create' ? create : adopt}>{props.t('confirm')}</Button>
-        </>
-      )}
+      footer={footer}
     >
       {page === 'choices' && <div className={css.choices}>
-        <Button variant="outline" disabled={busy} onClick={() => { setPage('create') }}>{props.t('create')}</Button>
+        <Button variant="outline" disabled={busy} onClick={openCreate}>{props.t('create')}</Button>
         <Button variant="outline" disabled={busy} onClick={openCandidates}>{props.t('adopt')}</Button>
-        <Button variant="outline" disabled={busy} onClick={() => { props.uiWorkspace.startScratchSession(); props.onCancel() }}>{props.t('scratch')}</Button>
+        <Button variant="outline" disabled={busy} onClick={openScratch}>{props.t('scratch')}</Button>
       </div>}
       {page === 'create' && (
         <Input
@@ -102,14 +125,10 @@ export function ManagedWorkspaceFlow(props: DirectoryFlowOwnerProps & Injected):
           value={name}
           disabled={busy}
           autoFocus
-          onChange={(event) => { setName(event.target.value); setError(null) }}
+          onChange={changeName}
         />
       )}
-      {page === 'adopt' && (loading
-        ? <div role="status">{props.t('loading')}</div>
-        : candidates.length === 0
-          ? <div className={css.empty}><p>{props.t('empty')}</p><p>{props.t('emptyHint')}</p></div>
-          : <div className={css.candidates} aria-label={props.t('candidates')}>{candidates.map(candidate => <label className={css.candidate} key={candidate.candidateId}><input type="radio" name="managed-candidate" checked={selected === candidate.candidateId} onChange={() => { setSelected(candidate.candidateId) }} />{candidate.name}</label>)}</div>)}
+      {adoptContent}
       {error !== null && <div className={css.error} role="alert">{error}</div>}
     </Modal>
   )

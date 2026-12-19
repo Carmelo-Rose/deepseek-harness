@@ -73,7 +73,10 @@ function fakeBrowser() {
       pendingNavigation = undefined
       if (navigation !== undefined) void send(navigation)
     }), waitForLoadState: vi.fn(async () => {}),
-    evaluate: vi.fn(async (expression: string): Promise<unknown> => expression.includes('const limit =') ? dom : expression.includes('const documentHeight =') ? true : undefined),
+    evaluate: vi.fn(async (expression: string): Promise<unknown> => {
+      if (expression.includes('const limit =')) return dom
+      return expression.includes('const documentHeight =') ? true : undefined
+    }),
     frames: vi.fn((): object[] => [mainFrame, ...frames]), mainFrame: () => mainFrame,
     on: (event: string, callback: NonNullable<typeof dialogHandler>) => { if (event === 'dialog') dialogHandler = callback },
     setViewportSize: vi.fn(async () => {}), bringToFront: vi.fn(async () => {}),
@@ -472,7 +475,10 @@ describe('Taobao material capture and network containment', () => {
     ])
     expect((await collect()).requiresLogin).toBe(false)
     expect(dispose).toHaveBeenCalledTimes(2)
-    browser.page.evaluate.mockImplementation(async expression => expression.includes('const limit =') ? emptyDom : expression.includes('const documentHeight =') ? true : false)
+    browser.page.evaluate.mockImplementation(async (expression) => {
+      if (expression.includes('const limit =')) return emptyDom
+      return expression.includes('const documentHeight =') ? true : false
+    })
     browser.page.waitForLoadState.mockRejectedValue(new Error('live polling'))
     browser.page.goto.mockImplementation(async () => { browser.setUrl('https://detail.tmall.com/item.htm?id=123456') })
     const result = await collect('https://m.tb.cn/shared')

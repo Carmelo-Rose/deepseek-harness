@@ -173,7 +173,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     const localClients = (): Promise<ProductPipelineLocalClients> => {
       local ??= run.resolveLocal === undefined ? Promise.resolve().then(() => {
         if (run.comfy === undefined || run.cutout === undefined) {
-          throw new Error('product-pipeline: the selected local branch requires ComfyUI and product_cutout clients')
+          throw /* plain-error: localClients throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: the selected local branch requires ComfyUI and product_cutout clients')
         }
         return { comfy: run.comfy, cutout: run.cutout,
           ...(run.prototypeBank === undefined ? {} : { prototypeBank: run.prototypeBank }) }
@@ -189,13 +189,13 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           run.resolveColorCutout?.() ?? (await localClients()).cutout, run.signal, run.perFolderCutouts, scheduler,
         )
         if (run.colors && colorVersion(await listSourceImages(originalDir)) !== run.colors.version) {
-          throw new Error('原图已变化，请重新指定颜色')
+          throw /* plain-error: prepare throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
         }
         const prepared = run.colors && run.colorCache
           ? await run.colorCache.get(JSON.stringify([run.colorTenant, originalDir, run.colors.version]), root, create)
           : await create()
         if (prepared.classification.colors.length === 0) {
-          throw new Error('product-pipeline: no usable colourway; paid slots were not called')
+          throw /* plain-error: prepare throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: no usable colourway; paid slots were not called')
         }
         return prepared
       })()
@@ -213,22 +213,22 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     const overrides = new Map(choices?.overrides.map(item => [item.target, item.color]))
     const keys = [...overrides.keys()]
     if (keys.some(key => (key.startsWith('main:') && !runMain) || (key.startsWith('images:') && !runImages)
-      || (key.startsWith('sku:') && !runSku))) throw new Error('指定颜色的图片不在本次生成范围内')
+      || (key.startsWith('sku:') && !runSku))) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定颜色的图片不在本次生成范围内')
     const inventory = choices ? await listSourceImages(originalDir) : []
-    if (choices && colorVersion(inventory) !== choices.version) throw new Error('原图已变化，请重新指定颜色')
+    if (choices && colorVersion(inventory) !== choices.version) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
     const photos = new Map(inventory.map(source => [photoColorId(source), source]))
     const { article, details } = partitionSources(inventory)
     // Older queued jobs can still refer to a classified group instead of a photograph.
     const legacy = choices && (choices.primary || [...overrides.values()].some(id => !photos.has(id)))
     const catalog = legacy ? await colorCatalog(await prepare()) : undefined
     if (choices && catalog) {
-      if (catalog.version !== choices.version) throw new Error('原图已变化，请重新指定颜色')
+      if (catalog.version !== choices.version) throw /* plain-error: skuStem throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
       if (choices.primary) catalog.resolve(choices.primary)
       for (const id of overrides.values()) catalog.resolve(id)
     }
     function skuStem(id: string): string {
       const source = photos.get(id) ?? catalog?.resolve(id).representative.source
-      if (!source || !article.some(item => item.name === source.name)) throw new Error('请选择整件商品实拍图')
+      if (!source || !article.some(item => item.name === source.name)) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('请选择整件商品实拍图')
       return source.stem
     }
     const mainFrames = runMain && choices && (choices.primary || keys.some(key => key.startsWith('main:')))
@@ -237,7 +237,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
       : undefined
     if (mainFrames && !run.onlyMain?.length && [...overrides.keys()].some(key =>
       key.startsWith('main:') && !mainFrames.some(frame => 'main:' + frame.target.stem === key))) {
-      throw new Error('主图位置已变化，请重新指定颜色')
+      throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('主图位置已变化，请重新指定颜色')
     }
     const replaceMainSet = Boolean(choices?.primary && !isTargetedRetry)
     let recoveryRoot: string | undefined
@@ -259,7 +259,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           const localFrames = mainFrames?.filter(frame => !frame.color)
           if (run.mainBackend === 'cloud' || cloudFrames?.length) {
             const cloudMain = run.cloudMain
-            if (cloudMain === undefined) throw new Error('product-pipeline: cloud main dependencies are unavailable')
+            if (cloudMain === undefined) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cloud main dependencies are unavailable')
             let publicationTail = Promise.resolve()
             const main = await runCloudMainBranch({
               ...cloudMain, ...(cloudFrames ? { frames: cloudFrames } : {}), originalDir, stagingRoot: run.stagingRoot,
@@ -279,7 +279,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
                       if (outcome.failed.length > 0) {
                         throw new AiWatermarkFailure(
                           outcome.failed.map(item => item.fileName),
-                          new Error(outcome.failed.map(item => item.reason).join('; ')),
+                          /* plain-error: runProductSet constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(outcome.failed.map(item => item.reason).join('; ')),
                         )
                       }
                       await run.onPublished?.('main', outcome.published)
@@ -372,7 +372,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               return id ? { ...group, representativeStem: skuStem(id) } : group
             })
             if (!groups.length || [...overrides.keys()].some(key => key.startsWith('sku:')
-              && !groups.some(group => key === `sku:${group.rank + 1}`))) throw new Error('SKU 位置已变化，请重新选择')
+              && !groups.some(group => key === `sku:${group.rank + 1}`))) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('SKU 位置已变化，请重新选择')
             skus = await runSkuBranch(
               { ...variants, groups },
               prepared.prepared,
@@ -403,7 +403,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               if (outcome.failed.length > 0) {
                 throw new AiWatermarkFailure(
                   outcome.failed.map(item => item.fileName),
-                  new Error(outcome.failed.map(item => item.reason).join('; ')),
+                  /* plain-error: runProductSet constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(outcome.failed.map(item => item.reason).join('; ')),
                 )
               }
             })
@@ -421,19 +421,19 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
           const templateRoot = path.join(run.templatesDir, run.workflowId)
           const manifest = await validateTemplateBundle(templateRoot, run.workflowId, { allowCandidate: review !== undefined })
           const template = await loadProductTemplate(templateRoot)
-          if (template.version !== manifest.version) throw new Error('product-pipeline: template.json version does not match manifest')
+          if (template.version !== manifest.version) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: template.json version does not match manifest')
           assertTemplateServesRange(template, run.workflowId, run.range)
           if (run.parameters !== undefined) {
             const page = template.detail?.slots.find(slot => slot[3] === 'parameters')
             if (page !== undefined) {
               const layout = layoutProductParameters(run.parameters, page[1], page[2],
                 template.detail?.parameterPage?.alwaysPresent === true, template.detail?.parameterPage?.artwork?.layout)
-              if (!layout.ok) throw new Error('product-pipeline: parameter ' + layout.field + ' exceeds page capacity')
+              if (!layout.ok) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: parameter ' + layout.field + ' exceeds page capacity')
             }
           }
           const pages = activeTemplateSlots(template, run.parameters)
           if (run.onlySlots?.some(id => !pages.some(slot => slot[0] === id && (template.detail !== undefined || slot[3] === 'model' || run.redoFile !== undefined)))) {
-            throw new Error('product-pipeline: retry contains an unsupported template page')
+            throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: retry contains an unsupported template page')
           }
           const pageColors = new Map<string, { id: string; rank: number; source?: SourceImage }>()
           for (const [id, , , kind] of pages) {
@@ -445,17 +445,20 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
             else if (catalog) pageColors.set(id, { id: color, rank: catalog.resolve(color).group.rank })
           }
           if ([...overrides.keys()].some(key => key.startsWith('images:') && !pageColors.has(key.slice(7)))) {
-            throw new Error('所选页面不支持指定颜色')
+            throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('所选页面不支持指定颜色')
           }
           if (run.redoFile
-            && run.redoFile !== `images/${path.basename(run.sourceFolder)}_${run.onlySlots?.[0]}${detailImageExtension(template)}`) throw new Error('模板成品位置已变化')
+            && run.redoFile !== `images/${path.basename(run.sourceFolder)}_${run.onlySlots?.[0]}${detailImageExtension(template)}`) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('模板成品位置已变化')
           await run.onDetailsReady?.()
           // Replacing a person reference also replaces every portrait that used it.
-          const onlySlots = run.redoFile ? run.onlySlots : run.onlySlots === undefined ? undefined : [...new Set([
-            ...run.onlySlots,
-            ...Object.entries(template.modelSlots).filter(([, slot]) =>
-              slot.identityFrom !== undefined && run.onlySlots?.includes(slot.identityFrom)).map(([id]) => id),
-          ])]
+          let onlySlots = run.onlySlots
+          if (!run.redoFile && run.onlySlots !== undefined) {
+            onlySlots = [...new Set([
+              ...run.onlySlots,
+              ...Object.entries(template.modelSlots).filter(([, slot]) =>
+                slot.identityFrom !== undefined && run.onlySlots?.includes(slot.identityFrom)).map(([id]) => id),
+            ])]
+          }
           const direct = pageColors.size > 0 && pages.every(([id, , , kind]) => {
             const skipped = onlySlots !== undefined && !onlySlots.includes(id)
             if (skipped && (run.redoFile || kind === 'model')) return true
@@ -478,8 +481,9 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               ? JSON.stringify(run.parameters ?? null) : '')
             .update(JSON.stringify([...prepared.article, ...prepared.namedDetails].map(source => [source.name, source.hash])))
             .digest('hex')
-          const publication = template.detail === undefined || run.detailFolder === undefined ? undefined
-            : await openDetailPublication({
+          let publication: Awaited<ReturnType<typeof openDetailPublication>> | undefined
+          if (template.detail !== undefined && run.detailFolder !== undefined) {
+            publication = await openDetailPublication({
               destination: run.detailFolder, workflowId: run.workflowId, fingerprint,
               baseName: path.basename(run.sourceFolder), slots: pages.map(slot => slot[0]),
               extension: detailImageExtension(template),
@@ -490,6 +494,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
                 slot.identityFrom === undefined ? [] : [[id, slot.identityFrom]])),
               ...(onlySlots === undefined ? {} : { onlySlots }),
             })
+          }
           recoveryRoot = publication?.root
           const images = await timeStage('images', { folderKey: run.relativePath }, async () => await runImagesBranch({
             pageColors, isolated: Boolean(run.redoFile),
@@ -501,7 +506,7 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
               const byMaster = new Map(prepared.prepared.map(item => [item.master, item]))
               const candidates = prepared.classification.details.map((item) => {
                 const source = byMaster.get(item.path)
-                if (source === undefined) throw new Error('product-pipeline: detail master has no prepared source: ' + item.path)
+                if (source === undefined) throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: detail master has no prepared source: ' + item.path)
                 return source
               })
               return await orderHatDetails(candidates, run.cloudMain, run.signal)
@@ -574,13 +579,13 @@ export async function runProductSet(run: ProductSetRun): Promise<ProductPipeline
     }
 
     if (branches.length === 0) {
-      throw new Error('product-pipeline: targeted retry selected no deliverable branch')
+      throw /* plain-error: runProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: targeted retry selected no deliverable branch')
     }
 
     const failedBranches = await runPipelineBranches(branches)
     run.signal.throwIfAborted()
     if (failedBranches.length === branches.length) {
-      throw new Error(
+      throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
         `product-pipeline: every deliverable branch failed: ${failedBranches.map(item => `${item.branch}(${item.reason})`).join('; ')}`,
       )
     }

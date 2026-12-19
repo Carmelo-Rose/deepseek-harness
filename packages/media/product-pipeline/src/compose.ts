@@ -27,10 +27,10 @@ const SQUARE_SKU_FILL_RATIO = 0.94
 export async function composeWhiteMaster(source: string | Uint8Array, cutout: Buffer, output: string): Promise<Buffer> {
   const [sourceMeta, cutoutMeta] = await Promise.all([sharp(source).metadata(), sharp(cutout).metadata()])
   if (sourceMeta.width < 1 || sourceMeta.height < 1) {
-    throw new Error('product-pipeline: cannot read source image size')
+    throw /* plain-error: composeWhiteMaster throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot read source image size')
   }
   if (cutoutMeta.width !== sourceMeta.width || cutoutMeta.height !== sourceMeta.height) {
-    throw new Error('product-pipeline: cutout size does not match the source; composition refused')
+    throw /* plain-error: composeWhiteMaster throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cutout size does not match the source; composition refused')
   }
   const [sourceRgb, alpha] = await Promise.all([
     sharp(source).removeAlpha().toColorspace('srgb').toBuffer(),
@@ -106,10 +106,10 @@ export async function composeSkuFromField(
 ): Promise<{ foreground: Buffer; box: RelativeBox }> {
   const [fieldMeta, cutoutMeta] = await Promise.all([sharp(field).metadata(), sharp(cutout).metadata()])
   if (fieldMeta.width < 1 || fieldMeta.height < 1) {
-    throw new Error('product-pipeline: cannot read SKU field size')
+    throw /* plain-error: composeSkuFromField throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot read SKU field size')
   }
   if (cutoutMeta.width !== fieldMeta.width || cutoutMeta.height !== fieldMeta.height) {
-    throw new Error('product-pipeline: SKU cutout size does not match the field; composition refused')
+    throw /* plain-error: composeSkuFromField throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: SKU cutout size does not match the field; composition refused')
   }
   const [rgb, matte] = await Promise.all([
     sharp(field).removeAlpha().toColorspace('srgb').png().toBuffer(),
@@ -133,7 +133,7 @@ export async function composeSkuFromField(
       if (y > bottom) bottom = y
     }
   }
-  if (right < 0) throw new Error('product-pipeline: SKU field has no product in the matte')
+  if (right < 0) throw /* plain-error: composeSkuFromField throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: SKU field has no product in the matte')
   return {
     foreground: await sharp(rgb).joinChannel(alpha).png().toBuffer(),
     box: {
@@ -147,7 +147,7 @@ export async function composeSkuFromField(
 
 async function cropBufferToBox(buffer: Buffer, box: RelativeBox, padding: number): Promise<Buffer> {
   const { width, height } = await sharp(buffer).metadata()
-  if (width < 1 || height < 1) throw new Error('product-pipeline: cannot read white-master size')
+  if (width < 1 || height < 1) throw /* plain-error: cropBufferToBox throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot read white-master size')
   const left = Math.max(0, Math.round((box.left - padding) * width))
   const top = Math.max(0, Math.round((box.top - padding) * height))
   const right = Math.min(width, Math.round((box.left + box.width + padding) * width))

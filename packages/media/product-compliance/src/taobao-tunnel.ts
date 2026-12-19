@@ -30,7 +30,10 @@ export class TaobaoTunnel {
   constructor(private readonly options: TaobaoTunnelOptions) {
     this.server = createServer((request, response) => {
       const probe = `http://dsh-taobao-tunnel.invalid/${this.identity}`
-      let body = request.url === '/identity' ? this.identity : request.url === probe ? `${this.identity}:native` : undefined
+      let body: string | undefined
+      if (request.url === '/identity') body = this.identity
+      else if (request.url === probe) body = `${this.identity}:native`
+      else body = undefined
       const match = /^\/probe\/([a-f0-9-]{36})(\/result)?$/u.exec(request.url ?? '')
       if (request.method === 'GET' && match?.[1] !== undefined) {
         const nonce = match[1]

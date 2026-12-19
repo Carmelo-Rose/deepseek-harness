@@ -196,9 +196,9 @@ async function downloadCandidate(
     if (/\.m3u8(?:\?|$)/i.test(candidate.url)) continue
     try {
       const result = await fetchRemote(candidate.url, mobileHeaders(referer, '*/*'), maxBytes, limits, signal)
-      if (result.status < 200 || result.status > 299) throw new Error(`HTTP ${result.status}`)
+      if (result.status < 200 || result.status > 299) throw /* plain-error: downloadCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`HTTP ${result.status}`)
       if (!isProbableVideoResponse(result.contentType, result.finalUrl, result.body)) {
-        throw new Error(`non-video response: ${result.contentType === '' ? 'unknown' : result.contentType}`)
+        throw /* plain-error: downloadCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`non-video response: ${result.contentType === '' ? 'unknown' : result.contentType}`)
       }
       return {
         data: result.body,

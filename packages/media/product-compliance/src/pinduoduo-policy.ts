@@ -2,7 +2,7 @@
 import { normalizeTaobaoUrl, TaobaoCollectorError, taobaoNetworkUrl } from './taobao-policy.ts'
 
 /** Expected Pinduoduo preview failures. Messages stay free of page text, cookies, and query strings. */
-export class PinduoduoCollectorError extends Error {
+export class PinduoduoCollectorError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param code - stable failure identity.
    */

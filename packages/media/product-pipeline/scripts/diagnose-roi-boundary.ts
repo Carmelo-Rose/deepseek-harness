@@ -2,7 +2,7 @@
  * Probe roiBoundary and white-field metrics for mains on disk.
  * Usage: node --import tsx/esm packages/media/product-pipeline/scripts/diagnose-roi-boundary.ts 123 329A5798 ...
  */
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadCalibratedShadowBundleWithAutoGold } from '../src/auto-gold.ts'
@@ -10,7 +10,7 @@ import { probeCalibratedShadowMain, shadowAssignmentFromResolved } from '../src/
 import { resolveProductAngleAsync } from '../src/angle-resolve.ts'
 import { readAnglePrototypePluginConfigFromEnv, resolveAnglePrototypeConfig } from '../src/angle-reference.ts'
 import { buildAnglePrototypeBank } from '../src/angle-prototype.ts'
-import { readAngleVisionPluginConfigFromEnv, resolveAngleVisionApiKey } from '../src/vision-angle.ts'
+import { DEFAULT_ANGLE_VISION_BASE_URL, DEFAULT_ANGLE_VISION_MODEL, readAngleVisionPluginConfigFromEnv, resolveAngleVisionApiKey } from '../src/vision-angle.ts'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'
 import { loadRepoEnv } from './shared.ts'
 
@@ -39,8 +39,8 @@ const bank = protoCfg.referenceRoot === undefined
 const envVision = readAngleVisionPluginConfigFromEnv()
 const vision = {
   enabled: envVision.angleVisionEnabled,
-  baseUrl: envVision.angleVisionBaseUrl,
-  model: envVision.angleVisionModel,
+  baseUrl: envVision.angleVisionBaseUrl ?? DEFAULT_ANGLE_VISION_BASE_URL,
+  model: envVision.angleVisionModel ?? DEFAULT_ANGLE_VISION_MODEL,
   apiKeyEnv: envVision.angleVisionApiKeyEnv,
   minConfidence: 0.7,
   timeoutMs: envVision.angleVisionTimeoutMs ?? 90_000,

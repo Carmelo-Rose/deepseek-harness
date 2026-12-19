@@ -27,7 +27,7 @@ import {
 // Dynamic plugins use built bundles; this in-process shell seeds the modules the product shell seeds, and the page
 // mounts the test React provider row in place of the product `ui-react` row (see mountAssembledApp).
 vi.mock('@deepseek-ai/dsh-client-web/src/seed.ts', () => import('./source-static-modules.client.ts'))
-import { BUNDLED_LATEST_CONFIRMED_ID } from './release-notes-latest-id.ts'
+import { BUNDLED_LATEST_CONFIRMED_ID } from '../release-notes-latest-id.ts'
 
 // Mirror the Client key so this Host test does not pull its project into its build graph.
 // The seen id is read from the bundled notes file: a stale id lets the release dialog open and fails the
@@ -224,7 +224,10 @@ let bootWarnings: string[] = []
  */
 function standaloneGatewayFetch(delegate: typeof fetch | undefined): typeof fetch {
   return (input, init) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    let url: string
+    if (typeof input === 'string') url = input
+    else if (input instanceof URL) url = input.href
+    else url = input.url
     if (/(^|\/)__gw\/(whoami|status)$/u.test(url)) {
       return Promise.resolve(new Response('Not Found', { status: 404 }))
     }

@@ -42,12 +42,13 @@ export const RunningStatus = memo(function RunningStatus({
   const duration = (since: number): string =>
     formatRunDuration(Math.max(1000, now - since), t).map(part => part.text).join('')
   const slow = awaitingModelSince !== undefined && now - awaitingModelSince >= SLOW_MODEL_RESPONSE_MS
-  const label = slow ? t('chat.modelSlow', { duration: duration(awaitingModelSince) })
-    : startTime === undefined ? t('chat.deepDiving')
-      : t('chat.deepDivingFor', { duration: duration(startTime) })
+  let label: string
+  if (slow) label = t('chat.modelSlow', { duration: duration(awaitingModelSince) })
+  else if (startTime === undefined) label = t('chat.deepDiving')
+  else label = t('chat.deepDivingFor', { duration: duration(startTime) })
   return (
     <div className={css.running} data-chat-running data-model-slow={slow || undefined} data-holding={holding ? '' : undefined} aria-hidden={holding || undefined}>
-      {holding ? null : (
+      {!holding && (
         <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{slow ? t('chat.modelSlowStatus') : t('chat.deepDiving')}</span>
       )}
       <span className={css.runningDivider} aria-hidden="true" />

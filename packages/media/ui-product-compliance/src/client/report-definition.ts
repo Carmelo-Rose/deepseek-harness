@@ -20,7 +20,7 @@ export const reportDefinition: ConversationNodeDefinition<CompliancePublished> =
     return { id: event.data.reportId, role: 'start' }
   },
   start: (_context, match) => {
-    if (match.event.type !== 'productCompliance/report-published') throw new Error('compliance: unexpected publication')
+    if (match.event.type !== 'productCompliance/report-published') throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('compliance: unexpected publication')
     return match.event.data
   },
   update: (context, match) => match.event.type === 'productCompliance/report-published' ? match.event.data : context.state,

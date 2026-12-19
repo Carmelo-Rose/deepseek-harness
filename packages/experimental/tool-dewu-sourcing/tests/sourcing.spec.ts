@@ -504,7 +504,7 @@ describe('runSourcing device pool', () => {
     for (;;) {
       try {
         if (readReport().includes('90001')) break
-      } catch {
+      } catch (_reportNotReady) {
         // report.csv appears after the first conclusion.
       }
       if (Date.now() > deadline) throw new Error('timed out waiting for the first offer')

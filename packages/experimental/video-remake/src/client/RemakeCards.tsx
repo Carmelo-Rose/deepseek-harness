@@ -1,6 +1,6 @@
 /** Session status, operator replies, and final delivery presentation for a video remake. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import {
   Button, IconCheckCircleOutlineRegular, PathLabel, StateDot, Tag, writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -24,7 +24,9 @@ const editStageOrder: Record<RemakeEditView['stage'], number> = {
 const submissionRetryDelays = [250, 500, 1_000, 2_000] as const
 
 function stageRank(stage: RemakeStatusRecord['stage']): number {
-  return stage === 'submitted' || stage === 'updated' ? 0 : stage === 'started' ? 1 : 2
+  if (stage === 'submitted' || stage === 'updated') return 0
+  if (stage === 'started') return 1
+  return 2
 }
 
 function preferLocalRound(server: RemakeRoundData, local: RemakeRoundData): boolean {
@@ -46,6 +48,13 @@ function latestDelivery(rounds: readonly RemakeRoundData[]): RemakeDeliveryRecor
 
 function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+}
+
+function actionErrorText(error: { kind: 'conflict' | 'unavailable' | 'failed'; detail?: string }, t: PropsLocale<'videoRemake'>['t']): string {
+  if (error.detail !== undefined) return error.detail
+  if (error.kind === 'conflict') return t('actionConflict')
+  if (error.kind === 'unavailable') return t('editUnavailable')
+  return t('actionFailed')
 }
 
 /** Present one submitted task, its three-step progress, and any operator replies.
@@ -153,19 +162,40 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     }
   }, [jobId, revision, stage, viewRetry, rememberView])
 
-  const progress = cancelled ? (record.repair === undefined ? 'cancelled' : 'withdrawn')
-    : rejected ? 'rejected' : delivered ? 'processed'
-      : awaiting ? (record.repair === undefined ? 'stepAwaiting' : 'awaitingRepair')
-        : started ? (record.repair === undefined ? 'stepProcessing' : 'repairing') : 'processing'
+  let progress: 'cancelled' | 'withdrawn' | 'rejected' | 'processed' | 'stepAwaiting' | 'awaitingRepair' | 'stepProcessing' | 'repairing' | 'processing'
+  if (cancelled) progress = record.repair === undefined ? 'cancelled' : 'withdrawn'
+  else if (rejected) progress = 'rejected'
+  else if (delivered) progress = 'processed'
+  else if (awaiting) progress = record.repair === undefined ? 'stepAwaiting' : 'awaitingRepair'
+  else if (started) progress = record.repair === undefined ? 'stepProcessing' : 'repairing'
+  else progress = 'processing'
+  let statusTone: 'neutral' | 'success' | 'info' | 'warning'
+  if (rejected || cancelled) statusTone = 'neutral'
+  else if (delivered) statusTone = 'success'
+  else if (started) statusTone = 'info'
+  else statusTone = 'warning'
+  let stepState: 'done' | 'idle' | 'ongoing'
+  if (delivered) stepState = 'done'
+  else if (awaiting) stepState = 'idle'
+  else stepState = 'ongoing'
   const mode = current?.mode ?? record.mode
   const jobRecordView = current?.revision != null && current.revision >= (revision ?? 0) ? current : undefined
   const showViewError = viewError && stage !== 'cancelled'
   const visibleReplies = node.data.replies
-  const closeEditor = (): void => {
+  const closeEditor = useCallback((): void => {
     returnFocus.current = true
     setEditing(false)
-  }
-  const startAction = (kind: 'repair' | 'feedback'): void => {
+  }, [])
+  const retryView = useCallback((): void => { setViewRetry(value => value + 1) }, [])
+  const startEditing = useCallback((): void => {
+    setSaved(false)
+    setEditing(true)
+  }, [])
+  const closeAction = useCallback((): void => {
+    setForm(null)
+    setActionError(undefined)
+  }, [])
+  const startAction = useCallback((kind: 'repair' | 'feedback'): void => {
     setForm(kind)
     setFeedback(kind === 'feedback' ? record.repair?.feedback ?? '' : '')
     setFormJobId(jobId)
@@ -174,7 +204,14 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
       : { jobId: latestResult.jobId, version: latestResult.deliveryVersion })
     setActionError(undefined)
     setActionNotice(undefined)
-  }
+  }, [jobId, latestResult, record.repair?.feedback, revision])
+  const startRepair = useCallback((): void => { startAction('repair') }, [startAction])
+  const startFeedback = useCallback((): void => { startAction('feedback') }, [startAction])
+  const handleSaved = useCallback((next: RemakeEditView): void => {
+    rememberView(next)
+    setSaved(true)
+    closeEditor()
+  }, [closeEditor, rememberView])
   const feedbackFormCurrent = form === 'feedback' && canChangeFeedback && formJobId === jobId
     && formRevision === revision
   const repairFormCurrent = form === 'repair' && canRepair && formBase !== undefined
@@ -197,7 +234,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     else if (error instanceof DOMException && error.name === 'AbortError') return
     else setActionError({ kind: 'failed' })
   }
-  const submitFeedback = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+  const submitFeedback = async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
     if (!canSubmitForm) {
       setActionError({ kind: 'conflict' })
@@ -269,6 +306,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
       if (actionController.current === request) setBusy(false)
     }
   }
+  const handleWithdraw = useCallback((): void => { void withdraw() }, [withdraw])
 
   return <section ref={card} tabIndex={-1} className={css.card} data-video-remake-status data-stage={stage}
     data-root-job-id={rootJobId} data-current-job-id={jobId}>
@@ -277,7 +315,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
         <strong>{t('title')} · <span>{t(mode)}</span></strong>
         {(root.revision !== undefined || deliveryVersion !== undefined) && <span title={rootJobId}>{t('orderNumber', { number: rootJobId.slice(0, 8) })}</span>}
       </div>
-      <Tag tone={rejected || cancelled ? 'neutral' : delivered ? 'success' : started ? 'info' : 'warning'}>{t(progress)}</Tag>
+      <Tag tone={statusTone}>{t(progress)}</Tag>
     </header>
     {deliveryVersion !== undefined && <p className={css.deliveryVersion}>{t('latestDelivery', { version: deliveryVersion })}</p>}
     {!rejected && !cancelled && <div className={css.stepper} role="list">
@@ -288,7 +326,7 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
       <span className={css.stepLine} data-complete={started || delivered || undefined} aria-hidden />
       <div className={css.step} role="listitem" data-done={delivered || undefined}
         aria-current={!awaiting && !delivered ? 'step' : undefined}>
-        <StateDot state={delivered ? 'done' : awaiting ? 'idle' : 'ongoing'}
+        <StateDot state={stepState}
           appearance={delivered || awaiting ? 'step' : 'dot'} size={14} />
         <span>{t(record.repair === undefined ? 'stepProcessing' : 'repairing')}</span>
       </div>
@@ -314,27 +352,22 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
     </div>}
     {showViewError && <div className={css.statusNotice}>
       <p role="status">{t('editLoadFailed')}</p>
-      <Button size="sm" variant="outline" onClick={() => { setViewRetry(value => value + 1) }}>{t('editTryAgain')}</Button>
+      <Button size="sm" variant="outline" onClick={retryView}>{t('editTryAgain')}</Button>
     </div>}
     {!editing && form === null && (canCancel || canRepair || canChangeFeedback) && <div className={css.statusActions}>
       {canEdit && <span className={css.editHint}>{t('beforeStart')}</span>}
-      {canRepair && <Button variant="primary" size="sm" onClick={() => { startAction('repair') }}>{t('repairAction')}</Button>}
-      {canChangeFeedback && <Button variant="outline" size="sm" onClick={() => { startAction('feedback') }}>{t('editFeedback')}</Button>}
-      {canCancel && <Button variant="outline" size="sm" disabled={busy} onClick={() => { void withdraw() }}>
+      {canRepair && <Button variant="primary" size="sm" onClick={startRepair}>{t('repairAction')}</Button>}
+      {canChangeFeedback && <Button variant="outline" size="sm" onClick={startFeedback}>{t('editFeedback')}</Button>}
+      {canCancel && <Button variant="outline" size="sm" disabled={busy} onClick={handleWithdraw}>
         {record.repair === undefined ? t('cancelJob') : t('withdrawRepair')}
       </Button>}
-      {canEdit && <Button ref={editButton} variant="primary" size="sm" disabled={busy} onClick={() => {
-        setSaved(false)
-        setEditing(true)
-      }}>{t('editOrder')}</Button>}
+      {canEdit && <Button ref={editButton} variant="primary" size="sm" disabled={busy} onClick={startEditing}>
+        {t('editOrder')}
+      </Button>}
     </div>}
     {editing && task !== undefined ? <RemakeEditor view={task} recordRevision={revision ?? 0}
       started={started || delivered || rejected || cancelled} {...{ readOnly, t }} onView={rememberView} onCancel={closeEditor}
-      onSaved={(next) => {
-        rememberView(next)
-        setSaved(true)
-        closeEditor()
-      }} /> : null}
+      onSaved={handleSaved} /> : null}
     {form !== null && <form className={css.repairForm} aria-label={t(form === 'repair' ? 'repairAction' : 'editFeedback')}
       onSubmit={(event) => { void submitFeedback(event) }}>
       <label htmlFor={`remake-feedback-${rootJobId}`}>{t('feedbackLabel')}</label>
@@ -345,19 +378,17 @@ export function RemakeStatus({ node, t, useAccess }: PropsRuntime<'conversation.
       <p id={`remake-feedback-hint-${rootJobId}`} className={css.feedbackHint}>{t('feedbackHint')}</p>
       <span id={`remake-feedback-count-${rootJobId}`} className={css.feedbackCount}>{t('feedbackCount', { n: feedback.length })}</span>
       {!canSubmitForm && <p role="alert">{t(form === 'feedback' ? 'editLocked' : 'actionConflict')}</p>}
-      {actionError !== undefined && <p role="alert">{actionError.detail ?? t(actionError.kind === 'conflict' ? 'actionConflict'
-        : actionError.kind === 'unavailable' ? 'editUnavailable' : 'actionFailed')}</p>}
+      {actionError !== undefined && <p role="alert">{actionErrorText(actionError, t)}</p>}
       <div className={css.statusActions}>
         <Button type="submit" variant="primary" size="sm" disabled={busy || !canSubmitForm || feedback.trim() === '' || feedback.length > 2000}>
           {form === 'repair' ? t('submitRepair') : t('saveFeedback')}
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setForm(null); setActionError(undefined) }}>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={closeAction}>
           {t('closeAction')}
         </Button>
       </div>
     </form>}
-    {actionError !== undefined && form === null && <p role="alert">{actionError.detail ?? t(actionError.kind === 'conflict'
-      ? 'actionConflict' : actionError.kind === 'unavailable' ? 'editUnavailable' : 'actionFailed')}</p>}
+    {actionError !== undefined && form === null && <p role="alert">{actionErrorText(actionError, t)}</p>}
     {saved && !editing && <p role="status">{t('editSaved')}</p>}
     {actionNotice !== undefined && awaiting && <p role="status">{t(actionNotice)}</p>}
     {visibleReplies.length > 0 && <div className={css.replyList}>
@@ -386,6 +417,9 @@ export function RemakeDelivery({ node, t, sessionId, useDeliveries, seen, landed
   const header = useRef<HTMLElement>(null)
   const delivery = node.data
   const jobId = delivery.jobId
+  const copyPath = useCallback((): void => {
+    void writeClipboard(delivery.directory).then((ok) => { setFeedback(ok ? 'copied' : 'copyFailed') })
+  }, [delivery.directory])
   const unread = useDeliveries(state => state.unread.find(job => job.sessionId === sessionId && job.jobId === jobId))
   const requested = useDeliveries(state => state.reveal?.sessionId === sessionId && state.reveal.jobId === jobId)
   useEffect(() => {
@@ -422,7 +456,7 @@ export function RemakeDelivery({ node, t, sessionId, useDeliveries, seen, landed
       <PathLabel path={delivery.directory} className={css.deliveryPath} />
       <div className={css.deliveryPathActions}>
         {feedback !== undefined && <span role="status" className={css.deliveryFeedback}>{t(feedback)}</span>}
-        <Button variant="outline" size="sm" onClick={() => { void writeClipboard(delivery.directory).then((ok) => { setFeedback(ok ? 'copied' : 'copyFailed') }) }}>
+        <Button variant="outline" size="sm" onClick={copyPath}>
           {t('copy')}
         </Button>
       </div>

@@ -47,13 +47,13 @@ export function resolveNotionHandoffs(config: NotionHandoffsConfig): NotionHando
   const pollMs = config.pollMs ?? 300_000
   if (!config.tokenFile.trim() || !DATA_SOURCE_ID.test(config.buyerDataSource)
     || !DATA_SOURCE_ID.test(config.sourcingDataSource) || config.buyerDataSource === config.sourcingDataSource) {
-    throw new Error('luopan-report: notionHandoffs needs a token file and two distinct Notion data source UUIDs')
+    throw /* plain-error: resolveNotionHandoffs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan-report: notionHandoffs needs a token file and two distinct Notion data source UUIDs')
   }
   if (!isBusinessDate(since) || !Number.isSafeInteger(pollMs) || pollMs < 1 || pollMs > 2_147_483_647) {
-    throw new Error('luopan-report: notionHandoffs needs a valid since date and a positive timer interval')
+    throw /* plain-error: resolveNotionHandoffs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan-report: notionHandoffs needs a valid since date and a positive timer interval')
   }
   if (config.buyerThrough !== undefined && (!isBusinessDate(config.buyerThrough) || config.buyerThrough < since)) {
-    throw new Error('luopan-report: notionHandoffs.buyerThrough must be a valid Beijing date on or after since')
+    throw /* plain-error: resolveNotionHandoffs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('luopan-report: notionHandoffs.buyerThrough must be a valid Beijing date on or after since')
   }
   return { ...config, since, pollMs }
 }
@@ -144,7 +144,7 @@ async function notion<T>(
     })
     if (response.ok) return schema.parse(await response.json())
     await response.body?.cancel()
-    if (response.status !== 429 || attempt >= 2) throw new Error('Notion returned HTTP ' + String(response.status))
+    if (response.status !== 429 || attempt >= 2) throw /* plain-error: notion throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Notion returned HTTP ' + String(response.status))
     const seconds = Number(response.headers.get('retry-after'))
     const retryIn = seconds > 0 ? Math.min(seconds * 1000, MAX_RETRY_AFTER_MS) : 1000
     await delay(retryIn, undefined, { signal })
@@ -154,7 +154,7 @@ async function notion<T>(
 function nextCursor(page: { has_more: boolean; next_cursor: string | null }, seen: Set<string>): string | undefined {
   if (!page.has_more) return undefined
   const cursor = page.next_cursor
-  if (cursor === null || seen.has(cursor)) throw new Error('Notion returned an invalid pagination cursor')
+  if (cursor === null || seen.has(cursor)) throw /* plain-error: nextCursor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Notion returned an invalid pagination cursor')
   seen.add(cursor)
   return cursor
 }
@@ -174,16 +174,16 @@ async function readCsv(options: SyncOptions, pageId: string, signal: AbortSignal
     }
     cursor = nextCursor(page, seen)
   } while (cursor !== undefined)
-  if (code.length === 0) throw new Error('the handoff has no CSV code block')
+  if (code.length === 0) throw /* plain-error: readCsv throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the handoff has no CSV code block')
   const csv = code.join('\n')
-  if (Buffer.byteLength(csv) > MAX_CSV_BYTES) throw new Error('the handoff CSV is too large')
+  if (Buffer.byteLength(csv) > MAX_CSV_BYTES) throw /* plain-error: readCsv throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the handoff CSV is too large')
   return csv
 }
 
 async function readAttachment(options: SyncOptions, link: string, signal: AbortSignal): Promise<string> {
   const url = URL.parse(link)
   if (url === null || url.protocol !== 'https:' || url.host !== NOTION_FILE_HOST || url.username || url.password) {
-    throw new Error('the handoff attachment is not hosted by Notion')
+    throw /* plain-error: readAttachment throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the handoff attachment is not hosted by Notion')
   }
   const request = options.request ?? fetch
   let response: Response
@@ -191,12 +191,12 @@ async function readAttachment(options: SyncOptions, link: string, signal: AbortS
     response = await request(url, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(HTTP_TIMEOUT_MS)]) })
   } catch (error) {
     signal.throwIfAborted()
-    throw new Error('the Notion attachment could not be downloaded', { cause: error })
+    throw /* plain-error: readAttachment throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the Notion attachment could not be downloaded', { cause: error })
   }
   const reader = response.body?.getReader()
   if (!response.ok || reader === undefined) {
     await reader?.cancel()
-    throw new Error('Notion attachment returned HTTP ' + String(response.status))
+    throw /* plain-error: readAttachment throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Notion attachment returned HTTP ' + String(response.status))
   }
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let size = 0
@@ -206,7 +206,7 @@ async function readAttachment(options: SyncOptions, link: string, signal: AbortS
       const part = await reader.read()
       if (part.done) return csv + decoder.decode()
       size += part.value.byteLength
-      if (size > MAX_CSV_BYTES) throw new Error('the handoff CSV is too large')
+      if (size > MAX_CSV_BYTES) throw /* plain-error: readAttachment throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the handoff CSV is too large')
       csv += decoder.decode(part.value, { stream: true })
     }
   } finally {
@@ -218,18 +218,18 @@ function validateBuyer(csv: string, date: string, name: string): void {
   if (parseBuyerHandoff(csv, date, name).length > 0) return
   const [header, ...rows] = parseCsv(csv)
   if (rows.length === 0 && header?.includes('标题') && header.includes('日期') && header.includes('商品页')) return
-  throw new Error('the buyer handoff has no valid selections for its date')
+  throw /* plain-error: validateBuyer throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the buyer handoff has no valid selections for its date')
 }
 
 function validateSourcing(csv: string): void {
   const [header, ...rows] = parseCsv(csv)
-  if (header === undefined) throw new Error('the 1688 selection sheet has no header')
+  if (header === undefined) throw /* plain-error: validateSourcing throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the 1688 selection sheet has no header')
   const status = header.indexOf('状态')
   const title = header.indexOf('标题')
   const link = header.indexOf('商品链接')
   if (status < 0 || title < 0 || link < 0
     || rows.some(row => !row[status]?.trim() || !row[title]?.trim() || !row[link]?.trim())) {
-    throw new Error('the 1688 selection sheet needs a status, title and product link per row')
+    throw /* plain-error: validateSourcing throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('the 1688 selection sheet needs a status, title and product link per row')
   }
 }
 
@@ -286,7 +286,9 @@ async function readLane(options: SyncOptions, lane: Lane, db: DatabaseSync, sign
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof z.ZodError ? 'unexpected Notion response fields' : error instanceof Error ? error.message : 'unknown failure'
+  if (error instanceof z.ZodError) return 'unexpected Notion response fields'
+  if (error instanceof Error) return error.message
+  return 'unknown failure'
 }
 
 function buyerAnchors(db: DatabaseSync, sourceId: string, since: string, through: string | undefined): NotionBuyerCard[] {

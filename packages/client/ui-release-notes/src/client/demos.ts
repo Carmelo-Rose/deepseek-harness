@@ -36,7 +36,7 @@ export interface DemoAccess {
 export function releaseDemos(releases: readonly (ReleaseDemo & { readonly date: string })[]): ReadonlyMap<string, ReleaseDemo> {
   const result = new Map<string, ReleaseDemo>()
   for (const { date, mode, pages } of releases) {
-    if (!isReleaseDate(date) || result.has(date)) throw new Error(`Invalid or duplicate demo date: ${date}`)
+    if (!isReleaseDate(date) || result.has(date)) throw /* plain-error: releaseDemos throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Invalid or duplicate demo date: ${date}`)
     const seen = new Set<string>()
     const resolved = pages.map((page): DemoPage => {
       const { id, video, poster, action } = page
@@ -44,7 +44,7 @@ export function releaseDemos(releases: readonly (ReleaseDemo & { readonly date: 
         || reservedName(video)
         || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*\.(mp4|webm|gif)$/.test(video) || !imageFile(poster)
         || (action?.kind === 'example' && !imageFile(action.imageUrl))) {
-        throw new Error(`Invalid release media: ${date}/${id}`)
+        throw /* plain-error: releaseDemos throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Invalid release media: ${date}/${id}`)
       }
       seen.add(id)
       const base = `./release-media/${date}/${id}/`

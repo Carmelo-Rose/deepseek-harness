@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as IntentClarificationPrompt from '@deepseek-ai/dsh-intent-clarification-prompt'
 import {
@@ -14,6 +16,8 @@ import {
 describe('intent-clarification-prompt', () => {
   it('registers language and intent policy sections between persona and tool guidance', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, { personaPrefix: 'You are helpful.' })
     await ctx.plugin(IntentClarificationPrompt)
 
@@ -34,6 +38,8 @@ describe('intent-clarification-prompt', () => {
 
   it('orders the sections before plan guidance and tool sections', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, { personaPrefix: '' })
     await ctx.plugin(IntentClarificationPrompt)
     ctx.systemPrompt.section({ name: 'plan:policy', order: 50, text: 'Plan mode.' })
@@ -49,6 +55,8 @@ describe('intent-clarification-prompt', () => {
 
   it('disposes both sections with the plugin fiber', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, { personaPrefix: '' })
     const fiber = await ctx.plugin(IntentClarificationPrompt)
     const before = await ctx.systemPrompt.assemble()

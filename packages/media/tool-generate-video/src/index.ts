@@ -82,11 +82,13 @@ export function apply(ctx: Context, config: Config): void {
     async execute(args: GenerateVideoArgs, exec: ToolRunContext): Promise<GenerateVideoValue> {
       const request = resolveRequest(args, resolved)
       const message = exec.agent?.session.deriveMessages().findLast(message => message.role === 'user' && message.source.kind === 'user')
-      const refs = request.inputMode === 'frames' || args.referenceImageUrls !== undefined ? []
-        : latestUserImageRefs(message === undefined ? [] : [message], videoModel(request.model).maxImages + 1)
+      const messages = message === undefined ? [] : [message]
+      const refs = request.inputMode === 'frames' || args.referenceImageUrls !== undefined
+        ? []
+        : latestUserImageRefs(messages, videoModel(request.model).maxImages + 1)
       const source = args.referenceVideoAttachmentId === undefined ? undefined
         : message?.content.find(part => part.type === 'file' && part.attachment.attachmentId === args.referenceVideoAttachmentId)
-      if (args.referenceVideoAttachmentId !== undefined && source?.type !== 'file') throw new Error('generate_video: reference video must be attached to the current user message')
+      if (args.referenceVideoAttachmentId !== undefined && source?.type !== 'file') throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video must be attached to the current user message')
       const diagnostics = videoDiagnostics(ctx, { jobId: exec.callId, model: request.model,
         ...(exec.agent === undefined ? {} : { sessionId: exec.agent.session.id }) })
       try {

@@ -159,21 +159,32 @@ export function resizePanel(
   const south = handle.startsWith('s')
   const left = west ? clamp(box.left + dx, 0, right - MIN_SIDE) : box.left
   const top = north ? clamp(box.top + dy, 0, bottom - MIN_SIDE) : box.top
-  const free = {
-    left,
-    top,
-    width: west ? right - left : east ? clamp(box.width + dx, MIN_SIDE, bounds.width - box.left) : box.width,
-    height: north ? bottom - top : south ? clamp(box.height + dy, MIN_SIDE, bounds.height - box.top) : box.height,
-  }
+  let width: number
+  if (west) width = right - left
+  else if (east) width = clamp(box.width + dx, MIN_SIDE, bounds.width - box.left)
+  else width = box.width
+  let height: number
+  if (north) height = bottom - top
+  else if (south) height = clamp(box.height + dy, MIN_SIDE, bounds.height - box.top)
+  else height = box.height
+  const free = { left, top, width, height }
   if (ratio === 'original') return clampPanel(free, bounds)
   const [ratioWidth, ratioHeight] = image2RatioShape(ratio)
   const sized = west || east
     ? { width: free.width, height: Math.max(MIN_SIDE, Math.round(free.width * (ratioHeight / ratioWidth))) }
     : { width: Math.max(MIN_SIDE, Math.round(free.height * (ratioWidth / ratioHeight))), height: free.height }
+  let anchoredLeft: number
+  if (east) anchoredLeft = free.left
+  else if (west) anchoredLeft = right - sized.width
+  else anchoredLeft = Math.round(box.left + (box.width - sized.width) / 2)
+  let anchoredTop: number
+  if (south) anchoredTop = free.top
+  else if (north) anchoredTop = bottom - sized.height
+  else anchoredTop = Math.round(box.top + (box.height - sized.height) / 2)
   const anchored = {
     ...sized,
-    left: east ? free.left : west ? right - sized.width : Math.round(box.left + (box.width - sized.width) / 2),
-    top: south ? free.top : north ? bottom - sized.height : Math.round(box.top + (box.height - sized.height) / 2),
+    left: anchoredLeft,
+    top: anchoredTop,
   }
   // A drag that ran into the picture's edge is held there, which costs the
   // ratio; refitting inside what is left keeps the shape the reader chose.

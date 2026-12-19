@@ -1,5 +1,6 @@
 /** Forward one saved report through WeCom or a login-required workbench share. */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { Button, Checkbox, IconCloseOutlineRegular, IconSearchOutlineRegular, Input, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -19,6 +20,51 @@ type DirectoryState =
 /** Document-relative directory, same as `__gw/whoami`. The gateway authenticates the cookie. */
 const DIRECTORY_ROUTE = '__gw/directory'
 const LOGIN_NAME = /^[^\s\p{C}]{1,128}$/u
+
+function sentNoticeText(
+  t: Copy['t'], simulated: boolean, sentChannel: Channel,
+): string {
+  if (simulated) return t('forward.demoSent')
+  return sentChannel === 'wecom' ? t('forward.sent') : t('forward.shared')
+}
+
+/** One WeCom recipient row with a handler bound to its account id. */
+function WecomRecipientRow({ recipient, checked, disabled, onToggle, t }: {
+  readonly recipient: ComplianceForwardOptions['wecom'][number]
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly onToggle: (userId: string, checked: boolean) => void
+  readonly t: Copy['t']
+}) {
+  const toggle = useCallback((next: boolean) => {
+    onToggle(recipient.userId, next)
+  }, [onToggle, recipient.userId])
+  if (!recipient.ready) {
+    return <li>
+      <div className={css.forwardStatic}><span>{recipient.label}</span><span>{t('forward.unconfigured')}</span></div>
+    </li>
+  }
+  return <li>
+    <Checkbox className={css.forwardChoice} label={recipient.label} disabled={disabled}
+      checked={checked} onChange={toggle} />
+  </li>
+}
+
+/** One share recipient row with a handler bound to its account id. */
+function ShareRecipientRow({ recipient, checked, disabled, onToggle }: {
+  readonly recipient: SharePerson
+  readonly checked: boolean
+  readonly disabled: boolean
+  readonly onToggle: (accountId: string, checked: boolean) => void
+}) {
+  const toggle = useCallback((next: boolean) => {
+    onToggle(recipient.accountId, next)
+  }, [onToggle, recipient.accountId])
+  return <li>
+    <Checkbox className={css.forwardChoice} label={recipient.label} disabled={disabled}
+      checked={checked} onChange={toggle} />
+  </li>
+}
 
 /**
  * Choose recipients on one channel and send only that channel's selection.
@@ -74,9 +120,9 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   const wecomOpen = options !== undefined && (options.wecomReady || options.wecomDemo === true)
   const wecomListed = wecomOpen ? options.wecom : []
   const gatewayShare = options?.gateway === true
-  const shareListed: readonly SharePerson[] = gatewayShare
-    ? (directory.status === 'ready' ? directory.people : [])
-    : (options?.share ?? [])
+  let shareListed: readonly SharePerson[]
+  if (!gatewayShare) shareListed = options?.share ?? []
+  else shareListed = directory.status === 'ready' ? directory.people : []
   const listed = channel === 'wecom' ? wecomListed : shareListed
   const visibleWecom = query === '' ? wecomListed : wecomListed.filter(person => person.label.toLocaleLowerCase().includes(query))
   const visibleShare = shareListed.filter(person => matchesShare(person, query, gatewayShare))
@@ -87,18 +133,19 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
   const directoryBlock = channel === 'wecom' && options?.wecomBlock !== undefined ? wecomBlockCopy(options.wecomBlock, t) : undefined
   const shareDirectoryFailed = channel === 'share' && gatewayShare && directory.status === 'failed'
   const shareDirectoryLoading = channel === 'share' && gatewayShare && directory.status === 'loading'
-  const blocked = options === undefined ? undefined
-    : directoryBlock !== undefined ? directoryBlock
-      : channel === 'wecom' && !wecomOpen ? t('forward.wecomUnavailable')
-        : shareDirectoryFailed ? t('forward.directoryFailed')
-          : shareDirectoryLoading ? undefined
-            : listed.length === 0 ? t('forward.noRecipients')
-              : undefined
+  let blocked: string | undefined
+  if (options === undefined) blocked = undefined
+  else if (directoryBlock !== undefined) blocked = directoryBlock
+  else if (channel === 'wecom' && !wecomOpen) blocked = t('forward.wecomUnavailable')
+  else if (shareDirectoryFailed) blocked = t('forward.directoryFailed')
+  else if (shareDirectoryLoading) blocked = undefined
+  else if (listed.length === 0) blocked = t('forward.noRecipients')
+  else blocked = undefined
   const unmatched = options !== undefined && blocked === undefined && !shareDirectoryLoading && visibleCount === 0
   const sendDisabled = sending || options === undefined || blocked !== undefined || selectedIds.length === 0
     || (channel === 'share' && gatewayShare && directory.status !== 'ready')
 
-  const send = (): void => {
+  const send = useCallback((): void => {
     /* v8 ignore next -- Send stays disabled until options load and a recipient is checked. */
     if (options === undefined || sendDisabled) return
     const sentChannel = channel
@@ -155,10 +202,20 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
       const failure = hard ?? repeatMessage
       if (failure === undefined && partial) return
       setNotice(failure === undefined
-        ? { text: t(simulated ? 'forward.demoSent' : sentChannel === 'wecom' ? 'forward.sent' : 'forward.shared'), error: false }
+        ? { text: sentNoticeText(t, simulated, sentChannel), error: false }
         : { text: failure, error: true })
     })().finally(() => { setSending(false) })
-  }
+  }, [api, channel, options, repeatWecom, reportId, selectedIds, sendDisabled, sessionId, t])
+  const changeQuery = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    const value = event.target.value
+    setQueries(current => ({ ...current, [channel]: value }))
+  }, [channel])
+  const toggleWecom = useCallback((userId: string, checked: boolean): void => {
+    setWecomIds(current => toggleId(current, userId, checked))
+  }, [])
+  const toggleShare = useCallback((accountId: string, checked: boolean): void => {
+    setShareIds(current => toggleId(current, accountId, checked))
+  }, [])
 
   return <Modal open title={t('forward.title')} closeLabel={t('forward.close')} onClose={onClose} className={css.forwardDialog}>
     <div className={css.forward}>
@@ -175,10 +232,7 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
         {options !== undefined && <div className={css.forwardSearch}>
           <Input className={css.forwardSearchField} icon={<IconSearchOutlineRegular size={16} />} value={queries[channel]}
             placeholder={t('forward.search')} aria-label={t('forward.search')}
-            onChange={(event) => {
-              const value = event.target.value
-              setQueries(current => ({ ...current, [channel]: value }))
-            }} />
+            onChange={changeQuery} />
           {queries[channel] !== '' && <button type="button" className={css.forwardSearchClear} aria-label={t('forward.clearSearch')}
             onClick={() => { setQueries(current => ({ ...current, [channel]: '' })) }}>
             <IconCloseOutlineRegular size={14} />
@@ -187,19 +241,23 @@ export function ForwardDialog({ sessionId, reportId, reportName, api, onClose, t
         {blocked !== undefined && <p className={css.forwardEmpty}>{blocked}</p>}
         {unmatched && <p className={css.forwardEmpty}>{t('forward.noMatches')}</p>}
         {options !== undefined && blocked === undefined && !unmatched && channel === 'wecom' && <ul className={css.forwardPeople}>
-          {visibleWecom.map(recipient => <li key={recipient.ready ? recipient.userId : `${recipient.label}:${recipient.userId}`}>
-            {recipient.ready ? <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
-              checked={wecomIds.has(recipient.userId)}
-              onChange={(checked) => { setWecomIds(current => toggleId(current, recipient.userId, checked)) }} />
-              : <div className={css.forwardStatic}><span>{recipient.label}</span><span>{t('forward.unconfigured')}</span></div>}
-          </li>)}
+          {visibleWecom.map(recipient => <WecomRecipientRow
+            key={recipient.ready ? recipient.userId : `${recipient.label}:${recipient.userId}`}
+            recipient={recipient}
+            checked={wecomIds.has(recipient.userId)}
+            disabled={sending}
+            onToggle={toggleWecom}
+            t={t}
+          />)}
         </ul>}
         {options !== undefined && blocked === undefined && !unmatched && channel === 'share' && <ul className={css.forwardPeople}>
-          {visibleShare.map(recipient => <li key={recipient.accountId}>
-            <Checkbox className={css.forwardChoice} label={recipient.label} disabled={sending}
-              checked={shareIds.has(recipient.accountId)}
-              onChange={(checked) => { setShareIds(current => toggleId(current, recipient.accountId, checked)) }} />
-          </li>)}
+          {visibleShare.map(recipient => <ShareRecipientRow
+            key={recipient.accountId}
+            recipient={recipient}
+            checked={shareIds.has(recipient.accountId)}
+            disabled={sending}
+            onToggle={toggleShare}
+          />)}
         </ul>}
       </div>
       {results !== undefined && <ul className={css.forwardResults} role={results.some(result => !result.ok) ? 'alert' : 'status'}>
@@ -227,7 +285,7 @@ function wecomBlockCopy(block: NonNullable<ComplianceForwardOptions['wecomBlock'
 
 /* v8 ignore start -- the four directory results have arms above */
 function assertNever(value: never): never {
-  throw new Error(`Unexpected WeCom directory result: ${String(value)}`)
+  throw /* plain-error: assertNever throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Unexpected WeCom directory result: ${String(value)}`)
 }
 /* v8 ignore stop */
 
@@ -248,11 +306,11 @@ function matchesShare(person: SharePerson, query: string, gateway: boolean): boo
 async function loadDirectory(self: string, signal: AbortSignal): Promise<readonly SharePerson[]> {
   const response = await fetch(DIRECTORY_ROUTE, { credentials: 'same-origin', cache: 'no-store', signal })
   if (!response.ok || !(response.headers.get('content-type') ?? '').includes('application/json')) {
-    throw new Error('directory unavailable')
+    throw /* plain-error: loadDirectory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('directory unavailable')
   }
   const body: unknown = await response.json()
   const people = directoryPeople(body, self)
-  if (people === undefined) throw new Error('directory unavailable')
+  if (people === undefined) throw /* plain-error: loadDirectory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('directory unavailable')
   return people
 }
 

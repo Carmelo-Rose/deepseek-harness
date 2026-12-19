@@ -86,11 +86,11 @@ const CATEGORY = /^[^\s\p{C}]{1,32}$/u
  */
 export function publicationCategory(category: string, date?: string): string {
   const name = category.trim()
-  if (!CATEGORY.test(name)) throw new Error(`invalid category ${JSON.stringify(category)}`)
+  if (!CATEGORY.test(name)) throw /* plain-error: publicationCategory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`invalid category ${JSON.stringify(category)}`)
   if (date !== undefined) {
     const instant = new Date(`${date}T00:00:00Z`)
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(instant.getTime()) || instant.toISOString().slice(0, 10) !== date) {
-      throw new Error(`invalid Beijing business date ${JSON.stringify(date)}`)
+      throw /* plain-error: publicationCategory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`invalid Beijing business date ${JSON.stringify(date)}`)
     }
   }
   return name
@@ -114,7 +114,7 @@ export function beijingIso(date: Date): string {
 export function importPicks(options: ImportPicksOptions): ImportPicksResult {
   const category = publicationCategory(options.category, options.businessDate)
   const source = options.source ?? GROK_SOURCE
-  if (source !== GROK_SOURCE) throw new Error(`invalid source for a public review sheet: ${JSON.stringify(source)}`)
+  if (source !== GROK_SOURCE) throw /* plain-error: importPicks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`invalid source for a public review sheet: ${JSON.stringify(source)}`)
   const bytes = readFileSync(options.csvPath)
   const sheet = parsePickSheet(bytes.toString('utf8'))
   const fileSha256 = createHash('sha256').update(bytes).digest('hex')

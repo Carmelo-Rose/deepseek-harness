@@ -216,7 +216,7 @@ function sha256(bytes: Buffer): string {
 export function calibratedShadowManifestSha256(bytes: Buffer): string {
   let value: unknown
   try { value = JSON.parse(bytes.toString('utf8')) }
-  catch { throw new Error('product-pipeline: shadow preset manifest is not valid JSON') }
+  catch { throw /* plain-error: calibratedShadowManifestSha256 throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset manifest is not valid JSON') }
   return sha256(Buffer.from(JSON.stringify(value), 'utf8'))
 }
 
@@ -225,21 +225,21 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function assertNormalizedBox(box: unknown, label: string): asserts box is NormalizedBox {
-  if (!box || typeof box !== 'object') throw new Error(`product-pipeline: ${label} is missing a product box`)
+  if (!box || typeof box !== 'object') throw /* plain-error: assertNormalizedBox throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${label} is missing a product box`)
   const candidate = box as Partial<NormalizedBox>
   if (![candidate.left, candidate.top, candidate.width, candidate.height].every(isFiniteNumber)
     || (candidate.left as number) < 0 || (candidate.top as number) < 0
     || (candidate.width as number) <= 0 || (candidate.height as number) <= 0
     || (candidate.left as number) + (candidate.width as number) > 1.001
     || (candidate.top as number) + (candidate.height as number) > 1.001) {
-    throw new Error(`product-pipeline: ${label} product box is invalid`)
+    throw /* plain-error: assertNormalizedBox throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${label} product box is invalid`)
   }
 }
 
 function assertSafeAssetPath(file: unknown, label: string): asserts file is string {
-  if (typeof file !== 'string' || !file || path.isAbsolute(file)) throw new Error(`product-pipeline: ${label} path is invalid`)
+  if (typeof file !== 'string' || !file || path.isAbsolute(file)) throw /* plain-error: assertSafeAssetPath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${label} path is invalid`)
   const normalized = path.normalize(file)
-  if (normalized === '..' || normalized.startsWith(`..${path.sep}`)) throw new Error(`product-pipeline: ${label} path escapes the bundle`)
+  if (normalized === '..' || normalized.startsWith(`..${path.sep}`)) throw /* plain-error: assertSafeAssetPath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${label} path escapes the bundle`)
 }
 
 type UncheckedManifest = {
@@ -266,57 +266,57 @@ type UncheckedManifest = {
 export function parseCalibratedShadowManifest(bytes: Buffer): CalibratedShadowManifest {
   let value: unknown
   try { value = JSON.parse(bytes.toString('utf8')) }
-  catch { throw new Error('product-pipeline: shadow preset manifest is not valid JSON') }
-  if (!value || typeof value !== 'object') throw new Error('product-pipeline: shadow preset manifest is malformed')
+  catch { throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset manifest is not valid JSON') }
+  if (!value || typeof value !== 'object') throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset manifest is malformed')
   const manifest = value as UncheckedManifest
   if (manifest.schemaVersion !== 3 || manifest.version !== SHADOW_PRESET_VERSION) {
-    throw new Error('product-pipeline: shadow preset must be hat-ps-shadow-v2.5 schema v3')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset must be hat-ps-shadow-v2.5 schema v3')
   }
   if (manifest.candidateOnly !== false || manifest.releaseState !== 'approved'
     || manifest.approved !== true || manifest.publicationAllowed !== true) {
-    throw new Error('product-pipeline: schema v3 shadow preset must be explicitly approved for publication')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: schema v3 shadow preset must be explicitly approved for publication')
   }
   if (manifest.canvas?.width !== 800 || manifest.canvas.height !== 800) {
-    throw new Error('product-pipeline: shadow preset canvas must be 800×800')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset canvas must be 800×800')
   }
   if (manifest.algorithm?.id !== 'ps-levels-roi-v2-adaptive-white'
     || manifest.algorithm.levels !== 'round(value*255/channelMedian)-clamp-255') {
-    throw new Error('product-pipeline: shadow preset algorithm is invalid')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset algorithm is invalid')
   }
   if (manifest.biRefNet?.modelId !== BIREFNET_MODEL_ID
     || manifest.biRefNet.revision !== BIREFNET_MODEL_REVISION
     || manifest.biRefNet.weightsSha256 !== BIREFNET_WEIGHTS_SHA256) {
-    throw new Error('product-pipeline: shadow preset BiRefNet version or weights hash mismatch')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset BiRefNet version or weights hash mismatch')
   }
   const gates = manifest.gates
   if (!gates || gates.whitePointMin !== 220 || gates.whitePointMax !== 255
     || gates.whitePointMaxChannelSpread !== 8 || gates.productBoxTolerance !== 0.05
     || gates.roiBoundaryMaxChannelJump !== 5 || gates.detachedResidueMinArea !== 64
     || gates.residueThreshold !== 2 || gates.legalShadowMaskNeighborhood !== 16) {
-    throw new Error('product-pipeline: shadow preset gate parameters are invalid')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset gate parameters are invalid')
   }
   if (!Array.isArray(manifest.goldStandards) || manifest.goldStandards.length < 2) {
-    throw new Error('product-pipeline: schema v3 shadow preset must include at least two gold standards')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: schema v3 shadow preset must include at least two gold standards')
   }
   const goldIds = new Set<string>()
   for (const gold of manifest.goldStandards as unknown[]) {
     if (!gold || typeof gold !== 'object' || !('id' in gold) || typeof gold.id !== 'string'
       || !SAFE_ID_PATTERN.test(gold.id) || goldIds.has(gold.id)) {
-      throw new Error('product-pipeline: shadow gold-standard id is invalid or duplicated')
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow gold-standard id is invalid or duplicated')
     }
     goldIds.add(gold.id)
     const g = gold as ShadowGoldStandard
     if (typeof g.psdPath !== 'string' || !g.psdPath || !SHA256_PATTERN.test(g.psdSha256)) {
-      throw new Error(`product-pipeline: shadow gold-standard source is invalid: ${g.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow gold-standard source is invalid: ${g.id}`)
     }
     if ([g.layerNames.product, g.layerNames.shadow, g.layerNames.background]
       .some(name => typeof name !== 'string' || !name)) {
-      throw new Error(`product-pipeline: shadow gold-standard layer map is invalid: ${g.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow gold-standard layer map is invalid: ${g.id}`)
     }
     assertNormalizedBox(g.productBox, `shadow gold standard ${g.id}`)
   }
   if (!Array.isArray(manifest.presets) || manifest.presets.length === 0) {
-    throw new Error('product-pipeline: shadow preset package is empty')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset package is empty')
   }
   const presetIds = new Set<string>()
   const slots = new Set<number>()
@@ -324,75 +324,75 @@ export function parseCalibratedShadowManifest(bytes: Buffer): CalibratedShadowMa
   for (const rawPreset of manifest.presets as unknown[]) {
     if (!rawPreset || typeof rawPreset !== 'object' || !('id' in rawPreset) || typeof rawPreset.id !== 'string'
       || !SAFE_ID_PATTERN.test(rawPreset.id) || presetIds.has(rawPreset.id)) {
-      throw new Error('product-pipeline: shadow preset id is invalid or duplicated')
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset id is invalid or duplicated')
     }
     const preset = rawPreset as CalibratedShadowPreset
     presetIds.add(preset.id)
     if (!Number.isInteger(preset.angleSlot) || preset.angleSlot < 1 || preset.angleSlot > 6 || slots.has(preset.angleSlot)) {
-      throw new Error(`product-pipeline: shadow preset angle slot is invalid or duplicated: ${preset.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset angle slot is invalid or duplicated: ${preset.id}`)
     }
     slots.add(preset.angleSlot)
     if (!preset.approved || typeof preset.humanAngleLabel !== 'string' || !preset.humanAngleLabel) {
-      throw new Error(`product-pipeline: shadow preset is unapproved or missing a human angle label: ${preset.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset is unapproved or missing a human angle label: ${preset.id}`)
     }
     const roi = preset.roi
     if (![roi.x, roi.y, roi.width, roi.height].every(isFiniteNumber)
       || ![roi.x, roi.y, roi.width, roi.height].every(Number.isInteger)
       || roi.x < 0 || roi.y < 0 || roi.width <= 0 || roi.height <= 0
       || roi.x >= 800 || roi.y >= 800 || roi.x + roi.width > 800 || roi.y + roi.height > 1600) {
-      throw new Error(`product-pipeline: shadow preset ROI is invalid: ${preset.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset ROI is invalid: ${preset.id}`)
     }
     if ('whiteSamplePolicy' in preset) {
       const adaptive = preset as Partial<AdaptiveCalibratedShadowPreset> & { whitePoint?: unknown }
       if (adaptive.whitePoint // oxlint-disable-line typescript/no-unnecessary-condition
         || JSON.stringify(adaptive.whiteSamplePolicy) !== JSON.stringify(ADAPTIVE_WHITE_SAMPLE_POLICY)) {
-        throw new Error(`product-pipeline: schema v3 adaptive preset must use the immutable white-sample policy: ${preset.id}`)
+        throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: schema v3 adaptive preset must use the immutable white-sample policy: ${preset.id}`)
       }
     } else {
       const fixed = preset as Partial<ScopedCalibratedShadowPreset> & { whiteSamplePolicy?: unknown }
       const point = fixed.whitePoint
       if (fixed.whiteSamplePolicy || !point || !Number.isInteger(point.x) || !Number.isInteger(point.y)
         || point.x < 0 || point.y < 0 || point.x >= 800 || point.y >= 800) {
-        throw new Error(`product-pipeline: shadow preset white-point sample is invalid: ${preset.id}`)
+        throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset white-point sample is invalid: ${preset.id}`)
       }
     }
     const scopedGoldIds = preset.goldStandardIds
     if (!Array.isArray(scopedGoldIds) || scopedGoldIds.length < 2
       || scopedGoldIds.some(id => typeof id !== 'string' || !SAFE_ID_PATTERN.test(id))
       || new Set(scopedGoldIds).size !== scopedGoldIds.length) {
-      throw new Error(`product-pipeline: schema v3 preset must reference at least two distinct same-angle gold standards: ${preset.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: schema v3 preset must reference at least two distinct same-angle gold standards: ${preset.id}`)
     }
     const missingGoldIds = scopedGoldIds.filter(id => !goldIds.has(id))
     if (missingGoldIds.length > 0) {
-      throw new Error(`product-pipeline: shadow preset references missing gold standards: ${preset.id} -> ${missingGoldIds.join(', ')}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset references missing gold standards: ${preset.id} -> ${missingGoldIds.join(', ')}`)
     }
     const overlappingGoldIds = scopedGoldIds.filter(id => assignedGoldIds.has(id))
     if (overlappingGoldIds.length > 0) {
-      throw new Error(`product-pipeline: one gold standard cannot attach to multiple angle presets: ${overlappingGoldIds.join(', ')}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: one gold standard cannot attach to multiple angle presets: ${overlappingGoldIds.join(', ')}`)
     }
     scopedGoldIds.forEach(id => assignedGoldIds.add(id))
   }
   const unassignedGoldIds = [...goldIds].filter(id => !assignedGoldIds.has(id))
   if (unassignedGoldIds.length > 0) {
-    throw new Error(`product-pipeline: each gold standard must attach to exactly one angle preset: ${unassignedGoldIds.join(', ')}`)
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: each gold standard must attach to exactly one angle preset: ${unassignedGoldIds.join(', ')}`)
   }
   if (!Array.isArray(manifest.regressionAssets) || manifest.regressionAssets.length === 0) {
-    throw new Error('product-pipeline: shadow preset is missing regression assets')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow preset is missing regression assets')
   }
   const assetKindsById = new Map<string, ShadowRegressionAsset['kind']>()
   for (const rawAsset of manifest.regressionAssets as unknown[]) {
     if (!rawAsset || typeof rawAsset !== 'object' || !('id' in rawAsset) || typeof rawAsset.id !== 'string'
       || !SAFE_ID_PATTERN.test(rawAsset.id) || assetKindsById.has(rawAsset.id)) {
-      throw new Error('product-pipeline: shadow regression asset id is invalid or duplicated')
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadow regression asset id is invalid or duplicated')
     }
     const asset = rawAsset as ShadowRegressionAsset
     assetKindsById.set(asset.id, asset.kind)
     if (!['input', 'product', 'mask', 'shadow', 'preview'].includes(asset.kind)) {
-      throw new Error(`product-pipeline: shadow regression asset kind is invalid: ${asset.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow regression asset kind is invalid: ${asset.id}`)
     }
     assertSafeAssetPath(asset.file, `shadow regression asset ${asset.id}`)
     if (!SHA256_PATTERN.test(asset.sha256)) {
-      throw new Error(`product-pipeline: shadow regression asset hash is invalid: ${asset.id}`)
+      throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow regression asset hash is invalid: ${asset.id}`)
     }
   }
   const requiredAssetKinds = {
@@ -409,15 +409,15 @@ export function parseCalibratedShadowManifest(bytes: Buffer): CalibratedShadowMa
       const requiredId = `${gold.id}-${suffix}`
       requiredAssetIds.add(requiredId)
       const actualKind = assetKindsById.get(requiredId)
-      if (!actualKind) throw new Error(`product-pipeline: shadow gold standard is missing regression asset: ${requiredId}`)
+      if (!actualKind) throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow gold standard is missing regression asset: ${requiredId}`)
       if (actualKind !== expectedKind) {
-        throw new Error(`product-pipeline: shadow gold-standard regression asset kind mismatch: ${requiredId}`)
+        throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow gold-standard regression asset kind mismatch: ${requiredId}`)
       }
     }
   }
   if (assetKindsById.size !== requiredAssetIds.size
     || [...assetKindsById.keys()].some(assetId => !requiredAssetIds.has(assetId))) {
-    throw new Error('product-pipeline: regression assets must cover exactly the six fixed files per gold standard')
+    throw /* plain-error: parseCalibratedShadowManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: regression assets must cover exactly the six fixed files per gold standard')
   }
   return manifest as CalibratedShadowManifest
 }
@@ -432,20 +432,20 @@ export async function validateCalibratedShadowBundle(requestedRoot: string): Pro
   const manifestBytes = await readFile(path.join(root, 'manifest.json'))
   const manifestSha256 = calibratedShadowManifestSha256(manifestBytes)
   if (manifestSha256 !== PINNED_SHADOW_MANIFEST_SHA256) {
-    throw new Error(`product-pipeline: shadow preset manifest hash mismatch: ${SHADOW_PRESET_VERSION}`)
+    throw /* plain-error: validateCalibratedShadowBundle throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset manifest hash mismatch: ${SHADOW_PRESET_VERSION}`)
   }
   const manifest = parseCalibratedShadowManifest(manifestBytes)
   for (const asset of manifest.regressionAssets) {
     const candidate = path.resolve(root, asset.file)
     if (candidate !== root && !candidate.startsWith(`${root}${path.sep}`)) {
-      throw new Error(`product-pipeline: shadow regression asset path escapes the bundle: ${asset.id}`)
+      throw /* plain-error: validateCalibratedShadowBundle throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow regression asset path escapes the bundle: ${asset.id}`)
     }
     const actual = await realpath(candidate)
     if (actual !== root && !actual.startsWith(`${root}${path.sep}`)) {
-      throw new Error(`product-pipeline: shadow regression asset path escapes the bundle: ${asset.id}`)
+      throw /* plain-error: validateCalibratedShadowBundle throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow regression asset path escapes the bundle: ${asset.id}`)
     }
     if (sha256(await readFile(actual)) !== asset.sha256) {
-      throw new Error(`product-pipeline: shadow regression asset hash mismatch: ${asset.id}`)
+      throw /* plain-error: validateCalibratedShadowBundle throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow regression asset hash mismatch: ${asset.id}`)
     }
   }
   return { ...manifest, root, manifestSha256 }
@@ -457,7 +457,7 @@ export async function validateCalibratedShadowBundle(requestedRoot: string): Pro
  * @returns the verified bundle.
  */
 export async function loadCalibratedShadowBundle(shadowsDir: string): Promise<LoadedCalibratedShadowBundle> {
-  if (shadowsDir.length === 0) throw new Error('product-pipeline: shadowsDir is not configured')
+  if (shadowsDir.length === 0) throw /* plain-error: loadCalibratedShadowBundle throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: shadowsDir is not configured')
   return validateCalibratedShadowBundle(shadowsDir)
 }
 
@@ -530,7 +530,7 @@ export function buildCalibratedShadowAssignments(
  * @returns the scaled integer coordinate.
  */
 export function scaleReferenceCoordinate(value: number, side: number): number {
-  if (!Number.isInteger(side) || side <= 0) throw new Error('主图边长非法')
+  if (!Number.isInteger(side) || side <= 0) throw /* plain-error: scaleReferenceCoordinate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('主图边长非法')
   return Math.round((value * side) / 800)
 }
 
@@ -545,7 +545,7 @@ export function scaleAndClipReferenceRect(rect: ReferenceRect, side: number): Re
   const y = scaleReferenceCoordinate(rect.y, side)
   const right = Math.min(side, scaleReferenceCoordinate(rect.x + rect.width, side))
   const bottom = Math.min(side, scaleReferenceCoordinate(rect.y + rect.height, side))
-  if (x < 0 || y < 0 || x >= side || y >= side || right <= x || bottom <= y) throw new Error('阴影 ROI 缩放后完全越出画布')
+  if (x < 0 || y < 0 || x >= side || y >= side || right <= x || bottom <= y) throw /* plain-error: scaleAndClipReferenceRect throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('阴影 ROI 缩放后完全越出画布')
   return { x, y, width: right - x, height: bottom - y }
 }
 
@@ -745,7 +745,7 @@ export function selectAdaptiveWhiteSample(
       }
     }
   }
-  if (!best) throw new Error('自适应白场采样失败：ROI 内没有通过距离、边缘、RGB 和 31×31 稳定率门禁的区域')
+  if (!best) throw /* plain-error: selectAdaptiveWhiteSample throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('自适应白场采样失败：ROI 内没有通过距离、边缘、RGB 和 31×31 稳定率门禁的区域')
   const channels: [number[], number[], number[]] = [[], [], []]
   for (let y = best.y - radius; y <= best.y + radius; y += 1) {
     for (let x = best.x - radius; x <= best.x + radius; x += 1) {
@@ -808,7 +808,7 @@ function boxFromMask(data: Buffer, width: number, height: number, channels: numb
       left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y)
     }
   }
-  if (right < 0) throw new Error('BiRefNet 商品蒙版为空')
+  if (right < 0) throw /* plain-error: boxFromMask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('BiRefNet 商品蒙版为空')
   return { left: left / width, top: top / height, width: (right - left + 1) / width, height: (bottom - top + 1) / height }
 }
 
@@ -820,7 +820,7 @@ function boxFromMask(data: Buffer, width: number, height: number, channels: numb
 export async function measureProductBox(maskImage: Buffer): Promise<NormalizedBox> {
   const { data: mask, info } = await sharp(maskImage).toColorspace('b-w').raw().toBuffer({ resolveWithObject: true })
   const side = info.width
-  if (!side || info.height !== side) throw new Error('BiRefNet 蒙版不是方图')
+  if (!side || info.height !== side) throw /* plain-error: measureProductBox throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('BiRefNet 蒙版不是方图')
   return boxFromMask(mask, side, side, info.channels)
 }
 
@@ -835,7 +835,7 @@ function resolveBundlePreset(
   const preset = bundle.presets.find(candidate => (
     candidate.id === requested.id && candidate.angleSlot === requested.angleSlot
   ))
-  if (!preset) throw new Error(`阴影预设不属于当前固定包：${requested.id} / slot ${requested.angleSlot}`)
+  if (!preset) throw /* plain-error: resolveBundlePreset throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`阴影预设不属于当前固定包：${requested.id} / slot ${requested.angleSlot}`)
   return preset
 }
 
@@ -846,10 +846,10 @@ function goldStandardsForPreset(
   const scopedPreset = bundle.presets.find(candidate => (
     candidate.id === preset.id && candidate.angleSlot === preset.angleSlot
   ))
-  if (!scopedPreset) throw new Error(`product-pipeline: shadow preset is not in the pinned package: ${preset.id}`)
+  if (!scopedPreset) throw /* plain-error: goldStandardsForPreset throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: shadow preset is not in the pinned package: ${preset.id}`)
   const scopedIds = new Set(scopedPreset.goldStandardIds)
   const standards = bundle.goldStandards.filter(gold => scopedIds.has(gold.id))
-  if (standards.length !== scopedIds.size) throw new Error(`阴影预设的同角度金标准不完整：${preset.id}`)
+  if (standards.length !== scopedIds.size) throw /* plain-error: goldStandardsForPreset throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`阴影预设的同角度金标准不完整：${preset.id}`)
   return standards
 }
 
@@ -1065,7 +1065,7 @@ export async function composeCalibratedShadowMain(
 ): Promise<CalibratedShadowRenderResult> {
   const probed = await renderCalibratedShadowMain(v1Image, maskImage, bundle, preset)
   if (probed.failedQualityGates.length > 0) {
-    throw new Error(`calibrated 阴影质量门失败：${formatCalibratedShadowQualityGateFailure(probed.qualityGates, probed.failedQualityGates)}`)
+    throw /* plain-error: composeCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`calibrated 阴影质量门失败：${formatCalibratedShadowQualityGateFailure(probed.qualityGates, probed.failedQualityGates)}`)
   }
   const { levelsRgb: _levelsRgb, roi: _roi, failedQualityGates: _failed, ...result } = probed
   return result
@@ -1081,13 +1081,13 @@ async function renderCalibratedShadowMain(
   const activePreset = resolveBundlePreset(bundle, preset)
   const [imageMeta, maskMeta] = await Promise.all([sharp(v1Image).metadata(), sharp(maskImage).metadata()])
   const side = imageMeta.width
-  if (!side || imageMeta.height !== side) throw new Error('V1 主图不是方图')
-  if (maskMeta.width !== side || maskMeta.height !== side) throw new Error('BiRefNet 蒙版尺寸与 V1 主图不符')
+  if (!side || imageMeta.height !== side) throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('V1 主图不是方图')
+  if (maskMeta.width !== side || maskMeta.height !== side) throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('BiRefNet 蒙版尺寸与 V1 主图不符')
   const [{ data: rgb, info: rgbInfo }, { data: mask, info: maskInfo }] = await Promise.all([
     sharp(v1Image).removeAlpha().toColorspace('srgb').raw().toBuffer({ resolveWithObject: true }),
     sharp(maskImage).toColorspace('b-w').raw().toBuffer({ resolveWithObject: true }),
   ])
-  if (rgbInfo.channels < 3) throw new Error('V1 主图没有 RGB 通道')
+  if (rgbInfo.channels < 3) throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('V1 主图没有 RGB 通道')
   const { whitePointMin, whitePointMax, whitePointMaxChannelSpread, productBoxTolerance } = bundle.gates
   const roi = scaleAndClipReferenceRect(activePreset.roi, side)
   let sampledPoint: ReferencePoint
@@ -1140,7 +1140,7 @@ async function renderCalibratedShadowMain(
   } else {
     const sampleX = scaleReferenceCoordinate(activePreset.whitePoint.x, side)
     const sampleY = scaleReferenceCoordinate(activePreset.whitePoint.y, side)
-    if (sampleX >= side || sampleY >= side) throw new Error('白场采样点缩放后越出画布')
+    if (sampleX >= side || sampleY >= side) throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('白场采样点缩放后越出画布')
     const sampleOffset = (sampleY * side + sampleX) * rgbInfo.channels
     sampledPoint = { x: sampleX, y: sampleY }
     sampledRgb = [uint8(rgb, sampleOffset), uint8(rgb, sampleOffset + 1), uint8(rgb, sampleOffset + 2)]
@@ -1149,16 +1149,16 @@ async function renderCalibratedShadowMain(
     sampledMaskDistance = 0
     if (sampledRgb.some(value => value < whitePointMin || value > whitePointMax)
       || Math.max(...sampledRgb) - Math.min(...sampledRgb) > whitePointMaxChannelSpread) {
-      throw new Error(`白场采样未通过门禁：RGB ${sampledRgb.join('/')}`)
+      throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`白场采样未通过门禁：RGB ${sampledRgb.join('/')}`)
     }
     const maskSample = uint8(mask, (sampleY * side + sampleX) * maskInfo.channels)
-    if (maskSample !== 0) throw new Error(`白场采样点落入商品蒙版：alpha ${maskSample}`)
+    if (maskSample !== 0) throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`白场采样点落入商品蒙版：alpha ${maskSample}`)
     levelsRgb = sampledRgb
   }
   const productBox = boxFromMask(mask, side, side, maskInfo.channels)
   const presetGoldStandards = goldStandardsForPreset(bundle, activePreset)
   if (!presetGoldStandards.some(gold => boxMatchesGold(productBox, gold.productBox, productBoxTolerance))) {
-    throw new Error(`商品框超出预设 ${activePreset.id} 的同角度金标准 ±${productBoxTolerance * 100}% 容差`)
+    throw /* plain-error: renderCalibratedShadowMain throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`商品框超出预设 ${activePreset.id} 的同角度金标准 ±${productBoxTolerance * 100}% 容差`)
   }
   const plate = Buffer.alloc(roi.width * roi.height * 3)
   for (let y = 0; y < roi.height; y += 1) {

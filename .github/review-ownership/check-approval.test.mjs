@@ -597,8 +597,6 @@ test('reports the decision on a non-required check run beside the status', async
     getMergedCount: async () => 0,
     api,
   })
-  const status = calls.filter(call => call.path.includes('/statuses/')).at(-1)
-  const check = calls.filter(call => call.path.endsWith('/check-runs')).at(-1)
   assert.equal(result.state, 'pending')
 })
 

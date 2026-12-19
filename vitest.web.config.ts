@@ -30,6 +30,7 @@ export default defineConfig({
   ],
   test: {
     execArgv: vitestExecArgv,
+    setupFiles: ['./scripts/test-proxy-environment.ts'],
     // Serial, main, and sliced long-file projects; see scripts/web-snapshot-projects.ts.
     projects: webSnapshotProjects([
       'apps/web/tests/**/*.e2e.ts',

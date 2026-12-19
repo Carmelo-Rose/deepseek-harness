@@ -49,7 +49,7 @@ try {
   manifest.version = BUNDLE_VERSION
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   const file = `baoluo-deployment-bundle-${BUNDLE_VERSION}.tgz`
-  run('tar', ['-czf', join(tarballs, file), '-C', scratch, 'package'])
+  run('tar', ['-czf', file, '-C', scratch, 'package'], tarballs)
   packed.push({ name: 'baoluo-deployment-bundle', version: BUNDLE_VERSION, family: 'baoluo', file, sha256: '', bytes: 0 })
   console.log(`bundle: ${file} (pins -> ${[...new Set(Object.values(manifest.dependencies))].join(', ')})`)
 } finally {

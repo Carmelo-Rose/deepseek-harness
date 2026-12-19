@@ -58,7 +58,7 @@ The gallery keeps layout placeholders for offscreen cards, mounts nearby media u
 ## Further Exploration
 
 - [Media library Host service](../../media/media-library/README.md) — the durable index, sources, backfill, and HTTP routes behind this surface
-- [Locale-owned client UI copy](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.md) — how this surface's copy reaches the `t` seat
+- [Locale-owned client UI copy](../../../.agents/notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md) — how this surface's copy reaches the `t` seat
 
 -----
 

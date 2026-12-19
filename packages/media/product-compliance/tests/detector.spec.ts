@@ -419,8 +419,10 @@ describe('brand introduction images', () => {
 
   it.each(['upload', 'taobao', 'pinduoduo'])('skips a detail brand introduction for %s', async (source) => {
     const { product, io } = await imageProduct()
-    const sourceUrl = source === 'upload' ? undefined : source === 'taobao' ? 'https://item.taobao.com/item.htm?id=1'
-      : 'https://mms.pinduoduo.com/goods/goods_detail?goods_id=1'
+    let sourceUrl: string | undefined
+    if (source === 'upload') sourceUrl = undefined
+    else if (source === 'taobao') sourceUrl = 'https://item.taobao.com/item.htm?id=1'
+    else sourceUrl = 'https://mms.pinduoduo.com/goods/goods_detail?goods_id=1'
     const model = await modelFixture([{ classification: 'brand-intro' }, { findings: [] }])
     try {
       const result = await inspectProduct({ ...product, ...(sourceUrl === undefined ? {} : { sourceUrl }) }, options(model.url, io))
@@ -1718,12 +1720,18 @@ describe('compliance detector', () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'person.png')
     const product: ComplianceProduct = { ...textProduct(), assets: [{ id: 'image' as ComplianceAssetId, relativePath: 'person.png', part: 'sku', kind: 'image', file, width: 10, height: 10 }] }
+    const watermarkText = watermark === 'present' ? 'AI生成' : ''
+    const personPhotos = watermark === undefined ? [] : [{
+      box: { x: 0, y: 0, width: 10, height: 10 }, status: watermark, scope, text: watermarkText,
+    }]
+    const watermarkReviewStatus = watermark === 'missing' ? 'missing' : 'uncertain'
+    const watermarkReviews = watermark !== 'present' && watermark !== undefined
+      ? [{ status: watermarkReviewStatus, text: '' }] : []
     const model = await modelFixture([{
       text: 'AI生成', observations: [{ kind: 'person', scope: 'product', description: '戴围巾的模特' },
         { kind: 'text', scope: 'product', description: 'AI生成', box: { x: 0, y: 0, width: 3, height: 2 } }],
-      ...(watermark === undefined ? {} : { personPhotos: [{ box: { x: 0, y: 0, width: 10, height: 10 }, status: watermark, scope, text: watermark === 'present' ? 'AI生成' : '' }] }),
-    }, ...(watermark !== 'present' && watermark !== undefined
-      ? [{ status: watermark === 'missing' ? 'missing' : 'uncertain', text: '' }] : []),
+      ...(personPhotos.length === 0 ? {} : { personPhotos }),
+    }, ...watermarkReviews,
     { findings: [{ ...finding('infringement', '戴围巾的模特'), assetId: 'image' },
       { ...finding('person-ai-watermark', '戴围巾的模特'), assetId: 'image' }] }])
     try {
@@ -2357,10 +2365,16 @@ describe('compliance detector', () => {
     const io = memoryIo()
     const file = await io.saveFile(await sharp({ create: { width: 10, height: 10, channels: 3, background: 'white' } }).png().toBuffer(), 'main.png')
     const box = { x: 0, y: 0, width: 2, height: 2 }
+    let defectText = 'MINISO'
+    if (defect === 'recognition-text-budget') defectText = 'A'.repeat(100_001)
+    let defectQuote: string
+    if (defect === 'mismatched-box') defectQuote = 'MINISO'
+    else if (defect === 'missing-observation') defectQuote = 'invented'
+    else defectQuote = 'MINISO NIKE'
     const model = await modelFixture([
-      defect === 'failed-recognition' ? {} : { text: defect === 'recognition-text-budget' ? 'A'.repeat(100_001) : 'MINISO', observations: [{ kind: 'logo', scope: 'product', description: 'MINISO' }] },
+      defect === 'failed-recognition' ? {} : { text: defectText, observations: [{ kind: 'logo', scope: 'product', description: 'MINISO' }] },
       { findings: [{ ...finding(defect === 'mismatched-box' ? 'logo-presence-position' : 'other-brand',
-        defect === 'mismatched-box' ? 'MINISO' : defect === 'missing-observation' ? 'invented' : 'MINISO NIKE'),
+        defectQuote),
       assetId: 'image', ...(defect === 'mismatched-box' ? { box } : {}) }] },
     ])
     try {

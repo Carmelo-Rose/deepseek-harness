@@ -170,12 +170,17 @@ describe('product-pipeline Loader composition', () => {
     const run = (request: Parameters<ProductPipeline['run']>[0]) =>
       ctx.agents.withInitiator(owner, () => ctx.productPipeline.run(request))
 
+    let parameters: { code: string; brand: string; name: string; material: string; size: string } | undefined
+    if (workflowId.endsWith('-v2')) {
+      parameters = { code: 'SKU-1', brand: '名创优品', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '55cm-60cm' }
+    } else if (pierre) {
+      parameters = { code: 'SKU-1', brand: '品牌甲', name: '围巾', material: '棉', size: '180cm' }
+    }
     const result = await run({
       mainBackend: 'comfyui',
       relativePath: 'sku-1',
       workflowId,
-      ...(workflowId.endsWith('-v2') ? { parameters: { code: 'SKU-1', brand: '名创优品', name: '帽子', material: '主面料100%棉\n里料100%聚酯纤维', size: '55cm-60cm' } }
-        : pierre ? { parameters: { code: 'SKU-1', brand: '品牌甲', name: '围巾', material: '棉', size: '180cm' } } : {}),
+      ...(parameters === undefined ? {} : { parameters }),
       ...(range === undefined ? {} : { range }),
     })
     expect(result.mains).toHaveLength(range === 'images' ? 0 : 6)
@@ -189,11 +194,15 @@ describe('product-pipeline Loader composition', () => {
       && item.fallbackReason?.startsWith('product-pipeline: V2 native render failed:')))
       .toBe(true)
     expect(result.skus).toEqual(range === 'images' ? [] : [{ rank: 0, fileName: 'SKU1.png' }])
-    expect(paidCalls).toBe(range === 'main-sku' ? 0 : pierre ? 9 : 7)
-    expect(result.slots.map(slot => slot.slot).sort()).toEqual(
-      range === 'main-sku' ? [] : pierre ? Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
-        : ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'],
-    )
+    let expectedPaidCalls = 7
+    if (range === 'main-sku') expectedPaidCalls = 0
+    else if (pierre) expectedPaidCalls = 9
+    expect(paidCalls).toBe(expectedPaidCalls)
+    let expectedSlots: string[]
+    if (range === 'main-sku') expectedSlots = []
+    else if (pierre) expectedSlots = Array.from({ length: 10 }, (_, index) => String(index + 1).padStart(2, '0'))
+    else expectedSlots = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11']
+    expect(result.slots.map(slot => slot.slot).sort()).toEqual(expectedSlots)
     expect(result.failedBranches).toEqual([])
     if (range !== 'images') {
       await expect(sharp(join(detailRoot, 'sku-1', '主图', 'cap1_slot1.png')).metadata())

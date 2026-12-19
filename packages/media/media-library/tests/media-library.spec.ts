@@ -583,12 +583,15 @@ describe('@deepseek-ai/dsh-media-library', () => {
     expect(webp.byteLength).toBeGreaterThan(0)
 
     // Symlink check (best effort on Windows without elevated privilege)
+    let linked = false
     try {
-      await symlink(path.join(subDir, 'sample.png'), path.join(sharedDir, 'link.png'))
+      linked = await symlink(path.join(subDir, 'sample.png'), path.join(sharedDir, 'link.png')).then(() => true)
+    } catch (_symlinkUnsupported) {
+      // Symlink creation may require privilege on Windows; skip the check below.
+    }
+    if (linked) {
       const afterLink = await src.browse({ sourceId: 'nas' as MediaSourceId })
       expect(afterLink.items.find(i => i.name === 'link.png')).toBeUndefined()
-    } catch {
-      // Symlink creation may require privilege on Windows; skip silently.
     }
   })
 

@@ -71,8 +71,11 @@ export async function submitCompliance(
       .map(material => ({ file: material.attachment.file, relativePath: material.relativePath }))
     const problem = complianceFileProblem(files, limits)
     if (problem !== undefined) {
-      return { kind: 'error', text: actions.t(problem === 'duplicate'
-        ? 'fileDuplicate' : problem === 'files' ? 'tooManyFiles' : 'tooLarge') }
+      let problemKey: 'fileDuplicate' | 'tooManyFiles' | 'tooLarge'
+      if (problem === 'duplicate') problemKey = 'fileDuplicate'
+      else if (problem === 'files') problemKey = 'tooManyFiles'
+      else problemKey = 'tooLarge'
+      return { kind: 'error', text: actions.t(problemKey) }
     }
 
     const ordinary = attachments.filter(isFileAttachment)
@@ -117,7 +120,10 @@ export async function submitCompliance(
     return { kind: 'success' }
   } catch (error: unknown) {
     const uncertain = starting && !(error instanceof ComplianceActionError)
-    return { kind: 'error', ...(uncertain ? { uncertain: true } : {}), text: error instanceof ComplianceActionError ? error.message
-      : actions.t(uncertain ? 'submit.unknownOutcome' : 'operationFailed') }
+    let text: string
+    if (error instanceof ComplianceActionError) text = error.message
+    else if (uncertain) text = actions.t('submit.unknownOutcome')
+    else text = actions.t('operationFailed')
+    return { kind: 'error', ...(uncertain ? { uncertain: true } : {}), text }
   }
 }

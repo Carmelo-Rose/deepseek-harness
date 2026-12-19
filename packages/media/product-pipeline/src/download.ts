@@ -140,7 +140,9 @@ export function streamProductDeliverablesZip(
           archive.end()
         } catch (error: unknown) {
           archive.terminate()
-          controller.error(error instanceof Error ? error : new Error(String(error)))
+          controller.error(error instanceof Error
+            ? error
+            : /* plain-error: local failure; no coded HarnessError contract. */ new Error(String(error)))
         }
       })()
     },
@@ -148,7 +150,7 @@ export function streamProductDeliverablesZip(
       capacity.pulled()
     },
     cancel() {
-      consumerAbort.abort(new Error('product-pipeline: download cancelled'))
+      consumerAbort.abort(/* plain-error: cancel constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: download cancelled'))
       zip?.terminate()
     },
   }, {
@@ -172,7 +174,7 @@ export async function handleProductDownloadHttp(
   const relativePath = new URL(request.url).searchParams.get('relativePath') ?? ''
   let target
   try {
-    if (relativePath.trim() === '') throw new Error('product-pipeline: relativePath is required')
+    if (relativePath.trim() === '') throw /* plain-error: handleProductDownloadHttp throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: relativePath is required')
     target = resolve(relativePath)
   } catch (error: unknown) {
     return new Response(error instanceof Error ? error.message : String(error), { status: 400 })
@@ -182,7 +184,7 @@ export async function handleProductDownloadHttp(
     files = await (index?.list(target.detailFolder) ?? listProductDeliverables(target.detailFolder))
     if (index) {
       for (const file of files) {
-        if (!await listedRegularFile(target.detailFolder, file.absolute)) throw new Error('Invalid published file')
+        if (!await listedRegularFile(target.detailFolder, file.absolute)) throw /* plain-error: handleProductDownloadHttp throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid published file')
       }
     }
   } catch {
@@ -277,7 +279,9 @@ async function resolvedPreviewEscapes(root: string, target: string): Promise<boo
   const dirRoot = volumeRoot(root)
   const fileRoot = volumeRoot(target)
   if (dirRoot.toLowerCase() === fileRoot.toLowerCase()) return true
-  const drive = /^[A-Za-z]:\\$/u.test(dirRoot) ? dirRoot : /^[A-Za-z]:\\$/u.test(fileRoot) ? fileRoot : undefined
+  let drive: string | undefined
+  if (/^[A-Za-z]:\\$/u.test(dirRoot)) drive = dirRoot
+  else if (/^[A-Za-z]:\\$/u.test(fileRoot)) drive = fileRoot
   if (drive === undefined) return true
   let mapped: string
   try {

@@ -9,7 +9,7 @@ import { ApiSessionAgentController } from '../src/agent.ts'
 import { buildModelCatalog } from '../src/catalog.ts'
 import {
   fitsConversationBudget, preferStableDefault, DEFAULT_COMPACTION_HEADROOM_TOKENS,
-} from '../src/model-choice.ts'
+} from '@deepseek-ai/dsh-api-settings-controller/model-choice'
 import type { ModelSelection } from '../src/types.ts'
 
 const roots: Context[] = []

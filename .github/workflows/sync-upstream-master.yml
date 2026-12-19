@@ -10,6 +10,9 @@ on:
 permissions:
   contents: write
 
+env:
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
+
 concurrency:
   group: sync-upstream-master
   cancel-in-progress: false

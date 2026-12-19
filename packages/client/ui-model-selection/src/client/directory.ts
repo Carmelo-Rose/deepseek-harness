@@ -118,7 +118,7 @@ export class ModelDirectory {
   async select(selection: ModelSelection): Promise<RemoteResult<void>> {
     this.assertAvailable()
     if (this.store.getSnapshot().selectionEnabled !== true) {
-      throw new Error('model selection is disabled for this tenant')
+      throw /* plain-error: select throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('model selection is disabled for this tenant')
     }
     const previous = this.store.getSnapshot().current
     const previousEffort = previous?.reasoningEffort ?? (previous === null ? undefined : this.catalog.reasoningFor(previous)?.defaultEffort)

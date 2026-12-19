@@ -64,10 +64,11 @@ async function fromPublished(images: string, bundle: string): Promise<void> {
     const id = page[1] as string
     const { width, height } = await sharp(await readFile(path.join(images, entry.name))).metadata()
     if (!width || !height) throw new Error(`author-template: cannot read page size: ${entry.name}`)
-    const kind: SlotKind = fixed.has(id) ? 'fixed'
-      : careTiled.has(id) ? 'care-tiled'
-        : tiled.has(id) ? 'tiled'
-          : detail.has(id) ? 'detail' : 'model'
+    let kind: SlotKind = 'model'
+    if (fixed.has(id)) kind = 'fixed'
+    else if (careTiled.has(id)) kind = 'care-tiled'
+    else if (tiled.has(id)) kind = 'tiled'
+    else if (detail.has(id)) kind = 'detail'
     pages.push({ id, file: entry.name, width, height, kind })
   }
   if (pages.length === 0) throw new Error(`author-template: no <name>_NN.jpg pages under ${images}`)

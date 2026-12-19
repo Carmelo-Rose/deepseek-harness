@@ -84,6 +84,6 @@ Status: implemented
 
 ## 相关决策
 
-[会话历史与 Remote 事件传输决策](../architecture/2026-08-18-session-history-and-event-transport.zh.md)拥有 `ConnectionController` 的重试调度，以及只有 `RemoteStreamCarrierError` 才允许重试的规则。本说明在该重试路径之上增加了 `restarting` 状态和 `serviceRestart` 字段。
+[会话历史与 Remote 事件传输决策](../../archived/architecture/2026-08-18-session-history-and-event-transport.md)拥有 `ConnectionController` 的重试调度，以及只有 `RemoteStreamCarrierError` 才允许重试的规则。本说明在该重试路径之上增加了 `restarting` 状态和 `serviceRestart` 字段。
 
 [Remote duplex stream 决策](../architecture/2026-09-19-remote-duplex-stream.zh.md)拥有载体丢失时 `RemoteStreamCarrierError` 的契约。本说明为该错误增加 `serviceRestart` 字段，但不改变其含义。

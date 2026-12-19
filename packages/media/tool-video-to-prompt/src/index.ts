@@ -179,7 +179,7 @@ function mediaTypeForPath(path: string): string {
   const ext = dot === -1 ? '' : path.slice(dot + 1).toLowerCase()
   const mime = EXTENSION_MIME[ext]
   if (mime === undefined) {
-    throw new Error(
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
       `video_to_prompt: unsupported video container ".${ext}"; supported: ${Object.keys(EXTENSION_MIME).join(', ')}`,
     )
   }
@@ -258,14 +258,14 @@ async function deliverBytes(
 
   const mediaUpload = ctx.get('mediaUpload')
   if (mediaUpload === undefined || !mediaUpload.available) {
-    throw new Error(
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
       `video_to_prompt: ${video.label} is ${mib(video.bytes.length)} (about ${mib(encoded)} once base64-encoded), `
       + `over the ${mib(config.maxInlineBase64Bytes)} request-body limit. `
       + '请先把视频上传到公网可访问地址，再用 videoUrl 传入。',
     )
   }
   if (video.bytes.length > config.maxUploadBytes) {
-    throw new Error(
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
       `video_to_prompt: ${video.label} is ${mib(video.bytes.length)}, over the `
       + `${mib(config.maxUploadBytes)} upload limit.`,
     )
@@ -303,7 +303,7 @@ async function inlineLocalVideo(
   const mediaType = mediaTypeForPath(videoPath)
   const fs = ctx.get('fs')
   if (fs === undefined) {
-    throw new Error('video_to_prompt: videoPath requires the filesystem service; pass a public videoUrl instead')
+    throw /* plain-error: inlineLocalVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video_to_prompt: videoPath requires the filesystem service; pass a public videoUrl instead')
   }
   const target = await fs.resolve(videoPath, { signal })
   // readBytes owns the cap: a target over maxLocalBytes fails with FS_TOO_LARGE
@@ -367,17 +367,17 @@ async function resolveVideoUrl(
   const url = args.videoUrl !== undefined && args.videoUrl.length > 0 ? args.videoUrl : undefined
   const path = args.videoPath !== undefined && args.videoPath.length > 0 ? args.videoPath : undefined
   if (url !== undefined && path !== undefined) {
-    throw new Error('video_to_prompt: pass either videoUrl or videoPath, not both')
+    throw /* plain-error: resolveVideoUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video_to_prompt: pass either videoUrl or videoPath, not both')
   }
   if (url !== undefined) {
     if (!isFetchableVideoUrl(url)) {
-      throw new Error('video_to_prompt: videoUrl must be an http(s) or data URL; use videoPath for a local file')
+      throw /* plain-error: resolveVideoUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video_to_prompt: videoUrl must be an http(s) or data URL; use videoPath for a local file')
     }
     const resolved = await resolveShareUrl(ctx, config, url, signal)
     return resolved ?? url
   }
   if (path !== undefined) return inlineLocalVideo(ctx, config, path, signal)
-  throw new Error('video_to_prompt: pass videoUrl for a link or videoPath for a local file')
+  throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video_to_prompt: pass videoUrl for a link or videoPath for a local file')
 }
 
 /**

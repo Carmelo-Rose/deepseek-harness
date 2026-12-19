@@ -65,6 +65,7 @@ it('follows the enabled native provider for the keyboard notation and keeps the 
     await fiber
     const host = hostOf(ctx)
     await vi.waitFor(() => { expect(host.getSnapshot().platform).toBe('macos') })
+    expect(list).toHaveBeenCalledWith(['@deepseek-ai/dsh-cua-macos', '@deepseek-ai/dsh-cua-windows'])
 
     list.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'inventory unavailable', {}) })
     ctx.emit('connection/reset')

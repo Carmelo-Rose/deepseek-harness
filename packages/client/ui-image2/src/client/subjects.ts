@@ -188,9 +188,13 @@ export class Image2SubjectRegistry {
     this.seq += 1
     const typed = normalizeImage2SubjectName(draft.name)
     const fallback = normalizeImage2SubjectName(draft.fallbackName ?? '')
+    let name: string
+    if (typed !== '') name = typed
+    else if (fallback !== '') name = fallback
+    else name = this.deps.fallbackName(this.seq)
     const subject: Image2Subject = {
       id: this.deps.mintId(),
-      name: typed !== '' ? typed : fallback !== '' ? fallback : this.deps.fallbackName(this.seq),
+      name,
       thumbnailUrl: draft.thumbnailUrl,
       image: draft.image,
       originKey: draft.originKey,

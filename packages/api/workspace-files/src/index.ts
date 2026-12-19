@@ -557,4 +557,4 @@ function isNotTextRefusal(error: unknown): boolean {
 
 export default WorkspaceFiles
 
-export { DesktopFiles } from './desktop-files.ts'
+export { DesktopFiles, type DesktopFileIntegrations } from './desktop-files.ts'

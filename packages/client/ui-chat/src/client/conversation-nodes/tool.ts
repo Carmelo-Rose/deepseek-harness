@@ -369,7 +369,8 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const location = contextLocation(context)
     const data = current?.data.root === projected ? current.data : { root: projected } satisfies ToolChatData
     // Product-output rows (reverse-prompt cards, luopan boards) stay outside the process fold.
-    const groupTree = PROCESS_INDEPENDENT_TOOL_NAMES.has('kind' in projected ? projected.call?.name ?? '' : projected.name)
+    const toolName = 'kind' in projected ? projected.call?.name ?? '' : projected.name
+    const groupTree = PROCESS_INDEPENDENT_TOOL_NAMES.has(toolName)
       ? 'turn' as const
       : undefined
     if (current?.data === data && current.anchorSeq === anchor

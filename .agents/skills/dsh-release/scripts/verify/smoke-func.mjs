@@ -34,7 +34,7 @@ async function http(method, url, { key, body, timeout = 30000 } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     })
     const text = await res.text()
-    let json; try { json = JSON.parse(text) } catch { /* not json */ }
+    let json; try { json = JSON.parse(text) } catch (_parseFailed) { /* Non-JSON response bodies leave json undefined. */ }
     return { status: res.status, json, text, ms: Date.now() - t0 }
   } catch (e) { return { status: 0, error: `${e.name}: ${e.cause?.code ?? e.message}`, ms: Date.now() - t0 } }
 }
@@ -150,7 +150,12 @@ async function image2() {
     if (!verdict && ![200, 202, 404].includes(p.status) && p.status !== 0) return out('FAIL', `image2: polling ${model} -> ${errBrief(p)}`)
   }
   if (verdict === 'ok') out('PASS', `image2: minimal generation with ${model} produced an image (${((Date.now() - t0) / 1000).toFixed(0)} s after create) [billable]`)
-  else out('FAIL', `image2: generation with ${model} ${verdict === 'failed' ? 'reported failure' : id ? 'timed out after 180 s' : 'returned neither a result nor a task id'}`)
+  else {
+    let reason = 'returned neither a result nor a task id'
+    if (verdict === 'failed') reason = 'reported failure'
+    else if (id) reason = 'timed out after 180 s'
+    out('FAIL', `image2: generation with ${model} ${reason}`)
+  }
 }
 
 // Product-set (shangpin taotu) backends, free: ComfyUI (main/SKU rendering on the GPU) and the Toolbox cutout gateway.
@@ -197,11 +202,17 @@ async function classifier() {
     const content = typeof msg?.content === 'string' ? msg.content.trim() : ''
     const reasoning = typeof msg?.reasoning_content === 'string' ? msg.reasoning_content.length : 0
     const s = content.indexOf('{'), e = content.lastIndexOf('}')
-    let ok = false; try { ok = s >= 0 && !!JSON.parse(content.slice(s, e + 1)) } catch { /* bad */ }
+    let ok = false; try { ok = s >= 0 && !!JSON.parse(content.slice(s, e + 1)) } catch (_parseFailed) { /* Malformed JSON marks this completion invalid. */ }
     if (!content) empty++; else if (!ok) bad++
-    info.push(`${ok ? 'ok' : content ? 'badjson' : 'EMPTY'}(finish=${finish},ctok=${r.json?.usage?.completion_tokens ?? '?'},reasoning_chars=${reasoning})`)
+    let label = 'EMPTY'
+    if (ok) label = 'ok'
+    else if (content) label = 'badjson'
+    info.push(`${label}(finish=${finish},ctok=${r.json?.usage?.completion_tokens ?? '?'},reasoning_chars=${reasoning})`)
   }
-  const level = empty + bad + httpErr === 0 ? 'PASS' : (empty + bad + httpErr) * 2 >= N ? 'FAIL' : 'WARN'
+  const failedCount = empty + bad + httpErr
+  let level = 'WARN'
+  if (failedCount === 0) level = 'PASS'
+  else if (failedCount * 2 >= N) level = 'FAIL'
   out(level, `classifier: ${N - empty - bad - httpErr}/${N} parseable answers from ${model} @max_tokens=${maxTokens}; empty=${empty} badjson=${bad} http-errors=${httpErr}; ${info.join(' ')}`)
 }
 

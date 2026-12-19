@@ -224,6 +224,13 @@ export function SidebarRoot({
       && event.clientY >= rect.top && event.clientY < rect.bottom)
   }
 
+  const openPanel = useCallback((id: string): void => {
+    const entry = officialEntry(id)
+    if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar_more' })
+    const panel = panels.find(candidate => candidate.id === id)
+    if (panel !== undefined) selectPanel(panel.id)
+  }, [panels, selectPanel, trackEntryClick])
+
   const darwinDesktop = isDarwinDesktop()
   // Rail resting state is the whale mark; hovering swaps in the panel icon
   // (the expand affordance, figma sidebar-hover flow). Expanded it is a plain
@@ -252,6 +259,7 @@ export function SidebarRoot({
       </button>
     </Tooltip>
   )
+  const sidebarWidth = !drawer && collapsed ? lastWideWidth.current : width
   return (
     <div
       ref={column}
@@ -267,7 +275,7 @@ export function SidebarRoot({
       )}
       style={{
         '--sidebar-scrollbar-linger': `${SCROLLBAR_LINGER_MS}ms`,
-        ...wide ? { width: !drawer && collapsed ? lastWideWidth.current : width } : {},
+        ...wide ? { width: sidebarWidth } : {},
       } as CSSProperties}
       data-sidebar-animating={animating || undefined}
       onPointerEnter={trackPointer}
@@ -378,10 +386,7 @@ export function SidebarRoot({
                   label={t('panels.more')}
                   entries={panels.filter(({ id }) => id !== FIXED_PANEL_ID)
                     .map(({ id, label }) => ({ id, label, pinned: !unpinned.includes(id), active: id === activePanelId }))}
-                  onOpen={(id) => {
-                    const panel = panels.find(item => item.id === id)
-                    if (panel !== undefined) selectPanel(panel.id)
-                  }}
+                  onOpen={openPanel}
                   onPinnedChange={setPinned}
                   trackEntryClick={trackEntryClick}
                   renderSlot={renderSlot}

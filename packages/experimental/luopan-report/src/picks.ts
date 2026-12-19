@@ -223,7 +223,10 @@ export function registerPicks(ctx: Context, picksDatabase: () => DatabaseSync, r
       return { reportId: existing.pickId, sessionId, url: picksDeepLink(sessionId, existing.pickId), duplicate: true }
     }
     if (picks.length === 0) {
-      await ctx.sessionController.rename({ sessionId, title: `${lane === 'acc' ? '服配推荐' : lane === 'main' ? '大盘推荐' : PICKS_LABEL} · ${date}` })
+      let laneTitle = PICKS_LABEL
+      if (lane === 'acc') laneTitle = '服配推荐'
+      else if (lane === 'main') laneTitle = '大盘推荐'
+      await ctx.sessionController.rename({ sessionId, title: `${laneTitle} · ${date}` })
     }
     const counts: Record<string, number> = {}
     const rows = listPickItems(picksDatabase(), batch.batchId)

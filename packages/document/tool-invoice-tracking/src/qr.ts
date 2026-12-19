@@ -16,7 +16,7 @@ const MAX_TOTAL_BYTES = 80 * 1024 * 1024
 const OPERATION_TIMEOUT_MS = 60_000
 const PAGE_TIMEOUT_MS = 15_000
 
-class InvoiceQrError extends Error {}
+class InvoiceQrError extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
 function supportedImage(bytes: Uint8Array): boolean {
   const header = Buffer.from(bytes.subarray(0, 12))

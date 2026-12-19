@@ -41,7 +41,7 @@ export function nearestAspectRatio(width: number, height: number): AspectRatio {
  */
 export function masterReferenceFrame(width: number, height: number, aspectRatio: AspectRatio): MasterReferenceFrame {
   if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) {
-    throw new Error('product-pipeline: master page dimensions must be positive integers')
+    throw /* plain-error: masterReferenceFrame throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: master page dimensions must be positive integers')
   }
   const ratio = ratioValue(aspectRatio)
   const canvasWidth = Math.max(width, Math.ceil(height * ratio))
@@ -59,7 +59,7 @@ export function masterReferenceFrame(width: number, height: number, aspectRatio:
 export async function padMasterReference(master: Buffer, frame: MasterReferenceFrame): Promise<Buffer> {
   const meta = await sharp(master).metadata()
   if (meta.width !== frame.page.width || meta.height !== frame.page.height) {
-    throw new Error('product-pipeline: master size differs from its reference frame')
+    throw /* plain-error: padMasterReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: master size differs from its reference frame')
   }
   return await sharp(master).extend({
     left: frame.page.left, top: frame.page.top,
@@ -79,7 +79,7 @@ export async function restoreMasterPage(generated: Buffer, frame: MasterReferenc
   const meta = await sharp(generated).metadata()
   const ratio = ratioValue(frame.aspectRatio)
   if (Math.abs(meta.width - meta.height * ratio) > Math.max(1, ratio)) {
-    throw new Error('product-pipeline: generated image ratio differs from the padded master canvas')
+    throw /* plain-error: restoreMasterPage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: generated image ratio differs from the padded master canvas')
   }
   return await sharp(generated).resize(frame.width, frame.height, { fit: 'fill' }).extract(frame.page).png().toBuffer()
 }

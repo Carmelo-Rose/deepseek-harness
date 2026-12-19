@@ -301,7 +301,8 @@
   .rowActions { grid-column: 2; justify-self: start; flex-direction: row; flex-wrap: wrap; gap: 10px; }
   .pickRow { grid-template-columns: 40px minmax(0, 1fr); }
   .pickRow:has([data-pick-thumb]) { grid-template-columns: minmax(0, 1fr); }
-  .pickRow:has([data-pick-thumb]) .rowActions { grid-column: 1; }
+  /* css-selector-gate: Pick rows without a thumbnail collapse to one column; the thumbnail is a child image, so the row has no parent-side state for the action placement. */
+.pickRow:has([data-pick-thumb]) .rowActions { grid-column: 1; }
 }
 
 .card .boardReturn { margin: 0; padding: 8px 16px; border: 0; border-radius: 8px; background: var(--dsw-alias-link); color: var(--dsw-alias-label-primary-foreground); }

@@ -93,6 +93,9 @@ async function boot(
   }
   const config = join(root, 'cordis.yml')
   const productConfig: Config = Object.assign({ sourceRoot: join(root, 'source') }, overrides)
+  const maxConcurrentJobsEntry = maxConcurrentJobsPerOwner === undefined
+    ? []
+    : ['  config:', `    maxConcurrentJobsPerOwner: ${maxConcurrentJobsPerOwner}`]
   await writeFile(config, [
     "- name: '@deepseek-ai/dsh-storage'",
     "- name: '@deepseek-ai/dsh-storage-json'", '  config:', `    root: ${JSON.stringify(join(root, 'storage'))}`,
@@ -110,7 +113,7 @@ async function boot(
       "- name: '@deepseek-ai/dsh-tool-registry-native'",
       "- name: '@deepseek-ai/dsh-agent'", "- name: '@deepseek-ai/dsh-agent-loop'", '  config:', '    agents: []',
       "- name: '@deepseek-ai/dsh-jobs-local'",
-      ...(maxConcurrentJobsPerOwner === undefined ? [] : ['  config:', `    maxConcurrentJobsPerOwner: ${maxConcurrentJobsPerOwner}`]),
+      ...maxConcurrentJobsEntry,
       "- name: '@deepseek-ai/dsh-tool-jobs'", '  config:', "    completionDelivery: 'quiet'",
     ] : []),
     "- name: '@deepseek-ai/dsh-product-pipeline'", '  config:',

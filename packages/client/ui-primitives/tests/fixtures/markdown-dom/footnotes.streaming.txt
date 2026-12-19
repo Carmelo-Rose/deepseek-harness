@@ -18,11 +18,11 @@
         <p>
           #text "Footnote a body with "
           <a href="https://example.com" rel="noopener noreferrer" target="_blank">
-            <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-              <path d="…" stroke="currentColor">
-              <path d="…" stroke-linecap="square" stroke="currentColor">
-              <path d="…" stroke="currentColor">
-              <path d="…" stroke="currentColor">
+            <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+              <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+              <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+              <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+              <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
             #text "link"
           #text ". ↩ ↩"
           <sup>

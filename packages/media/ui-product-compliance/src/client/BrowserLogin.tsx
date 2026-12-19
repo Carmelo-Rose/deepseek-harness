@@ -1,5 +1,5 @@
 /** Shared Taobao login window: frames and input never become chat attachments. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -113,7 +113,7 @@ export function BrowserLogin({ sessionId, api, onDone, t }: BrowserLoginProps) {
 
   useEffect(() => () => { if (frame !== null) URL.revokeObjectURL(frame.url) }, [frame])
 
-  const enqueue = (action: ComplianceBrowserAction): void => {
+  const enqueue = useCallback((action: ComplianceBrowserAction): void => {
     const controlId = lease.current
     const abort = lifecycle.current
     if (controlId === null || abort === null || abort.signal.aborted) return
@@ -139,23 +139,23 @@ export function BrowserLogin({ sessionId, api, onDone, t }: BrowserLoginProps) {
       }
     }
     inputSettlement.current = drain()
-  }
+  }, [sessionId])
 
   const point = (event: { clientX: number; clientY: number }, viewport: Pick<ComplianceBrowserFrame, 'width' | 'height'>): { x: number; y: number } | undefined => {
     const screenshot = image.current as HTMLImageElement
     return browserPoint({ x: event.clientX, y: event.clientY }, screenshot.getBoundingClientRect(), viewport)
   }
 
-  const enterText = (): void => {
+  const enterText = useCallback((): void => {
     const field = input.current
     if (field === null || field.value === '') return
     const text = field.value
     field.value = ''
     enqueue({ kind: 'text', text })
     surface.current?.focus()
-  }
+  }, [enqueue])
 
-  const finish = async (): Promise<void> => {
+  const finish = useCallback(async (): Promise<void> => {
     if (closing.current) return
     const controlId = lease.current
     if (controlId === null) { onDone(undefined); return }
@@ -180,11 +180,13 @@ export function BrowserLogin({ sessionId, api, onDone, t }: BrowserLoginProps) {
       closing.current = false
       setFinishing(false)
     }
-  }
+  }, [onDone, sessionId])
+  const requestFinish = useCallback((): void => { void finish() }, [finish])
 
-  return <Modal open title={t('loginTitle')} closeLabel={t('close')} description={t('loginHint')} onClose={() => { void finish() }}
+  return <Modal open title={t('loginTitle')} closeLabel={t('close')} description={t('loginHint')} onClose={requestFinish}
     className={css.loginModal} contentClassName={css.modalContent}
-    footer={<div className={css.actions}><Button disabled={finishing} onClick={() => { void finish() }}>{t('close')}</Button><Button variant="primary" disabled={frame === null || finishing} onClick={() => { void finish() }}>{t('loginContinue')}</Button></div>}>
+    footer={<div className={css.actions}><Button disabled={finishing} onClick={requestFinish}>{t('close')}</Button>
+      <Button variant="primary" disabled={frame === null || finishing} onClick={requestFinish}>{t('loginContinue')}</Button></div>}>
     <div className={css.loginBody}>
       <p className={css.hint}>{t('screenshotPrivate')}</p>
       {error && <p role="alert" className={css.notice}>{t('loginFailed')}</p>}

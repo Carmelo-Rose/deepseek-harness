@@ -224,11 +224,11 @@ export function parseLuopanList(meta: unknown): LuopanCardList | null {
  */
 export function luopanCardModel(block: CallBlock): LuopanCardModel {
   const settled = 'kind' in block
-  const state: LuopanRowState = !settled
-    ? 'running'
-    : block.error?.code === 'interrupted'
-      ? 'stopped'
-      : block.isError ? 'error' : 'ok'
+  let state: LuopanRowState
+  if (!settled) state = 'running'
+  else if (block.error?.code === 'interrupted') state = 'stopped'
+  else if (block.isError) state = 'error'
+  else state = 'ok'
   return {
     state,
     list: settled ? parseLuopanList(block.meta) : null,

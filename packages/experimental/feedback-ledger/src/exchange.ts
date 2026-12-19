@@ -98,9 +98,14 @@ function exchangeAt(log: StoredLog, end: number, messageId?: string): FeedbackLe
   const response = cut(textOf(message.data.message.content), RESPONSE_MAX_CHARS)
   const promptEvent = prompt < 0 ? undefined : events[prompt] as Extract<SessionEvent, { type: 'user/message' }>
   const promptText = promptEvent === undefined ? undefined : cut(textOf(promptEvent.data.content), PROMPT_MAX_CHARS)
+  const promptFields: { prompt?: string; promptTruncated?: true } = {}
+  if (promptText !== undefined) {
+    promptFields.prompt = promptText.text
+    if (promptText.truncated) promptFields.promptTruncated = true
+  }
   return {
     ...shared,
-    ...(promptText === undefined ? {} : { prompt: promptText.text, ...(promptText.truncated ? { promptTruncated: true as const } : {}) }),
+    ...promptFields,
     response: response.text,
     ...(response.truncated ? { responseTruncated: true as const } : {}),
     provider: message.data.message.source.provider,

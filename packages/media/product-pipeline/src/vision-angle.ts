@@ -224,7 +224,7 @@ async function attemptAngleVision(
 
   if (!response.ok) {
     let detail = ''
-    try { detail = (await response.text()).slice(0, 400) } catch { /* keep status only */ }
+    try { detail = (await response.text()).slice(0, 400) } catch (_bodyReadFailed) { /* keep status only */ }
     return {
       ok: false,
       retryable: isRetryableStatus(response.status),

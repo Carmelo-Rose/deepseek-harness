@@ -51,7 +51,7 @@ For layout changes, read the alignment and spacing references. Read the icon ref
 | Feedback lifetime, loading, overlays, scrolling and platform clearance | [Interaction and feedback](#interaction-and-feedback) |
 | Responsive layout rules, mobile-specific interactions, focus, and truncation | [Responsive and touch behavior](#responsive-and-touch-behavior) |
 | Package icon metadata and optional bundle feature previews | [Package display metadata](../../../docs/cookbook/adding-a-package.md#plugin-display-metadata); [feature preview cookbook](../../../docs/cookbook/adding-a-plugin-preview.md) |
-| Copy, locale ownership and component semantics | [Prose standard](../dsh-prose-standard/SKILL.md), [locale ownership](../../notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.md), [primitives catalog](../../../packages/client/ui-primitives/README.md#component-catalog) |
+| Copy, locale ownership and component semantics | [Prose standard](../dsh-prose-standard/SKILL.md), [locale ownership](../../notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md), [primitives catalog](../../../packages/client/ui-primitives/README.md#component-catalog) |
 | Density, information hierarchy, combined control states and component choice | [Principle reference](../../../docs/ui-design-review-cases.md#density) sections 3–6 |
 
 ## Responsive and touch behavior

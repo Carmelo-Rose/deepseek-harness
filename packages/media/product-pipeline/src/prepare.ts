@@ -82,7 +82,7 @@ export async function runWithConcurrency<T>(
   const workers = Array.from({ length: Math.max(1, Math.min(concurrency, values.length)) }, () => run())
   await Promise.all(workers)
   if (failure !== undefined) {
-    throw failure instanceof Error ? failure : new Error('product-pipeline: concurrent worker failed')
+    throw failure instanceof Error ? failure : /* plain-error: runWithConcurrency constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: concurrent worker failed')
   }
 }
 
@@ -118,10 +118,10 @@ export async function listSourceImages(
   const result = candidates.filter(Boolean)
   const taken = new Set<string>()
   for (const { stem } of result) {
-    if (taken.has(stem.toLocaleLowerCase())) throw new Error(`product-pipeline: duplicate 原图 stem: ${stem}`)
+    if (taken.has(stem.toLocaleLowerCase())) throw /* plain-error: listSourceImages throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: duplicate 原图 stem: ${stem}`)
     taken.add(stem.toLocaleLowerCase())
   }
-  if (result.length === 0) throw new Error('product-pipeline: 原图 has no usable JPG/JPEG/PNG files')
+  if (result.length === 0) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: 原图 has no usable JPG/JPEG/PNG files')
   return result
 }
 
@@ -153,7 +153,7 @@ async function prepareArticleSource(
 ): Promise<PreparedArticleSource> {
   return await timeStage('prepare.frame', { folderKey, stem: source.stem, detail: source.name }, async () => {
     const bytes = await readFile(source.path)
-    if (createHash('sha256').update(bytes).digest('hex') !== source.hash) throw new Error('原图已变化，请重试')
+    if (createHash('sha256').update(bytes).digest('hex') !== source.hash) throw /* plain-error: prepareArticleSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重试')
     const mask = await scheduler.run(
       folderKey,
       () => requestCutoutBytes(cutout, bytes, source.name, folderKey, signal),
@@ -163,7 +163,7 @@ async function prepareArticleSource(
       await sharp(mask).metadata()
     } catch (error: unknown) {
       const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`product-pipeline: product_cutout returned an unreadable image for ${source.name} (${mask.length} bytes): ${reason}`)
+      throw /* plain-error: prepareArticleSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: product_cutout returned an unreadable image for ${source.name} (${mask.length} bytes): ${reason}`)
     }
     const rawForeground = await composeWhiteMaster(bytes, mask, output)
     const [foreground, skuForeground, metric] = await Promise.all([
@@ -199,7 +199,7 @@ export async function prepareFolder(
     const sources = await listSourceImages(originalDir)
     const { article, details } = partitionSources(sources)
     if (article.length === 0) {
-      throw new Error('product-pipeline: 原图 contains only x_ detail shots; missing whole-article frames')
+      throw /* plain-error: prepareFolder throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: 原图 contains only x_ detail shots; missing whole-article frames')
     }
     await mkdir(mastersDir, { recursive: true })
     const prepared: Array<PreparedArticleSource | undefined> = Array.from({ length: article.length })
@@ -220,14 +220,16 @@ export async function prepareFolder(
           return
         } catch (error: unknown) {
           signal.throwIfAborted()
-          lastError = error instanceof Error ? error : new Error(String(error))
+          lastError = error instanceof Error
+            ? error
+            : /* plain-error: local failure; no coded HarnessError contract. */ new Error(String(error))
         }
       }
-      skipped.push({ source, error: lastError ?? new Error('product-pipeline: frame preparation failed') })
+      skipped.push({ source, error: lastError ?? /* plain-error: prepareFolder constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: frame preparation failed') })
     })
     const ready = prepared.filter((item): item is PreparedArticleSource => item !== undefined)
     if (ready.length === 0) {
-      throw skipped[0]?.error ?? new Error('product-pipeline: no article frame could be prepared')
+      throw skipped[0]?.error ?? /* plain-error: prepareFolder constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: no article frame could be prepared')
     }
     const classification = classifySources(
       ready.map(item => ({ path: item.master, metric: item.metric })),
@@ -267,7 +269,7 @@ export class ProductPreparationCache {
     const relocate = (file: string): string => path.join(root, path.basename(file))
     const prepared = await Promise.all(cached.result.prepared.map(async (item, index) => {
       const bytes = cached.masters[index]
-      if (!bytes) throw new Error('product-pipeline: missing cached master')
+      if (!bytes) throw /* plain-error: get throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: missing cached master')
       const master = relocate(item.master)
       await writeFile(master, bytes)
       return { ...item, master }

@@ -18,7 +18,7 @@ declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
 }
 
 /** Displayable failure whose message comes only from this plugin's locale dictionary. */
-export class ComplianceActionError extends Error {}
+export class ComplianceActionError extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
 /** Forward failure that keeps the stable reason for a confirmation prompt. */
 export class ComplianceForwardError extends ComplianceActionError {

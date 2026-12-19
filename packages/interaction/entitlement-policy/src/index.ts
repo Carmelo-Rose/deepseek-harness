@@ -32,7 +32,7 @@ export function entitlementOperationId(value: string): EntitlementOperationId {
 }
 
 /** A committed operation identity was reused with different charges or unit count. */
-export class EntitlementOperationConflict extends Error {
+export class EntitlementOperationConflict extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure identity; the existing operation remains committed. */
   readonly code = 'operation-id-conflict'
   /**
@@ -45,7 +45,7 @@ export class EntitlementOperationConflict extends Error {
 }
 
 /** Two consumers declared different ordered choices for the same entitlement key. */
-export class EntitlementDeclarationConflict extends Error {
+export class EntitlementDeclarationConflict extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable load-time failure identity; the previous declaration remains active. */
   readonly code = 'declaration-conflict'
   /**
@@ -224,14 +224,14 @@ export class EntitlementPolicyService extends Service {
     if (configured !== undefined) {
       const unknown = configured.filter(value => !vocabulary.some(member => member === value))
       if (unknown.length > 0) {
-        throw new Error(`entitlement-policy: allow.${key} names ${unknown.map(value => JSON.stringify(value)).join(', ')}, which ${key} does not offer (offered: ${vocabulary.map(value => String(value)).join(', ')})`)
+        throw /* plain-error: declare throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`entitlement-policy: allow.${key} names ${unknown.map(value => JSON.stringify(value)).join(', ')}, which ${key} does not offer (offered: ${vocabulary.map(value => String(value)).join(', ')})`)
       }
     }
     const limits = this.limitConfig[key]
     if (limits !== undefined) {
       const unknown = Object.keys(limits).filter(value => !vocabulary.some(member => String(member) === value))
       if (unknown.length > 0) {
-        throw new Error(`entitlement-policy: dailyLimits.${key} names ${unknown.map(value => JSON.stringify(value)).join(', ')}, which ${key} does not offer (offered: ${vocabulary.map(value => String(value)).join(', ')})`)
+        throw /* plain-error: declare throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`entitlement-policy: dailyLimits.${key} names ${unknown.map(value => JSON.stringify(value)).join(', ')}, which ${key} does not offer (offered: ${vocabulary.map(value => String(value)).join(', ')})`)
       }
     }
     const allowed = configured === undefined
@@ -405,7 +405,7 @@ export class EntitlementPolicyService extends Service {
     count: number,
     today: string,
   ): Readonly<Record<string, EntitlementUsageRow>> {
-    if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('entitlement-policy: count must be a nonnegative safe integer')
+    if (!Number.isSafeInteger(count) || count < 0) throw /* plain-error: addUsage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new RangeError('entitlement-policy: count must be a nonnegative safe integer')
     const metered = charges.filter(charge => this.limitOf(charge) !== undefined)
     if (metered.length === 0) return current
     const usage = { ...current }
@@ -413,7 +413,7 @@ export class EntitlementPolicyService extends Service {
       const rowKey = entitlementUsageKey(charge.key, charge.value)
       const row = usage[rowKey]
       const used = row?.day === today ? row.used : 0
-      if (!Number.isSafeInteger(used + count)) throw new RangeError('entitlement-policy: usage exceeds the safe integer range')
+      if (!Number.isSafeInteger(used + count)) throw /* plain-error: addUsage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new RangeError('entitlement-policy: usage exceeds the safe integer range')
       usage[rowKey] = Object.freeze({ day: today, used: used + count })
     }
     return usage
@@ -421,7 +421,7 @@ export class EntitlementPolicyService extends Service {
 
   /** Serialize the read and atomic publish, draining accepted writes before disposal. */
   private enqueueWrite<T>(write: () => Promise<T>): Promise<T> {
-    if (this.disposing) return Promise.reject(new Error('entitlement-policy: metering service is closing'))
+    if (this.disposing) return Promise.reject(/* plain-error: module constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('entitlement-policy: metering service is closing'))
     const result = this.writeChain.then(write)
     this.writeChain = result.then(() => {}, () => {})
     return result
@@ -430,7 +430,7 @@ export class EntitlementPolicyService extends Service {
   /** The opened metering global, or a loud failure before service initialization. */
   private requireMeter(): DomainGlobal<EntitlementMeteringState> {
     /* v8 ignore next -- Cordis publishes this service only after Service.init resolves. */
-    if (this.meter === undefined) throw new Error('entitlement-policy: metering domain is not open')
+    if (this.meter === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('entitlement-policy: metering domain is not open')
     return this.meter
   }
 }

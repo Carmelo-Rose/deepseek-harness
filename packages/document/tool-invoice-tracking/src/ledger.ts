@@ -11,7 +11,7 @@ export type Entry =
   | { kind: 'invoice'; buyer: string; seller: string; date: string; amount: string; number: string }
 
 /** An actionable failure while validating or updating the demonstration ledger. */
-export class LedgerError extends Error {
+export class LedgerError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param message - Action the caller can take to resolve the failure.
    * @param options - Original failure, when available.

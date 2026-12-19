@@ -214,6 +214,7 @@ describe('SandboxPolicyService', () => {
 
   it('rejects a ceiling outside the closed vocabulary at load', async () => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await expect(ctx.plugin(SandboxPolicyService, { maxEscalation: 'yolo' as never })).rejects.toThrow()
   })

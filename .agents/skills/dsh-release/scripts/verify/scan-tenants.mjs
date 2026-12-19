@@ -132,7 +132,9 @@ let failTenants = 0, warnTenants = 0
 for (const t of tenants) {
   let r
   try { r = scanTenant(join(DATA, 'tenants', t), modelOverrides.get(t)) } catch (e) { r = { fails: ['scan crashed: ' + ascii(e.message)], warns: [], infos: [] } }
-  const status = r.fails.length ? 'FAIL' : r.warns.length ? 'WARN' : 'PASS'
+  let status = 'PASS'
+  if (r.fails.length) status = 'FAIL'
+  else if (r.warns.length) status = 'WARN'
   if (status === 'FAIL') failTenants++; else if (status === 'WARN') warnTenants++
   console.log(`${status}  ${t}${t === '_template' ? ' (template)' : ''}`)
   for (const m of r.fails) console.log(`        FAIL  ${m}`)

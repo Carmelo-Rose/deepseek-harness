@@ -1,5 +1,5 @@
 /** Original and composited PNG previews for one Image2 layer split. */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Button, IconDownloadOutlineRegular, IconEyeOffOutlineRegular, IconEyeOutlineRegular,
   IconLayersOutlineRegular, Tooltip,
@@ -38,20 +38,20 @@ async function visibleLayersPng(
       if (!visible[index]) continue
       const imageUrl = await loadImage(layer, 'original')
       const response = await fetch(imageUrl)
-      if (!response.ok) throw new Error('Layer image could not be loaded')
+      if (!response.ok) throw /* plain-error: visibleLayersPng throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Layer image could not be loaded')
       bitmaps.push(await createImageBitmap(await response.blob()))
     }
     const first = bitmaps[0]
-    if (first === undefined) throw new Error('No visible layers')
+    if (first === undefined) throw /* plain-error: visibleLayersPng throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('No visible layers')
     const canvas = document.createElement('canvas')
     canvas.width = first.width
     canvas.height = first.height
     const context = canvas.getContext('2d')
-    if (context === null) throw new Error('Canvas is unavailable')
+    if (context === null) throw /* plain-error: visibleLayersPng throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Canvas is unavailable')
     for (const bitmap of bitmaps) context.drawImage(bitmap, 0, 0)
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
-        if (blob === null) reject(new Error('PNG encoding failed'))
+        if (blob === null) reject(/* plain-error: visibleLayersPng constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('PNG encoding failed'))
         else resolve(blob)
       }, 'image/png')
     })
@@ -76,11 +76,17 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
     )
     return () => { live = false }
   }, [stack, loadImage])
-  const previewUrls = urls === null ? []
-    : view === 'original' ? urls.slice(0, 1)
-      : urls.slice(1).filter((_, index) => visible[index])
-  const currentLabel = view === 'original' ? t('layers.original') : t('layers.composite')
-  const save = async (layer: ImageAttachmentRef): Promise<void> => {
+  const showComposite = useCallback((): void => { setView('composite') }, [])
+  const showOriginal = useCallback((): void => { setView('original') }, [])
+  const showAll = useCallback((): void => {
+    setView('composite')
+    setVisible(stack.layers.map(() => true))
+  }, [stack.layers])
+  const toggleLayer = useCallback((index: number): void => {
+    setView('composite')
+    setVisible(current => current.map((item, itemIndex) => itemIndex === index ? !item : item))
+  }, [])
+  const save = useCallback(async (layer: ImageAttachmentRef): Promise<void> => {
     setDownloadFailed(false)
     try {
       const url = await loadImage(layer, 'original')
@@ -88,8 +94,8 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
     } catch {
       setDownloadFailed(true)
     }
-  }
-  const saveComposite = async (): Promise<void> => {
+  }, [loadImage])
+  const saveComposite = useCallback(async (): Promise<void> => {
     setDownloadFailed(false)
     if (visibleCount === 0) return
     try {
@@ -97,23 +103,35 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
     } catch {
       setDownloadFailed(true)
     }
+  }, [loadImage, stack, t, visible, visibleCount])
+  const downloadComposite = useCallback((): void => { void saveComposite() }, [saveComposite])
+  let previewUrls: readonly string[]
+  if (urls === null) previewUrls = []
+  else if (view === 'original') previewUrls = urls.slice(0, 1)
+  else previewUrls = urls.slice(1).filter((_, index) => visible[index])
+  const currentLabel = view === 'original' ? t('layers.original') : t('layers.composite')
+  let preview
+  if (loadFailed) preview = <p role="alert" className={css.status}>{t('layers.previewFailed')}</p>
+  else if (urls === null) preview = <p role="status" className={css.status}>{t('layers.loading')}</p>
+  else {
+    preview = (
+      <div className={css.canvas} role="img" aria-label={currentLabel}>
+        {previewUrls.map((url, index) => <img key={index} src={url} alt="" />)}
+      </div>
+    )
   }
   return (
     <div className={css.result}>
       <div className={css.previewColumn}>
-        {loadFailed ? <p role="alert" className={css.status}>{t('layers.previewFailed')}</p> : urls === null ? (
-          <p role="status" className={css.status}>{t('layers.loading')}</p>
-        ) : (
-          <div className={css.canvas} role="img" aria-label={currentLabel}>
-            {previewUrls.map((url, index) => <img key={index} src={url} alt="" />)}
-          </div>
-        )}
+        {preview}
         <div className={css.previewFooter}>
           <div className={css.viewSwitch}>
-            <Button size="sm" variant={view === 'composite' ? 'outline' : 'ghost'} aria-pressed={view === 'composite'} onClick={() => { setView('composite') }}>
+            <Button size="sm" variant={view === 'composite' ? 'outline' : 'ghost'}
+              aria-pressed={view === 'composite'} onClick={showComposite}>
               {t('layers.composite')}
             </Button>
-            <Button size="sm" variant={view === 'original' ? 'outline' : 'ghost'} aria-pressed={view === 'original'} onClick={() => { setView('original') }}>
+            <Button size="sm" variant={view === 'original' ? 'outline' : 'ghost'}
+              aria-pressed={view === 'original'} onClick={showOriginal}>
               {t('layers.original')}
             </Button>
           </div>
@@ -125,7 +143,7 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
       <div className={css.layerPanel}>
         <div className={css.layerHeader}>
           <span className={css.layerHeading}>{t('layers.listTitle')}</span>
-          <Button size="sm" variant="ghost" disabled={visibleCount === stack.layers.length} onClick={() => { setView('composite'); setVisible(stack.layers.map(() => true)) }}>
+          <Button size="sm" variant="ghost" disabled={visibleCount === stack.layers.length} onClick={showAll}>
             {t('layers.showAll')}
           </Button>
         </div>
@@ -136,36 +154,10 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
             const visibilityLabel = isVisible ? t('layers.hideLayer', { name: label }) : t('layers.showLayer', { name: label })
             const imageUrl = urls?.[index + 1]
             return (
-              <li key={`${layer.attachmentId}:${index}`} className={css.layerRow} data-visible={isVisible}>
-                <Tooltip portal label={visibilityLabel} side="left" delayMs={500}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className={css.iconButton}
-                    aria-label={visibilityLabel}
-                    aria-pressed={isVisible}
-                    onClick={() => {
-                      setView('composite')
-                      setVisible(current => current.map((item, itemIndex) => itemIndex === index ? !item : item))
-                    }}
-                    icon={isVisible ? <IconEyeOutlineRegular size={16} aria-hidden="true" /> : <IconEyeOffOutlineRegular size={16} aria-hidden="true" />}
-                  />
-                </Tooltip>
-                <span className={css.thumbnail}>
-                  {imageUrl !== undefined && <img src={imageUrl} alt="" />}
-                </span>
-                <span className={css.layerName}>{label}</span>
-                <Tooltip portal label={t('layers.downloadLayerNamed', { name: label })} side="left" delayMs={500}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className={css.iconButton}
-                    aria-label={t('layers.downloadLayerNamed', { name: label })}
-                    onClick={() => { void save(layer) }}
-                    icon={<IconDownloadOutlineRegular size={16} aria-hidden="true" />}
-                  />
-                </Tooltip>
-              </li>
+              <LayerRow key={`${layer.attachmentId}:${index}`} layer={layer} index={index} label={label}
+                isVisible={isVisible} visibilityLabel={visibilityLabel}
+                downloadLabel={t('layers.downloadLayerNamed', { name: label })}
+                imageUrl={imageUrl} toggleLayer={toggleLayer} save={save} />
             )
           }).reverse()}
         </ul>
@@ -174,7 +166,7 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
           variant="primary"
           className={css.downloadComposite}
           disabled={visibleCount === 0}
-          onClick={() => { void saveComposite() }}
+          onClick={downloadComposite}
           icon={<IconDownloadOutlineRegular size={16} aria-hidden="true" />}
         >
           {t('layers.downloadComposite')}
@@ -182,6 +174,52 @@ function LayerViewer({ stack, loadImage, t }: ViewerProps) {
         {downloadFailed && <p role="alert" className={css.status}>{t('layers.downloadFailed')}</p>}
       </div>
     </div>
+  )
+}
+
+function LayerRow({ layer, index, label, isVisible, visibilityLabel, downloadLabel, imageUrl, toggleLayer, save }: {
+  layer: ImageAttachmentRef
+  index: number
+  label: string
+  isVisible: boolean
+  visibilityLabel: string
+  downloadLabel: string
+  imageUrl: string | undefined
+  toggleLayer: (index: number) => void
+  save: (layer: ImageAttachmentRef) => Promise<void>
+}) {
+  const toggleVisibility = useCallback((): void => { toggleLayer(index) }, [index, toggleLayer])
+  const download = useCallback((): void => { void save(layer) }, [layer, save])
+  return (
+    <li className={css.layerRow} data-visible={isVisible}>
+      <Tooltip portal label={visibilityLabel} side="left" delayMs={500}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className={css.iconButton}
+          aria-label={visibilityLabel}
+          aria-pressed={isVisible}
+          onClick={toggleVisibility}
+          icon={isVisible
+            ? <IconEyeOutlineRegular size={16} aria-hidden="true" />
+            : <IconEyeOffOutlineRegular size={16} aria-hidden="true" />}
+        />
+      </Tooltip>
+      <span className={css.thumbnail}>
+        {imageUrl !== undefined && <img src={imageUrl} alt="" />}
+      </span>
+      <span className={css.layerName}>{label}</span>
+      <Tooltip portal label={downloadLabel} side="left" delayMs={500}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className={css.iconButton}
+          aria-label={downloadLabel}
+          onClick={download}
+          icon={<IconDownloadOutlineRegular size={16} aria-hidden="true" />}
+        />
+      </Tooltip>
+    </li>
   )
 }
 

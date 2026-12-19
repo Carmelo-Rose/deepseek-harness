@@ -33,7 +33,11 @@ export interface ProductJobsSqliteStore extends ProductJobsStore {
   countBackup(table: 'jobs' | 'classifications'): number
 }
 
-function compareKey(left: string, right: string): number { return left < right ? -1 : left > right ? 1 : 0 }
+function compareKey(left: string, right: string): number {
+  if (left < right) return -1
+  if (left > right) return 1
+  return 0
+}
 
 /**
  * Adapt the previous storage-domain owner without changing its default path.
@@ -119,8 +123,8 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
       const version = db.prepare("SELECT version FROM dsh_product_pipeline_schema WHERE unit = 'jobs'").get() as
         | { version: number } | undefined
       const existing = version?.version ?? 0
-      if (existing !== 0 && existing !== SCHEMA_VERSION) throw new Error(`product-pipeline: jobs schema version ${existing} is unsupported`)
-      if (existing === 0 && !create) throw new Error('product-pipeline: active jobs SQLite database has no schema; preserve it for repair')
+      if (existing !== 0 && existing !== SCHEMA_VERSION) throw /* plain-error: open throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: jobs schema version ${existing} is unsupported`)
+      if (existing === 0 && !create) throw /* plain-error: open throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: active jobs SQLite database has no schema; preserve it for repair')
       db.exec(`
         CREATE TABLE IF NOT EXISTS product_jobs (
           key TEXT PRIMARY KEY,
@@ -308,7 +312,7 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
     this.assertOpen()
     return Promise.resolve(this.transaction(() => {
       const current = this.get('jobs', key)
-      if (current === undefined) throw new Error(`product-pipeline: missing jobs record ${key}`)
+      if (current === undefined) throw /* plain-error: updateJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: missing jobs record ${key}`)
       const next = productJobRecordSchema.parse(fn(current))
       this.writeJob(key, next)
       return next
@@ -322,7 +326,7 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
     this.assertOpen()
     return Promise.resolve(this.transaction(() => {
       const current = this.get('classifications', key)
-      if (current === undefined) throw new Error(`product-pipeline: missing classifications record ${key}`)
+      if (current === undefined) throw /* plain-error: updateClassification throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: missing classifications record ${key}`)
       const next = cloudMainClassificationSchema.parse(fn(current))
       this.db.prepare(`INSERT INTO product_job_classifications(key, value) VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, JSON.stringify(next))
@@ -331,7 +335,7 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
   }
 
   private writeJob(key: string, value: ProductJobRecord): void {
-    if (value.id !== key) throw new Error('product-pipeline: job identity does not match its persisted key')
+    if (value.id !== key) throw /* plain-error: writeJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job identity does not match its persisted key')
     this.db.prepare(`INSERT INTO product_jobs(key, value, owner, status, started_at, settled_logged, notice_ack, removed, cleaned)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, owner = excluded.owner, status = excluded.status,
@@ -369,7 +373,7 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
     } catch (error: unknown) {
       try { this.db.exec('ROLLBACK') }
       catch (rollbackError: unknown) {
-        this.failure = new AggregateError([error, rollbackError], 'product-pipeline: SQLite transaction outcome is unknown')
+        this.failure = /* plain-error: transaction constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new AggregateError([error, rollbackError], 'product-pipeline: SQLite transaction outcome is unknown')
         throw this.failure
       }
       throw error
@@ -377,7 +381,7 @@ export class SqliteProductJobsStore implements ProductJobsSqliteStore {
   }
 
   private assertOpen(): void {
-    if (this.closed) throw new Error('product-pipeline: jobs SQLite store is closed')
+    if (this.closed) throw /* plain-error: assertOpen throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: jobs SQLite store is closed')
     if (this.failure) throw this.failure
   }
 }

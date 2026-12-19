@@ -1,5 +1,5 @@
 /** The tenant's answer presentation preference in the Preferences section. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -35,6 +35,14 @@ export function InteractionPreferenceRow({ t, usePreference, setPreference }: Pr
   const selected = preference.value?.interactionPreference
   const current = selected === 'minimal' || selected === 'concise' ? selected : 'default'
   const disabled = busy || preference.status !== 'ready' || !preference.writable
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectPreference = useCallback((id: string) => {
+    setOpen(false)
+    if (id !== 'default' && id !== 'concise' && id !== 'minimal') return
+    setFailed(false)
+    setBusy(true)
+    void setPreference(id).catch(() => { setFailed(true) }).finally(() => { setBusy(false) })
+  }, [setPreference])
   return <div className={css.row}>
     <div className={css.copy}>
       <div className={css.title}>{t('interactionPreference.title')}</div>
@@ -42,20 +50,14 @@ export function InteractionPreferenceRow({ t, usePreference, setPreference }: Pr
     </div>
     <Menu
       open={open}
-      onClose={() => { setOpen(false) }}
+      onClose={closeMenu}
       items={[
         { id: 'minimal', label: t('interactionPreference.minimal') },
         { id: 'concise', label: t('interactionPreference.concise') },
         { id: 'default', label: t('interactionPreference.default') },
       ]}
       selectedId={current}
-      onSelect={(id) => {
-        setOpen(false)
-        if (id !== 'default' && id !== 'concise' && id !== 'minimal') return
-        setFailed(false)
-        setBusy(true)
-        void setPreference(id).catch(() => { setFailed(true) }).finally(() => { setBusy(false) })
-      }}
+      onSelect={selectPreference}
       align="end"
       portal
       anchor={(

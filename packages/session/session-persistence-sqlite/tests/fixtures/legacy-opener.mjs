@@ -38,7 +38,7 @@ try {
     }
   }
   try {
-    await using handle = await ctx.sessionPersistence.open(id, access)
+    await using _handle = await ctx.sessionPersistence.open(id, access)
     process.stdout.write('opened\n')
     await commands.next()
   } catch (error) {

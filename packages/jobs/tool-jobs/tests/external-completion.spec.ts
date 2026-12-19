@@ -95,7 +95,7 @@ async function registerOwner(ctx: Context, session: Session) {
       })
     }
     inbox.clear()
-    await detach()
+    detach()
     await fiber.dispose()
   } }
 }

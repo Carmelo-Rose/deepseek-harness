@@ -78,7 +78,7 @@ export interface ClassifyOptions {
  */
 export function catalogueRepresentative(members: readonly MeasuredSource[]): MeasuredSource {
   const first = members[0]
-  if (first === undefined) throw new Error('product-pipeline: colourway has no usable article angle')
+  if (first === undefined) throw /* plain-error: catalogueRepresentative throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: colourway has no usable article angle')
   return members[Math.min(1, members.length - 1)] ?? first
 }
 
@@ -249,7 +249,7 @@ export function classifySources(
   const details = usable.filter(item => !isFullArticleShot(item.metric))
   const fullShots = usable.filter(item => isFullArticleShot(item.metric))
   if (fullShots.length === 0) {
-    throw new Error('product-pipeline: no usable whole-article shot in 原图; every frame is a macro crop or blank')
+    throw /* plain-error: classifySources throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: no usable whole-article shot in 原图; every frame is a macro crop or blank')
   }
 
   const clusters = clusterByColor(fullShots)
@@ -329,7 +329,7 @@ export async function cropToProduct(
   const image = sharp(file)
   const { width, height } = await image.metadata()
   if (!width || !height) {
-    throw new Error(`product-pipeline: cannot read image size: ${file}`)
+    throw /* plain-error: cropToProduct throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: cannot read image size: ${file}`)
   }
   const left = Math.max(0, Math.round((box.left - padding) * width))
   const top = Math.max(0, Math.round((box.top - padding) * height))

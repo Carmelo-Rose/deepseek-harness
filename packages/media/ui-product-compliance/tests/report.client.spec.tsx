@@ -321,10 +321,9 @@ describe('inspection sheet', () => {
     const value: ComplianceReport = { ...report, products: [product] }
     function useResource<P extends ResourceProtocol>(address: string): ResourceSnapshot<ResourceProtocolMap[P]>
     function useResource(address: string): ResourceSnapshot<ResourceProtocolMap[ResourceProtocol]> {
-      const image = address === imageAddress([SESSION, REPORT], ASSET)
-        ? { src: 'blob:first-image', name: 'a.png' }
-        : address === imageAddress([SESSION, REPORT], SECOND_ASSET)
-          ? { src: 'blob:second-image', name: 'b.png' } : undefined
+      let image: { src: string; name: string } | undefined
+      if (address === imageAddress([SESSION, REPORT], ASSET)) image = { src: 'blob:first-image', name: 'a.png' }
+      else if (address === imageAddress([SESSION, REPORT], SECOND_ASSET)) image = { src: 'blob:second-image', name: 'b.png' }
       return { status: 'live', value: address.includes('product-compliance-asset') ? image : value, failure: undefined }
     }
     render(<ReportBody coordinates={{ sessionId: SESSION, reportId: REPORT }} api={makeApi()}
