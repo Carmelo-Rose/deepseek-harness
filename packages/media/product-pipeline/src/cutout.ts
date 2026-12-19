@@ -44,7 +44,7 @@ export interface CutoutClientRequest {
 export function readGatewayToken(envName: string, env: NodeJS.ProcessEnv = process.env): string {
   const token = env[envName]
   if (token === undefined || token.length === 0) {
-    throw new Error(`product-pipeline: ${envName} is not set`)
+    throw /* plain-error: readGatewayToken throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${envName} is not set`)
   }
   return token
 }
@@ -63,10 +63,10 @@ export const DEFAULT_GATEWAY_USER_ID = 'product-pipeline'
  */
 export function resolveCutoutClient(request: CutoutClientRequest): CutoutClient {
   if (request.gatewayUrl === undefined || request.gatewayUrl.length === 0) {
-    throw new Error('product-pipeline: gatewayUrl is not configured')
+    throw /* plain-error: resolveCutoutClient throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: gatewayUrl is not configured')
   }
   if (request.token === undefined || request.token.length === 0) {
-    throw new Error('product-pipeline: Toolbox gateway token is empty')
+    throw /* plain-error: resolveCutoutClient throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: Toolbox gateway token is empty')
   }
   return {
     gatewayUrl: request.gatewayUrl.replace(/\/+$/u, ''),
@@ -107,9 +107,9 @@ export async function requestCutoutBytes(
         body: new Uint8Array(bytes),
         signal,
       })
-      if (!uploaded.ok) throw new Error(`product-pipeline: product_cutout upload failed: ${uploaded.status}`)
+      if (!uploaded.ok) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: product_cutout upload failed: ${uploaded.status}`)
       const body = await uploaded.json() as { file_id?: string }
-      if (body.file_id === undefined) throw new Error('product-pipeline: product_cutout returned no input file id')
+      if (body.file_id === undefined) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product_cutout returned no input file id')
       return body
     })
     const gatewayJobId = await timeStage('cutout.create', { folderKey, detail: name }, async () => {
@@ -123,9 +123,9 @@ export async function requestCutoutBytes(
         }),
         signal,
       })
-      if (!created.ok) throw new Error(`product-pipeline: product_cutout create failed: ${created.status}`)
+      if (!created.ok) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: product_cutout create failed: ${created.status}`)
       const body = await created.json() as { id?: string }
-      if (body.id === undefined) throw new Error('product-pipeline: product_cutout returned no job id')
+      if (body.id === undefined) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product_cutout returned no job id')
       return body.id
     })
     const pollStarted = performance.now()
@@ -135,7 +135,7 @@ export async function requestCutoutBytes(
       if (signal.aborted) throw callerAbortError(signal)
       polls += 1
       const current = await fetch(`${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJobId)}`, { headers, signal })
-      if (!current.ok) throw new Error(`product-pipeline: product_cutout query failed: ${current.status}`)
+      if (!current.ok) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: product_cutout query failed: ${current.status}`)
       const info = await current.json() as { status?: string; error?: string; artifacts?: { path: string }[] }
       if (info.status === 'failed' || info.status === 'canceled') {
         emitPipelineTiming('cutout.poll', performance.now() - pollStarted, false, {
@@ -145,7 +145,7 @@ export async function requestCutoutBytes(
           detail: name,
           error: info.error ?? 'product-pipeline: product_cutout failed',
         })
-        throw new Error(info.error ?? 'product-pipeline: product_cutout failed')
+        throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(info.error ?? 'product-pipeline: product_cutout failed')
       }
       if (info.status === 'succeeded') {
         emitPipelineTiming('cutout.poll', performance.now() - pollStarted, true, {
@@ -155,7 +155,7 @@ export async function requestCutoutBytes(
           detail: name,
         })
         const artifact = info.artifacts?.find(item => item.path.toLowerCase().endsWith('.png'))
-        if (artifact === undefined) throw new Error('product-pipeline: product_cutout returned no PNG artifact')
+        if (artifact === undefined) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product_cutout returned no PNG artifact')
         const artifactPath = artifact.path.split('/').map(encodeURIComponent).join('/')
         return await timeStage('cutout.download', {
           folderKey,
@@ -166,7 +166,7 @@ export async function requestCutoutBytes(
             `${client.gatewayUrl}/jobs/${encodeURIComponent(gatewayJobId)}/artifacts/${artifactPath}`,
             { headers, signal },
           )
-          if (!response.ok) throw new Error(`product-pipeline: product_cutout download failed: ${response.status}`)
+          if (!response.ok) throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: product_cutout download failed: ${response.status}`)
           return Buffer.from(await response.arrayBuffer())
         })
       }
@@ -179,6 +179,6 @@ export async function requestCutoutBytes(
       detail: name,
       error: 'product-pipeline: product_cutout timed out',
     })
-    throw new Error('product-pipeline: product_cutout timed out')
+    throw /* plain-error: requestCutoutBytes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product_cutout timed out')
   })
 }

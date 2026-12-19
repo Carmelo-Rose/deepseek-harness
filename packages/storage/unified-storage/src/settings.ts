@@ -45,7 +45,7 @@ export type Source = z.infer<typeof source>
 /** A policy revision lists complete grants for each account incarnation. */
 export type Policy = z.infer<typeof policy>
 /** Distinguish an authorization failure from a cache or index outage. */
-export class AccessDenied extends Error {
+export class AccessDenied extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor() { super('Storage access denied. Refresh the deployment policy.') }
 }
 
@@ -66,7 +66,7 @@ export function digest(value: unknown): string {
 export function resolveSettings(role: 'public' | 'tenant'): Settings {
   const env = process.env
   const root = absolute.parse(env.DSH_UNIFIED_ROOT)
-  if (/^[\\/]{2}/u.test(root)) throw new Error('Use a local disk for DSH_UNIFIED_ROOT')
+  if (/^[\\/]{2}/u.test(root)) throw /* plain-error: resolveSettings throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Use a local disk for DSH_UNIFIED_ROOT')
   const environment = id.parse(env.DSH_UNIFIED_ENV ?? 'production')
   const dir = join(root, environment)
   const port = z.coerce.number().int().min(1).max(65535).parse(env.DSH_UNIFIED_PORT ?? 9487)

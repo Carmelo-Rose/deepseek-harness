@@ -63,7 +63,7 @@ export async function requestWhiteFieldSkuField(
         WHITE_FIELD_SKU_FIELD_PARAMS,
       )
       const field = result.outputs.find(output => output.nodeId === '15')
-      if (field === undefined) throw new Error('product-pipeline: WhiteField node 15 did not return a SKU field')
+      if (field === undefined) throw /* plain-error: requestWhiteFieldSkuField throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: WhiteField node 15 did not return a SKU field')
       return { image: await downloadComfyOutput(comfy, field, signal), qa }
     }),
   )
@@ -96,7 +96,7 @@ async function savedSku(cacheRoot: string, fileName: string, sourceHash: string)
   const saved: unknown = JSON.parse(json.toString('utf8'))
   const state = skuCacheSchema.parse(saved)
   if (state.sourceHash !== sourceHash || state.fileName !== fileName) {
-    throw new Error('product-pipeline: cached SKU refers to a changed original; start a new job')
+    throw /* plain-error: savedSku throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cached SKU refers to a changed original; start a new job')
   }
   let bytes: Buffer
   try {
@@ -108,7 +108,7 @@ async function savedSku(cacheRoot: string, fileName: string, sourceHash: string)
   const metadata = await sharp(bytes).metadata()
   if (createHash('sha256').update(bytes).digest('hex') !== state.sha256
     || metadata.width !== 800 || metadata.height !== 800 || metadata.format !== 'png') {
-    throw new Error('product-pipeline: cached SKU failed integrity or size verification; inspect its saved output before retrying')
+    throw /* plain-error: savedSku throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cached SKU failed integrity or size verification; inspect its saved output before retrying')
   }
   return bytes
 }
@@ -138,14 +138,14 @@ export async function restoreCompletedSku(
   const { article } = partitionSources(await listSourceImages(originalDir))
   if (article.length !== state.sources.length || article.some(source =>
     !state.sources.some(saved => saved.name === source.name && saved.hash === source.hash))) {
-    throw new Error('product-pipeline: completed SKU originals changed; start a new job for the changed source set')
+    throw /* plain-error: restoreCompletedSku throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: completed SKU originals changed; start a new job for the changed source set')
   }
   const stage = path.join(stagingRoot, 'SKU')
   await mkdir(stage, { recursive: true })
   for (const record of state.records) {
     signal.throwIfAborted()
     const png = await savedSku(cacheRoot, record.fileName, record.sourceHash)
-    if (png === undefined) throw new Error('product-pipeline: completed SKU cache is missing an output; inspect its saved results')
+    if (png === undefined) throw /* plain-error: restoreCompletedSku throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: completed SKU cache is missing an output; inspect its saved results')
     await writeFileAtomic(path.join(stage, record.fileName), png, { mode: 0o644 })
   }
   return state.records.map(({ rank, fileName }) => ({ rank, fileName }))
@@ -190,16 +190,16 @@ export async function runSkuBranch(
     return item === undefined || isFullArticleShot(item.metric)
   })
   if (excludedWhole.length > 0) {
-    throw new Error('product-pipeline: SKU classification excluded possible whole-product originals: '
+    throw /* plain-error: runSkuBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: SKU classification excluded possible whole-product originals: '
       + excludedWhole.map(item => item.stem).join(', ') + '; confirm these variants before publishing SKU')
   }
   for (const variant of classification.groups) {
     const representative = byStem.get(variant.representativeStem)
     if (representative === undefined) {
-      throw new Error(`product-pipeline: SKU representative preparation failed for ${variant.representativeStem}; existing SKU output was retained`)
+      throw /* plain-error: runSkuBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: SKU representative preparation failed for ${variant.representativeStem}; existing SKU output was retained`)
     }
     if (!isFullArticleShot(representative.metric)) {
-      throw new Error(`product-pipeline: SKU representative is a possible detail crop: ${variant.representativeStem}; select a complete identifying view`)
+      throw /* plain-error: runSkuBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: SKU representative is a possible detail crop: ${variant.representativeStem}; select a complete identifying view`)
     }
   }
   const stage = path.join(stagingRoot, 'SKU')
@@ -208,10 +208,10 @@ export async function runSkuBranch(
   await mkdir(cacheRoot, { recursive: true })
   const records: SkuRecord[] = []
   await runWithConcurrency(classification.groups, concurrency, async (color) => {
-    if (signal.aborted) throw new Error('product-pipeline: aborted')
+    if (signal.aborted) throw /* plain-error: runSkuBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: aborted')
     const item = byStem.get(color.representativeStem)
     if (item === undefined) {
-      throw new Error(`product-pipeline: missing SKU representative intermediates: ${color.representativeStem}`)
+      throw /* plain-error: runSkuBranch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: missing SKU representative intermediates: ${color.representativeStem}`)
     }
     const fileName = `SKU${color.rank + 1}.png`
     const cached = await savedSku(cacheRoot, fileName, item.source.hash)

@@ -1,7 +1,7 @@
 /** Controlled native checkbox with a caller-owned visible and accessible label. */
 
 import clsx from 'clsx'
-import { IconCheckOutlineRegular } from './icons/index.tsx'
+import { IconCheckOutlineRegular } from './contract/icons.ts'
 import css from './Checkbox.module.css'
 
 /**

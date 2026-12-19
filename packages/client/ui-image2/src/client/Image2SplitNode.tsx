@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -43,6 +44,9 @@ export function Image2SplitNode({
     attempt: 1,
     image,
   }))
+  const handleUseAsReference = useCallback((images: readonly ImageAttachmentRef[]) => {
+    void useAsReference(images)
+  }, [useAsReference])
   return (
     <div className={css.card} data-image2-split={splitId} data-state="ok">
       <BatchPromptHeader
@@ -57,7 +61,7 @@ export function Image2SplitNode({
         aspectRatio=""
         loadImage={loadImage}
         onRetry={undefined}
-        onUseAsReference={(images) => { void useAsReference(images) }}
+        onUseAsReference={handleUseAsReference}
         split={split}
         selectionScope={splitId}
         recordUiAction={recordUiAction}

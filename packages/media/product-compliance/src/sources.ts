@@ -11,7 +11,7 @@ import type { ComplianceDirectory, ComplianceLimits, ComplianceMaterialFile } fr
 const realpath = promisify(resolveRealPath)
 
 /** Expected source failure with no server paths in its public message. */
-export class ComplianceSourceError extends Error {
+export class ComplianceSourceError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** @param message - safe diagnostic without Host paths. */
   constructor(message: string) { super(message); this.name = 'ComplianceSourceError' }
 }

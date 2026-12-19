@@ -35,7 +35,7 @@ export interface MasterWorkbookSnapshot {
 }
 
 /** The workbook could not be safely read as a current product reference. */
-export class MasterWorkbookError extends Error {}
+export class MasterWorkbookError extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
 function failure(message: string): MasterWorkbookError { return new MasterWorkbookError(message) }
 
@@ -222,7 +222,10 @@ function sheetRows(xml: string, strings: readonly string[], limits: MasterWorkbo
         for (const [key, expected] of Object.entries(required)) if (rowValues[key] !== expected) throw failure(`商品表格缺少表头 ${expected}`)
         header.present = true
       } else if (rowValues.C !== undefined && rowValues.C !== '') {
-        const approval = rowValues.B === '☑' ? 'checked' : rowValues.B === '☐' ? 'unchecked' : 'unknown'
+        let approval: 'checked' | 'unchecked' | 'unknown'
+        if (rowValues.B === '☑') approval = 'checked'
+        else if (rowValues.B === '☐') approval = 'unchecked'
+        else approval = 'unknown'
         rows.push({ row: rowNumber, code: rowValues.C, name: rowValues.E ?? '', composition: rowValues.F ?? '', size: rowValues.J ?? '', approval })
       }
     }

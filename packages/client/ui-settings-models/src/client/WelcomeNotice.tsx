@@ -57,15 +57,15 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
     if (state.acknowledged) finish()
   }, [finish, state.acknowledged])
 
+  // Continue advances only when the acknowledgement actually persisted; a
+  // refused write keeps the modal open on the error alert.
+  const acknowledge = useCallback((): void => {
+    void controller.acknowledge().then((ok) => { if (ok) finish() })
+  }, [controller, finish])
+
   // Nothing to show while the scope answer is pending or this copy version is
   // already acknowledged; ready, saving, and error all render the modal.
   if (state.status === 'idle' || state.status === 'loading' || state.acknowledged) return null
-
-  // Continue advances only when the acknowledgement actually persisted; a
-  // refused write keeps the modal open on the error alert.
-  const acknowledge = async (): Promise<void> => {
-    if (await controller.acknowledge()) finish()
-  }
   const paragraphs = t('welcomeBody').split('\n\n')
 
   return (
@@ -79,7 +79,7 @@ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
           variant="primary"
           className={css.primary}
           disabled={state.status === 'saving'}
-          onClick={() => { void acknowledge() }}
+          onClick={acknowledge}
         >
           {t('welcomeContinue')}
         </Button>

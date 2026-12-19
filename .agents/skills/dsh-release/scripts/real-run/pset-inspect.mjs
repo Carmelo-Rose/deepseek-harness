@@ -6,5 +6,9 @@ const FILE = 'D:/hyk_sort/dsh-lan/tenants/jalen/storages/product_jobs.json'
 const ascii = s => String(s).replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7E]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
 const skip = new Set(['prompt', 'sourceManifest', 'cloudConfig', 'stagingRoot', 'sourceRoot', 'detailRoot', 'owner'])
 const rows = Object.values(JSON.parse(readFileSync(FILE, 'utf8'))?.tables?.jobs ?? {}).filter(r => typeof r.startedAt === 'number' && r.startedAt >= since)
-const text = rows.map(r => JSON.stringify(r, (k, v) => skip.has(k) ? undefined : typeof v === 'string' && v.length > 400 ? v.slice(0, 400) + '...' : v, 1)).join('\n')
+const text = rows.map(r => JSON.stringify(r, (k, v) => {
+  if (skip.has(k)) return undefined
+  if (typeof v === 'string' && v.length > 400) return v.slice(0, 400) + '...'
+  return v
+}, 1)).join('\n')
 if (outArg) { writeFileSync(outArg, text, 'utf8'); console.log('wrote ' + outArg + ' (' + text.length + ' chars)') } else console.log(ascii(text).slice(0, 8000))

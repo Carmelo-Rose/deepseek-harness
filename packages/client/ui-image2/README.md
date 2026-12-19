@@ -118,7 +118,7 @@ A subject cannot be sent where nothing would compile it: outside Image2, and und
 
 - [`generate_image` tool](../../media/tool-generate-image/README.md) — the model-facing schema and Host result contract
 - [Image2 mode host Remote](../../media/image2-mode/README.md) — the `image2` Host Remote and job lifecycle
-- [Locale-owned client UI copy](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.md) — how this surface's copy reaches the `t` seat
+- [Locale-owned client UI copy](../../../.agents/notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md) — how this surface's copy reaches the `t` seat
 
 -----
 

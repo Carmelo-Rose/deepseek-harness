@@ -44,7 +44,7 @@ Global model selection API over the LLM registry and the configured Agent defaul
  * Describe every currently routable model for Host-generation selectors.
  * @returns provider-grouped models, the deployment default, and isolated provider failures.
  */
-@Remote catalog(): Promise<ModelCatalog>
+@Remote async catalog(): Promise<ModelCatalog>
 ```
 
 Source: [`packages/api/settings-controller/src/models.ts`](../../packages/api/settings-controller/src/models.ts)
@@ -156,6 +156,27 @@ Host service backing the generated `ctx.remote.settings` namespace. Every remote
 ```
 
 Source: [`packages/api/settings-controller/src/index.ts`](../../packages/api/settings-controller/src/index.ts)
+
+<a id="models-events"></a>
+
+### `models/*` events
+
+<a id="modelscatalog-built--emit"></a>
+
+#### `models/catalog-built` — emit
+
+The Host rebuilt the model catalog used by selectors.
+
+```ts cordis-catalog
+/**
+ * The Host rebuilt the model catalog used by selectors.
+ * @mode emit
+ * @param catalog - current provider groups and effective default.
+ */
+'models/catalog-built'(catalog: ModelCatalog): void
+```
+
+Source: [`packages/api/settings-controller/src/model-catalog.ts`](../../packages/api/settings-controller/src/model-catalog.ts)
 
 <a id="settings-events"></a>
 

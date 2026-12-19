@@ -140,6 +140,30 @@ interface ObservedSession {
   fingerprint: string
 }
 
+function insertSessionDocuments(
+  db: DatabaseSync,
+  table: 'persisted_docs' | 'temp.live_docs',
+  documents: readonly SessionEventSearchDocument[],
+): void {
+  const insert = db.prepare(`
+    INSERT INTO ${table} (text, han_segmented, session_id, seq, type, time, surface, codepoint_length)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+  for (const document of documents) {
+    const text = sanitizeFtsText(document.text)
+    insert.run(
+      text,
+      hasHan(text) ? segmentHan(text) : '',
+      document.sessionId,
+      document.seq,
+      document.type,
+      document.time,
+      document.surface,
+      Array.from(text).length,
+    )
+  }
+}
+
 interface ObservedPersistedSession {
   header: SessionHeader
   revision: SessionPersistenceRevision
@@ -599,23 +623,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       revision,
       generation,
     )
-    const insert = db.prepare(`
-      INSERT INTO persisted_docs (text, han_segmented, session_id, seq, type, time, surface, codepoint_length)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-    for (const document of entry.documents) {
-      const text = sanitizeFtsText(document.text)
-      insert.run(
-        text,
-        hasHan(text) ? segmentHan(text) : '',
-        document.sessionId,
-        document.seq,
-        document.type,
-        document.time,
-        document.surface,
-        Array.from(text).length,
-      )
-    }
+    insertSessionDocuments(db, 'persisted_docs', entry.documents)
   }
 
   private _replaceLiveSession(entry: ObservedSession, generation: number, persisted: boolean): void {
@@ -631,23 +639,7 @@ export class SqliteSessionQueryEngine extends SessionQueryEngine {
       persisted ? 1 : 0,
       generation,
     )
-    const insert = db.prepare(`
-      INSERT INTO temp.live_docs (text, han_segmented, session_id, seq, type, time, surface, codepoint_length)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-    for (const document of entry.documents) {
-      const text = sanitizeFtsText(document.text)
-      insert.run(
-        text,
-        hasHan(text) ? segmentHan(text) : '',
-        document.sessionId,
-        document.seq,
-        document.type,
-        document.time,
-        document.surface,
-        Array.from(text).length,
-      )
-    }
+    insertSessionDocuments(db, 'temp.live_docs', entry.documents)
   }
 
   private _querySessions(

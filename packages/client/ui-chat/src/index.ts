@@ -53,7 +53,7 @@ export const Config = z.object({
 const readStandard = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Config), '~standard')?.get
 /* v8 ignore next 3 -- Schema.prototype defines ~standard on every schema */
 if (readStandard === undefined) {
-  throw new Error('ui-chat: Config schema has no standard validator')
+  throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('ui-chat: Config schema has no standard validator')
 }
 Object.defineProperty(Config, '~standard', {
   configurable: true,

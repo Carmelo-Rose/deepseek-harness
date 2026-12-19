@@ -28,9 +28,11 @@ export function apply(ctx) {
         request.on('end', () => {
           void (async () => {
             const body = JSON.parse(Buffer.concat(chunks).toString())
-            const slot = body.prompt.includes('焦糖棕针织开衫') ? '01'
-              : body.prompt.includes('雾霾蓝针织毛衣') ? '05'
-                : body.prompt.includes('深蓝色圆领针织毛衣') ? '06' : undefined
+            let slot
+            if (body.prompt.includes('焦糖棕针织开衫')) slot = '01'
+            else if (body.prompt.includes('雾霾蓝针织毛衣')) slot = '05'
+            else if (body.prompt.includes('深蓝色圆领针织毛衣')) slot = '06'
+            else slot = undefined
             if (slot === undefined || seen.has(slot) || body.images?.length !== 2) {
               throw new Error(`Unexpected scarf page request: ${String(slot)}`)
             }

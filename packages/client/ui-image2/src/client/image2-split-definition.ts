@@ -51,7 +51,7 @@ export const image2SplitDefinition: ConversationNodeDefinition<Image2SplitState>
   start: (_context, match) => {
     const data = payloadOf(match.event)
     if (data === undefined) {
-      throw new Error('image2-split: start match is not an image2/split event')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2-split: start match is not an image2/split event')
     }
     return data
   },

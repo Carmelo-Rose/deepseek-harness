@@ -1,5 +1,5 @@
 /** Video remake choices and material tiles inside the shared composer. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconImageOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular,
@@ -58,11 +58,12 @@ function remakeModes(t: PropsLocale<'videoRemake'>['t']): readonly MenuEntry[] {
 export function VideoRemakeMenu({ label, expanded, onToggle, onClose, onReturn, openRemake, t }:
   PropsRuntime<'conversation.video-generation.identity'> & PropsLocale<'videoRemake'>
   & InjectFace<{ openRemake: Draft['openRemake'] }> & { matched: true }) {
+  const selectMode = useCallback((id: string) => {
+    if (id === 'generation' || (id === 'remake' && openRemake(onReturn))) onClose()
+  }, [onClose, onReturn, openRemake])
   return <Menu open={expanded} onClose={onClose} portal side="top" compact listClassName={css.menu}
     selectedId="generation" items={topModes(t, label)} autoFocus
-    onSelect={(id) => {
-      if (id === 'generation' || (id === 'remake' && openRemake(onReturn))) onClose()
-    }}
+    onSelect={selectMode}
     anchor={<ModeChip.Segment kind="identity" label={label} expanded={expanded}
       icon={<IconVideoGenerateOutlineRegular size={14} />} onClick={onToggle}>
       <span className={css.chipLabel}>{label}</span>
@@ -80,31 +81,41 @@ export function RemakeEntry({ useRemake, useInput, select, backToGeneration, exi
   const busy = useInput(input => input.phase !== 'plain')
   const placeholder = t('notes')
   useEffect(() => { if (draft.active) setPlaceholder(placeholder) }, [draft.active, placeholder, setPlaceholder])
+  const closeMenu = useCallback(() => { setOpen(null) }, [])
+  const chooseMode = useCallback((id: string) => {
+    setOpen(null)
+    if (id === 'generation') backToGeneration()
+    else if (id === 'remake') reopenStudio()
+  }, [backToGeneration, reopenStudio])
+  const toggleMode = useCallback(() => {
+    setOpen(current => current === 'mode' ? null : 'mode')
+  }, [])
+  const chooseSubmode = useCallback((id: string) => {
+    if ((id === 'product' || id === 'person' || id === 'both') && select(id)) setOpen(null)
+  }, [select])
+  const toggleSubmode = useCallback(() => {
+    setOpen(current => current === 'submode' ? null : 'submode')
+  }, [])
+  const closeChip = useCallback(() => { setOpen(null); exit() }, [exit])
   if (!draft.active || draft.mode === null) return null
   const mode = draft.mode
   return <ModeChip focused>
-    <Menu open={open === 'mode' && !busy} onClose={() => { setOpen(null) }} portal side="top" compact listClassName={css.menu}
+    <Menu open={open === 'mode' && !busy} onClose={closeMenu} portal side="top" compact listClassName={css.menu}
       selectedId="remake" items={topModes(t, t('generation'))} autoFocus
-      onSelect={(id) => {
-        setOpen(null)
-        if (id === 'generation') backToGeneration()
-        else if (id === 'remake') reopenStudio()
-      }}
+      onSelect={chooseMode}
       anchor={<ModeChip.Segment kind="identity" label={t('title')} expanded={open === 'mode' && !busy}
         icon={<IconRefreshOutlineRegular size={14} />} disabled={busy}
-        onClick={() => { setOpen(current => current === 'mode' ? null : 'mode') }}>
+        onClick={toggleMode}>
         <span className={css.chipLabel}>{t('title')}</span>
       </ModeChip.Segment>} />
-    <Menu open={open === 'submode' && !busy} onClose={() => { setOpen(null) }} portal side="top" compact listClassName={css.menu}
+    <Menu open={open === 'submode' && !busy} onClose={closeMenu} portal side="top" compact listClassName={css.menu}
       selectedId={mode} items={remakeModes(t)} autoFocus
-      onSelect={(id) => {
-        if ((id === 'product' || id === 'person' || id === 'both') && select(id)) setOpen(null)
-      }}
+      onSelect={chooseSubmode}
       anchor={<ModeChip.Segment kind="param" label={t(mode)} expanded={open === 'submode' && !busy} disabled={busy}
-        onClick={() => { setOpen(current => current === 'submode' ? null : 'submode') }}>
+        onClick={toggleSubmode}>
         <span className={css.submodeLabel}>{t(mode === 'both' ? 'bothShort' : mode)}</span>
       </ModeChip.Segment>} />
-    <ModeChip.Exit label={t('close')} onClick={() => { setOpen(null); exit() }} />
+    <ModeChip.Exit label={t('close')} onClick={closeChip} />
   </ModeChip>
 }
 
@@ -180,9 +191,9 @@ export function RemakeAttachments({
       {pendingImages.length > 0 && (
         <div className={css.pendingList}>
           {pendingImages.map((item) => {
-            const roles = draft.mode === 'both'
-              ? (['product', 'person'] as const)
-              : ([draft.mode === 'person' ? 'person' : 'product'] as const)
+            let roles: readonly ('product' | 'person')[]
+            if (draft.mode === 'both') roles = ['product', 'person']
+            else roles = [draft.mode === 'person' ? 'person' : 'product']
             return (
               <div
                 key={item.id}
@@ -262,6 +273,10 @@ function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<
   const Icon = materialIcons[role]
   const selected = files[0]?.file
   const tooltip = files.map(item => item.file.name).join(', ')
+  let preview: React.ReactNode
+  if (selected === undefined) preview = <Icon size={16} />
+  else if (role === 'source') preview = <MaterialVideoThumb file={selected} />
+  else preview = <MaterialThumb file={selected} />
 
   return <div
     className={css.tile}
@@ -279,11 +294,7 @@ function MaterialTile({ role, files, replace, moveImage, busy, t }: PropsLocale<
         input.current?.click()
       }}>
       <span className={css.preview} aria-hidden>
-        {selected === undefined
-          ? <Icon size={16} />
-          : role === 'source'
-            ? <MaterialVideoThumb file={selected} />
-            : <MaterialThumb file={selected} />}
+        {preview}
       </span>
       <span className={css.slotLabel}>{label}</span>
       {files.length > 1 && selected !== undefined && (

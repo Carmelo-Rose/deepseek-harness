@@ -246,11 +246,11 @@ export async function decodeLogoRaster(bytes: Uint8Array): Promise<LogoRaster> {
   const source = sharp(bytes, { failOn: 'error', autoOrient: false })
   const meta = await source.metadata()
   if (meta.format !== 'png' && meta.format !== 'jpeg') {
-    throw new Error('product-pipeline: logo removal accepts PNG and JPEG only')
+    throw /* plain-error: decodeLogoRaster throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo removal accepts PNG and JPEG only')
   }
   /* v8 ignore start -- sharp metadata for a decoded PNG or JPEG includes both edges */
   if (meta.width < 1 || meta.height < 1) {
-    throw new Error('product-pipeline: logo removal could not read the image size')
+    throw /* plain-error: decodeLogoRaster throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo removal could not read the image size')
   }
   /* v8 ignore stop */
   const { data, info } = await source.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -440,8 +440,12 @@ function ringStats(
 
 /** Chebyshev distance from a pixel to the box. Zero when the pixel is inside. */
 function chebyshevOutside(x: number, y: number, box: LogoPixelBox): number {
-  const dx = x < box.x ? box.x - x : x >= box.x + box.width ? x - (box.x + box.width - 1) : 0
-  const dy = y < box.y ? box.y - y : y >= box.y + box.height ? y - (box.y + box.height - 1) : 0
+  let dx = 0
+  if (x < box.x) dx = box.x - x
+  else if (x >= box.x + box.width) dx = x - (box.x + box.width - 1)
+  let dy = 0
+  if (y < box.y) dy = box.y - y
+  else if (y >= box.y + box.height) dy = y - (box.y + box.height - 1)
   if (dx === 0 && dy === 0) return 0
   return Math.max(dx, dy)
 }
@@ -531,7 +535,7 @@ async function fillLama(
   }
   const filled = await inpaint({ rgba: crop, width: cropW, height: cropH, mask }, signal)
   if (filled.length !== crop.length) {
-    throw new Error('product-pipeline: logo inpaint returned a different crop size')
+    throw /* plain-error: fillLama throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo inpaint returned a different crop size')
   }
   const delta = ringDelta(crop, filled, cropW, cropH, {
     x: box.x - left, y: box.y - top, width: box.width, height: box.height,
@@ -636,7 +640,7 @@ function writeRgb(rgba: Uint8Array, width: number, x: number, y: number, color: 
 
 function at(values: Uint8Array, index: number): number {
   const value = values[index]
-  if (value === undefined) throw new Error('product-pipeline: logo raster is shorter than its size')
+  if (value === undefined) throw /* plain-error: at throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo raster is shorter than its size')
   return value
 }
 

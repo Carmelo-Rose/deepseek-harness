@@ -22,7 +22,7 @@ const manifest = z.strictObject({
 
 async function stamp(directory: string) {
   const info = await lstat(directory, { bigint: true })
-  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Unsafe published directory')
+  if (!info.isDirectory() || info.isSymbolicLink()) throw /* plain-error: stamp throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unsafe published directory')
   return [info.dev, info.ino, info.mtimeNs, info.ctimeNs].join(':')
 }
 
@@ -42,7 +42,7 @@ async function collect(root: string, folder: string, result: z.infer<typeof mani
       if (children.some(child => child.name === name && child.isDirectory())) await collect(root, name, result)
     }
   }
-  if (before !== await stamp(absolute)) throw new Error('Published directory changed during indexing')
+  if (before !== await stamp(absolute)) throw /* plain-error: collect throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Published directory changed during indexing')
   result.directories.push({ path: folder, stamp: before })
 }
 
@@ -56,7 +56,7 @@ export class PublishedSetIndex {
     this.db = new DatabaseSync(storage.outputIndexPath())
     try {
       const version = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-      if (version !== 0 && version !== SCHEMA_VERSION) throw new Error('Unknown product manifest version')
+      if (version !== 0 && version !== SCHEMA_VERSION) throw /* plain-error: PublishedSetIndex throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown product manifest version')
       this.db.exec(`CREATE TABLE IF NOT EXISTS outputs(folder TEXT PRIMARY KEY, revision TEXT, body TEXT) STRICT;
         PRAGMA user_version=${SCHEMA_VERSION}`)
     } catch (error) {
@@ -70,7 +70,7 @@ export class PublishedSetIndex {
    * @param root - Published folder whose grant must still be active when returning image bytes.
    */
   authorize(root: string): void {
-    if (this.closed) throw new Error('Product index is closed')
+    if (this.closed) throw /* plain-error: authorize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Product index is closed')
     this.storage.authorizeOutput(root)
   }
 
@@ -125,13 +125,17 @@ export class PublishedSetIndex {
    */
   async refresh(root: string): Promise<void> {
     try {
-      this.storage.authorizeOutput(root)
-      await this.loading.get(root)?.catch(() => undefined)
-      this.db.prepare('DELETE FROM outputs WHERE folder=?').run(createHash('sha256').update(path.resolve(root)).digest('hex'))
-      await this.list(root)
-    } catch (_error) {
+      await this.rebuildCache(root)
+    } catch (_refreshFailed) {
       // Reconcile against the live tree on the next authorized read.
     }
+  }
+
+  private async rebuildCache(root: string): Promise<void> {
+    this.storage.authorizeOutput(root)
+    await this.loading.get(root)?.catch(() => undefined)
+    this.db.prepare('DELETE FROM outputs WHERE folder=?').run(createHash('sha256').update(path.resolve(root)).digest('hex'))
+    await this.list(root)
   }
 
   /**

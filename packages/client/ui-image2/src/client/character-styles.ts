@@ -48,9 +48,12 @@ export function characterPrompt(input: {
     index += 1
   }
   if (input.costume) {
-    clauses.push(input.costume.uploaded
-      ? `穿搭与氛围：图${index}只提供服装穿搭和场景氛围。穿搭包括款式、颜色、面料和配饰。${input.portrait ? '脸必须仍以人像参考图为准。' : '不要抄图中人物的长相和姿势。'}`
-      : `穿搭：图${index}是服装库单品（${input.costume.name ?? '服装'}），只提供款式、颜色、面料和配饰。不要从这张图取场景、人物或姿势。`)
+    if (input.costume.uploaded) {
+      const portraitClause = input.portrait ? '脸必须仍以人像参考图为准。' : '不要抄图中人物的长相和姿势。'
+      clauses.push(`穿搭与氛围：图${index}只提供服装穿搭和场景氛围。穿搭包括款式、颜色、面料和配饰。${portraitClause}`)
+    } else {
+      clauses.push(`穿搭：图${index}是服装库单品（${input.costume.name ?? '服装'}），只提供款式、颜色、面料和配饰。不要从这张图取场景、人物或姿势。`)
+    }
     index += 1
   } else if (input.portrait) {
     clauses.push('服装：没有服装参考。不要使用人像图里的衣服，给人物穿一套简洁、中性、不抢戏的衣服。')

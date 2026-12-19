@@ -36,12 +36,14 @@ export const operatorDefinition: ConversationNodeDefinition<OperatorCardState> =
   kind: 'video-remake-operator', target: 'chat',
   match(event) {
     const job = record(event)
-    return job === undefined ? null : { id: job.jobId, role: job.stage === 'ready' || job.stage === 'waiting' ? 'start' : 'update' }
+    if (job === undefined) return null
+    const role = job.stage === 'ready' || job.stage === 'waiting' ? 'start' : 'update'
+    return { id: job.jobId, role }
   },
   start(_context, match) {
     const job = record(match.event)
     if (job?.stage !== 'waiting' && job?.stage !== 'ready') {
-      throw new Error('video-remake: missing operator task')
+      throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: missing operator task')
     }
     return { task: job, replies: [] }
   },

@@ -197,7 +197,9 @@ export function createRemakeDraft(
     }
     const current = state.getSnapshot()
     if (mode !== current.mode) attempt = undefined
-    const excludedRole = mode === 'product' ? 'person' : mode === 'person' ? 'product' : undefined
+    let excludedRole: 'product' | 'person' | undefined
+    if (mode === 'product') excludedRole = 'person'
+    else if (mode === 'person') excludedRole = 'product'
     if (excludedRole !== undefined) remove(current.materials.filter(item => item.role === excludedRole))
     const materials = current.materials.filter(item => item.role !== excludedRole)
     if (mode !== current.mode) {
@@ -281,16 +283,20 @@ export function createRemakeDraft(
     state.set({ ...current, pendingImages: current.pendingImages.map(candidate => candidate.id === id
       ? { ...candidate, status: 'classifying' } : candidate) })
     const extension = item.file.name.toLowerCase().split('.').pop()
-    const mediaType = acceptedImageMime.get(item.file.type.toLowerCase())
-      ?? (extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg'
-        : extension === 'png' ? 'image/png' : extension === 'webp' ? 'image/webp' : 'image/avif')
+    const knownMediaType = acceptedImageMime.get(item.file.type.toLowerCase())
+    let mediaType: string
+    if (knownMediaType !== undefined) mediaType = knownMediaType
+    else if (extension === 'jpg' || extension === 'jpeg') mediaType = 'image/jpeg'
+    else if (extension === 'png') mediaType = 'image/png'
+    else if (extension === 'webp') mediaType = 'image/webp'
+    else mediaType = 'image/avif'
     void fetch('api/remake-image-classification', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': mediaType, 'x-dsh-session-id': sessionId }, body: item.file, signal: controller.signal,
     }).then(async (response) => {
-      if (!response.ok) throw new Error('classification failed')
+      if (!response.ok) throw /* plain-error: retryImage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('classification failed')
       const result: unknown = await response.json()
       if (typeof result !== 'object' || result === null || !('role' in result)
-        || (result.role !== 'person' && result.role !== 'product')) throw new Error('invalid classification')
+        || (result.role !== 'person' && result.role !== 'product')) throw /* plain-error: retryImage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('invalid classification')
       if (classifications.get(id) !== controller || !isCurrent() || focus.getSnapshot() !== remakeTool) return
       classifications.delete(id)
       assignImage(id, result.role)

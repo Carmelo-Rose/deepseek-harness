@@ -129,12 +129,16 @@ export type TextSegment = { text: string } | { url: string; kind: 'offer' | 'sea
 const URL_PATTERN = /https?:\/\/[^\s，。；;、（）()"“”<>]+/g
 
 function linkKind(url: string): 'offer' | 'search' | 'compass' | 'other' {
+  let parsed: URL
   try {
-    const parsed = new URL(url)
-    if (parsed.hostname === 'detail.1688.com') return 'offer'
-    if (parsed.hostname.endsWith('1688.com')) return 'search'
-    if (parsed.searchParams.has('product_id')) return 'compass'
-  } catch { /* An unparsable URL still shows as a generic link. */ }
+    parsed = new URL(url)
+  } catch (_invalidUrl) {
+    /* An unparsable URL still shows as a generic link. */
+    return 'other'
+  }
+  if (parsed.hostname === 'detail.1688.com') return 'offer'
+  if (parsed.hostname.endsWith('1688.com')) return 'search'
+  if (parsed.searchParams.has('product_id')) return 'compass'
   return 'other'
 }
 

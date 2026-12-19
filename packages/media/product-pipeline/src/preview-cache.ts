@@ -287,7 +287,7 @@ export class PreviewRenditionCache {
   }
 
   private file(key: string): string {
-    if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('product-pipeline: invalid preview cache key')
+    if (!/^[a-f0-9]{64}$/u.test(key)) throw /* plain-error: file throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid preview cache key')
     return path.join(this.directory, key)
   }
 
@@ -324,11 +324,12 @@ export class PreviewRenditionCache {
       if (total <= this.diskBytes) return
       try {
         await unlink(path.join(this.directory, entry.name))
-        total -= entry.size
-        this.diskUpperBound = total
-      } catch (_error: unknown) {
+      } catch (_alreadyRemoved: unknown) {
         // A file removed by another request is already gone.
+        continue
       }
+      total -= entry.size
+      this.diskUpperBound = total
     }
   }
 }

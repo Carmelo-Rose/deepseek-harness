@@ -195,14 +195,15 @@ export class ToolsService extends Service implements ToolRegistry {
    * `guidance` registers its system prompt section in the same effect; the
    * section renders while the viewing scope's registrations resolve the tool.
    * @param tool - tool schema, execution, and optional finalization, presentation, or guidance.
+   * @param options - optional feature activation and visibility conditions for the registration.
    * @returns the exact disposer that unregisters the tool and its guidance.
    * @throws ToolCompositionError when the scope's inclusions already offer another definition with the name.
    */
   register(tool: ToolDefinition, options: ToolRegistrationOptions = {}): () => void {
     assertToolDefinition(tool)
     if (options.feature !== undefined) {
-      if (options.feature.trim().length === 0) throw new Error(`tool "${tool.name}" feature must be nonempty`)
-      if (scopeOf(this.ctx) !== undefined) throw new Error(`tool "${tool.name}" feature requires an unscoped host context`)
+      if (options.feature.trim().length === 0) throw /* plain-error: register throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool "${tool.name}" feature must be nonempty`)
+      if (scopeOf(this.ctx) !== undefined) throw /* plain-error: register throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool "${tool.name}" feature requires an unscoped host context`)
     }
     if (options.when !== undefined || options.feature !== undefined) this.activation.set(tool, options)
     this.read(() => {

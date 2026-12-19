@@ -142,7 +142,7 @@ export function apply(ctx: ClientContext): void {
       label: () => t('command.label'),
       description: () => t('command.description'),
       icon: IconDataOutlineRegular,
-      available: session => sessions.subagentAddress(session.sessionId) === undefined
+      available: session => modelSelectable(sessions.subagentAddress(session.sessionId))
         && models.directoryFor(session.sessionId).store.getSnapshot().selectionEnabled === true,
       ui: {
         kind: 'popupSelect',
@@ -156,7 +156,7 @@ export function apply(ctx: ClientContext): void {
             throw new Error('model selection is unavailable for addressed subagent sessions')
           }
           const directory = await models.directoryFor(session.sessionId).refresh()
-          if (directory.selectionEnabled !== true) throw new Error(t('error.selectionUnavailable'))
+          if (directory.selectionEnabled !== true) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(t('error.selectionUnavailable'))
           return optionsOf(directory, t)
         },
         onSelect: async (option, session) => {
@@ -165,7 +165,7 @@ export function apply(ctx: ClientContext): void {
           }
           const directory = models.directoryFor(session.sessionId)
           if (directory.store.getSnapshot().selectionEnabled !== true) {
-            throw new Error(t('error.selectionUnavailable'))
+            throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(t('error.selectionUnavailable'))
           }
           const selection = selectionOf(directory.store.getSnapshot(), option.id)
           if (selection === undefined) {

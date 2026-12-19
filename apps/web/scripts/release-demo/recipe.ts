@@ -26,7 +26,9 @@ export function options(args: string[]) {
   }
   if ((live || reuse !== undefined) && !input) throw Error('请用 --input 指定获准使用的商品原图目录')
   if (reuse !== undefined && !reuse.trim()) throw Error('请指定之前的实录目录')
-  const mode: Mode = live ? { kind: 'live' } : reuse !== undefined ? { kind: 'reuse', source: resolve(reuse) } : { kind: 'draft' }
+  let mode: Mode = { kind: 'draft' }
+  if (live) mode = { kind: 'live' }
+  else if (reuse !== undefined) mode = { kind: 'reuse', source: resolve(reuse) }
   const speed = Number(values.speed)
   if (![1, 1.25, 1.5, 2].includes(speed)) throw Error('支持的速度为 1、1.25、1.5 或 2')
   return { date, layout, mode, speed, input: input ? resolve(input) : undefined }

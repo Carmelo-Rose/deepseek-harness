@@ -1,4 +1,5 @@
 /** Video reverse-prompt handoff into the editable composer. */
+import { useCallback } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 
@@ -13,5 +14,6 @@ export type VideoUsePromptProps = PropsRuntime<'tool.call.videoPrompt.actions'>
 
 /** Stage a reusable prompt for review; clicking never submits a paid generation. */
 export function VideoUsePrompt({ prompt, inputActions, activate, t }: VideoUsePromptProps) {
-  return <Button size="sm" variant="outline" onClick={() => { inputActions.setDraft(prompt); activate() }}>{t('handoff')}</Button>
+  const handoff = useCallback(() => { inputActions.setDraft(prompt); activate() }, [inputActions, prompt, activate])
+  return <Button size="sm" variant="outline" onClick={handoff}>{t('handoff')}</Button>
 }

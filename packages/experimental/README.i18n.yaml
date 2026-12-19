@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-the-experimental-group-map-publicly-installable-pre-stable-prototypes-kind-package-group:
-  en: 70d7d71bbc16399b
-  zh: bcfad45704272365
+  en: 4a982c0d6f3a1bb9
+  zh: 47ba08d0a4ee1e6b
 /packages-experimental:
   en: 18bc48bb66b3e516
   zh: 51f2340a5c921f36
@@ -15,17 +12,17 @@
   en: 35d8cec3313015b0
   zh: 87d63944cd39e90e
 /packages-experimental/table-of-contents:
-  en: 932005f79d993387
-  zh: 5227ca34c2b2f147
+  en: cd24cc2ef2ec742e
+  zh: 7db21f509a8620a5
 /packages-experimental/experimental-optional-and-official:
   en: 55d9e37b0a8dd4d8
   zh: 3acb6415f92698fb
 /packages-experimental/packages:
-  en: c7d1155e237fa679
-  zh: fe005209a26365f2
+  en: b78d0e7e9abedf87
+  zh: 3b3dbb2ac1ee53b7
 /packages-experimental/related-documentation:
-  en: be108a7b9973d763
-  zh: f6243f4f8fdfda21
+  en: 6310bf34cd9d69d7
+  zh: fa51537efdfb5680
 /packages-experimental/dev-note:
-  en: 9887ec4396633340
-  zh: b69e9f3aadcb3785
+  en: 5de1d6304e00c58f
+  zh: 8d8225361cfa29e5

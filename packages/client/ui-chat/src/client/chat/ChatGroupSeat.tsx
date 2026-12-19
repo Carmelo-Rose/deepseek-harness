@@ -115,11 +115,15 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({
     thinking: data === undefined || data.closed || data.summary.running !== undefined ? '' : thinkingTitle(data.summary, t),
   }, data !== undefined && !data.closed)
   if (data === undefined) return null
-  const label = data.closed ? processTitle(data.summary, t)
-    : rateLimitRetry !== undefined
-      ? t(rateLimitRetry.phase === 'waiting' ? 'message.retry.rateLimit.scheduled' : 'message.retry.rateLimit.active')
-      : live.preparing ? t(`message.stepProcess.prepare.${live.activity === 'thinking' ? 'tools' : live.activity}`)
-        : t(`message.stepProcess.${live.activity}`)
+  let label: string
+  if (data.closed) {
+    label = processTitle(data.summary, t)
+  } else if (rateLimitRetry !== undefined) {
+    label = t(rateLimitRetry.phase === 'waiting' ? 'message.retry.rateLimit.scheduled' : 'message.retry.rateLimit.active')
+  } else {
+    label = live.preparing ? t(`message.stepProcess.prepare.${live.activity === 'thinking' ? 'tools' : live.activity}`)
+      : live.activity === 'thinking' ? live.thinking : t(`message.stepProcess.${live.activity}`)
+  }
   const detail = detailed && !data.closed ? live.detail : ''
   const title = detail === '' ? label : `${label}${t('message.turnProcess.separator')}${detail}`
   const activity = data.closed ? data.summary.counts[0]?.kind ?? 'thinking' : live.activity

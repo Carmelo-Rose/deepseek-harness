@@ -26,11 +26,16 @@ const stagedEditSchema = z.discriminatedUnion('committed', [
 const jobActionSchema = z.object({ id: z.string(), stage: z.enum(['pending', 'claimed', 'delivering', 'delivered', 'rejected', 'cancelled']) })
 const feedbackActionSchema = jobActionSchema.extend({ revision: z.number().int().positive() })
 
+function defaultActionFailure(kind: 'conflict' | 'unavailable' | 'failed'): string {
+  if (kind === 'conflict') return 'video remake task state changed'
+  if (kind === 'unavailable') return 'video remake task is unavailable'
+  return 'video remake action failed'
+}
+
 /** A tenant action rejected by the current task state. */
-export class RemakeActionError extends Error {
+export class RemakeActionError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor(readonly kind: 'conflict' | 'unavailable' | 'failed', readonly detail?: string) {
-    super(detail ?? (kind === 'conflict' ? 'video remake task state changed'
-      : kind === 'unavailable' ? 'video remake task is unavailable' : 'video remake action failed'))
+    super(detail ?? defaultActionFailure(kind))
   }
 }
 
@@ -45,8 +50,10 @@ async function actionFailure(response: Response): Promise<RemakeActionError> {
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
   }
-  const kind = response.status === 409 ? 'conflict'
-    : response.status === 401 || response.status === 403 || response.status === 404 ? 'unavailable' : 'failed'
+  let kind: 'conflict' | 'unavailable' | 'failed'
+  if (response.status === 409) kind = 'conflict'
+  else if (response.status === 401 || response.status === 403 || response.status === 404) kind = 'unavailable'
+  else kind = 'failed'
   return new RemakeActionError(kind, detail)
 }
 
@@ -76,7 +83,7 @@ export async function appendRemakeFeedback(
   })
   if (!response.ok) throw await actionFailure(response)
   const result = feedbackActionSchema.parse(await response.json())
-  if (result.id !== jobId) throw new Error('video remake response has a different job ID')
+  if (result.id !== jobId) throw /* plain-error: appendRemakeFeedback throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake response has a different job ID')
   return result
 }
 
@@ -95,7 +102,7 @@ export async function requestRemakeRepair(
   })
   if (!response.ok) throw await actionFailure(response)
   const result = jobActionSchema.parse(await response.json())
-  if (result.id !== jobId) throw new Error('video remake response has a different job ID')
+  if (result.id !== jobId) throw /* plain-error: requestRemakeRepair throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake response has a different job ID')
   return result
 }
 
@@ -111,7 +118,7 @@ export async function cancelRemake(jobId: string, revision: number | undefined, 
   })
   if (!response.ok) throw await actionFailure(response)
   const result = z.object({ id: z.string(), stage: z.literal('cancelled') }).parse(await response.json())
-  if (result.id !== jobId) throw new Error('video remake response has a different job ID')
+  if (result.id !== jobId) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake response has a different job ID')
   return result
 }
 
@@ -156,9 +163,9 @@ export async function submitRemake(sessionId: string, submission: RemakeSubmissi
       files: files.map(({ role, file }) => ({ role, name: file.name, size: file.size, mediaType: file.type })),
     }),
   })
-  if (!stage.ok) throw new Error('video remake staging failed')
+  if (!stage.ok) throw /* plain-error: submitRemake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake staging failed')
   const staged: unknown = await stage.json()
-  if (typeof staged !== 'object' || staged === null || !('stage' in staged)) throw new Error('invalid video remake staging result')
+  if (typeof staged !== 'object' || staged === null || !('stage' in staged)) throw /* plain-error: submitRemake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('invalid video remake staging result')
   switch (staged.stage) {
     case 'pending': case 'claimed': case 'delivering': case 'delivered': case 'rejected': return
     case 'cancelled': throw new RemakeActionError('conflict')
@@ -166,14 +173,14 @@ export async function submitRemake(sessionId: string, submission: RemakeSubmissi
     case 'staging': {
       for (const [index, { file }] of files.entries()) {
         const uploaded = await fetch(`${job}/files/${String(index)}`, { method: 'PUT', signal, body: file })
-        if (!uploaded.ok) throw new Error('video remake upload failed')
+        if (!uploaded.ok) throw /* plain-error: submitRemake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake upload failed')
       }
       break
     }
-    default: throw new Error('unknown video remake stage')
+    default: throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('unknown video remake stage')
   }
   const published = await fetch(`${job}/submit`, { method: 'POST', signal, headers: json, body: '{}' })
-  if (!published.ok) throw new Error('video remake submission failed')
+  if (!published.ok) throw /* plain-error: loadRemakeEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake submission failed')
 }
 
 /** Read the revision and materials available to the authenticated submitter.
@@ -184,7 +191,7 @@ export async function submitRemake(sessionId: string, submission: RemakeSubmissi
 export async function loadRemakeEdit(jobId: string, signal: AbortSignal): Promise<RemakeEditView | undefined> {
   const response = await fetch(`${jobs}/${encodeURIComponent(jobId)}/edit`, { signal })
   if (response.status === 401 || response.status === 403 || response.status === 404) return undefined
-  if (!response.ok) throw new Error('video remake edit view failed')
+  if (!response.ok) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake edit view failed')
   return readEditView(response, jobId)
 }
 
@@ -193,7 +200,7 @@ async function readEditView(response: Response, jobId: string): Promise<RemakeEd
 }
 
 function matchingEditView(view: RemakeEditView, jobId: string): RemakeEditView {
-  if (view.jobId !== jobId) throw new Error('video remake response has a different job ID')
+  if (view.jobId !== jobId) throw /* plain-error: saveRemakeEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake response has a different job ID')
   return view
 }
 
@@ -226,14 +233,14 @@ export async function saveRemakeEdit(edit: {
     if (response.status === 409 || response.status === 423) return { kind: 'conflict' }
     if (response.status === 404) return { kind: staged ? 'expired' : 'unavailable' }
     if (response.status === 401 || response.status === 403) return { kind: 'unavailable' }
-    throw new Error('video remake edit save failed')
+    throw /* plain-error: saveRemakeEdit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake edit save failed')
   }
   const staged = await fetch(endpoint, {
     method: 'POST', signal, headers: json, body: JSON.stringify({ revision, editId, mode, notes, files }),
   })
   if (!staged.ok) return failure(staged, false)
   const stagedEdit = stagedEditSchema.parse(await staged.json())
-  if (stagedEdit.editId !== editId) throw new Error('video remake response has a different edit ID')
+  if (stagedEdit.editId !== editId) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video remake response has a different edit ID')
   if (stagedEdit.committed) return { kind: 'saved', view: matchingEditView(stagedEdit.view, jobId) }
   for (const [index, material] of materials.entries()) {
     if (material.file === undefined) continue

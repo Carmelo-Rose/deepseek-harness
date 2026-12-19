@@ -38,11 +38,11 @@ async function convertToPng(src: string): Promise<Blob> {
     canvas.width = bitmap.width
     canvas.height = bitmap.height
     const context = canvas.getContext('2d')
-    if (context === null) throw new Error('Image conversion unavailable')
+    if (context === null) throw /* plain-error: convertToPng throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Image conversion unavailable')
     context.drawImage(bitmap, 0, 0)
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
-        if (blob === null) reject(new Error('PNG encoding failed'))
+        if (blob === null) reject(/* plain-error: convertToPng constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('PNG encoding failed'))
         else resolve(blob)
       }, 'image/png')
     })
@@ -68,7 +68,7 @@ export async function imageForArchive(src: string, filename: string, mediaType: 
     }
   }
   const response = await fetch(src)
-  if (!response.ok) throw new Error(`Image download failed: ${String(response.status)}`)
+  if (!response.ok) throw /* plain-error: imageForArchive throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Image download failed: ${String(response.status)}`)
   return { blob: await response.blob(), filename: storedName }
 }
 

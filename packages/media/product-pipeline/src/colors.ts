@@ -108,16 +108,16 @@ interface ColorCatalog {
  * @returns colour groups, view groups and selection resolvers for this source set.
  */
 export async function colorCatalog(prepared: PrepareResult): Promise<ColorCatalog> {
-  if (prepared.warnings.length > 0) throw new Error('部分原图抠图失败，请重试后再指定颜色')
+  if (prepared.warnings.length > 0) throw /* plain-error: colorCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('部分原图抠图失败，请重试后再指定颜色')
   const version = colorVersion([...prepared.article, ...prepared.namedDetails])
   const frames = prepared.prepared.filter(item => isFullArticleShot(item.metric))
   const groups = prepared.classification.colors.map((group) => {
     const members = frames.filter(item => group.members.some(member => member.path === item.master))
     const representative = members.find(item => item.master === group.representative.path)
-    if (!representative) throw new Error('颜色代表图不可用，请重新选择')
+    if (!representative) throw /* plain-error: colorCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('颜色代表图不可用，请重新选择')
     return { id: colorVersion(members.map(item => item.source)), group, representative, members }
   })
-  if (!groups.length) throw new Error('未找到整件商品实拍图')
+  if (!groups.length) throw /* plain-error: colorCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('未找到整件商品实拍图')
   const views: Signature[][] = []
   for (const frame of frames) {
     const next = await signature(frame)
@@ -127,17 +127,21 @@ export async function colorCatalog(prepared: PrepareResult): Promise<ColorCatalo
   }
   function resolve(id: string) {
     const group = groups.find(candidate => candidate.id === id)
-    if (!group) throw new Error('实拍分组已变化，请重新指定颜色')
+    if (!group) throw /* plain-error: resolve throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('实拍分组已变化，请重新指定颜色')
     return group
   }
   function plan(selection: ProductColors, onlyMain?: readonly string[]): MainColorFrame[] {
-    if (selection.version !== version) throw new Error('原图已变化，请重新指定颜色')
+    if (selection.version !== version) throw /* plain-error: plan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
     const selected = new Map(selection.overrides.map(entry => [entry.target, entry.color]))
     const result: MainColorFrame[] = []
     for (const view of views) {
       const positions = view.map(entry => entry.item)
-      const targets = onlyMain?.length ? positions.filter(item => onlyMain.includes(item.source.stem))
-        : selection.primary ? positions.filter((item, index) => index === 0 || selected.has('main:' + item.source.stem)) : positions
+      let targets = positions
+      if (onlyMain?.length) {
+        targets = positions.filter(item => onlyMain.includes(item.source.stem))
+      } else if (selection.primary) {
+        targets = positions.filter((item, index) => index === 0 || selected.has('main:' + item.source.stem))
+      }
       for (const target of targets) {
         const id = selected.get('main:' + target.source.stem) ?? selection.primary
         const group = id ? resolve(id) : undefined
@@ -146,7 +150,7 @@ export async function colorCatalog(prepared: PrepareResult): Promise<ColorCatalo
           ...(group && !exact ? { color: group.representative.source } : {}) })
       }
     }
-    if (onlyMain?.some(stem => !result.some(item => item.target.stem === stem))) throw new Error('指定的主图位置不可用')
+    if (onlyMain?.some(stem => !result.some(item => item.target.stem === stem))) throw /* plain-error: plan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定的主图位置不可用')
     return result
   }
   return { version, groups, views: views.map(view => view.map(({ item }) => item)), plan, resolve }
@@ -172,12 +176,12 @@ export function photoColorFrames(
   photos: ReadonlyMap<string, SourceImage>, onlyMain?: readonly string[],
 ): MainColorFrame[] {
   const targets = article.filter(item => !onlyMain?.length || onlyMain.includes(item.stem))
-  if (onlyMain?.some(stem => !targets.some(item => item.stem === stem))) throw new Error('指定的主图位置不可用')
+  if (onlyMain?.some(stem => !targets.some(item => item.stem === stem))) throw /* plain-error: photoColorFrames throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定的主图位置不可用')
   return targets.map((target) => {
     const id = overrides.get('main:' + target.stem)
     if (!id) return { target, structure: target }
     const color = photos.get(id)
-    if (!color) throw new Error('原图已变化，请重新指定颜色')
+    if (!color) throw /* plain-error: photoColorFrames throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
     return { target, structure: target, color }
   })
 }
@@ -207,7 +211,7 @@ const framePlan = z.object({
 export async function frozenColorFrames(
   root: string, sources: readonly SourceImage[], version: string, create: () => Promise<MainColorFrame[]>,
 ): Promise<MainColorFrame[]> {
-  if (colorVersion(sources) !== version) throw new Error('原图已变化，请重新指定颜色')
+  if (colorVersion(sources) !== version) throw /* plain-error: frozenColorFrames throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
   const file = path.join(root, '.color-frames.json')
   let saved: string
   try {
@@ -222,11 +226,11 @@ export async function frozenColorFrames(
   }
   const plan = framePlan.parse(JSON.parse(saved))
   if (plan.version !== version || new Set(plan.frames.map(frame => frame.target)).size !== plan.frames.length) {
-    throw new Error('主图恢复记录与原图不一致')
+    throw /* plain-error: frozenColorFrames throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('主图恢复记录与原图不一致')
   }
   const resolve = (name: string, allowDetail = false) => {
     const source = sources.find(item => item.name === name)
-    if (!source || (!allowDetail && /^x_\d+$/iu.test(source.stem))) throw new Error('主图参考素材已失效')
+    if (!source || (!allowDetail && /^x_\d+$/iu.test(source.stem))) throw /* plain-error: resolve throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('主图参考素材已失效')
     return source
   }
   return plan.frames.map(item => ({ target: resolve(item.target), structure: resolve(item.structure),

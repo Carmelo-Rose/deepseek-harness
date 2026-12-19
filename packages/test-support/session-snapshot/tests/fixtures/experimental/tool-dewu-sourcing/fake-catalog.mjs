@@ -46,7 +46,9 @@ if (scenario.mode === 'nocdp') {
 } else if (argv[0] === 'list' || argv[0] === 'offers') {
   const directUrls = argv[0] === 'offers' ? JSON.parse(readFileSync(0, 'utf8')).urls : undefined
   const limitIndex = argv.indexOf('--limit')
-  const limit = directUrls === undefined ? (limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])) : directUrls.length
+  let limit
+  if (directUrls === undefined) limit = limitIndex < 0 ? 3 : Number(argv[limitIndex + 1])
+  else limit = directUrls.length
   const total = typeof scenario.items === 'number' ? scenario.items : limit
   const categoryIndex = argv.indexOf('--category')
   const runId = typeof scenario.runId === 'string' ? scenario.runId : 'cat-run-1'

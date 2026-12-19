@@ -177,7 +177,7 @@ function DeviceRow({ device, current, canLogout: hasLogoutAccess, pending, headi
       <dd><time dateTime={login.toISOString()}>{date.format(login)}</time></dd>
     </dl>}
     {confirming && <Modal open title={t('confirm.logout', { name })} closeLabel={t('close')}
-      backdropBlur={false} className={css.dialog as string} onKeyDownCapture={preventRepeat} onClose={closeConfirmation}
+      backdropBlur={false} className={css.dialog} onKeyDownCapture={preventRepeat} onClose={closeConfirmation}
       footer={<>
         <Button variant="outline" data-modal-autofocus aria-describedby={`${id}-impact`}
           onClick={closeConfirmation}>{t('cancel')}</Button>

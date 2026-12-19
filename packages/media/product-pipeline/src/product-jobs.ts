@@ -69,7 +69,9 @@ const mainPlanSchema = z.object({
 const publicationSchema = z.object({
   branch: z.enum(['main', 'sku', 'images']), path: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/u),
 }).strict().superRefine((receipt, context) => {
-  const directory = receipt.branch === 'main' ? '主图' : receipt.branch === 'sku' ? 'SKU' : 'images'
+  let directory = 'images'
+  if (receipt.branch === 'main') directory = '主图'
+  else if (receipt.branch === 'sku') directory = 'SKU'
   const file = receipt.path.slice(directory.length + 1)
   if (!receipt.path.startsWith(directory + '/') || file === '.' || file === '..' || !/^[^/\\\0]+$/u.test(file)) {
     context.addIssue({ code: 'custom', message: 'published path must identify one file in its branch directory' })
@@ -206,7 +208,7 @@ export class ProductJobs implements ExternalJobProvider {
    * @returns committed job record.
    */
   async admit(record: Omit<ProductJobRecord, 'id' | 'status' | 'read' | 'noticeAck' | 'removed' | 'settledLogged' | 'ready' | 'published' | 'cloud' | 'comfy'>): Promise<ProductJobRecord> {
-    if (this.closed) throw new Error('product-pipeline: job storage is closing')
+    if (this.closed) throw /* plain-error: admit throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job storage is closing')
     this.assertOwnerActive(record.owner)
     const next: ProductJobRecord = { ...record, id: JobId('product-set-' + randomUUID()), status: 'running',
       read: false, noticeAck: false, removed: false, settledLogged: false, cleaned: false,
@@ -323,11 +325,11 @@ export class ProductJobs implements ExternalJobProvider {
   }
 
   start(spec: JobSpec): JobId {
-    if (spec.id === undefined) throw new Error('product-pipeline: start through productPipeline.start to persist inputs first')
+    if (spec.id === undefined) throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: start through productPipeline.start to persist inputs first')
     const record = this.access(spec.id, spec.owner)
     this.assertOwnerActive(record.owner)
     this.assertExecutionState(record.id)
-    if (terminal(record.status)) throw new Error('product-pipeline: cannot restart a terminal logical job')
+    if (terminal(record.status)) throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot restart a terminal logical job')
     this.emit({ type: 'registered', job: view(record) })
     this.launch(record)
     return record.id
@@ -345,13 +347,13 @@ export class ProductJobs implements ExternalJobProvider {
     this.assertOwnerActive(record.owner)
     if (terminal(record.status)) {
       if (record.ready) return
-      throw new Error('product-pipeline: admission already ended without submission')
+      throw /* plain-error: activate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: admission already ended without submission')
     }
     const next = await this.update(id, (current) => {
       this.assertOwnerActive(current.owner)
       if (terminal(current.status)) {
         if (current.ready) return current
-        throw new Error('product-pipeline: admission already ended without submission')
+        throw /* plain-error: activate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: admission already ended without submission')
       }
       return current.ready ? current : { ...current, ready: true }
     })
@@ -375,7 +377,7 @@ export class ProductJobs implements ExternalJobProvider {
   readAt(id: JobId, from: number, caller?: SessionId) {
     this.access(id, caller)
     this.assertExecutionState(id)
-    if (!Number.isSafeInteger(from) || from < 0) throw new Error('product-pipeline: invalid job output offset')
+    if (!Number.isSafeInteger(from) || from < 0) throw /* plain-error: readAt throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid job output offset')
     return { chunks: [], next: 0, lossy: false }
   }
   async kill(id: JobId, caller?: SessionId, reason?: string) {
@@ -386,8 +388,9 @@ export class ProductJobs implements ExternalJobProvider {
       const cancelled = await this.settleUnsubmitted(id, 'killed', reason)
       if (cancelled) return 'requested' as const
     }
-    const next = await this.update(id, current => terminal(current.status) ? current : {
-      ...current, status: 'stopping', ...(reason === undefined ? {} : { detail: reason }),
+    const next = await this.update(id, (current) => {
+      if (terminal(current.status)) return current
+      return { ...current, status: 'stopping', ...(reason === undefined ? {} : { detail: reason }) }
     })
     if (terminal(next.status)) return 'already-finished' as const
     this.emit({ type: 'stopping', job: view(next) })
@@ -398,7 +401,7 @@ export class ProductJobs implements ExternalJobProvider {
   async wait(id: JobId, timeoutMs: number, caller?: SessionId, signal?: AbortSignal): Promise<JobView> {
     const record = this.access(id, caller)
     this.assertExecutionState(id)
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('product-pipeline: invalid wait budget')
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw /* plain-error: wait throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid wait budget')
     if (terminal(record.status)) return view(record)
     signal?.throwIfAborted()
     return await new Promise<JobView>((resolve, reject) => {
@@ -425,7 +428,7 @@ export class ProductJobs implements ExternalJobProvider {
   }
   async remove(id: JobId, caller?: SessionId): Promise<void> {
     const record = this.access(id, caller)
-    if (!terminal(record.status)) throw new Error('product-pipeline: cannot remove a running job')
+    if (!terminal(record.status)) throw /* plain-error: remove throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot remove a running job')
     const next = await this.update(id, current => ({ ...current, removed: true, noticeAck: true }))
     this.emit({ type: 'removed', job: view(next) })
   }
@@ -479,7 +482,7 @@ export class ProductJobs implements ExternalJobProvider {
   /** Detach an idle provider while keeping its store open for migration or rollback. */
   async detach(): Promise<void> {
     if (this.closed) return
-    if (this.live.size > 0) throw new Error('product-pipeline: cannot detach a provider with active tasks')
+    if (this.live.size > 0) throw /* plain-error: detach throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cannot detach a provider with active tasks')
     this.closed = true
     this.listeners.clear()
     await Promise.all([...this.pendingWrites])
@@ -512,7 +515,7 @@ export class ProductJobs implements ExternalJobProvider {
   private access(id: JobId, caller: SessionId | undefined): ProductJobRecord {
     if (this.closed) throw new DOMException('product backend suspended', 'ProductPipelineSuspended')
     const record = this.record(id)
-    if (record === undefined || record.removed || record.owner !== caller) throw new Error('product-pipeline: unknown or inaccessible job')
+    if (record === undefined || record.removed || record.owner !== caller) throw /* plain-error: access throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: unknown or inaccessible job')
     return record
   }
 

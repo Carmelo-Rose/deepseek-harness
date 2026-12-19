@@ -1,4 +1,5 @@
 /** Sidebar and short notice surfaces for delivery and operator task alerts. */
+import { useCallback } from 'react'
 import { IconVideoPromptOutlineRegular, Tag, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -51,9 +52,11 @@ export function DeliveryToast({ t, useDeliveries, reveal, dismiss }: NoticeLocal
   dismiss: (jobId: string) => void
 }>) {
   const job = useDeliveries(state => state.notices[0])
+  const jobId = job?.jobId
+  const finish = useCallback(() => { if (jobId !== undefined) dismiss(jobId) }, [dismiss, jobId])
   return job === undefined ? null : <Toast key={job.jobId} live="status" tone="success" holdMs={6_000}
     text={t('delivered')} actions={[{ label: t('viewDelivery'), onClick: () => { reveal(job) } }]}
-    onDone={() => { dismiss(job.jobId) }} />
+    onDone={finish} />
 }
 
 /** Deliver a polite notice when a new operator task arrives while the page is open.
@@ -65,8 +68,9 @@ export function OperatorToast({ t, useOperator, reveal, dismiss }: OperatorLocal
   dismiss: (sessionId: SessionId) => void
 }>) {
   const sessionId = useOperator(state => state.notices[0])
+  const finish = useCallback(() => { if (sessionId !== undefined) dismiss(sessionId) }, [dismiss, sessionId])
   return sessionId === undefined ? null : <Toast key={sessionId} live="status"
     icon={<IconVideoPromptOutlineRegular size={18} />} holdMs={6_000}
     text={t('newTask')} actions={[{ label: t('viewTask'), onClick: () => { reveal(sessionId) } }]}
-    onDone={() => { dismiss(sessionId) }} />
+    onDone={finish} />
 }

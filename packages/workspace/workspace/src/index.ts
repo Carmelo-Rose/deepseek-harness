@@ -47,7 +47,7 @@ export function WorkspaceId(id: string): WorkspaceId {
  * session persistence — a definite miss only; storage faults propagate as
  * themselves.
  */
-export class WorkspaceUnknownSessionError extends Error {
+export class WorkspaceUnknownSessionError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param sessionId - The unknown session id.
    * @param verb - The registry operation that named the session.
@@ -86,7 +86,7 @@ export class WorkspaceArchivedSessionPinError extends Error {
 }
 
 /** A manual session placement named a target workspace the registry does not hold. */
-export class WorkspaceMoveTargetError extends Error {
+export class WorkspaceMoveTargetError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param workspaceId - The unknown target workspace id.
    */

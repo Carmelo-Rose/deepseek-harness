@@ -159,7 +159,7 @@ describe('Python runtime executable builder CLI', () => {
       expect(result.stdout).toContain(`"**/node_modules/@google/genai/${unloaded}"`)
     }
     expect(result.stdout).not.toContain('@google/genai/dist/node')
-    expect(result.stdout).toContain(`${process.execPath} C:\\tools\\pnpm.cjs exec pkg`)
+    expect(result.stdout).toContain(`${printedNode()} C:\\tools\\pnpm.cjs exec pkg`)
     expect(result.stdout).not.toMatch(/pnpm\.cmd/i)
   })
 

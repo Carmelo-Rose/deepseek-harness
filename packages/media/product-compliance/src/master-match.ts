@@ -169,9 +169,11 @@ function comparison(
 ): MasterComparison {
   if (status !== 'uncertain') return { status, expected, evidence }
   const normalized = expected.trim()
-  const reason: NonNullable<MasterComparison['reason']> = !normalized || normalized === '/' ? 'missing-workbook-value'
-    : evidence.length === 0 ? 'missing-page-value'
-      : new Set(evidence.map(item => comparable(item.value))).size > 1 ? 'conflicting-page-values' : 'unsupported-value'
+  let reason: NonNullable<MasterComparison['reason']>
+  if (!normalized || normalized === '/') reason = 'missing-workbook-value'
+  else if (evidence.length === 0) reason = 'missing-page-value'
+  else if (new Set(evidence.map(item => comparable(item.value))).size > 1) reason = 'conflicting-page-values'
+  else reason = 'unsupported-value'
   return { status, expected, evidence, reason }
 }
 

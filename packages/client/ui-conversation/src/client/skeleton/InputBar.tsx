@@ -199,9 +199,9 @@ export const InputBar = memo(function InputBar({
   // paths where it does not act (programmatic focus with preventScroll, and
   // session switches that land the caret off screen). The live DOM selection
   // is the ruler; no mirror layer exists to consult.
-  const revealSelection = (): void => {
+  const revealSelection = useCallback((): void => {
     revealDraftSelection(scrollRef)
-  }
+  }, [])
 
   // Automatic desktop focus restores and reveals the draft selection without
   // scrolling the conversation.
@@ -390,7 +390,7 @@ export const InputBar = memo(function InputBar({
     if (document.activeElement !== editor.getRootElement()) focusDraftEditor(editor, revealSelection)
   }
 
-  const onToggleCommandMenu = (): void => {
+  const onToggleCommandMenu = useCallback((): void => {
     if (keyboard === undefined) return
     // The menu is a combobox over the editor, so the keyboard has to be there
     // before the launcher opens it: activating the button from the keyboard
@@ -398,10 +398,10 @@ export const InputBar = memo(function InputBar({
     // empty draft and close the menu again.
     if (editor !== null) focusDraftEditor(editor, revealSelection)
     toggleCommandMenu?.(keyboard.caretSpan())
-  }
+  }, [editor, keyboard, revealSelection, toggleCommandMenu])
 
-  const closePlusMenu = (): void => { setPlusMenuOpen(false) }
-  const onPlusMenuSelect = (id: string): void => {
+  const closePlusMenu = useCallback((): void => { setPlusMenuOpen(false) }, [])
+  const onPlusMenuSelect = useCallback((id: string): void => {
     closePlusMenu()
     if (id === 'attachment') fileInputRef.current?.click()
     else if (id === 'command') {
@@ -412,7 +412,7 @@ export const InputBar = memo(function InputBar({
       editor?.getRootElement()?.focus({ preventScroll: true })
       onToggleCommandMenu()
     }
-  }
+  }, [closePlusMenu, editor, onToggleCommandMenu])
 
   // The no-session Workspace trigger: the resident editable div acts as the
   // picker trigger for keyboard users (no editor is bound in this state).
@@ -480,14 +480,17 @@ export const InputBar = memo(function InputBar({
 
   // The focused tool replaces the hero line. Steer, plan, and a blocked or
   // unavailable placeholder still win.
-  const placeholderText = !disabled && !canSteerQueue && !planActive && toolPlaceholder
-    ? toolPlaceholder
-    : placeholder ?? (disabled
+  let placeholderText: string
+  if (!disabled && !canSteerQueue && !planActive && toolPlaceholder) {
+    placeholderText = toolPlaceholder
+  } else {
+    placeholderText = placeholder ?? (disabled
       ? t('placeholder.unavailable')
       // The steer hint outranks plan mode while the whole-queue gesture is available.
       : canSteerQueue
         ? t('placeholder.steerQueue')
         : planActive ? t('placeholder.plan') : t('placeholder.default'))
+  }
 
   const showHeroSnow = variant === 'hero' && occurrence !== 'embedded' && heroEffect === 'snow' && heroEffectEnabled
   const frostMelted = draft !== ''
@@ -524,7 +527,6 @@ export const InputBar = memo(function InputBar({
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
         onMouseDown={onCardMouseDown}
       >
-        {showHeroSnow && <HeroComposerFrostOverlay melted={frostMelted} />}
         {showHeroSnow && (
           <HeroComposerSnowOverlay
             reducedMotion={reducedMotion}
@@ -572,6 +574,7 @@ export const InputBar = memo(function InputBar({
           hint={hint}
           showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
         />
+        {showHeroSnow && <HeroComposerFrostOverlay melted={frostMelted} />}
         <div ref={rowRef} className={css.row}>
           <div className={css.tools} hidden={activity}>
             <Menu

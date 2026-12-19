@@ -1,5 +1,5 @@
 /** Visual starting points that populate an editable video description. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button, IconPlayOutlineRegular, IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { PROMPT_TEMPLATE_IDS, type createVideoStore } from './settings.ts'
@@ -17,6 +17,11 @@ export function VideoTemplates({ useStore, actions, t, hasDraft, setDraft, close
   const selected = useStore(value => value.template)
   const [preview, setPreview] = useState<PromptTemplateId>(
     PROMPT_TEMPLATE_IDS.find(id => id === selected) ?? 'product')
+  const applyTemplate = useCallback((): void => {
+    actions.setTemplate(preview)
+    setDraft(t(`template.${preview}.prompt`))
+    close()
+  }, [actions, close, preview, setDraft, t])
   return <section className={css.templates} aria-label={t('composer.templates')}>
     <div className={css.sectionHeading}><span>{t('composer.templates')}</span><span className={css.hint}>{t('template.illustration')}</span></div>
     <p className={css.hint}>{t('template.hint')}</p>
@@ -38,11 +43,7 @@ export function VideoTemplates({ useStore, actions, t, hasDraft, setDraft, close
     </div>
     <div className={css.templateFooter}>
       <span className={css.hint}>{t(hasDraft ? 'template.replaceHint' : 'template.editHint')}</span>
-      <Button variant="primary" size="sm" onClick={() => {
-        actions.setTemplate(preview)
-        setDraft(t(`template.${preview}.prompt`))
-        close()
-      }}>{t(hasDraft ? 'template.replace' : 'template.use')}</Button>
+      <Button variant="primary" size="sm" onClick={applyTemplate}>{t(hasDraft ? 'template.replace' : 'template.use')}</Button>
     </div>
   </section>
 }

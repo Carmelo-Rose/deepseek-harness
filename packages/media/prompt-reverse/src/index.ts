@@ -119,7 +119,7 @@ function retryAfterMs(response: Response): number | undefined {
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const abortError = (): Error => {
-      const error = new Error('aborted')
+      const error = /* plain-error: abortError constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('aborted')
       error.name = 'AbortError'
       return error
     }
@@ -192,7 +192,7 @@ export function resolveReversePromptApiKey(
   if (credentials.apiKey !== undefined && credentials.apiKey.length > 0) return credentials.apiKey
   const fromEnv = process.env[credentials.apiKeyEnv]
   if (fromEnv !== undefined && fromEnv.length > 0) return fromEnv
-  throw new Error(`${toolName}: missing ${missingLabel} API key (set ${credentials.apiKeyEnv})`)
+  throw /* plain-error: resolveReversePromptApiKey throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${toolName}: missing ${missingLabel} API key (set ${credentials.apiKeyEnv})`)
 }
 
 /**
@@ -256,7 +256,7 @@ async function attemptReversePrompt(request: ReversePromptRequest): Promise<Atte
     return {
       ok: false,
       retryable: true,
-      error: new Error(`${toolName}: ${vendorLabel} API request failed: ${String(error)}`),
+      error: /* plain-error: attemptReversePrompt constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(`${toolName}: ${vendorLabel} API request failed: ${String(error)}`),
     }
   }
 
@@ -272,7 +272,7 @@ async function attemptReversePrompt(request: ReversePromptRequest): Promise<Atte
       ok: false,
       retryable: isRetryableStatus(response.status),
       retryAfterMs: retryAfterMs(response),
-      error: new Error(`${toolName}: ${vendorLabel} API ${response.status}: ${text.slice(0, 400)}`),
+      error: /* plain-error: attemptReversePrompt constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(`${toolName}: ${vendorLabel} API ${response.status}: ${text.slice(0, 400)}`),
     }
   }
 
@@ -281,7 +281,7 @@ async function attemptReversePrompt(request: ReversePromptRequest): Promise<Atte
     json = await response.json()
   } catch (error: unknown) {
     if (isAbortError(error)) throw error
-    throw new Error(`${toolName}: ${vendorLabel} API returned an unprocessable response body: ${String(error)}`)
+    throw /* plain-error: attemptReversePrompt throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${toolName}: ${vendorLabel} API returned an unprocessable response body: ${String(error)}`)
   }
   let completion: ChatCompletion
   try {
@@ -289,12 +289,12 @@ async function attemptReversePrompt(request: ReversePromptRequest): Promise<Atte
     // wire-decoded `unknown` to the schema's expected input type.
     completion = chatCompletionSchema(json as Parameters<typeof chatCompletionSchema>[0])
   } catch (error: unknown) {
-    throw new Error(`${toolName}: ${vendorLabel} API returned an unprocessable response: ${String(error)}`)
+    throw /* plain-error: attemptReversePrompt throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${toolName}: ${vendorLabel} API returned an unprocessable response: ${String(error)}`)
   }
 
   const text = textFromContent(completion.choices[0]?.message.content ?? '')
   if (text.length === 0) {
-    throw new Error(`${toolName}: ${vendorLabel} API returned an empty completion`)
+    throw /* plain-error: attemptReversePrompt throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${toolName}: ${vendorLabel} API returned an empty completion`)
   }
   return { ok: true, text }
 }

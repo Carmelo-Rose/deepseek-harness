@@ -11,6 +11,8 @@ description: 为 DSH Web 版本推荐新功能演示选题，按发布者确认�
 
 ## BC 管理的版本
 
+发布者已明确采用具体成片、要求放入 BC 待发布时，优先用 [已确认成片入库](../../../scripts/release-review/BC.md#已确认成片入库)。核对用户看过的成片与本机制作摘要后，调用 `pnpm demo:bc ready PROJECT ID --confirmed DIGEST`。Windows 制作机可用同节的 `bc-ready.ps1`，免去浏览器上传。仅请求制作、上传或预览时沿用下方流程，不代替发布者决定采用。不要把成片加入具体版本或发版。
+
 用户指定 BC 或当前版本已在 BC 管理时，以 BC 选题、排序、返工意见和审核记录为准。不要在本地替代审批，也不要把本机推荐同步到未授权的环境。使用 [BC 交接命令](../../../scripts/release-review/BC.md)。
 
 1. 按下方流程前两步确认候选和开放范围，生成推荐清单。获准同步到指定 BC 后，使用 `pnpm demo:bc suggest PROJECT` 新增未选中条目。发布者在 BC 勾选。

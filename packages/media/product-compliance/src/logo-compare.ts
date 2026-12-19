@@ -89,7 +89,7 @@ function dominantColor(data: Uint8Array): readonly [number, number, number] {
     buckets.set(key, bucket)
   }
   const bucket = [...buckets.values()].sort((left, right) => right.count - left.count)[0]
-  if (bucket === undefined) throw new Error('Logo reference contains no opaque pixels')
+  if (bucket === undefined) throw /* plain-error: dominantColor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo reference contains no opaque pixels')
   return [bucket.red / bucket.count, bucket.green / bucket.count, bucket.blue / bucket.count]
 }
 
@@ -230,11 +230,11 @@ export async function prepareLogoReference(
   const parts = logoParts(connectedRegions(mask, info.width, info.height), settings)
   const region = unionRegion(parts)
   if (region === undefined || region.width < settings.minSourceWidth || region.height < settings.minSourceWidth) {
-    throw new Error('Logo reference must contain one complete foreground region')
+    throw /* plain-error: prepareLogoReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo reference must contain one complete foreground region')
   }
-  if (region.pixels === region.width * region.height) throw new Error('Logo reference contains no distinguishable pattern')
+  if (region.pixels === region.width * region.height) throw /* plain-error: prepareLogoReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo reference contains no distinguishable pattern')
   const height = Math.round(settings.sampleWidth * region.height / region.width)
-  if (settings.sampleWidth * height > settings.maxSearchPixels) throw new Error('Logo reference exceeds comparison pixel limit')
+  if (settings.sampleWidth * height > settings.maxSearchPixels) throw /* plain-error: prepareLogoReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo reference exceeds comparison pixel limit')
   const { color: _measured, ...result } = await normalized(pixels, region, settings.sampleWidth, height, foreground, settings)
   return { id, ...result, foreground, parts: parts.length, aspectRatio: region.width / region.height }
 }

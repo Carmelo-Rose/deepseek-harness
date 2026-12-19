@@ -38,7 +38,7 @@ export async function atomicPublish(stage: string, destination: string): Promise
     if (movedExisting && !published) {
       try {
         await rename(backup, destination)
-      } catch {
+      } catch (_restoreFailed) {
         // Best-effort restore of the previous published tree.
       }
     }
@@ -102,7 +102,7 @@ export async function publishWatermarkedCopies(
   mode: 'merge' | 'replace',
 ): Promise<{ published: string[]; failed: WatermarkPublishFailure[] }> {
   if (names.some(name => name.length === 0 || path.basename(name) !== name)) {
-    throw new Error('product-pipeline: invalid published filename')
+    throw /* plain-error: publishWatermarkedCopies throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid published filename')
   }
   const temp = await mkdtemp(path.join(tmpdir(), 'dsh-ai-watermark-'))
   const published: string[] = []

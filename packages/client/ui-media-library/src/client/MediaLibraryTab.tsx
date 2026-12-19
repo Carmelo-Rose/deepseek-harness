@@ -37,6 +37,7 @@ export interface MediaLibraryTabProps {
 export function MediaLibraryTab(props: MediaLibraryTabProps): React.ReactElement {
   const { t, items } = props
   const fileInputRef = React.useRef<HTMLInputElement | null>(null)
+  const emptyText = props.loading ? t('mediaLibrary.loading') : t('mediaLibrary.empty')
 
   return (
     <div className={css.tabRoot}>
@@ -104,7 +105,7 @@ export function MediaLibraryTab(props: MediaLibraryTabProps): React.ReactElement
 
       <div className={css.compactGridWrap}>
         {items.length === 0 ? (
-          <div className={css.empty}>{props.loading ? t('mediaLibrary.loading') : t('mediaLibrary.empty')}</div>
+          <div className={css.empty}>{emptyText}</div>
         ) : (
           <div className={css.gridCompact}>
             {items.map(asset => (

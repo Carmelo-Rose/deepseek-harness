@@ -87,9 +87,9 @@ function terminalLabels(t: TranslateNS<typeof NS>): TerminalBlockLabels {
     commandLine: line => t('terminal.commandLine', { n: line }),
     // The labels contract requires exit-fact formatters, but this panel never
     // passes exit facts, so TerminalBlock never invokes them.
-    /* v8 ignore next */
+    /* v8 ignore next -- TerminalBlock never receives exit facts from this panel. */
     signal: signal => t('terminal.signal', { signal }),
-    /* v8 ignore next */
+    /* v8 ignore next -- TerminalBlock never receives exit facts from this panel. */
     exitCode: code => t('terminal.exitCode', { code }),
     noExitCode: t('terminal.noExitCode'),
     running: t('terminal.running'),
@@ -102,9 +102,9 @@ function terminalLabels(t: TranslateNS<typeof NS>): TerminalBlockLabels {
     collapse: t('terminal.collapse'),
     // The panel never caps lines (it scrolls), so the fold controls that
     // would invoke these stay unrendered.
-    /* v8 ignore next */
+    /* v8 ignore next -- The panel never caps output, so TerminalBlock never renders fold controls. */
     expandAria: hidden => t('terminal.expandAria', { n: hidden }),
-    /* v8 ignore next */
+    /* v8 ignore next -- The panel never caps output, so TerminalBlock never renders fold controls. */
     expand: hidden => t('terminal.expand', { n: hidden }),
   }
 }

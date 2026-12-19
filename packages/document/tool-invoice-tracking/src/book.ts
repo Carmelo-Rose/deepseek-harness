@@ -21,7 +21,7 @@ export interface Book {
 }
 
 /** Explicit validation errors safe to display to finance users. */
-export class FinanceError extends Error {}
+export class FinanceError extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
 /** Convert a currency string without floating point rounding.
  * @param value - CNY amount copied from a receipt or tax-inclusive total.
@@ -89,7 +89,9 @@ function classify(row: Row, others: Row[]): Row | undefined {
   const exact = others.find(item => item.id === result.exact)
   if (!missing && exact && row.invoiceType === exact.invoiceType) return exact
   row.suspects = [...new Set([...result.suspect, ...(exact ? [exact.id] : [])])]
-  row.state = missing ? 'incomplete' : row.suspects.length ? 'duplicate' : 'active'
+  if (missing) row.state = 'incomplete'
+  else if (row.suspects.length) row.state = 'duplicate'
+  else row.state = 'active'
   return undefined
 }
 
@@ -98,7 +100,7 @@ function classify(row: Row, others: Row[]): Row | undefined {
  * @param row - Extracted fields and verified file ids.
  * @returns Registered record and disposition.
  */
-export function register(book: Book, row: Row) {
+export function register(book: Book, row: Row): { id: string; result: string; state: Row['state'] } {
   const same = book.rows.find(other => other.kind === row.kind && other.state !== 'void' && other.state !== 'merged'
     && other.files.some(file => row.files.includes(file)))
   const exact = classify(row, book.rows)
@@ -154,7 +156,7 @@ export function allocate(book: Book, links: readonly Allocation[]): void {
  * @param batch - Limit writes to proposals touching these rows. Omit for a full review.
  * @returns Applied and proposed allocations. Previously undone links require review.
  */
-export function reconcile(book: Book, batch?: ReadonlySet<string>) {
+export function reconcile(book: Book, batch?: ReadonlySet<string>): { automatic: Allocation[]; suggestions: Allocation[][] } {
   const active = book.rows.filter(row => row.state === 'active')
   const proposed = matchEntries(active, book.links)
   const manual = new Set(active.filter(row => row.manual).map(row => row.id))

@@ -84,6 +84,6 @@ The browser run did not cover a real gateway restart from the Console.
 
 ## Related decisions
 
-The [Session history and Remote event transport decision](../architecture/2026-08-18-session-history-and-event-transport.md) owns `ConnectionController` retry scheduling and the rule that only `RemoteStreamCarrierError` permits retry. This note adds the `restarting` state and the `serviceRestart` flag on top of that retry path.
+The [Session history and Remote event transport decision](../../archived/architecture/2026-08-18-session-history-and-event-transport.md) owns `ConnectionController` retry scheduling and the rule that only `RemoteStreamCarrierError` permits retry. This note adds the `restarting` state and the `serviceRestart` flag on top of that retry path.
 
 The [Remote duplex stream decision](../architecture/2026-09-19-remote-duplex-stream.md) owns the `RemoteStreamCarrierError` contract when a carrier is lost. This note extends that error with the `serviceRestart` flag and leaves its meaning unchanged.

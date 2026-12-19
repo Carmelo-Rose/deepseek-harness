@@ -34,11 +34,30 @@ export function PicksPanel(props: PanelProps) {
   const info = props.useTabInfo()
   const address = info.tab.navigation.address
   const target = parsePicksAddress(address)
+  const closePanel = useCallback(() => { info.tab.actions.close() }, [info.tab.actions])
   return target === undefined ? <p role="alert">{props.t('unavailable')}</p>
-    : <PicksDetail key={address} {...props} address={address} target={target} onClose={() => { info.tab.actions.close() }} />
+    : <PicksDetail key={address} {...props} address={address} target={target} onClose={closePanel} />
 }
 
 type DetailProps = { address: string; target: PicksItemsRequest; onClose: () => void } & PicksPanelActions & Copy
+
+function emptyPicksText(library: boolean, view: string, t: T): string {
+  if (library) return t('picks.library.empty')
+  if (view === 'list') return t('picks.noRecommendations')
+  return t('picks.empty')
+}
+
+function detailScope(library: boolean, view: string, category: string, pickId: string, t: T): string {
+  if (library) return t('picks.libraryLink')
+  if (view === 'report') return t('picks.originalNamed', { category, id: pickId })
+  return t('picks.feed')
+}
+
+function detailMode(library: boolean, view: string): 'read' | 'library' | 'report' {
+  if (library) return 'library'
+  if (view === 'report') return 'report'
+  return 'read'
+}
 
 function PicksDetail({ address, target, loadPicks, selection, review, prefill, t, onClose, libraryApi = picksApi }: DetailProps) {
   const { sessionId, pickId } = target
@@ -48,42 +67,89 @@ function PicksDetail({ address, target, loadPicks, selection, review, prefill, t
   const load = useCallback((signal: AbortSignal) => loadPicks({ sessionId, pickId }, signal), [loadPicks, sessionId, pickId])
   const { reply, failed, retry } = usePickData(load, review)
   const writer = usePickWriter(review, libraryApi, target)
-  const [note, setNote] = useState<{ key: ReviewRow['key']; text: string | undefined }>()
   if (!reply) return <div className={css.message} role="status">{t(failed ? 'picks.failed' : 'picks.loading')}
     {failed && <button type="button" onClick={retry}>{t('retry')}</button>}</div>
   if (line.view === 'prefs' || line.view === 'batch') return <section className={css.panel}>
     <p className={css.message}>{t('picks.sideIdle')}</p>
     <button type="button" className={css.picksQuiet} onClick={onClose}>{t('picks.close')}</button>
   </section>
+  return <section className={css.panel}>
+    {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
+    <PicksDetailBody address={address} cardKey={key} pickId={pickId} line={line} reply={reply} writer={writer} selection={selection}
+      review={review} prefill={prefill} sessionId={sessionId} t={t} onClose={onClose} chosen={chosen} />
+  </section>
+}
+
+function PicksDetailBody({
+  address, cardKey, pickId, line, reply, writer, selection, review, prefill, sessionId, t, onClose, chosen,
+}: {
+  address: string
+  cardKey: string
+  pickId: string
+  line: ReturnType<PickReviewStore['useLine']>
+  reply: PicksItemsReply
+  writer: ReturnType<typeof usePickWriter>
+  selection: PickSelection
+  review: PickReviewStore
+  prefill: PicksPanelActions['prefill']
+  sessionId: string
+  t: T
+  onClose: () => void
+  chosen: ReturnType<PickSelection['useSelected']>
+}) {
+  const [note, setNote] = useState<{ key: ReviewRow['key']; text: string | undefined }>()
   const library = line.view === 'library'
   const rows = rowsFor(line.view, reply, line)
   const index = selectedRowIndex(rows, chosen, reply, sessionId)
   const row = rows[index]
   const product = row?.product
   const saved = product && reply.saved?.find(entry => entry.key === product.key)
-  const step = (delta: number): void => {
+  const step = useCallback((delta: number): void => {
     const next = rows[index + delta]
     if (next) { selection.select(address, next.key); setNote(undefined) }
-  }
-  return <section className={css.panel}>
-    {writer.failed && <p className={css.picksNote} role="alert">{t('picks.writeFailed')}</p>}
-    {row === undefined ? <div className={css.message}>
-      <p>{t(library ? 'picks.library.empty' : line.view === 'list' ? 'picks.noRecommendations' : 'picks.empty')}</p>
+  }, [address, index, rows, selection])
+  const addProduct = useCallback(async (): Promise<void> => {
+    if (product === undefined) return
+    await writer.write(product, 'put')
+  }, [product, writer])
+  const openLibrary = useCallback((): void => {
+    if (saved === undefined) return
+    review.setView(cardKey, 'library')
+    selection.select(address, saved.key)
+  }, [address, cardKey, review, saved, selection])
+  const removeProduct = useCallback((): void => {
+    if (saved === undefined) return
+    void writer.write(saved, 'remove')
+  }, [saved, writer])
+  const skipProduct = useCallback((): void => {
+    if (row === undefined) return
+    review.openSkip(cardKey, row.key)
+  }, [cardKey, review, row])
+  const writeResult = useCallback(async (result: TestResult | null): Promise<boolean> =>
+    saved !== undefined && await writer.write(saved, { result }), [saved, writer])
+  const askProduct = useCallback((): void => {
+    if (row === undefined) return
+    ask(prefill, sessionId, row, t, (text) => { setNote({ key: row.key, text }) })
+  }, [prefill, row, sessionId, t])
+  let body: React.ReactNode
+  if (row === undefined) {
+    body = <div className={css.message}>
+      <p>{emptyPicksText(library, line.view, t)}</p>
       <button type="button" onClick={onClose}>{t('picks.close')}</button>
-    </div> : <PickDetail key={row.key}
-      scope={library ? t('picks.libraryLink') : line.view === 'report'
-        ? t('picks.originalNamed', { category: reply.card.category, id: pickId }) : t('picks.feed')}
-      row={row} entry={saved} mode={library ? 'library' : line.view === 'report' ? 'report' : 'read'} disabled={writer.busy !== undefined}
+    </div>
+  } else {
+    body = <PickDetail key={row.key}
+      scope={detailScope(library, line.view, reply.card.category, pickId, t)}
+      row={row} entry={saved} mode={detailMode(library, line.view)} disabled={writer.busy !== undefined}
       index={index} total={rows.length} t={t} note={note?.key === row.key ? note.text : undefined} onClose={onClose} onStep={step}
-      onAdd={product && !saved && reply.saved !== undefined ? async () => {
-        await writer.write(product, 'put')
-      } : undefined}
-      onOpenLibrary={saved ? () => { review.setView(key, 'library'); selection.select(address, saved.key) } : undefined}
-      onRemove={saved ? () => { void writer.write(saved, 'remove') } : undefined}
-      onSkip={() => { review.openSkip(key, row.key) }}
-      onResult={async result => saved !== undefined && await writer.write(saved, { result })}
-      onAsk={() => { ask(prefill, sessionId, row, t, (text) => { setNote({ key: row.key, text }) }) }} />}
-  </section>
+      onAdd={product && !saved && reply.saved !== undefined ? addProduct : undefined}
+      onOpenLibrary={saved ? openLibrary : undefined}
+      onRemove={saved ? removeProduct : undefined}
+      onSkip={skipProduct}
+      onResult={writeResult}
+      onAsk={askProduct} />
+  }
+  return body
 }
 
 function ask(
@@ -168,6 +234,7 @@ function PickDetail({
   const image = failedImage === imageUrl ? undefined : imageUrl
   const product = webUrl(item.productUrl)
   const [zoom, setZoom] = useState(false)
+  const closeZoom = useCallback(() => { setZoom(false) }, [])
   const compass = webUrl(item.compassUrl)
   const lead = cheapestLead(item)
   const leadUrl = lead === undefined ? undefined : webUrl(lead.url)
@@ -186,9 +253,15 @@ function PickDetail({
     [t('picks.evidence'), mode === 'report' ? item.evidence : ''],
   ])
   const result = entry?.result ?? null
-  const subtitle = mode === 'library'
-    ? (result === null ? t('picks.library.pending') : t('picks.library.filled', { result: t(RESULT_KEY[result]) }))
-    : [item.shop, mode === 'report' ? item.verdict : undefined, mode === 'report' ? t(ORIGIN_KEY[row.origin]) : undefined].filter(Boolean).join(' · ')
+  let subtitle: string
+  if (mode === 'library') {
+    subtitle = result === null
+      ? t('picks.library.pending')
+      : t('picks.library.filled', { result: t(RESULT_KEY[result]) })
+  } else {
+    subtitle = [item.shop, mode === 'report' ? item.verdict : undefined,
+      mode === 'report' ? t(ORIGIN_KEY[row.origin]) : undefined].filter(Boolean).join(' · ')
+  }
   const prices: Array<[string, string, boolean]> = []
   if (price || mode === 'report') prices.push([t('picks.col.price'), price?.text ?? '—', price?.stated !== true])
   if (mode === 'report' || buying.kind === 'confirmed' || buying.kind === 'lead') {
@@ -212,7 +285,7 @@ function PickDetail({
         </button>
         {zoom && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
           labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }}
-          onClose={() => { setZoom(false) }} />}
+          onClose={closeZoom} />}
       </>}
       <div>
         <h2 className={css.picksDetailTitle}>{item.title}</h2>
@@ -285,6 +358,11 @@ function PickDetail({
   </div>
 }
 
+function libraryFormTitle(result: TestResult | null, t: T): string {
+  if (result === null) return t('picks.library.fill')
+  return t('picks.library.edit')
+}
+
 function LibraryResult({ entry, disabled, t, onResult }: {
   entry: PickProductView
   disabled: boolean
@@ -316,7 +394,7 @@ function LibraryResult({ entry, disabled, t, onResult }: {
       section.current?.focus()
       void onResult(draft).then((ok) => { if (ok) setDraft(undefined) })
     }}>
-      <h3 className={css.picksLabel}>{t(result === null ? 'picks.library.fill' : 'picks.library.edit')}</h3>
+      <h3 className={css.picksLabel}>{libraryFormTitle(result, t)}</h3>
       <div className={css.picksChoiceList} role="radiogroup" aria-label={t('picks.library.result')}>
         {(['orders', 'clicks', 'none'] as const).map(choice => <label key={choice} className={css.picksRadio}>
           <input type="radio" name="result" checked={draft === choice} onChange={() => { setDraft(choice) }} />

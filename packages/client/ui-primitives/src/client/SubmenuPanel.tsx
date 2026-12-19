@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { menuHoverAllowed, type useMenuSubmenu } from './useMenuSubmenu.ts'
 import { menuIconColumns, MenuRow, renderMenuDecoration } from './MenuRow.tsx'
-import { IconChevronLeftOutlineRegular } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular } from './contract/icons.ts'
 import type { MenuItem } from './Menu.tsx'
 import { MenuSurface } from './MenuSurface.tsx'
 import css from './Menu.module.css'
@@ -26,7 +26,8 @@ function SubmenuEntryRow({ item, reserveIcon, selected, selection, onSelect }: {
   const select = useCallback((): void => { onSelect?.(item.id) }, [item.id, onSelect])
   return (
     <MenuRow icon={item.icon} reserveIcon={reserveIcon} disabled={item.disabled}
-      danger={item.danger} shortcut={item.shortcut} tag={item.tag} selected={selected} selection={selection} onClick={select}>{item.label}</MenuRow>
+      danger={item.danger} shortcut={item.shortcut} tag={item.tag} selected={selected} selection={selection}
+      onClick={select}>{item.label}</MenuRow>
   )
 }
 

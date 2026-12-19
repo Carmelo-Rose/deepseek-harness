@@ -54,7 +54,7 @@ export const inventoryDefinition: ConversationNodeDefinition<InventoryNodeData> 
     if (match.event.type === 'inventory/reconciliation') return { kind: 'legacy', record: match.event.data }
     const record = submittedFrom(match.event)
     if (record !== undefined) return record
-    throw new Error('Expected an inventory submission')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Expected an inventory submission')
   },
   update: (context, match) => match.event.type === 'inventory/reconciliation'
     ? { kind: 'legacy', record: match.event.data } : context.state,
@@ -63,13 +63,16 @@ export const inventoryDefinition: ConversationNodeDefinition<InventoryNodeData> 
     if (context.state.kind === 'command' && context.state.filename === '') return null
     const admitted = context.state.kind === 'submitted'
       ? context.matches.find(match => match.event.type === 'user/message') : undefined
+    const baseSeq = admitted?.event.seq ?? context.start.event.seq
+    let anchorOffset = 0
+    if (context.state.kind === 'submitted') anchorOffset = 0.1
+    else if (context.state.kind === 'command') anchorOffset = -0.1
     return {
       key: context.key,
       id: context.id,
       kind: INVENTORY_TOOL_ID,
       target: 'chat',
-      anchorSeq: (admitted?.event.seq ?? context.start.event.seq)
-        + (context.state.kind === 'submitted' ? 0.1 : context.state.kind === 'command' ? -0.1 : 0),
+      anchorSeq: baseSeq + anchorOffset,
       location: { kind: 'session' },
       visibility: 'visible',
       data: context.state,

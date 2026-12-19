@@ -77,13 +77,13 @@ function readInteger(row: Record<string, SQLOutputValue> | undefined, key: strin
   const value = row?.[key]
   if (typeof value === 'number' && Number.isSafeInteger(value)) return value
   if (typeof value === 'bigint' && value >= 0n && value <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(value)
-  throw new Error(`media-library: SQLite column "${key}" is not a safe integer`)
+  throw /* plain-error: readInteger throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: SQLite column "${key}" is not a safe integer`)
 }
 
 function parseAsset(json: string): MediaAssetRecord {
   const parsed = mediaAssetRecordSchema.safeParse(JSON.parse(json))
   if (!parsed.success) {
-    throw new Error('media-library: SQLite contains an invalid media asset record', { cause: parsed.error })
+    throw /* plain-error: parseAsset throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite contains an invalid media asset record', { cause: parsed.error })
   }
   return parsed.data
 }
@@ -91,7 +91,7 @@ function parseAsset(json: string): MediaAssetRecord {
 function parseCollection(json: string): MediaCollectionRecord {
   const parsed = mediaCollectionRecordSchema.safeParse(JSON.parse(json))
   if (!parsed.success) {
-    throw new Error('media-library: SQLite contains an invalid media collection record', { cause: parsed.error })
+    throw /* plain-error: parseCollection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite contains an invalid media collection record', { cause: parsed.error })
   }
   return parsed.data
 }
@@ -168,10 +168,10 @@ export class MediaLibrarySqliteStore {
     this.db = new DatabaseSync(databasePath, { readOnly })
     try {
       const isPristine = !this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='media_meta'").get()
-      if (requireExisting && isPristine) throw new Error('media-library: missing library after cutover')
+      if (requireExisting && isPristine) throw /* plain-error: MediaLibrarySqliteStore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: missing library after cutover')
       if (readOnly) {
         if (isPristine || this.db.prepare('PRAGMA user_version').get()?.user_version !== SCHEMA_VERSION) {
-          throw new Error('media-library: unavailable media snapshot')
+          throw /* plain-error: MediaLibrarySqliteStore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: unavailable media snapshot')
         }
         this.db.exec('PRAGMA busy_timeout=500; PRAGMA query_only=ON')
         return
@@ -188,7 +188,7 @@ export class MediaLibrarySqliteStore {
     const storedVersion = this.db.prepare('PRAGMA user_version').get()
     const version = readInteger(storedVersion, 'user_version')
     if (version > SCHEMA_VERSION) {
-      throw new Error(`media-library: database schema ${version} is newer than supported schema ${SCHEMA_VERSION}`)
+      throw /* plain-error: initialize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: database schema ${version} is newer than supported schema ${SCHEMA_VERSION}`)
     }
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS media_meta (
@@ -276,14 +276,14 @@ export class MediaLibrarySqliteStore {
   /** Whether the explicit migration switch made SQLite the authoritative source. */
   get isActive(): boolean {
     const value = readString(this.db.prepare('SELECT value FROM media_meta WHERE key = ?').get('active'), 'value')
-    if (value !== 'legacy' && value !== 'sqlite') throw new Error('media-library: invalid active database marker')
+    if (value !== 'legacy' && value !== 'sqlite') throw /* plain-error: isActive throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: invalid active database marker')
     return value === 'sqlite'
   }
 
   /** Monotonic revision used as the authoritative cache version. */
   get revision(): string {
     const revision = readString(this.db.prepare('SELECT value FROM media_meta WHERE key = ?').get('revision'), 'value')
-    if (!revision || !/^\d+$/u.test(revision) || !Number.isSafeInteger(Number(revision))) throw new Error('media-library: invalid revision')
+    if (!revision || !/^\d+$/u.test(revision) || !Number.isSafeInteger(Number(revision))) throw /* plain-error: revision throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: invalid revision')
     return revision
   }
 
@@ -358,7 +358,11 @@ export class MediaLibrarySqliteStore {
       }
     }
     const whereSql = where.clauses.length === 0 ? '' : `WHERE ${where.clauses.join(' AND ')}`
-    const cursorSql = cursorPredicate === '' ? '' : `${whereSql.length > 0 ? ' AND ' : 'WHERE '}${cursorPredicate}`
+    let cursorSql = ''
+    if (cursorPredicate !== '') {
+      const joiner = whereSql.length > 0 ? ' AND ' : 'WHERE '
+      cursorSql = `${joiner}${cursorPredicate}`
+    }
     const orderSql = this.orderBy(sort)
     const pageRows = cursorExpired ? [] : this.db.prepare(
       `SELECT record_json FROM media_assets ${whereSql}${cursorSql} ORDER BY ${orderSql} LIMIT ?`,
@@ -366,7 +370,7 @@ export class MediaLibrarySqliteStore {
     const hasMore = pageRows.length > limit
     const items = pageRows.slice(0, limit).map((row) => {
       const json = readString(row, 'record_json')
-      if (json === undefined) throw new Error('media-library: SQLite page omitted a media record')
+      if (json === undefined) throw /* plain-error: list throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite page omitted a media record')
       return parseAsset(json)
     })
     const aggregateKey = JSON.stringify({
@@ -525,7 +529,7 @@ export class MediaLibrarySqliteStore {
    * @param keys - Stable source IDs captured while the legacy writer is held.
    */
   clearForMigration(keys: Iterable<string>): void {
-    if (this.isActive) throw new Error('media-library: cannot clear the active SQLite library')
+    if (this.isActive) throw /* plain-error: clearForMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: cannot clear the active SQLite library')
     this.transaction(() => {
       this.db.exec('DELETE FROM media_assets; DELETE FROM media_collections; DELETE FROM media_dismissed; DELETE FROM media_copy_keys;')
       const insert = this.db.prepare('INSERT INTO media_copy_keys(id) VALUES(?)')
@@ -558,7 +562,7 @@ export class MediaLibrarySqliteStore {
     ).all(afterId, limit)
     return rows.map((row) => {
       const json = readString(row, 'record_json')
-      if (json === undefined) throw new Error('media-library: SQLite batch omitted a media record')
+      if (json === undefined) throw /* plain-error: assetBatch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite batch omitted a media record')
       return parseAsset(json)
     })
   }
@@ -571,7 +575,7 @@ export class MediaLibrarySqliteStore {
     const rows = this.db.prepare('SELECT record_json FROM media_assets ORDER BY id ASC').all()
     return rows.map((row) => {
       const json = readString(row, 'record_json')
-      if (json === undefined) throw new Error('media-library: SQLite export omitted a media record')
+      if (json === undefined) throw /* plain-error: allAssets throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite export omitted a media record')
       return parseAsset(json)
     })
   }
@@ -595,7 +599,7 @@ export class MediaLibrarySqliteStore {
       backfillVersion: z.number().int().nonnegative(),
       lastBackfillAt: z.number().int().nonnegative().nullable(),
     }).safeParse(JSON.parse(json))
-    if (!parsed.success) throw new Error('media-library: SQLite backfill state is invalid', { cause: parsed.error })
+    if (!parsed.success) throw /* plain-error: backfillState throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite backfill state is invalid', { cause: parsed.error })
     return parsed.data
   }
 
@@ -652,7 +656,7 @@ export class MediaLibrarySqliteStore {
     const rows = this.db.prepare('SELECT record_json FROM media_collections ORDER BY created_at ASC, id ASC').all()
     return rows.map((row) => {
       const json = readString(row, 'record_json')
-      if (json === undefined) throw new Error('media-library: SQLite collection omitted its record')
+      if (json === undefined) throw /* plain-error: listCollections throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite collection omitted its record')
       return parseCollection(json)
     })
   }
@@ -752,10 +756,10 @@ export class MediaLibrarySqliteStore {
     const rows = this.db.prepare('SELECT record_json FROM media_dismissed ORDER BY content_key ASC').all()
     return rows.map((row) => {
       const json = readString(row, 'record_json')
-      if (json === undefined) throw new Error('media-library: SQLite export omitted a dismissed key')
+      if (json === undefined) throw /* plain-error: allDismissed throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite export omitted a dismissed key')
       const value: unknown = JSON.parse(json)
       const parsed = z.strictObject({ contentKey: z.string().min(1), dismissedAt: z.number().int().nonnegative() }).safeParse(value)
-      if (!parsed.success) throw new Error('media-library: SQLite contains an invalid dismissed key', { cause: parsed.error })
+      if (!parsed.success) throw /* plain-error: allDismissed throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite contains an invalid dismissed key', { cause: parsed.error })
       return parsed.data
     })
   }
@@ -768,7 +772,7 @@ export class MediaLibrarySqliteStore {
     const json = readString(this.db.prepare('SELECT value FROM media_meta WHERE key = ?').get('migration'), 'value')
     if (json === undefined) return INITIAL_MIGRATION_STATE
     const parsed = migrationStateSchema.safeParse(JSON.parse(json))
-    if (!parsed.success) throw new Error('media-library: SQLite migration state is invalid', { cause: parsed.error })
+    if (!parsed.success) throw /* plain-error: migrationState throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite migration state is invalid', { cause: parsed.error })
     return parsed.data
   }
 

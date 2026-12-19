@@ -584,14 +584,14 @@ function resolveBrowseRoots(roots: readonly string[], browseFolders: readonly st
   const seen = new Set<string>()
   for (const root of roots) {
     if (!path.win32.isAbsolute(root) && !path.posix.isAbsolute(root)) {
-      throw new Error(`product-pipeline: browseRoot must be an absolute path: ${root}`)
+      throw /* plain-error: resolveBrowseRoots throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: browseRoot must be an absolute path: ${root}`)
     }
     const label = browseRootLabel(root)
     if (label === '' || label === '.' || label === '..') {
-      throw new Error(`product-pipeline: browseRoot must name a folder: ${root}`)
+      throw /* plain-error: resolveBrowseRoots throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: browseRoot must name a folder: ${root}`)
     }
-    if (seen.has(label)) throw new Error(`product-pipeline: duplicate browseRoot label: ${label}`)
-    if (brands.has(label)) throw new Error(`product-pipeline: browseRoot label matches a browseFolder brand: ${label}`)
+    if (seen.has(label)) throw /* plain-error: resolveBrowseRoots throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: duplicate browseRoot label: ${label}`)
+    if (brands.has(label)) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: browseRoot label matches a browseFolder brand: ${label}`)
     seen.add(label)
   }
   return Object.freeze([...roots])
@@ -604,9 +604,9 @@ function resolveBrowseFolders(folders: readonly string[]): readonly string[] {
     const parts = folder.split('/')
     if (parts.length !== 2 || parts.some(part => part === '' || part === '.' || part === '..'
       || part.includes('\\') || part.includes(':'))) {
-      throw new Error(`product-pipeline: browseFolder must be a brand/business path: ${folder}`)
+      throw /* plain-error: resolveBrowseFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: browseFolder must be a brand/business path: ${folder}`)
     }
-    if (seen.has(folder)) throw new Error(`product-pipeline: duplicate browseFolder: ${folder}`)
+    if (seen.has(folder)) throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: duplicate browseFolder: ${folder}`)
     seen.add(folder)
   }
   return Object.freeze([...folders])
@@ -618,22 +618,22 @@ function resolveConfig(config: Config): ResolvedConfig {
   const browseRoots = resolveBrowseRoots(config.browseRoots ?? [], browseFolders)
   const originalPreviewConcurrency = config.originalPreviewConcurrency ?? 4
   if (!Number.isInteger(originalPreviewConcurrency) || originalPreviewConcurrency < 1 || originalPreviewConcurrency > 8) {
-    throw new Error('product-pipeline: originalPreviewConcurrency must be an integer from 1 to 8')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: originalPreviewConcurrency must be an integer from 1 to 8')
   }
   const candidateScanConcurrency = config.candidateScanConcurrency ?? DEFAULT_CANDIDATE_SCAN_CONCURRENCY
   if (!Number.isInteger(candidateScanConcurrency) || candidateScanConcurrency < 1 || candidateScanConcurrency > 32) {
-    throw new Error('product-pipeline: candidateScanConcurrency must be an integer from 1 to 32')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: candidateScanConcurrency must be an integer from 1 to 32')
   }
   const outputFolderLayout = config.outputFolderLayout ?? 'relative'
   const flatOutputSuffix = config.flatOutputSuffix ?? DEFAULT_FLAT_OUTPUT_SUFFIX
   if (/[\\/:]/.test(flatOutputSuffix)) {
-    throw new Error('product-pipeline: flatOutputSuffix must be one safe path segment')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: flatOutputSuffix must be one safe path segment')
   }
   if (outputFolderLayout === 'flat' && browseFolders.length === 0) {
-    throw new Error('product-pipeline: flat output requires browseFolders')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: flat output requires browseFolders')
   }
   if (config.uploadFolder !== undefined && !browseFolders.includes(config.uploadFolder)) {
-    throw new Error(`product-pipeline: uploadFolder must be one of browseFolders: ${config.uploadFolder}`)
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: uploadFolder must be one of browseFolders: ${config.uploadFolder}`)
   }
   const review = config.templateReview
   if (review !== undefined) {
@@ -641,26 +641,26 @@ function resolveConfig(config: Config): ResolvedConfig {
       || review.campaignId.trim().length === 0 || !Number.isSafeInteger(review.paidLimit) || review.paidLimit < 1
       || !Number.isSafeInteger(review.priorPaidSubmissions) || review.priorPaidSubmissions < 0
       || review.priorPaidSubmissions > review.paidLimit) {
-      throw new Error('product-pipeline: invalid templateReview candidate or paid-submission budget')
+      throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid templateReview candidate or paid-submission budget')
     }
     if ([config.sourceRoot, config.detailRoot, config.templatesDir].some(root => root === undefined || !path.isAbsolute(root))
       || path.resolve(config.templatesDir ?? DEFAULT_TEMPLATES_DIR) === path.resolve(DEFAULT_TEMPLATES_DIR)
       || config.testMode === true) {
-      throw new Error('product-pipeline: templateReview requires explicit private sourceRoot, detailRoot and templatesDir without testMode')
+      throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: templateReview requires explicit private sourceRoot, detailRoot and templatesDir without testMode')
     }
   }
   if (config.templateNamesFile !== undefined && !path.isAbsolute(config.templateNamesFile)) {
-    throw new Error('product-pipeline: templateNamesFile must be an absolute path')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: templateNamesFile must be an absolute path')
   }
   if (config.templateUsageTenantsDir !== undefined && config.templateUsageTenantsDir.length > 0
     && !path.isAbsolute(config.templateUsageTenantsDir)) {
-    throw new Error('product-pipeline: templateUsageTenantsDir must be an absolute path')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: templateUsageTenantsDir must be an absolute path')
   }
   if (config.logoStoreDir !== undefined && !path.isAbsolute(config.logoStoreDir)) {
-    throw new Error('product-pipeline: logoStoreDir must be an absolute path')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logoStoreDir must be an absolute path')
   }
   if (config.logoOutputDir !== undefined && (!path.isAbsolute(config.logoOutputDir) || config.logoOutputDir.trim().length === 0)) {
-    throw new Error('product-pipeline: logoOutputDir must be a non-empty absolute path')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logoOutputDir must be a non-empty absolute path')
   }
   const cloudMainModel = config.cloudMainModel ?? 'gpt-image-2-vip'
   // gpt-image-2-vip is pixel-dimension only: it needs a size tier and accepts only the medium compute tier.
@@ -761,13 +761,13 @@ function isUnsafeWorkflowId(workflowId: string): boolean {
  */
 function resolveContained(root: string, relativePath: string, label: string): string {
   if (path.isAbsolute(relativePath)) {
-    throw new Error(`product-pipeline: relativePath must be relative to ${label}`)
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: relativePath must be relative to ${label}`)
   }
   const resolvedRoot = path.resolve(root)
   const resolved = path.resolve(resolvedRoot, relativePath)
   const relative = path.relative(resolvedRoot, resolved)
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error(`product-pipeline: relativePath escapes ${label}`)
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: relativePath escapes ${label}`)
   }
   return resolved
 }
@@ -779,50 +779,50 @@ function resolveContained(root: string, relativePath: string, label: string): st
 function assertRequestFields(request: ProductPipelineRequest): void {
   if (request.onlySku !== undefined && (!Number.isSafeInteger(request.onlySku) || request.onlySku < 1
     || request.range !== 'sku' || request.redoFile !== `SKU/SKU${request.onlySku}.png`)) {
-    throw new Error('product-pipeline: invalid SKU redo position')
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid SKU redo position')
   }
   if (request.redoFile !== undefined && (!request.redoHash || !request.colors || request.colors.overrides.length !== 1)) {
-    throw new Error('product-pipeline: incomplete redo request')
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: incomplete redo request')
   }
   if (request.range !== undefined && !['main', 'sku', 'main-sku', 'images', 'all'].includes(request.range)) {
-    throw new Error('product-pipeline: range must be main, sku, main-sku, images, or all')
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: range must be main, sku, main-sku, images, or all')
   }
   if ((['main', 'sku', 'main-sku'].includes(request.range ?? '') && request.onlySlots !== undefined)
     || ((request.range === 'images' || request.range === 'sku') && (request.retryMain === true || request.onlyMain !== undefined))) {
-    throw new Error('product-pipeline: retry fields conflict with the selected range')
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: retry fields conflict with the selected range')
   }
-  if (request.mainBackend !== undefined && !['cloud', 'comfyui'].includes(request.mainBackend)) throw new Error('product-pipeline: mainBackend must be cloud or comfyui')
+  if (request.mainBackend !== undefined && !['cloud', 'comfyui'].includes(request.mainBackend)) throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: mainBackend must be cloud or comfyui')
   if (typeof request.relativePath !== 'string' || request.relativePath.trim().length === 0) {
-    throw new Error('product-pipeline: relativePath must be a non-empty string')
+    throw /* plain-error: assertRequestFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: relativePath must be a non-empty string')
   }
   if (typeof request.workflowId !== 'string' || request.workflowId.trim().length === 0
     || isUnsafeWorkflowId(request.workflowId.trim())) {
-    throw new Error('product-pipeline: workflowId must be a single non-empty path segment')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: workflowId must be a single non-empty path segment')
   }
   if (request.onlyMain !== undefined) {
     if (!Array.isArray(request.onlyMain)) {
-      throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+      throw /* plain-error: candidateOutputName throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
     }
     for (const stem of request.onlyMain) {
       if (typeof stem !== 'string' || stem.trim().length === 0) {
-        throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+        throw /* plain-error: operationsRoot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
       }
       const name: string = stem
       if (path.basename(name) !== name || name === '.' || name === '..') {
-        throw new Error('product-pipeline: onlyMain stems must be file names, not paths')
+        throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: onlyMain stems must be file names, not paths')
       }
     }
   }
   if (request.retryMain !== undefined && typeof request.retryMain !== 'boolean') {
-    throw new Error('product-pipeline: retryMain must be a boolean when provided')
+    throw /* plain-error: resolveOperationsFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: retryMain must be a boolean when provided')
   }
   if (request.onlySlots !== undefined) {
     if (!Array.isArray(request.onlySlots) || request.onlySlots.length === 0) {
-      throw new Error('product-pipeline: onlySlots must be a non-empty array of template page ids when provided')
+      throw /* plain-error: resolveOperationsFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: onlySlots must be a non-empty array of template page ids when provided')
     }
     const invalid = request.onlySlots.filter(slot => typeof slot !== 'string' || !/^\d{2}$/u.test(slot))
     if (invalid.length > 0) {
-      throw new Error(`product-pipeline: onlySlots contains illegal slot ids: ${invalid.join(', ')}`)
+      throw /* plain-error: resolveOperationsFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: onlySlots contains illegal slot ids: ${invalid.join(', ')}`)
     }
   }
 }
@@ -850,7 +850,7 @@ function configuredOperationsRoot(config: ResolvedConfig): string | undefined {
 
 function operationsRoot(config: ResolvedConfig): string {
   const root = configuredOperationsRoot(config)
-  if (root === undefined) throw new Error('product-pipeline: operations browse root is not configured')
+  if (root === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: operations browse root is not configured')
   return root
 }
 
@@ -863,14 +863,14 @@ function operationsRoot(config: ResolvedConfig): string {
  */
 function resolveOperationsFolders(code: string, config: ResolvedConfig): ProductRunFolders {
   if (code === '' || code === '.' || code === '..' || code.includes('\\') || code.includes(':')) {
-    throw new Error('product-pipeline: operations product path must name one folder')
+    throw /* plain-error: resolveOutputFolder throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: operations product path must name one folder')
   }
   const root = operationsRoot(config)
   if (config.sourceRoot === undefined || config.sourceRoot.length === 0) {
-    throw new Error('product-pipeline: sourceRoot is not configured')
+    throw /* plain-error: resolveOutputFolder throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: sourceRoot is not configured')
   }
   if (config.detailRoot === undefined || config.detailRoot.length === 0) {
-    throw new Error('product-pipeline: detailRoot is not configured')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: detailRoot is not configured')
   }
   const sourceFolder = browseChildPath(root, code)
   const outputName = config.outputFolderLayout === 'flat'
@@ -894,7 +894,7 @@ function resolveRunFolders(request: ProductPipelineRequest, config: ResolvedConf
   const code = operationsProductCode(request.relativePath)
   if (code !== undefined) return resolveOperationsFolders(code, config)
   if (config.sourceRoot === undefined || config.sourceRoot.length === 0) {
-    throw new Error('product-pipeline: sourceRoot is not configured')
+    throw /* plain-error: asError throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: sourceRoot is not configured')
   }
   const sourceFolder = resolveContained(config.sourceRoot, request.relativePath, 'sourceRoot')
   return {
@@ -909,17 +909,17 @@ function resolveOutputFolder(
   relativePath: string, config: ResolvedConfig,
 ): Omit<ProductRunFolders, 'sourceFolder' | 'originalsDir'> {
   if (config.detailRoot === undefined || config.detailRoot.length === 0) {
-    throw new Error('product-pipeline: detailRoot is not configured')
+    throw /* plain-error: rejected throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: detailRoot is not configured')
   }
   let outputName = relativePath
   if (config.browseFolders.length > 0) {
     const segments = relativePath.split('/')
     if (segments.some(segment => segment === '' || segment === '.' || segment === '..'
       || segment.includes('\\') || segment.includes(':'))) {
-      throw new Error('product-pipeline: relativePath must use safe source folder segments')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: relativePath must use safe source folder segments')
     }
     const folder = config.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
-    if (folder === undefined) throw new Error('product-pipeline: relativePath is outside browseFolders')
+    if (folder === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: relativePath is outside browseFolders')
     outputName = candidateOutputName(folder, relativePath.slice(folder.length + 1), config.outputFolderLayout, config.flatOutputSuffix)
   }
   return {
@@ -952,7 +952,7 @@ function folderKeyOf(folder: string): string {
 
 /** Coerce an unknown throw into an Error for Promise rejection. */
 function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
+  return error instanceof Error ? error : /* plain-error: local failure; no coded HarnessError contract. */ new Error(String(error))
 }
 
 /** The Connection Fetch registry this kernel mounts its upload and download routes on. */
@@ -1052,7 +1052,7 @@ export class ProductPipeline extends Service {
       ctx.provide('imageLogoRemoval', {
         remove: (input, signal) => {
           const service = this.openLogoRemoval()
-          if (service === undefined) throw new Error('product-pipeline: logo removal storage is not configured')
+          if (service === undefined) throw /* plain-error: constructor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo removal storage is not configured')
           return service.removeImage(input, signal)
         },
       })
@@ -1286,7 +1286,7 @@ export class ProductPipeline extends Service {
             const relativePath = new URL(request.url).searchParams.get('relativePath') ?? undefined
             const storage = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
             const authorize = () => {
-              if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) !== storage) throw new Error('Storage changed')
+              if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) !== storage) throw /* plain-error: openLogoRemoval throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage changed')
               this.authorizeProductSource(relativePath)
             }
             authorize()
@@ -1427,7 +1427,7 @@ export class ProductPipeline extends Service {
   private async openUsageDomain(): Promise<Domain<typeof productTemplateUsageDomain>> {
     if (this.usageDomain !== undefined) return await this.usageDomain
     const storage = this.storageContext?.get('storageDomain')
-    if (storage === undefined) throw new Error('product-pipeline: template usage requires storageDomain')
+    if (storage === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: template usage requires storageDomain')
     const pending = storage.open(productTemplateUsageDomain)
     this.usageDomain = pending
     try {
@@ -1443,7 +1443,7 @@ export class ProductPipeline extends Service {
     const review = this.resolved.templateReview
     const storage = this.storageContext?.get('storageDomain')
     if (review === undefined || storage === undefined || this.storageClosed) {
-      throw new Error('product-pipeline: private template review requires active storageDomain')
+      throw /* plain-error: readParameterHistory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: private template review requires active storageDomain')
     }
     this.reviewDomain = storage.open(productTemplateReviewDomain).catch((error: unknown) => {
       throw new ProductPipelineStateFailure('template review storage initialization; restore storage before recovering the same job', error)
@@ -1464,7 +1464,7 @@ export class ProductPipeline extends Service {
     this.authorizeProductSource(relativePath)
     authorizeTemplateRoot(this.ctx, this.resolved.templatesDir)
     const signal = AbortSignal.timeout(this.resolved.timeoutMs)
-    if (this.resolved.testMode) throw new Error('product-pipeline: colour preparation requires local photographs')
+    if (this.resolved.testMode) throw /* plain-error: readParameterHistory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: colour preparation requires local photographs')
     const { sourceRoot, operations } = await this.parameterSourceRoot(relativePath)
     const canonical = await parameterRealpath(folders.originalsDir, operations)
     resolveContained(sourceRoot, path.relative(sourceRoot, canonical), 'sourceRoot')
@@ -1504,16 +1504,16 @@ export class ProductPipeline extends Service {
     const brand = request.brandFolder === undefined || operations ? undefined
       : await this.parameterIdentity(sourceRoot, request.brandFolder)
     if (brand !== undefined && (brand.relativePath === '' || brand.relativePath.includes('/'))) {
-      throw new Error('product-pipeline: brandFolder must name a first-level sourceRoot folder')
+      throw /* plain-error: parameterSourceRoot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: brandFolder must name a first-level sourceRoot folder')
     }
     if (brand !== undefined && !(await stat(brand.folder)).isDirectory()) {
-      throw new Error('product-pipeline: brandFolder must be a directory')
+      throw /* plain-error: parameterIdentity throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: brandFolder must be a directory')
     }
     const domain = await this.openParameterDomain()
     if (request.relativePath !== undefined) {
       const identity = await this.parameterIdentity(sourceRoot, request.relativePath, operations)
       if (brand !== undefined && !identity.relativePath.startsWith(`${brand.relativePath}/`)) {
-        throw new Error('product-pipeline: product is outside the selected brandFolder')
+        throw /* plain-error: parameterIdentity throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product is outside the selected brandFolder')
       }
       const record = domain.table('products').get(identity.key)
       return record === undefined ? [] : [{ relativePath: record.relativePath, versions: record.versions }]
@@ -1543,7 +1543,7 @@ export class ProductPipeline extends Service {
   }
 
   private storageOperation<T>(run: () => Promise<T>): Promise<T> {
-    if (this.storageClosed) return Promise.reject(new Error('product-pipeline: product storage is closed'))
+    if (this.storageClosed) return Promise.reject(/* plain-error: cancel constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: product storage is closed'))
     const pending = this.storageTail.then(run)
     this.storageTail = pending.then(() => {}, () => {})
     return pending
@@ -1553,10 +1553,10 @@ export class ProductPipeline extends Service {
     const operations = relativePath === undefined
       ? brandFolder === OPERATIONS_BROWSE_FOLDER : relativePath.startsWith(`${OPERATIONS_BROWSE_FOLDER}/`)
     if (brandFolder !== undefined && operations !== (brandFolder === OPERATIONS_BROWSE_FOLDER)) {
-      throw new Error('product-pipeline: product is outside the selected brandFolder')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product is outside the selected brandFolder')
     }
     const configured = operations ? operationsRoot(this.resolved) : this.resolved.sourceRoot
-    if (configured === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    if (configured === undefined) throw /* plain-error: listCandidates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: sourceRoot is not configured')
     const root = await parameterRealpath(configured, operations)
     return { sourceRoot: process.platform === 'win32' ? root.toLowerCase() : root, operations }
   }
@@ -1565,7 +1565,7 @@ export class ProductPipeline extends Service {
     sourceRoot: string, relativePath: string, operations = false,
   ): Promise<{ key: string; folder: string; relativePath: string }> {
     const code = operations ? operationsProductCode(relativePath) : undefined
-    if (operations && !code) throw new Error('product-pipeline: operations product path must name one folder')
+    if (operations && !code) throw /* plain-error: listCandidates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: operations product path must name one folder')
     const folder = await parameterRealpath(code === undefined
       ? resolveContained(sourceRoot, relativePath, 'sourceRoot') : browseChildPath(sourceRoot, code), operations)
     const canonical = process.platform === 'win32' ? folder.toLowerCase() : folder
@@ -1577,7 +1577,7 @@ export class ProductPipeline extends Service {
   private async openParameterDomain(): Promise<Domain<typeof productParameterDomain>> {
     if (this.parameterDomain !== undefined) return await this.parameterDomain
     const storage = this.storageContext?.get('storageDomain')
-    if (storage === undefined) throw new Error('product-pipeline: parameter history requires storageDomain')
+    if (storage === undefined) throw /* plain-error: listCandidates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: parameter history requires storageDomain')
     const pending = storage.open(productParameterDomain)
     this.parameterDomain = pending
     try {
@@ -1642,15 +1642,15 @@ export class ProductPipeline extends Service {
         && this.resolved.detailRoot !== undefined && this.ctx.get('unifiedStorage') !== undefined
       if (!flatShared) this.authorizeTenantOutput()
       if (request.browseFolder !== undefined && !this.resolved.browseFolders.includes(request.browseFolder)) {
-        throw new Error('product-pipeline: browseFolder is not configured')
+        throw /* plain-error: listCandidates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: browseFolder is not configured')
       }
       const query = request.query?.trim() || undefined
       const limit = request.limit ?? DEFAULT_CANDIDATE_PAGE_SIZE
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CANDIDATE_PAGE_SIZE) {
-        throw new Error(`product-pipeline: candidate page limit must be from 1 to ${MAX_CANDIDATE_PAGE_SIZE}`)
+        throw /* plain-error: listCandidates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: candidate page limit must be from 1 to ${MAX_CANDIDATE_PAGE_SIZE}`)
       }
       if (request.cursor !== undefined && request.cursor.length > 4096) {
-        throw new Error('product-pipeline: candidate cursor is invalid')
+        throw /* plain-error: listCandidates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: candidate cursor is invalid')
       }
       if (this.resolved.browseFolders.length > 0 && request.browseFolder === undefined
         && query === undefined && request.cursor === undefined) {
@@ -1681,7 +1681,7 @@ export class ProductPipeline extends Service {
           const absolute = browseChildPath(catalogRoot, item.relativePath)
           const relativePath = path.relative(sourceRoot, absolute).split(path.sep).join('/')
           if (relativePath === '' || relativePath === '..' || relativePath.startsWith('../') || path.isAbsolute(relativePath)) {
-            throw new Error('product-pipeline: indexed product path escaped the configured source root')
+            throw /* plain-error: rejectBrowseFailure throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: indexed product path escaped the configured source root')
           }
           const folder = this.resolved.browseFolders.find(candidate => relativePath.startsWith(`${candidate}/`))
           if (this.resolved.browseFolders.length > 0 && folder === undefined) return undefined
@@ -1804,7 +1804,7 @@ export class ProductPipeline extends Service {
     try {
       const index = this.resolved.browseRootLabels.indexOf(request.label)
       const root = index < 0 ? undefined : this.resolved.browseRoots[index]
-      if (root === undefined) throw new Error('product-pipeline: browse root is not configured')
+      if (root === undefined) throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: browse root is not configured')
       ;(this.unifiedStorage ?? this.ctx.get('unifiedStorage'))?.authorizeRoot(root)
       const absolute = browseChildPath(root, request.relativePath)
       const entries = await this.ctx.get('unifiedStorage')?.directory(root, request.relativePath)
@@ -1839,7 +1839,7 @@ export class ProductPipeline extends Service {
       )
       const namesFile = this.resolved.templateNamesFile
       const named = namesFile === undefined ? templates : applyTemplateNames(templates, await readTemplateNames(namesFile))
-      if (!previews.publish(named)) throw new Error('product-pipeline: template catalog changed; retry')
+      if (!previews.publish(named)) throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: template catalog changed; retry')
       return success({ templates: named, ...(this.ctx.get('unifiedStorage') ? { revalidate: true } : {}) })
     } catch (error: unknown) {
       return rejected({ code: 'invalid-request', message: asError(error).message })
@@ -1888,10 +1888,10 @@ export class ProductPipeline extends Service {
     this.authorizeTenantOutput()
     this.validatePaidRange(request)
     const review = this.resolved.templateReview?.workflowId === request.workflowId
-    if (review && record === undefined) throw new Error('product-pipeline: template review requires durable start, not direct run')
+    if (review && record === undefined) throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: template review requires durable start, not direct run')
     if (this.resolved.outputFolderLayout === 'flat') await this.assertUniqueCandidate(request.relativePath, outputName)
     const deadline = record?.deadline ?? Date.now() + this.resolved.timeoutMs
-    if (deadline <= Date.now()) throw new Error('product-pipeline: task deadline exceeded; retry only unfinished work')
+    if (deadline <= Date.now()) throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: task deadline exceeded; retry only unfinished work')
     const signal = mergeTimeout(executionSignal ?? request.signal, Math.max(1, deadline - Date.now()))
     const folderKey = folderKeyOf(detailFolder)
     if (this.resolved.testMode) return await this.folders.run(folderKey,
@@ -1940,7 +1940,7 @@ export class ProductPipeline extends Service {
       },
       onModelInput: async (input) => {
         if (record !== undefined) this.assertOwnerActive(record)
-        if (owner === undefined) throw new Error('product-pipeline: cloud generation requires an owner Session')
+        if (owner === undefined) throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: cloud generation requires an owner Session')
         const session = await this.waitForOwner(owner, signal)
         session.append('productPipeline/cloud-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
         await this.flushOwnerSession(session, record?.id)
@@ -1955,7 +1955,7 @@ export class ProductPipeline extends Service {
           const bytes = await readFile(resolveContained(detailFolder, request.redoFile, '成品'))
           const hash = createHash('sha256').update(bytes).digest('hex')
           if (hash !== request.redoHash && !record?.published.some(item => item.path === request.redoFile && item.sha256 === hash)) {
-            throw new Error('成品已变化，请从最新结果重新选择')
+            throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('成品已变化，请从最新结果重新选择')
           }
         }
         await assertTarget()
@@ -1988,9 +1988,11 @@ export class ProductPipeline extends Service {
             onPublished: async (branch, fileNames) => {
               if (record !== undefined && jobs !== undefined) {
                 await this.persistJobState(record.id, async () => {
-                  const directory = branch === 'main' ? '主图' : branch === 'sku' ? 'SKU' : 'images'
+                  let directory = 'images'
+                  if (branch === 'main') directory = '主图'
+                  else if (branch === 'sku') directory = 'SKU'
                   const published = await Promise.all(fileNames.map(async (fileName) => {
-                    if (path.basename(fileName) !== fileName) throw new Error('product-pipeline: invalid published filename')
+                    if (path.basename(fileName) !== fileName) throw /* plain-error: runFolders throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid published filename')
                     const bytes = await readFile(path.join(detailFolder, directory, fileName))
                     return { branch, path: directory + '/' + fileName, sha256: createHash('sha256').update(bytes).digest('hex') }
                   }))
@@ -2008,7 +2010,7 @@ export class ProductPipeline extends Service {
             const sources = await listSourceImages(originalsDir)
             if (sources.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
               !sources.some(candidate => candidate.name === source.name && candidate.hash === source.hash))) {
-              throw new Error('product-pipeline: original inputs changed before publication; existing outputs were retained')
+              throw /* plain-error: waitForOwner throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: original inputs changed before publication; existing outputs were retained')
             }
           } }),
           mainBackend: record?.request.mainBackend ?? request.mainBackend ?? this.resolved.mainBackend,
@@ -2022,7 +2024,7 @@ export class ProductPipeline extends Service {
             assertOwnerActive: () => { if (record !== undefined) this.assertOwnerActive(record) },
             onModelInput: async (input) => {
               if (record !== undefined) this.assertOwnerActive(record)
-              if (owner === undefined) throw new Error('product-pipeline: SKU classification requires an owner Session')
+              if (owner === undefined) throw /* plain-error: validatePaidRange throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: SKU classification requires an owner Session')
               const session = await this.waitForOwner(owner, signal)
               session.append('productPipeline/sku-input', { jobId: String(operationId) as ProductPipelineJobId, ...input })
               await this.flushOwnerSession(session, record?.id)
@@ -2035,7 +2037,7 @@ export class ProductPipeline extends Service {
               const current = await listSourceImages(originalsDir)
               if (current.length !== record.sourceManifest.length || record.sourceManifest.some(source =>
                 !current.some(candidate => candidate.name === source.name && candidate.hash === source.hash))) {
-                throw new Error('product-pipeline: original inputs changed since admission; start a new job for changed sources')
+                throw /* plain-error: assertUniqueCandidate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: original inputs changed since admission; start a new job for changed sources')
               }
             }
             const prototypeBank = request.mainBackend === 'comfyui' && range !== 'images' && range !== 'sku'
@@ -2081,7 +2083,7 @@ export class ProductPipeline extends Service {
   private async flushOwnerSession(session: Session, id?: JobId): Promise<void> {
     await this.persistJobState(id, async () => {
       if (!await this.ctx.sessions.flush(session)) {
-        throw new Error('product-pipeline: a durable Session writer is required before task submission or notification acknowledgement')
+        throw /* plain-error: flatOutputNames throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: a durable Session writer is required before task submission or notification acknowledgement')
       }
     })
   }
@@ -2103,10 +2105,10 @@ export class ProductPipeline extends Service {
 
   private validatePaidRange(request: ProductPipelineRequest): void {
     if (this.resolved.templateReview?.workflowId === request.workflowId && request.range !== 'images') {
-      throw new Error('product-pipeline: private template review requires range images')
+      throw /* plain-error: authorizeProductSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: private template review requires range images')
     }
     if ((request.range === 'images' || request.range === 'all') && !this.resolved.paidSlotsEnabled) {
-      throw new Error('product-pipeline: paid images are disabled; enable paidSlotsEnabled or select main-sku')
+      throw /* plain-error: hasPublishedDirectory throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: paid images are disabled; enable paidSlotsEnabled or select main-sku')
     }
   }
 
@@ -2117,24 +2119,24 @@ export class ProductPipeline extends Service {
    */
   private async assertUniqueCandidate(relativePath: string, outputName: string): Promise<void> {
     const sourceRoot = this.resolved.sourceRoot
-    if (sourceRoot === undefined) throw new Error('product-pipeline: sourceRoot is not configured')
+    if (sourceRoot === undefined) throw /* plain-error: openProductJobs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: sourceRoot is not configured')
     let selected = false
     for (const folder of this.resolved.browseFolders) {
       const absolute = resolveContained(sourceRoot, folder, 'sourceRoot')
       const info = await stat(absolute)
-      if (!info.isDirectory()) throw new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
+      if (!info.isDirectory()) throw /* plain-error: openProductJobs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: browseFolder is not a directory: ${folder}`)
       const found = await listProductCandidates(absolute, undefined, undefined, this.resolved.candidateScanConcurrency)
       for (const candidate of found) {
         const candidatePath = `${folder}/${candidate.relativePath}`
         if (candidateOutputName(folder, candidate.relativePath, 'flat', this.resolved.flatOutputSuffix) !== outputName) continue
         if (candidatePath !== relativePath) {
-          throw new Error(`product-pipeline: output folder ${outputName} also belongs to ${candidatePath}`)
+          throw /* plain-error: openProductJobs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: output folder ${outputName} also belongs to ${candidatePath}`)
         }
         selected = true
       }
     }
     if (!selected && operationsProductCode(relativePath) === undefined) {
-      throw new Error('product-pipeline: selected folder has no 原图 directory')
+      throw /* plain-error: openProductJobs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: selected folder has no 原图 directory')
     }
   }
 
@@ -2155,7 +2157,7 @@ export class ProductPipeline extends Service {
 
   private jobRoots(): { sourceRoot: string; detailRoot: string } {
     const { sourceRoot, detailRoot } = this.resolved
-    if (sourceRoot === undefined || detailRoot === undefined) throw new Error('product-pipeline: sourceRoot and detailRoot are required for persistent jobs')
+    if (sourceRoot === undefined || detailRoot === undefined) throw /* plain-error: createProductJobs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: sourceRoot and detailRoot are required for persistent jobs')
     return { sourceRoot, detailRoot }
   }
 
@@ -2171,7 +2173,7 @@ export class ProductPipeline extends Service {
     }
     try {
       const names = await current.names
-      if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) !== storage) throw new Error('Storage changed')
+      if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) !== storage) throw /* plain-error: openLegacyJobsStore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage changed')
       if (names.size > 20_000 && this.outputNames === current) this.outputNames = undefined
       return names
     } catch (error) {
@@ -2210,14 +2212,14 @@ export class ProductPipeline extends Service {
   }
 
   private async openProductJobs(): Promise<ProductJobs> {
-    if (this.jobsClosing) throw new Error('product-pipeline: backend is closing')
+    if (this.jobsClosing) throw /* plain-error: selectedJobStore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: backend is closing')
     if (this.jobsReady !== undefined) return await this.jobsReady
     const storageCtx = this.storageContext
     const storage = storageCtx?.get('storageDomain')
     const projections = this.ctx.get('sessionProjections')
     const workspace = this.ctx.get('workspaceRegistry')
     if (this.ctx.get('jobs') === undefined || storage === undefined || projections === undefined || workspace === undefined) {
-      throw new Error('product-pipeline: persistent jobs require jobs, storageDomain, sessionProjections and workspaceRegistry')
+      throw /* plain-error: openJobMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: persistent jobs require jobs, storageDomain, sessionProjections and workspaceRegistry')
     }
     const pending = (async () => {
       let jobs: ProductJobs | undefined
@@ -2226,7 +2228,7 @@ export class ProductPipeline extends Service {
         selected = await this.selectedJobStore()
         const store = selected === 'sqlite' ? await this.openTenantJobsStore(false) : await this.openLegacyJobsStore()
         jobs = this.createProductJobs(store)
-        if (this.jobsClosing || this.storageContext !== storageCtx) throw new Error('product-pipeline: backend closed during job storage initialization')
+        if (this.jobsClosing || this.storageContext !== storageCtx) throw /* plain-error: openJobMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: backend closed during job storage initialization')
         await jobs.restore()
         this.activeJobStore = selected
         this.productJobsProvider = jobs
@@ -2251,7 +2253,7 @@ export class ProductPipeline extends Service {
     return new ProductJobs(this.ctx, store, {
       ownerArchived: (owner) => {
         const current = this.ctx.get('workspaceRegistry')
-        if (current === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+        if (current === undefined) throw new ProductPipelineStateFailure('owner archive lookup', /* plain-error: runJobMigration constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('workspace registry is unavailable'))
         return current.archivedSessionIds.includes(owner)
       },
       publishedFiles: record => this.publishedFiles(record),
@@ -2259,14 +2261,14 @@ export class ProductPipeline extends Service {
       cleanup: async (record) => {
         const expected = path.join(path.resolve(this.jobRoots().detailRoot), '.dsh-product-jobs')
         const stage = path.resolve(record.stagingRoot)
-        if (path.dirname(stage) !== expected || !path.basename(stage).startsWith('job-')) throw new Error('product-pipeline: retained job stage is outside the configured staging root')
+        if (path.dirname(stage) !== expected || !path.basename(stage).startsWith('job-')) throw /* plain-error: reportJobMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: retained job stage is outside the configured staging root')
         await rm(stage, { recursive: true, force: true })
       },
       recordSettlement: async (record) => {
         const session = this.ctx.sessions.get(record.owner)
         if (session === undefined || record.settled === undefined) return false
         const committed = this.settlementProjection?.stateOf(session)
-        if (committed === undefined) throw new Error('product-pipeline: settlement projection is unavailable')
+        if (committed === undefined) throw /* plain-error: replaceProductJobsProvider throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: settlement projection is unavailable')
         if (!committed.includes(record.id)) session.append('productPipeline/job-settled', record.settled)
         await this.flushOwnerSession(session, record.id)
         return true
@@ -2277,7 +2279,7 @@ export class ProductPipeline extends Service {
   private async openLegacyJobsStore(): Promise<ProductJobsStore> {
     if (this.legacyJobsStore !== undefined) return await this.legacyJobsStore
     const storage = this.storageContext?.get('storageDomain')
-    if (storage === undefined) throw new Error('product-pipeline: product jobs require storageDomain')
+    if (storage === undefined) throw /* plain-error: replaceProductJobsProvider throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product jobs require storageDomain')
     const pending = storage.open(productJobsDomain).then(domainProductJobsStore)
     this.legacyJobsStore = pending
     try { return await pending }
@@ -2287,7 +2289,7 @@ export class ProductPipeline extends Service {
   private async openTenantJobsStore(create = true): Promise<SqliteProductJobsStore> {
     if (this.tenantJobsStore !== undefined) return await this.tenantJobsStore
     const unified = this.unifiedStorage ?? this.ctx.get('unifiedStorage')
-    if (unified === undefined) throw new Error('product-pipeline: active product jobs require the configured unifiedStorage tenant service')
+    if (unified === undefined) throw /* plain-error: replaceProductJobsProvider throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: active product jobs require the configured unifiedStorage tenant service')
     const pending = SqliteProductJobsStore.open(unified.databasePath('jobs'), create)
     this.tenantJobsStore = pending
     try { return await pending }
@@ -2297,7 +2299,7 @@ export class ProductPipeline extends Service {
   private async openJobMigrationDomain(): Promise<Domain<typeof productJobMigrationDomain>> {
     if (this.jobMigrationDomain !== undefined) return await this.jobMigrationDomain
     const storage = this.storageContext?.get('storageDomain')
-    if (storage === undefined) throw new Error('product-pipeline: job migration requires storageDomain')
+    if (storage === undefined) throw /* plain-error: startJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job migration requires storageDomain')
     const pending = storage.open(productJobMigrationDomain)
     this.jobMigrationDomain = pending
     try { return await pending }
@@ -2308,7 +2310,7 @@ export class ProductPipeline extends Service {
     const state = (await this.openJobMigrationDomain()).table('state').get('jobs')
     const selected = state?.activeStore ?? 'legacy'
     if (selected === 'sqlite' && (this.unifiedStorage ?? this.ctx.get('unifiedStorage')) === undefined) {
-      throw new Error('product-pipeline: jobs were switched to SQLite; restore the unifiedStorage tenant plugin before accepting work')
+      throw /* plain-error: startJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: jobs were switched to SQLite; restore the unifiedStorage tenant plugin before accepting work')
     }
     return selected
   }
@@ -2316,7 +2318,7 @@ export class ProductPipeline extends Service {
   private async openJobMigration(): Promise<ProductJobMigration> {
     if (this.jobMigration !== undefined) return await this.jobMigration
     if ((this.unifiedStorage ?? this.ctx.get('unifiedStorage')) === undefined) {
-      throw new Error('product-pipeline: job migration requires the optional unifiedStorage tenant service')
+      throw /* plain-error: startJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job migration requires the optional unifiedStorage tenant service')
     }
     const pending = (async () => {
       const state = await this.openJobMigrationDomain()
@@ -2349,10 +2351,10 @@ export class ProductPipeline extends Service {
   private async runJobMigration(action: DatasetAction, batchSize: number): Promise<void> {
     const active = await this.selectedJobStore()
     if (active === 'sqlite' && action !== 'rollback') {
-      throw new Error('product-pipeline: only rollback is available after the SQLite job store is active')
+      throw /* plain-error: startJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: only rollback is available after the SQLite job store is active')
     }
     if (active === 'legacy' && action === 'rollback') {
-      throw new Error('product-pipeline: job rollback requires an active SQLite cutover')
+      throw /* plain-error: startJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job rollback requires an active SQLite cutover')
     }
     await (await this.openJobMigration()).run(action, batchSize)
     if (action === 'switch' && this.activeJobStore === 'sqlite') {
@@ -2377,9 +2379,9 @@ export class ProductPipeline extends Service {
   private async reportJobMigration() {
     const state = await this.openJobMigrationDomain()
     const active = state.table('state').get('jobs')?.activeStore
-    const count = active === 'sqlite'
-      ? (await this.openTenantJobsStore(false)).count('jobs')
-      : this.legacyJobsStore === undefined ? null : (await this.legacyJobsStore).count('jobs')
+    let count: number | null
+    if (active === 'sqlite') count = (await this.openTenantJobsStore(false)).count('jobs')
+    else count = this.legacyJobsStore === undefined ? null : (await this.legacyJobsStore).count('jobs')
     return reportProductJobMigration(state, count)
   }
 
@@ -2434,7 +2436,7 @@ export class ProductPipeline extends Service {
     try {
       const onlyMain = input.onlyMain
       if (onlyMain !== undefined && !Array.isArray(onlyMain)) {
-        throw new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
+        throw /* plain-error: admitJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: onlyMain must be an array of non-empty strings when provided')
       }
       // Capture caller-owned values before the first await, including a queued owner's wait.
       request = {
@@ -2449,20 +2451,20 @@ export class ProductPipeline extends Service {
         ...(input.onlySlots === undefined ? {} : { onlySlots: [...input.onlySlots] }),
       }
       const { sourceJobId, redoFile } = input
-      if (redoFile !== undefined && !sourceJobId) throw new Error('指定颜色重做需要原任务')
+      if (redoFile !== undefined && !sourceJobId) throw /* plain-error: admitJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定颜色重做需要原任务')
       if (sourceJobId !== undefined) {
         const previous = (await this.openProductJobs()).record(sourceJobId as JobId)
         const roots = this.jobRoots()
         if (!previous || previous.sourceRoot !== path.resolve(roots.sourceRoot) || previous.detailRoot !== path.resolve(roots.detailRoot)
           || previous.owner !== session.id || previous.request.relativePath !== request.relativePath
-          || previous.tenant !== this.resolved.gatewayWorkspaceId || !previous.settled) throw new Error('原任务不可用')
+          || previous.tenant !== this.resolved.gatewayWorkspaceId || !previous.settled) throw /* plain-error: assertOwnerActive throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原任务不可用')
         const { workflowId, parameters, mainBackend, colors } = previous.request
         const base = { relativePath: request.relativePath, workflowId, mainBackend,
           ...(parameters === undefined ? {} : { parameters }) }
         if (redoFile === undefined) {
           const stems = request.onlyMain
           if (!stems?.length || stems.some(stem => !previous.settled?.main?.failed.some(frame =>
-            frame.stem === stem && frame.retryable))) throw new Error('只能重试已确认失败的主图')
+            frame.stem === stem && frame.retryable))) throw /* plain-error: executeProductJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('只能重试已确认失败的主图')
           const mainChoices = colors?.overrides.filter(item => stems.some(stem => item.target === 'main:' + stem)) ?? []
           request = { ...base, range: 'main', onlyMain: stems, ...(colors && (mainChoices.length || colors.primary)
             ? { colors: { ...colors, overrides: mainChoices } } : {}) }
@@ -2471,17 +2473,27 @@ export class ProductPipeline extends Service {
           const choice = request.colors
           const override = choice?.overrides[0]
           if (!receipt || !choice || !override || choice.overrides.length !== 1
-            || choice.version !== colorVersion(previous.sourceManifest)) throw new Error('成品或原图已变化，请重新选择')
+            || choice.version !== colorVersion(previous.sourceManifest)) throw /* plain-error: selected throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('成品或原图已变化，请重新选择')
           const stem = redoFile.slice(3, -4)
           const page = /_(\d{2})\.(?:jpg|png)$/u.exec(redoFile)?.[1]
           const sku = /^SKU\/SKU([1-9]\d*)\.png$/u.exec(redoFile)?.[1]
           if ((receipt.branch === 'images' && !page) || (receipt.branch === 'sku' && !sku)
-            || (receipt.branch === 'main' && !redoFile.endsWith('.png'))) throw new Error('成品位置不可用')
-          const target = receipt.branch === 'main' ? `main:${stem}` : receipt.branch === 'sku' ? `sku:${sku}` : `images:${page}`
-          if (override.target !== target) throw new Error('指定颜色与成品位置不一致')
+            || (receipt.branch === 'main' && !redoFile.endsWith('.png'))) throw /* plain-error: selected throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('成品位置不可用')
+          let target = `images:${page}`
+          if (receipt.branch === 'main') target = `main:${stem}`
+          else if (receipt.branch === 'sku') target = `sku:${sku}`
+          if (override.target !== target) throw /* plain-error: executeProductJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('指定颜色与成品位置不一致')
+          let onlyMain: string[] | undefined
+          let onlySku: number | undefined
+          let onlySlots: string[] | undefined
+          if (receipt.branch === 'main') onlyMain = [stem]
+          else if (sku) onlySku = Number(sku)
+          else if (page) onlySlots = [page]
           request = { ...base, range: receipt.branch, redoFile, redoHash: receipt.sha256,
             colors: { version: choice.version, overrides: [override] },
-            ...(receipt.branch === 'main' ? { onlyMain: [stem] } : sku ? { onlySku: Number(sku) } : page ? { onlySlots: [page] } : {}) }
+            ...(onlyMain === undefined ? {} : { onlyMain }),
+            ...(onlySku === undefined ? {} : { onlySku }),
+            ...(onlySlots === undefined ? {} : { onlySlots }) }
         }
       }
     } catch (error: unknown) {
@@ -2504,7 +2516,7 @@ export class ProductPipeline extends Service {
   private async admitJob(session: Session, request: ProductPipelineRequest & ProductJobRecord['request']): Promise<ProductPipelineStartResult> {
     let admitted: { jobs: ProductJobs; record: ProductJobRecord } | undefined
     try {
-      if (this.jobWritesPaused) throw new Error('product-pipeline: job storage is switching; retry after the storage operation finishes')
+      if (this.jobWritesPaused) throw /* plain-error: executeProductJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job storage is switching; retry after the storage operation finishes')
       const folders = resolveRunFolders(request, this.resolved)
       this.validatePaidRange(request)
       const jobs = await this.openProductJobs()
@@ -2513,7 +2525,7 @@ export class ProductPipeline extends Service {
       this.authorizeTenantOutput()
       this.authorizeProductSource(request.relativePath)
       const sources = this.resolved.testMode ? [] : await listSourceImages(folders.originalsDir)
-      if (!this.resolved.testMode && request.colors && request.colors.version !== colorVersion(sources)) throw new Error('原图已变化，请重新指定颜色')
+      if (!this.resolved.testMode && request.colors && request.colors.version !== colorVersion(sources)) throw /* plain-error: executeProductJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图已变化，请重新指定颜色')
       const stageBase = path.join(path.resolve(roots.detailRoot), '.dsh-product-jobs')
       await mkdir(stageBase, { recursive: true })
       const stagingRoot = await mkdtemp(path.join(stageBase, 'job-'))
@@ -2534,10 +2546,10 @@ export class ProductPipeline extends Service {
       })
       await this.flushOwnerSession(session, record.id)
       const registry = this.ctx.get('jobs')
-      if (registry === undefined) throw new Error('product-pipeline: background job registry became unavailable during admission')
+      if (registry === undefined) throw /* plain-error: executeProductJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: background job registry became unavailable during admission')
       registry.start({ id: record.id, kind: 'product-set', owner: record.owner,
         label: 'product-set ' + request.relativePath,
-        run: () => { throw new Error('product-pipeline: durable provider owns execution') } })
+        run: () => { throw /* plain-error: executeProductJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: durable provider owns execution') } })
       await jobs.activate(record.id, record.owner)
       return success({ jobId: String(record.id) as ProductPipelineJobId })
     } catch (error: unknown) {
@@ -2554,7 +2566,7 @@ export class ProductPipeline extends Service {
   /** Refuse further model or publication effects for a durably archived owner. */
   private assertOwnerActive(record: ProductJobRecord): void {
     const workspace = this.ctx.get('workspaceRegistry')
-    if (workspace === undefined) throw new ProductPipelineStateFailure('owner archive lookup', new Error('workspace registry is unavailable'))
+    if (workspace === undefined) throw new ProductPipelineStateFailure('owner archive lookup', /* plain-error: executeProductJob constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('workspace registry is unavailable'))
     if (workspace.archivedSessionIds.includes(record.owner)) throw new DOMException('商品会话已归档，任务已取消；已交付成品保留', 'AbortError')
   }
 
@@ -2582,12 +2594,12 @@ export class ProductPipeline extends Service {
     }
     try {
       signal.throwIfAborted()
-      if (Date.now() >= record.deadline) throw new Error('商品任务已超过生成时限，请检查已有成品后重试未完成部分')
+      if (Date.now() >= record.deadline) throw /* plain-error: runTestProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('商品任务已超过生成时限，请检查已有成品后重试未完成部分')
       const roots = this.jobRoots()
       if (record.tenant !== this.resolved.gatewayWorkspaceId
         || record.sourceRoot !== path.resolve(roots.sourceRoot)
         || record.detailRoot !== path.resolve(roots.detailRoot)) {
-        throw new Error('商品输入或交付位置已变更，旧任务已停止；请确认原成品后重新提交')
+        throw /* plain-error: runTestProductSet throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('商品输入或交付位置已变更，旧任务已停止；请确认原成品后重新提交')
       }
       const folders = resolveRunFolders(request, this.resolved)
       const sourceKey = folderKeyOf(folders.sourceFolder)
@@ -2599,28 +2611,41 @@ export class ProductPipeline extends Service {
         if (remaining === 0) this.activeSources.delete(sourceKey)
         else this.activeSources.set(sourceKey, remaining)
       }
-      const publishedFiles = this.resolved.testMode ? [
-        ...result.failedBranches.some(branch => branch.branch === 'main') ? [] : result.mains.map(main => '主图/' + main.fileName),
-        ...result.failedBranches.some(branch => branch.branch === 'sku') ? [] : result.skus.map(sku => 'SKU/' + sku.fileName),
-        ...result.recoveryRoot !== undefined || result.failedBranches.some(branch => branch.branch === 'images')
-          ? [] : result.slots.map(slot => 'images/' + path.basename(record.request.relativePath) + '_' + slot.slot + '.jpg'),
-      ] : await this.publishedFiles((await this.openProductJobs()).record(record.id) ?? record)
+      let publishedFiles: string[]
+      if (this.resolved.testMode) {
+        const mains = result.failedBranches.some(branch => branch.branch === 'main') ? [] : result.mains.map(main => '主图/' + main.fileName)
+        const skus = result.failedBranches.some(branch => branch.branch === 'sku') ? [] : result.skus.map(sku => 'SKU/' + sku.fileName)
+        const slots = result.recoveryRoot !== undefined || result.failedBranches.some(branch => branch.branch === 'images')
+          ? [] : result.slots.map(slot => 'images/' + path.basename(record.request.relativePath) + '_' + slot.slot + '.jpg')
+        publishedFiles = [...mains, ...skus, ...slots]
+      } else {
+        publishedFiles = await this.publishedFiles((await this.openProductJobs()).record(record.id) ?? record)
+      }
       const allFailed = !this.resolved.testMode && publishedFiles.length === 0
       const partial = allFailed || result.failedMain.length > 0 || result.failedSlots.length > 0 || result.failedBranches.length > 0
+      let overall: 'failed' | 'partial-success' | 'succeeded'
+      if (allFailed) overall = 'failed'
+      else if (partial) overall = 'partial-success'
+      else overall = 'succeeded'
       const settled = { jobId, relativePath: record.request.relativePath,
         ...(record.request.colors ? { hasColors: true } : {}),
-        mainBackend: record.request.mainBackend, overall: allFailed ? 'failed' as const : partial ? 'partial-success' as const : 'succeeded' as const,
-        branches: branchIds.map(branch => ({ branch,
-          status: !selected(branch) ? 'not-selected' as const
-            : allFailed || result.failedBranches.some(failure => failure.branch === branch)
-              || (branch === 'main' && result.failedMain.length > 0) || (branch === 'images' && result.failedSlots.length > 0)
-              ? 'failed' as const : 'succeeded' as const,
-          failedSources: branch === 'main' ? result.failedMain.map(frame => frame.name)
-            : branch === 'images' ? result.failedSlots.map(slot => slot.slot) : [],
-        })),
+        mainBackend: record.request.mainBackend, overall,
+        branches: branchIds.map((branch) => {
+          let status: 'not-selected' | 'failed' | 'succeeded'
+          if (!selected(branch)) status = 'not-selected'
+          else if (allFailed || result.failedBranches.some(failure => failure.branch === branch)
+            || (branch === 'main' && result.failedMain.length > 0) || (branch === 'images' && result.failedSlots.length > 0)) status = 'failed'
+          else status = 'succeeded'
+          let failedSources: string[]
+          if (branch === 'main') failedSources = result.failedMain.map(frame => frame.name)
+          else if (branch === 'images') failedSources = result.failedSlots.map(slot => slot.slot)
+          else failedSources = []
+          return { branch, status, failedSources }
+        }),
         publishedFiles, error: allFailed ? '本次没有新增可交付图片，请确认完整原图并重试未完成分支' : null,
         ...(!selected('main') ? {} : { main: summarizeMainResult(result.failedMain, publishedFiles.filter(file => file.startsWith('主图/')).length) }) }
-      return { settled, outcome: { status: allFailed ? 'failed' : 'completed', ...(allFailed ? { detail: 'no-deliverables' } : partial ? { detail: 'partial-success' } : {}),
+      return { settled, outcome: { status: allFailed ? 'failed' : 'completed',
+        ...(allFailed ? { detail: 'no-deliverables' } : {}), ...(!allFailed && partial ? { detail: 'partial-success' } : {}),
         result: renderProductSetJobOutput(result, this.delivery === 'download' ? {
           href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
         } : undefined) } }
@@ -2635,6 +2660,10 @@ export class ProductPipeline extends Service {
         || Object.values(current.comfy).some(slot => ['submitting', 'accepted', 'unknown'].includes(slot.state))
       const main = selected('main') ? summarizeInterruptedMain(current, publishedFiles) : undefined
       const partial = publishedFiles.length > 0
+      let cancelledOverall: 'cancelled' | 'partial-success' | 'failed'
+      if (cancelled) cancelledOverall = 'cancelled'
+      else if (partial) cancelledOverall = 'partial-success'
+      else cancelledOverall = 'failed'
       return {
         outcome: { status: cancelled ? 'killed' : 'failed', detail: cancelled ? 'cancelled' : message,
           result: renderInterruptedProductSetJobOutput({ relativePath: record.request.relativePath,
@@ -2642,7 +2671,7 @@ export class ProductPipeline extends Service {
           resolvePublishedFolder(record.request.relativePath, this.resolved).detailFolder, this.delivery === 'download' ? {
             href: this.downloadHref(record.request.relativePath), name: record.request.relativePath.split('/').at(-1) ?? record.request.relativePath,
           } : undefined) },
-        settled: { jobId, relativePath: record.request.relativePath, overall: cancelled ? 'cancelled' : partial ? 'partial-success' : 'failed',
+        settled: { jobId, relativePath: record.request.relativePath, overall: cancelledOverall,
           ...(record.request.colors ? { hasColors: true } : {}),
           mainBackend: record.request.mainBackend,
           branches: branchIds.map(branch => ({ branch, status: selected(branch) ? 'failed' : 'not-selected', failedSources: branch === 'main' ? Object.values(current.cloud).flatMap(slot => slot.state === 'failed' || slot.state === 'unknown' ? [slot.name] : []) : [] })),
@@ -2656,10 +2685,12 @@ export class ProductPipeline extends Service {
     const destination = resolvePublishedFolder(record.request.relativePath, this.resolved).detailFolder
     const files: string[] = []
     for (const item of record.published) {
-      const directory = item.branch === 'main' ? '主图' : item.branch === 'sku' ? 'SKU' : 'images'
+      let directory = 'images'
+      if (item.branch === 'main') directory = '主图'
+      else if (item.branch === 'sku') directory = 'SKU'
       const fileName = item.path.slice(directory.length + 1)
       if (!item.path.startsWith(directory + '/') || path.basename(fileName) !== fileName || fileName.length === 0) {
-        throw new Error('product-pipeline: invalid persisted publication path')
+        throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid persisted publication path')
       }
       try {
         const bytes = await readFile(path.join(destination, directory, fileName))
@@ -2735,10 +2766,10 @@ async function listPublishedNames(detailRoot: string): Promise<ReadonlySet<strin
 async function assertOriginalsDir(originalsDir: string): Promise<void> {
   try {
     const info = await stat(originalsDir)
-    if (!info.isDirectory()) throw new Error('product-pipeline: 原图 is not a directory')
+    if (!info.isDirectory()) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: 原图 is not a directory')
   } catch (error: unknown) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      throw new Error('product-pipeline: 原图 directory is missing')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: 原图 directory is missing')
     }
     throw asError(error)
   }

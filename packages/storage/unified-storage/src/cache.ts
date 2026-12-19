@@ -138,7 +138,7 @@ export class Cache {
     const prefix = base + digest(scope) + ':'
     const admin = op === 'clear' || op === 'expired'
     try {
-      if (!client) throw new Error('Redis unavailable')
+      if (!client) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Redis unavailable')
       for (;;) {
         const result = await client.withCommandOptions({ abortSignal: AbortSignal.timeout(150) }).eval(script, {
           keys: [prefix, prefix + 'sizes', prefix + 'freq', prefix + 'expiry', base + 'ledger'],
@@ -147,7 +147,7 @@ export class Cache {
             String(Math.floor(Date.now() / 1000)),
           ],
         })
-        if (!Array.isArray(result)) throw new Error('Invalid Redis response')
+        if (!Array.isArray(result)) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid Redis response')
         this.failed = false
         sample.bytes = Number(result[0])
         sample.evictions += Number(result[1])
@@ -162,7 +162,7 @@ export class Cache {
     } catch (error) {
       this.failed = client !== undefined
       sample.bytes = null
-      if (admin) throw new Error('Redis unavailable. Retry cleanup.', { cause: error })
+      if (admin) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Redis unavailable. Retry cleanup.', { cause: error })
       if (op === 'get') sample.misses++
       return null
     }

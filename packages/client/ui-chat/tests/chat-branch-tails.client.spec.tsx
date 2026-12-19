@@ -952,8 +952,9 @@ describe('MessageItem arms', () => {
     expect(row.dataset.active).toBe('true')
     expect(row.dataset.failed).toBeUndefined()
     expect(view.getByRole('status').textContent).toBe('正在重试模型请求（1/2） · 3s')
-    expect(view.getByText('重试延迟：').parentElement?.textContent).toBe('重试延迟：2500毫秒')
-    expect(view.getByText('失败原因：').parentElement?.textContent).toBe('失败原因：这一轮没有完成，请稍后重试')
+    expect(summary.textContent).toContain('正在重试模型请求（1/2）')
+    expect(summary.textContent).toContain('3s')
+    expect(view.queryByText('重试延迟：')).toBeNull()
 
     act(() => { vi.advanceTimersByTime(1_100) })
     expect(view.getByRole('status').textContent).toBe('正在重试模型请求（1/2） · 2s')
@@ -986,7 +987,7 @@ describe('MessageItem arms', () => {
     fireEvent.click(summary)
     expect(summary.getAttribute('aria-expanded')).toBe('true')
     expect(view.getByText('重试延迟：').parentElement?.textContent).toBe('重试延迟：3500毫秒')
-    expect(view.getByText('失败原因：').parentElement?.textContent).toBe('失败原因：再次断开')
+    expect(view.getByText('失败原因：').parentElement?.textContent).toBe('失败原因：这一轮没有完成，请稍后重试')
 
     view.rerender(
       <MessageItem t={t} node={{

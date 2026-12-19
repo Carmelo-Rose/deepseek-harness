@@ -11,7 +11,7 @@ The tenant-backend endpoint of the collector → gateway → backend luopan repo
 
 ## Summary
 
-Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`), titled `Main board · YYYY-MM-DD` or `Apparel · YYYY-MM-DD`. The first delivery of a day creates and names it; every delivery appends one `plugin:luopan-report/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through the batch's frozen event ids on demand. Republishing the same `batchId` returns the original coordinates without a second card, and the sequence survives restarts. The route answers only after the Session flushes and deliveries are serialized, so no two publishes can claim the same `reportId`. New publications use plugin records. Existing `luopan/report-published` and `luopan/picks-published` events remain readable.
+Each Beijing day owns one deterministic Session per lane (`luopan-<lane>-<YYYY-MM-DD>`), titled `Main board · YYYY-MM-DD` or `Apparel · YYYY-MM-DD`. The first delivery of a day creates and names it; every delivery appends one `plugin:luopan-report/report-published` card with the frozen batch's coordinates and summary statistics — product rows stay in `compass.db`, joined through frozen event ids on demand. Republishing a `batchId` returns the original coordinates without a second card; the sequence survives restarts. The route answers only after the Session flushes; serialized deliveries prevent two publishes claiming one `reportId`. New publications use plugin records; existing `luopan/report-published` and `luopan/picks-published` events remain readable.
 
 ## Table of Contents
 

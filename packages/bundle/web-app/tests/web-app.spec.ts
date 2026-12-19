@@ -50,11 +50,26 @@ interface BashContribution {
   resolve: () => Record<string, string>
 }
 
+/** Deterministic Host Connection face for the FrontendStatic dependency. */
+function provideConnection(ctx: Context): void {
+  ctx.provide('connection', {
+    authenticatedUrl(baseUrl: string) {
+      const url = new URL(baseUrl)
+      url.searchParams.set('token', 'test-token')
+      return url.href
+    },
+    authorizeIndex: () => true,
+    requestRejection: () => undefined,
+    rpc: {},
+  } as never)
+}
+
 function context(host = '127.0.0.1', protocol: 'http:' | 'https:' = 'http:'): Context {
   stageDist()
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('webServer', fakeHttpServer(host, protocol))
+  provideConnection(ctx)
   return ctx
 }
 
@@ -85,6 +100,7 @@ describe('web-app runtime glue', () => {
       return () => {}
     }
     ctx.provide('webServer', server)
+    provideConnection(ctx)
     apply(ctx, new Config({ releaseMediaDir, openBrowser: false, printUrl: false, surfaceContext: false }))
     await vi.waitFor(() => { expect(resources).toHaveLength(1) })
     const resource = resources[0]
@@ -202,6 +218,7 @@ describe('web-app runtime glue', () => {
     const declared = new Context()
     onTestFinished(() => declared.fiber.dispose())
     declared.provide('webServer', fakeHttpServer(bind))
+    provideConnection(declared)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     apply(declared, new Config({ printUrl: false, openBrowser: false, surfaceContext: false, publicUrl: 'https://app.example/ui/' }))
     expect(declared.webApp.getAdvertisedUrl()).toBe('https://app.example/ui/')

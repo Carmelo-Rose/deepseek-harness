@@ -119,18 +119,33 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
       return false
     } finally { setSending(false) }
   }
-  const play = (kind: 'preview' | 'source', range: readonly [number, number]): void => {
+  const play = useCallback((kind: 'preview' | 'source', range: readonly [number, number]): void => {
     const player = kind === 'preview' ? preview.current : original.current
     if (player === null) return
     if (kind === 'preview') { original.current?.pause(); previewEnd.current = range[1] } else { preview.current?.pause(); originalEnd.current = range[1] }
     player.currentTime = range[0]
     void player.play().catch(() => { setFailed(true) })
-  }
+  }, [])
   const busy = view !== null && !['ready', 'failed', 'stopped', 'interrupted'].includes(view.stage)
-  const chooseEdit = (beatId: number, range: readonly [number, number] | null): void => {
+  const chooseEdit = useCallback((beatId: number, range: readonly [number, number] | null): void => {
     if (edit !== beatId) setRequest('')
     setSelected(beatId); setEdit(beatId); setIntent(null); setCandidate(range); setDraftNotice(null)
-  }
+  }, [edit])
+  const handleStop = useCallback((): void => {
+    if (view === null) return
+    void emit(t(view.mode === 'trim' ? 'request.stop.trim' : 'request.stop', { id }), true)
+  }, [emit, id, t, view])
+  const handleRetry = useCallback((): void => {
+    if (view === null) return
+    logUiAction(recordUiAction, 'script-cut', 'retry', uiActionTarget(id))
+    void emit(t(view.mode === 'trim' ? 'request.retry.trim' : 'request.retry', { id }))
+  }, [emit, id, recordUiAction, t, view])
+  const handleRestore = useCallback((): void => {
+    if (view === null || version === undefined) return
+    void emit(t('request.restore', { id, base: view.currentVersion, version }))
+  }, [emit, id, t, version, view])
+  const toggleVoice = useCallback((): void => { setVoiceOn(!voiceOn) }, [voiceOn])
+  const toggleCaptions = useCallback((): void => { setCaptionsOn(!captionsOn) }, [captionsOn])
   if (view === null) return <div className={css.empty} role="status">{failed ? t('failed') : <StateDot state="ongoing" />}</div>
   const verdict = view.versions.find(v => v.version === view.selectedVersion)?.review ?? ''
   const trim = view.trim
@@ -139,19 +154,22 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
     <div className={css.header}>
       <div className={css.actions}>
         <span>{view.sourceName}</span><span>{t(view.mode === 'trim' ? 'mode.trim' : 'mode.pick')}</span><span role="status">{stages.has(view.stage) ? t(`stage.${view.stage}` as ScriptCutKey) : view.stage}</span>
-        {busy && <Button size="sm" disabled={sending} onClick={() => { void emit(t(view.mode === 'trim' ? 'request.stop.trim' : 'request.stop', { id }), true) }}>{t('stop')}</Button>}
-        {['failed', 'stopped', 'interrupted'].includes(view.stage) && <Button size="sm" disabled={sending} onClick={() => {
-          logUiAction(recordUiAction, 'script-cut', 'retry', uiActionTarget(id))
-          void emit(t(view.mode === 'trim' ? 'request.retry.trim' : 'request.retry', { id }))
-        }}>{t('retry')}</Button>}
+        {busy && <Button size="sm" disabled={sending} onClick={handleStop}>{t('stop')}</Button>}
+        {['failed', 'stopped', 'interrupted'].includes(view.stage)
+          && <Button size="sm" disabled={sending} onClick={handleRetry}>{t('retry')}</Button>}
       </div>
       {failed && <div className={css.notice} role="alert">{t('failed')}</div>}
       {!trimMode && view.error !== '' && <details><summary>{t('failureDetails')}</summary><pre className={css.notice}>{view.error}</pre></details>}
       {!trimMode && <label className={css.actions}>{t('version')}<select value={version ?? ''} onChange={(event) =>{  setVersion(event.target.value === '' ? undefined : Number(event.target.value)) }}><option value="">{t('current')} · {view.currentVersion}</option>{view.versions.map(v => <option key={v.version} value={v.version}>{v.version} · {v.createdAt}</option>)}</select></label>}
-      {version !== undefined && version !== view.currentVersion && <Button size="sm" disabled={busy || sending} onClick={() => { void emit(t('request.restore', { id, base: view.currentVersion, version })) }}>{t('restore')}</Button>}
+      {version !== undefined && version !== view.currentVersion
+        && <Button size="sm" disabled={busy || sending} onClick={handleRestore}>{t('restore')}</Button>}
       {!trimMode && verdict !== '' && <details className={css.verdict} open><summary>{t('verdict')}</summary><p>{verdict}</p></details>}
     </div>
-    {view.selectedVersion === 0 ? <p>{t('empty')}</p> : trimMode ? trim === null ? <p>{t('empty')}</p> : <div className={css.trimContent}><TrimResult view={view} t={t} version={version} onVersion={setVersion} sending={sending} showRetry={false} /></div> : <>
+    {(view.selectedVersion === 0 || (trimMode && trim === null)) && <p>{t('empty')}</p>}
+    {view.selectedVersion !== 0 && trimMode && trim !== null && <div className={css.trimContent}>
+      <TrimResult view={view} t={t} version={version} onVersion={setVersion} sending={sending} showRetry={false} />
+    </div>}
+    {view.selectedVersion !== 0 && !trimMode && <>
       <div className={css.players}>
         <figure><figcaption>{t('preview')}</figcaption>
           <div className={css.stage}>
@@ -160,8 +178,10 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
           </div>
           <audio key={`voice-${view.selectedVersion}`} ref={voice} src={view.media.voice} preload="auto" muted={!voiceOn} />
           <div className={css.toggles}>
-            <Button size="sm" variant={voiceOn ? 'primary' : 'outline'} aria-pressed={voiceOn} onClick={() => { setVoiceOn(!voiceOn) }}>{t('voice')}</Button>
-            <Button size="sm" variant={captionsOn ? 'primary' : 'outline'} aria-pressed={captionsOn} onClick={() => { setCaptionsOn(!captionsOn) }}>{t('captions')}</Button>
+            <Button size="sm" variant={voiceOn ? 'primary' : 'outline'} aria-pressed={voiceOn}
+              onClick={toggleVoice}>{t('voice')}</Button>
+            <Button size="sm" variant={captionsOn ? 'primary' : 'outline'} aria-pressed={captionsOn}
+              onClick={toggleCaptions}>{t('captions')}</Button>
           </div>
           <small>{t('overlayHint')}</small>
         </figure>
@@ -169,41 +189,165 @@ export function Review({ useTabInfo, read, send, prefill, focusInput, pollInterv
       </div>
       <div className={css.actions}><a href={view.media.reference}>{t('reference')}</a><a href={view.media.sample}>{t('sample')}</a><a href={view.media.report}>{t('report')}</a><a href={view.media.edl}>{t('edl')}</a></div>
       <div className={css.sentences}>
-        {view.beats.map(beat => <article className={css.beat} data-selected={selected === beat.id} key={beat.id}>
-          <h3>{beat.id} · {beat.text}</h3><span>{beat.support} · {t('range', { start: beat.src[0].toFixed(2), end: beat.src[1].toFixed(2) })}</span>
-          {beat.sync.length > 0 && <ul className={css.sync}>{beat.sync.map(item => <li key={item.word} data-must={item.must}>
-            {t(item.delta > 0 ? 'sync.late' : 'sync.early', { word: item.word, delta: Math.abs(item.delta).toFixed(2) })}{item.must && <strong> · {t('sync.must')}</strong>}
-          </li>)}</ul>}
-          <dl><dt>{t('action')}</dt><dd>{beat.action}</dd><dt>{t('reason')}</dt><dd>{beat.reason}</dd>{beat.gap !== '' && <><dt>{t('gap')}</dt><dd className={css.notice}>{beat.gap}</dd></>}</dl>
-          <div className={css.actions}>
-            <Button size="sm" onClick={() => { setSelected(beat.id); play('preview', beat.out) }}>{t('play')}</Button>
-            <Button size="sm" onClick={() => { setSelected(beat.id); play('source', beat.src) }}>{t('clip')}</Button>
-            {beat.core !== null && <Button size="sm" onClick={() => { setSelected(beat.id); if (beat.core !== null) play('source', beat.core) }}>{t('core')}</Button>}
-            <Button size="sm" onClick={() => { setSelected(beat.id); play('source', [Math.max(0, beat.src[0] - 1), beat.src[1] + 1]) }}>{t('context')}</Button>
-            <Button size="sm" disabled={busy || sending || view.selectedVersion !== view.currentVersion} onClick={() => { chooseEdit(beat.id, null) }}>{t('modify')}</Button>
-          </div>
-          {edit === beat.id && <div className={css.form}>
-            <div className={css.actions} role="group" aria-label={t('intent')}>
-              {intents.map(value => <Button key={value} size="sm" variant={intent === value ? 'primary' : 'outline'} aria-pressed={intent === value} disabled={busy || sending} onClick={() => { setIntent(value); setCandidate(null); setDraftNotice(null) }}>{t(`intent.${value}`)}</Button>)}
-            </div>
-            {candidate !== null && <span>{t('selectedCandidate', { start: candidate[0], end: candidate[1] })}</span>}
-            <textarea aria-label={t('edit')} placeholder={t('edit')} value={request} onChange={(event) =>{ setRequest(event.target.value) }} />
-            <span>{t('draftHint')}</span>
-            {draftNotice !== null && <span role="alert">{t(`draft.${draftNotice}`)}</span>}
-            <div className={css.actions}><Button size="sm" disabled={sending || busy || view.selectedVersion !== view.currentVersion || (intent === null && candidate === null && request.trim() === '')} onClick={() => {
-              const action = candidate !== null ? t('request.candidate', { start: candidate[0], end: candidate[1] }) : intent !== null ? t(`request.${intent}`) : ''
-              const result = prefill(t('request.modify', { id, version: view.currentVersion, beat: beat.id, request: [action, request.trim()].filter(Boolean).join('\n') }))
-              if (result !== 'filled') { setDraftNotice(result); return }
-              setEdit(null); setRequest(''); setIntent(null); setCandidate(null); setDraftNotice(null); focusInput()
-            }}>{t('submit')}</Button><Button size="sm" onClick={() =>{ setEdit(null); setDraftNotice(null) }}>{t('cancel')}</Button></div>
-          </div>}
-          {beat.alt.length > 0 && <details><summary>{t('alternatives')}</summary>{beat.alt.map(([start, end, reason], i) => <div className={css.actions} key={i}>
-            <Button size="sm" onClick={() =>{ play('source', [start, end]) }}>{t('candidate', { start, end, reason })}</Button>
-            <Button size="sm" disabled={busy || sending || view.selectedVersion !== view.currentVersion} onClick={() => { chooseEdit(beat.id, [start, end]) }}>{t('useCandidate')}</Button>
-          </div>)}</details>}
-        </article>)}
+        {view.beats.map(beat => <BeatCard key={beat.id} beat={beat}
+          isSelected={selected === beat.id} isEditing={edit === beat.id}
+          busy={busy} sending={sending} currentVersion={view.currentVersion} selectedVersion={view.selectedVersion}
+          intent={intent} candidate={candidate} request={request} draftNotice={draftNotice}
+          id={id} t={t}
+          setSelected={setSelected} setEdit={setEdit} setRequest={setRequest}
+          setIntent={setIntent} setCandidate={setCandidate} setDraftNotice={setDraftNotice}
+          play={play} chooseEdit={chooseEdit} prefill={prefill} focusInput={focusInput} />)}
         <details><summary>{t('checks')}</summary>{view.checks.map((check, i) => <p key={i}>{check.level} · {check.check} {check.detail}</p>)}</details>
       </div>
     </>}
   </section>
+}
+
+type Beat = View['beats'][number]
+type DraftNotice = Exclude<PrefillResult, 'filled'>
+
+function BeatCard({
+  beat, isSelected, isEditing, busy, sending, currentVersion, selectedVersion,
+  intent, candidate, request, draftNotice, id, t,
+  setSelected, setEdit, setRequest, setIntent, setCandidate, setDraftNotice,
+  play, chooseEdit, prefill, focusInput,
+}: {
+  beat: Beat
+  isSelected: boolean
+  isEditing: boolean
+  busy: boolean
+  sending: boolean
+  currentVersion: number
+  selectedVersion: number
+  intent: Intent | null
+  candidate: readonly [number, number] | null
+  request: string
+  draftNotice: DraftNotice | null
+  id: string
+  t: Props['t']
+  setSelected: (value: number) => void
+  setEdit: (value: number | null) => void
+  setRequest: (value: string) => void
+  setIntent: (value: Intent | null) => void
+  setCandidate: (value: readonly [number, number] | null) => void
+  setDraftNotice: (value: DraftNotice | null) => void
+  play: (kind: 'preview' | 'source', range: readonly [number, number]) => void
+  chooseEdit: (beatId: number, range: readonly [number, number] | null) => void
+  prefill: ReviewInjected['prefill']
+  focusInput: () => void
+}) {
+  const playPreview = useCallback((): void => {
+    setSelected(beat.id)
+    play('preview', beat.out)
+  }, [beat.id, beat.out, play, setSelected])
+  const playSource = useCallback((): void => {
+    setSelected(beat.id)
+    play('source', beat.src)
+  }, [beat.id, beat.src, play, setSelected])
+  const playCore = useCallback((): void => {
+    setSelected(beat.id)
+    if (beat.core !== null) play('source', beat.core)
+  }, [beat.core, beat.id, play, setSelected])
+  const playContext = useCallback((): void => {
+    setSelected(beat.id)
+    play('source', [Math.max(0, beat.src[0] - 1), beat.src[1] + 1])
+  }, [beat.id, beat.src, play, setSelected])
+  const startModify = useCallback((): void => {
+    chooseEdit(beat.id, null)
+  }, [beat.id, chooseEdit])
+  const chooseIntent = useCallback((value: Intent): void => {
+    setIntent(value)
+    setCandidate(null)
+    setDraftNotice(null)
+  }, [setCandidate, setDraftNotice, setIntent])
+  const submitEdit = useCallback((): void => {
+    let action: string
+    if (candidate !== null) action = t('request.candidate', { start: candidate[0], end: candidate[1] })
+    else if (intent !== null) action = t(`request.${intent}`)
+    else action = ''
+    const result = prefill(t('request.modify', {
+      id, version: currentVersion, beat: beat.id, request: [action, request.trim()].filter(Boolean).join('\n'),
+    }))
+    if (result !== 'filled') { setDraftNotice(result); return }
+    setEdit(null); setRequest(''); setIntent(null); setCandidate(null); setDraftNotice(null); focusInput()
+  }, [beat.id, candidate, currentVersion, focusInput, id, intent, prefill, request, setCandidate, setDraftNotice,
+    setEdit, setIntent, setRequest, t])
+  const cancelEdit = useCallback((): void => {
+    setEdit(null)
+    setDraftNotice(null)
+  }, [setDraftNotice, setEdit])
+  const playRange = useCallback((start: number, end: number): void => {
+    play('source', [start, end])
+  }, [play])
+  const chooseRange = useCallback((start: number, end: number): void => {
+    chooseEdit(beat.id, [start, end])
+  }, [beat.id, chooseEdit])
+  const versionLocked = busy || sending || selectedVersion !== currentVersion
+  return <article className={css.beat} data-selected={isSelected}>
+    <h3>{beat.id} · {beat.text}</h3>
+    <span>{beat.support} · {t('range', { start: beat.src[0].toFixed(2), end: beat.src[1].toFixed(2) })}</span>
+    {beat.sync.length > 0 && <ul className={css.sync}>{beat.sync.map(item => <li key={item.word} data-must={item.must}>
+      {t(item.delta > 0 ? 'sync.late' : 'sync.early', { word: item.word, delta: Math.abs(item.delta).toFixed(2) })}
+      {item.must && <strong> · {t('sync.must')}</strong>}
+    </li>)}</ul>}
+    <dl><dt>{t('action')}</dt><dd>{beat.action}</dd><dt>{t('reason')}</dt><dd>{beat.reason}</dd>
+      {beat.gap !== '' && <><dt>{t('gap')}</dt><dd className={css.notice}>{beat.gap}</dd></>}</dl>
+    <div className={css.actions}>
+      <Button size="sm" onClick={playPreview}>{t('play')}</Button>
+      <Button size="sm" onClick={playSource}>{t('clip')}</Button>
+      {beat.core !== null && <Button size="sm" onClick={playCore}>{t('core')}</Button>}
+      <Button size="sm" onClick={playContext}>{t('context')}</Button>
+      <Button size="sm" disabled={versionLocked} onClick={startModify}>{t('modify')}</Button>
+    </div>
+    {isEditing && <div className={css.form}>
+      <div className={css.actions} role="group" aria-label={t('intent')}>
+        {intents.map(value => <IntentOption key={value} value={value} active={intent === value}
+          disabled={busy || sending} label={t(`intent.${value}`)} onSelect={chooseIntent} />)}
+      </div>
+      {candidate !== null && <span>{t('selectedCandidate', { start: candidate[0], end: candidate[1] })}</span>}
+      <textarea aria-label={t('edit')} placeholder={t('edit')} value={request}
+        onChange={(event) => { setRequest(event.target.value) }} />
+      <span>{t('draftHint')}</span>
+      {draftNotice !== null && <span role="alert">{t(`draft.${draftNotice}`)}</span>}
+      <div className={css.actions}>
+        <Button size="sm" disabled={versionLocked || (intent === null && candidate === null && request.trim() === '')}
+          onClick={submitEdit}>{t('submit')}</Button>
+        <Button size="sm" onClick={cancelEdit}>{t('cancel')}</Button>
+      </div>
+    </div>}
+    {beat.alt.length > 0 && <details><summary>{t('alternatives')}</summary>
+      {beat.alt.map(([start, end, reason], i) => <AlternativeOption key={i} start={start} end={end}
+        label={t('candidate', { start, end, reason })} useLabel={t('useCandidate')} disabled={versionLocked}
+        onPlay={playRange} onChoose={chooseRange} />)}
+    </details>}
+  </article>
+}
+
+function IntentOption({ value, active, disabled, label, onSelect }: {
+  value: Intent
+  active: boolean
+  disabled: boolean
+  label: string
+  onSelect: (value: Intent) => void
+}) {
+  const select = useCallback((): void => { onSelect(value) }, [onSelect, value])
+  return <Button size="sm" variant={active ? 'primary' : 'outline'} aria-pressed={active} disabled={disabled}
+    onClick={select}>{label}</Button>
+}
+
+function AlternativeOption({ start, end, label, useLabel, disabled, onPlay, onChoose }: {
+  start: number
+  end: number
+  label: string
+  useLabel: string
+  disabled: boolean
+  onPlay: (start: number, end: number) => void
+  onChoose: (start: number, end: number) => void
+}) {
+  const playCandidate = useCallback((): void => { onPlay(start, end) }, [end, onPlay, start])
+  const chooseCandidate = useCallback((): void => { onChoose(start, end) }, [end, onChoose, start])
+  return <div className={css.actions}>
+    <Button size="sm" onClick={playCandidate}>{label}</Button>
+    <Button size="sm" disabled={disabled} onClick={chooseCandidate}>{useLabel}</Button>
+  </div>
 }

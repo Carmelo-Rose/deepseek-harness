@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import {
+  useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type ReactNode,
+} from 'react'
 import {
   Button, IconCheckOutlineMedium, IconImageOutlineRegular, IconPlusOutlineRegular,
   Input, Modal, Tooltip,
@@ -126,14 +128,23 @@ export function SubjectPanel({
     adoptFile(event.dataTransfer.files[0])
   }
 
-  const confirm = (): void => {
+  const confirm = useCallback((): void => {
     if (pick === null) {
       setError(t('subject.panel.pickRequired'))
       return
     }
     onCreate(name, pick)
     onClose()
-  }
+  }, [name, onCreate, onClose, pick, t])
+  const openFilePicker = useCallback((): void => { fileInput.current?.click() }, [])
+  const changeName = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    setName(event.target.value)
+  }, [])
+  const nameKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    confirm()
+  }, [confirm])
 
   const renderTile = (
     key: string,
@@ -142,6 +153,18 @@ export function SubjectPanel({
     next: Image2SubjectPick,
   ): ReactNode => {
     const selected = selectedKey === key
+    let tileContent
+    if (thumb === undefined) {
+      tileContent = <span className={css.tileSkeleton} aria-hidden="true" />
+    } else if (thumb.status === 'failed') {
+      tileContent = (
+        <span className={css.tileFallback} aria-hidden="true">
+          <IconImageOutlineRegular size={18} />
+        </span>
+      )
+    } else {
+      tileContent = <img src={thumb.url} alt="" className={css.tileImage} />
+    }
     return (
       <button
         key={key}
@@ -155,15 +178,7 @@ export function SubjectPanel({
           setError(null)
         }}
       >
-        {thumb === undefined ? (
-          <span className={css.tileSkeleton} aria-hidden="true" />
-        ) : thumb.status === 'failed' ? (
-          <span className={css.tileFallback} aria-hidden="true">
-            <IconImageOutlineRegular size={18} />
-          </span>
-        ) : (
-          <img src={thumb.url} alt="" className={css.tileImage} />
-        )}
+        {tileContent}
         {selected && (
           <span className={css.checkBadge} aria-hidden="true">
             <IconCheckOutlineMedium size={11} />
@@ -176,6 +191,73 @@ export function SubjectPanel({
   const hasExistingImages = references.length > 0 || history.length > 0
   const uploadPick: Image2SubjectPick | null = uploaded === null ? null : { kind: 'upload', file: uploaded.file }
   const uploadSelected = uploadPick !== null && selectedKey === pickKey(uploadPick)
+  let uploadControl
+  if (uploaded === null) {
+    uploadControl = (
+      <button
+        type="button"
+        className={hasExistingImages ? `${css.dropzone} ${css.dropzoneCompact}` : css.dropzone}
+        data-dragging={dragging || undefined}
+        aria-label={t('subject.panel.upload')}
+        onClick={openFilePicker}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        {hasExistingImages ? (
+          <span className={css.dropzonePrimary}>
+            <IconPlusOutlineRegular size={16} />
+            <span>{t('subject.panel.uploadHint')}</span>
+          </span>
+        ) : (
+          <>
+            <IconImageOutlineRegular size={22} />
+            <span className={css.dropzonePrimary}>{t('subject.panel.uploadHint')}</span>
+            <span className={css.dropzoneFormats}>{t('subject.panel.uploadFormats')}</span>
+          </>
+        )}
+      </button>
+    )
+  } else {
+    uploadControl = (
+      <div
+        className={css.uploadedRow}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        <button
+          type="button"
+          className={css.uploadedCard}
+          data-selected={uploadSelected || undefined}
+          data-dragging={dragging || undefined}
+          aria-pressed={uploadSelected}
+          aria-label={uploaded.file.name}
+          onClick={() => {
+            setPick({ kind: 'upload', file: uploaded.file })
+            setError(null)
+          }}
+        >
+          <img src={uploaded.url} alt="" className={css.uploadedThumb} />
+          <Tooltip label={uploaded.file.name} onlyWhenClipped portal>
+            <span className={css.uploadedName}>{uploaded.file.name}</span>
+          </Tooltip>
+          {uploadSelected && (
+            <span className={css.uploadedCheck} aria-hidden="true">
+              <IconCheckOutlineMedium size={11} />
+            </span>
+          )}
+        </button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={openFilePicker}
+        >
+          {t('subject.panel.replace')}
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <Modal
@@ -204,79 +286,14 @@ export function SubjectPanel({
             maxLength={IMAGE2_SUBJECT_NAME_MAX}
             aria-label={t('subject.panel.name')}
             placeholder={t('subject.panel.namePlaceholder')}
-            onChange={(event) => { setName(event.target.value) }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              confirm()
-            }}
+            onChange={changeName}
+            onKeyDown={nameKeyDown}
           />
         </label>
 
         <section className={css.section}>
           <h3 className={css.sectionTitle}>{t('subject.panel.upload')}</h3>
-          {uploaded === null ? (
-            <button
-              type="button"
-              className={hasExistingImages ? `${css.dropzone} ${css.dropzoneCompact}` : css.dropzone}
-              data-dragging={dragging || undefined}
-              aria-label={t('subject.panel.upload')}
-              onClick={() => { fileInput.current?.click() }}
-              onDragOver={onDragOver}
-              onDragLeave={onDragLeave}
-              onDrop={onDrop}
-            >
-              {hasExistingImages ? (
-                <span className={css.dropzonePrimary}>
-                  <IconPlusOutlineRegular size={16} />
-                  <span>{t('subject.panel.uploadHint')}</span>
-                </span>
-              ) : (
-                <>
-                  <IconImageOutlineRegular size={22} />
-                  <span className={css.dropzonePrimary}>{t('subject.panel.uploadHint')}</span>
-                  <span className={css.dropzoneFormats}>{t('subject.panel.uploadFormats')}</span>
-                </>
-              )}
-            </button>
-          ) : (
-            <div
-              className={css.uploadedRow}
-              onDragOver={onDragOver}
-              onDragLeave={onDragLeave}
-              onDrop={onDrop}
-            >
-              <button
-                type="button"
-                className={css.uploadedCard}
-                data-selected={uploadSelected || undefined}
-                data-dragging={dragging || undefined}
-                aria-pressed={uploadSelected}
-                aria-label={uploaded.file.name}
-                onClick={() => {
-                  setPick({ kind: 'upload', file: uploaded.file })
-                  setError(null)
-                }}
-              >
-                <img src={uploaded.url} alt="" className={css.uploadedThumb} />
-                <Tooltip label={uploaded.file.name} onlyWhenClipped portal>
-                  <span className={css.uploadedName}>{uploaded.file.name}</span>
-                </Tooltip>
-                {uploadSelected && (
-                  <span className={css.uploadedCheck} aria-hidden="true">
-                    <IconCheckOutlineMedium size={11} />
-                  </span>
-                )}
-              </button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => { fileInput.current?.click() }}
-              >
-                {t('subject.panel.replace')}
-              </Button>
-            </div>
-          )}
+          {uploadControl}
           <input
             ref={fileInput}
             type="file"

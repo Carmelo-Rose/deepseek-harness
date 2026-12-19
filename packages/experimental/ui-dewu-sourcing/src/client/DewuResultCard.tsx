@@ -6,7 +6,7 @@
  * @module @deepseek-ai/dsh-experimental-ui-dewu-sourcing/client/DewuResultCard
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ImageLightbox } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -50,6 +50,12 @@ function csvLabel(path: string): string {
 }
 
 /** One compact offer row. */
+function resultBadge(row: DewuResultRow, t: DewuResultCardProps['t']) {
+  if (row.status === 'dup') return <span className={`${css.badge} ${css.badgeDup}`}>{t('result.badge.dup')}</span>
+  if (row.status === 'error') return <span className={`${css.badge} ${css.badgeErr}`}>{t('result.badge.error')}</span>
+  return null
+}
+
 function ResultRowView({
   row, showBadge, t, onOpenThumb,
 }: {
@@ -59,16 +65,13 @@ function ResultRowView({
   onOpenThumb: ((src: string) => void) | undefined
 }) {
   const thumbSrc = row.thumb === undefined ? undefined : hostFileUrl(row.thumb)
-  const badge = row.status === 'dup'
-    ? <span className={`${css.badge} ${css.badgeDup}`}>{t('result.badge.dup')}</span>
-    : row.status === 'error'
-      ? <span className={`${css.badge} ${css.badgeErr}`}>{t('result.badge.error')}</span>
-      : null
-  const thumb = thumbSrc === undefined
-    ? <div className={css.thumbMissing}>{t('result.thumb.missing')}</div>
-    : onOpenThumb === undefined
-      ? <img className={css.thumb} src={thumbSrc} alt="" />
-      : (
+  const badge = resultBadge(row, t)
+  let thumb = <div className={css.thumbMissing}>{t('result.thumb.missing')}</div>
+  if (thumbSrc !== undefined) {
+    if (onOpenThumb === undefined) {
+      thumb = <img className={css.thumb} src={thumbSrc} alt="" />
+    } else {
+      thumb = (
         <button
           type="button"
           className={css.thumbButton}
@@ -83,6 +86,8 @@ function ResultRowView({
           <img className={css.thumb} src={thumbSrc} alt="" draggable={false} />
         </button>
       )
+    }
+  }
   return (
     <div className={showBadge ? `${css.row} ${css.rowWithBadge}` : css.row} data-status={row.status}>
       {thumb}
@@ -149,6 +154,7 @@ function ResultPanel({
   t: DewuResultCardProps['t']
 }) {
   const [lightbox, setLightbox] = useState<string | undefined>(undefined)
+  const closeLightbox = useCallback((): void => { setLightbox(undefined) }, [])
   const groups = useMemo(() => {
     const ok: DewuResultRow[] = []
     const dup: DewuResultRow[] = []
@@ -210,7 +216,7 @@ function ResultPanel({
       {lightbox === undefined ? null : (
         <ImageLightbox
           src={lightbox}
-          onClose={() => { setLightbox(undefined) }}
+          onClose={closeLightbox}
           alt=""
           labels={{ dialog: t('result.lightbox.dialog'), close: t('result.lightbox.close') }}
         />
@@ -226,10 +232,10 @@ function ResultPanel({
  */
 export function DewuResultCard({ block, openFile, recordUiAction, t }: DewuResultCardProps) {
   const model = dewuResultCardModel(block)
-  const openLogged = (path: string): void => {
+  const openLogged = useCallback((path: string): void => {
     logUiAction(recordUiAction, 'dewu-sourcing', 'open')
     openFile(path)
-  }
+  }, [openFile, recordUiAction])
   if (model.state === 'running') {
     return <p className={css.statusLine} aria-live="polite">{t('result.reading')}</p>
   }

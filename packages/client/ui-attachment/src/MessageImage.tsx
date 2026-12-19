@@ -144,17 +144,24 @@ export function MessageImage({ image, load, variant, labels, fileDrag, getTrigge
   const src = preview?.url ?? loaded
   const label = ('attachment' in image ? image.label : undefined)
     ?? preview?.name ?? attachment?.name ?? labels.image
-  const contextMenuProps = getTriggerProps(src === null ? undefined : { kind: 'image', value: {
-    url: src, name: label, ...(attachment === undefined ? {} : { mediaType: attachment.mediaType }),
-    ...(attachment === undefined ? {} : { resolveOriginalUrl: async (signal: AbortSignal) => {
-      signal.throwIfAborted()
-      const url = await load(attachment, 'original')
-      signal.throwIfAborted()
-      return url
-    } }),
-  } })
+  let contextMenuProps: ReturnType<ContextMenuBindings['getTriggerProps']>
+  if (src === null) {
+    contextMenuProps = getTriggerProps(undefined)
+  } else {
+    contextMenuProps = getTriggerProps({ kind: 'image', value: {
+      url: src, name: label, ...(attachment === undefined ? {} : { mediaType: attachment.mediaType }),
+      ...(attachment === undefined ? {} : { resolveOriginalUrl: async (signal: AbortSignal) => {
+        signal.throwIfAborted()
+        const url = await load(attachment, 'original')
+        signal.throwIfAborted()
+        return url
+      } }),
+    } })
+  }
   const originalSrc = preview?.url ?? full ?? src
   const loadingThumbnail = variant === 'thumbnail' && src === null
+  const loadingContent = loadingThumbnail ? <IconLoadingOutlineRegular className={css.spinner} /> : labels.loading
+  const imageStyle = fit === undefined ? undefined : { objectPosition: fit.objectPosition }
   if (error) return (
     <button
       type="button"
@@ -186,11 +193,11 @@ export function MessageImage({ image, load, variant, labels, fileDrag, getTrigge
         {src === null
           ? (
             <span className={css.loading} aria-hidden={loadingThumbnail || undefined}>
-              {loadingThumbnail ? <IconLoadingOutlineRegular className={css.spinner} /> : labels.loading}
+              {loadingContent}
             </span>
           )
           : <DraggableImage fileDrag={fileDrag} src={src} alt={label} name={preview?.name ?? attachment?.name ?? 'image'} decoding="async"
-            style={fit === undefined ? undefined : { objectPosition: fit.objectPosition }} />}
+            style={imageStyle} />}
       </button>
       {open && src !== null && (
         <ImageLightbox

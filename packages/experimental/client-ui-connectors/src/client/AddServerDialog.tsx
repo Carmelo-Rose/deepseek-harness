@@ -35,7 +35,7 @@ export function AddServerDialog(props: AddServerDialogProps): ReactNode {
   if (!open || state.status === 'unavailable') return null
   return (
     <Modal open title={t('form.addTitle')} closeLabel={t('close')} onClose={closeAdd}
-      className={css.addDialog as string} contentClassName={css.addDialogContent as string}>
+      className={css.addDialog} contentClassName={css.addDialogContent}>
       {state.status === 'error'
         ? <p className={css.notice} role="alert">{t('custom.loadFailed')}<Button variant="ghost" size="sm" onClick={retry}>{t('retry')}</Button></p>
         : null}

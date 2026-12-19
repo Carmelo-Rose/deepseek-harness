@@ -1,5 +1,6 @@
 /** Operator controls for a single video remake task. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, KeyboardEvent } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconImageOutlineRegular,
   IconUserOutlineRegular, ImageLightbox, Input, Tag, writeClipboard,
@@ -16,6 +17,7 @@ const roleLabel = { source: 'source', product: 'productImage', person: 'personIm
 type DeliveryFeedback = 'delivering' | 'awaitingUpdate' | 'taskUnavailable' | 'deliveryFailed'
 type ReplyFeedback = 'replySent' | 'replyUnavailable' | 'replyFailed'
 type RejectionFeedback = 'rejecting' | 'rejectAccepted' | 'rejectFailed'
+type OperatorStatus = 'rejected' | 'delivered' | 'waiting' | 'prepared' | 'ready' | 'started' | 'repairing' | 'awaitingStart' | 'awaitingRepair'
 
 function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -49,16 +51,17 @@ function TenantHeading({ taskUrl, submitter, tenantName, label }: {
   </span>
 }
 
-function ImageTile({ src, role, name, previewLabel, onOpen }: {
+function ImageTile({ src, role, name, previewLabel, index, onOpen }: {
   src: string
   role: 'product' | 'person'
   name: string
   previewLabel: string
-  onOpen: () => void
+  index: number
+  onOpen: (index: number) => void
 }) {
   const [broken, setBroken] = useState(false)
   const Fallback = role === 'person' ? IconUserOutlineRegular : IconImageOutlineRegular
-  return <button type="button" className={css.thumbButton} aria-label={previewLabel} onClick={onOpen}>
+  return <button type="button" className={css.thumbButton} aria-label={previewLabel} onClick={() => { onOpen(index) }}>
     {broken
       ? <span className={css.thumbFallback}><Fallback size={20} aria-hidden /></span>
       : <img src={src} alt={name} loading="lazy" onError={() => { setBroken(true) }} />}
@@ -133,7 +136,6 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     pending.current?.abort()
     replyRequest.current?.abort()
   }, [])
-  if (!matchesOperatorFilter(filter, delivery !== undefined, rejected, cancelled)) return null
 
   const endpoint = `api/video-remake/jobs/${encodeURIComponent(task.jobId)}`
   const waiting = task.stage === 'waiting'
@@ -141,13 +143,20 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
   const probe = probedJob !== undefined && probedJob.revision === revision ? probedJob : undefined
   const started = task.started === true || (revision !== undefined && (startedRevision === revision || probe?.started === true))
   const canDeliver = !waiting && (revision === undefined || started)
-  const status = rejected === true ? 'rejected' : delivery !== undefined ? 'delivered' : waiting ? 'waiting'
-    : canDeliver && probe?.prepared === true ? 'prepared'
-      : revision === undefined ? 'ready' : started ? task.repair === undefined ? 'started' : 'repairing'
-        : task.repair === undefined ? 'awaitingStart' : 'awaitingRepair'
-  const shownStatus = cancelled ? task.repair === undefined ? 'cancelled' : 'withdrawn' : status
-  const statusTone = shownStatus === 'delivered' || shownStatus === 'prepared' ? 'success'
-    : shownStatus === 'ready' || shownStatus === 'awaitingStart' || shownStatus === 'awaitingRepair' ? 'warning' : 'neutral'
+  let status: OperatorStatus
+  if (rejected === true) status = 'rejected'
+  else if (delivery !== undefined) status = 'delivered'
+  else if (waiting) status = 'waiting'
+  else if (canDeliver && probe?.prepared === true) status = 'prepared'
+  else if (revision === undefined) status = 'ready'
+  else if (started) status = task.repair === undefined ? 'started' : 'repairing'
+  else status = task.repair === undefined ? 'awaitingStart' : 'awaitingRepair'
+  let shownStatus: OperatorStatus | 'cancelled' | 'withdrawn' = status
+  if (cancelled) shownStatus = task.repair === undefined ? 'cancelled' : 'withdrawn'
+  let statusTone: 'success' | 'warning' | 'neutral'
+  if (shownStatus === 'delivered' || shownStatus === 'prepared') statusTone = 'success'
+  else if (shownStatus === 'ready' || shownStatus === 'awaitingStart' || shownStatus === 'awaitingRepair') statusTone = 'warning'
+  else statusTone = 'neutral'
   const deliveryBusy = deliveryFeedback === 'delivering' || deliveryFeedback === 'awaitingUpdate'
   const rejectionBusy = rejectionFeedback === 'rejecting' || rejectionFeedback === 'rejectAccepted'
 
@@ -175,8 +184,11 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({}), signal: request.signal,
       })
-      setDeliveryFeedback(response.ok ? 'awaitingUpdate'
-        : response.status === 404 ? 'taskUnavailable' : 'deliveryFailed')
+      let feedback: DeliveryFeedback
+      if (response.ok) feedback = 'awaitingUpdate'
+      else if (response.status === 404) feedback = 'taskUnavailable'
+      else feedback = 'deliveryFailed'
+      setDeliveryFeedback(feedback)
     } catch {
       if (!request.signal.aborted) setDeliveryFeedback('deliveryFailed')
     } finally {
@@ -285,7 +297,58 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     }
   }
 
+  const handleStart = useCallback((): void => { void startTask() }, [startTask])
+  const handleDeliver = useCallback((): void => { void submitDelivery() }, [submitDelivery])
+  const chooseServerBackend = useCallback((): void => {
+    setEraseBackend('server')
+    setCopyFeedback(undefined)
+  }, [])
+  const chooseLocalBackend = useCallback((): void => {
+    setEraseBackend('local')
+    setCopyFeedback(undefined)
+  }, [])
+  const handleCopy = useCallback((): void => { void copyTask() }, [copyTask])
+  const toggleReply = useCallback((): void => {
+    setReplyOpen(open => !open)
+    setReplyFeedback(undefined)
+  }, [])
+  const cancelReject = useCallback((): void => { setConfirmReject(false) }, [])
+  const handleReject = useCallback((): void => { void rejectTask() }, [rejectTask])
+  const openReject = useCallback((): void => {
+    setConfirmReject(true)
+    setReplyOpen(false)
+    setRejectionFeedback(undefined)
+  }, [])
+  const changeReplyDraft = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    setReplyDraft(event.currentTarget.value)
+  }, [])
+  const submitReplyOnEnter = useCallback((event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) void submitReply()
+  }, [submitReply])
+  const handleReply = useCallback((): void => { void submitReply() }, [submitReply])
+  const closeReply = useCallback((): void => { setReplyOpen(false) }, [])
+  const openImage = useCallback((index: number): void => {
+    setLightbox({ index, revision })
+  }, [revision])
+  const closeLightbox = useCallback((): void => { setLightbox(undefined) }, [])
+  const prevImage = useCallback((): void => {
+    if (lightboxIndex === null) return
+    setLightbox({ index: (lightboxIndex - 1 + images.length) % images.length, revision })
+  }, [images.length, lightboxIndex, revision])
+  const nextImage = useCallback((): void => {
+    if (lightboxIndex === null) return
+    setLightbox({ index: (lightboxIndex + 1) % images.length, revision })
+  }, [images.length, lightboxIndex, revision])
+  const selectThumbnail = useCallback((index: number): void => {
+    setLightbox({ index, revision })
+  }, [revision])
   const currentLightbox = lightboxIndex !== null && !waiting ? images[lightboxIndex] : undefined
+  if (!matchesOperatorFilter(filter, delivery !== undefined, rejected, cancelled)) return null
+  let startLabel: 'startingTask' | 'startTask' | 'startRepair'
+  if (startBusy) startLabel = 'startingTask'
+  else if (task.repair === undefined) startLabel = 'startTask'
+  else startLabel = 'startRepair'
+  const deliverLabel = status === 'prepared' ? 'deliverPrepared' : 'deliver'
 
   return <section className={css.card} aria-label={t('task')} data-video-remake-operator={task.jobId} data-stage={shownStatus}
     data-pending={settled ? undefined : ''}>
@@ -326,9 +389,9 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
             <div className={css.thumbFrame}>
               {waiting
                 ? <span className={css.thumbFallback}><IconImageOutlineRegular size={20} aria-hidden /></span>
-                : <ImageTile src={url} role={file.role} name={file.name}
+                : <ImageTile src={url} role={file.role} name={file.name} index={imageIndex}
                   previewLabel={t('previewImage', { name: file.name })}
-                  onOpen={() => { setLightbox({ index: imageIndex, revision }) }} />}
+                  onOpen={openImage} />}
               <span className={css.roleBadge}>{t(roleLabel[file.role])}</span>
             </div>
             <MediaName waiting={waiting} url={url} name={file.name} />
@@ -339,9 +402,9 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
           {!settled && <div className={css.primaryAction}>
             {revision !== undefined && !started
               ? <Button variant="primary" disabled={waiting || startBusy || confirmReject || rejectionBusy}
-                onClick={() => { void startTask() }}>{t(startBusy ? 'startingTask' : task.repair === undefined ? 'startTask' : 'startRepair')}</Button>
+                onClick={handleStart}>{t(startLabel)}</Button>
               : <Button variant="primary" disabled={!canDeliver || startBusy || deliveryBusy || confirmReject || rejectionBusy}
-                onClick={() => { void submitDelivery() }}>{t(status === 'prepared' ? 'deliverPrepared' : 'deliver')}</Button>}
+                onClick={handleDeliver}>{t(deliverLabel)}</Button>}
             {!started && startFeedback !== undefined && startFeedback.revision === revision
               && <span role="status" className={css.meta}>{t(startFeedback.kind)}</span>}
             {deliveryFeedback !== undefined && <span role="status" className={css.meta}>{t(deliveryFeedback)}</span>}
@@ -368,17 +431,17 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
             <div className={css.actions}>
               <span className={css.meta}>{t('eraseBackend')}</span>
               <Button variant={eraseBackend === 'server' ? 'primary' : 'outline'} size="sm" disabled={startBusy}
-                aria-pressed={eraseBackend === 'server'} onClick={() => { setEraseBackend('server'); setCopyFeedback(undefined) }}>
+                aria-pressed={eraseBackend === 'server'} onClick={chooseServerBackend}>
                 {t('eraseServer')}
               </Button>
               <Button variant={eraseBackend === 'local' ? 'primary' : 'outline'} size="sm" disabled={startBusy}
-                aria-pressed={eraseBackend === 'local'} onClick={() => { setEraseBackend('local'); setCopyFeedback(undefined) }}>
+                aria-pressed={eraseBackend === 'local'} onClick={chooseLocalBackend}>
                 {t('eraseLocal')}
               </Button>
             </div>
             {(revision === undefined || started) && <div className={css.actions}>
               <Button variant="outline" size="sm" disabled={waiting || startBusy}
-                icon={<IconCopyOutlineRegular size={16} />} onClick={() => { void copyTask() }}>
+                icon={<IconCopyOutlineRegular size={16} />} onClick={handleCopy}>
                 {t(copyFeedback === 'copyFailed' ? 'retryCopyTask' : 'copyTask')}
               </Button>
               {copyFeedback !== undefined && <span role="status" className={css.meta}>{t(copyFeedback)}</span>}
@@ -386,16 +449,16 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
           </div>}
           {rejected !== true && !cancelled && <div className={css.footer}>
             <Button variant="ghost" size="sm" disabled={waiting || rejectionBusy || confirmReject}
-              onClick={() => { setReplyOpen(open => !open); setReplyFeedback(undefined) }}>{t('reply')}</Button>
+              onClick={toggleReply}>{t('reply')}</Button>
             {!settled && (confirmReject
               ? <div className={css.actions}>
                 <span className={css.meta}>{t('rejectHint')}</span>
-                <Button variant="ghost" size="sm" onClick={() => { setConfirmReject(false) }}>{t('cancelReply')}</Button>
+                <Button variant="ghost" size="sm" onClick={cancelReject}>{t('cancelReply')}</Button>
                 <Button variant="outline" size="sm" disabled={replyBusy}
-                  onClick={() => { void rejectTask() }}>{t('confirmReject')}</Button>
+                  onClick={handleReject}>{t('confirmReject')}</Button>
               </div>
               : <Button variant="ghost" size="sm" disabled={startBusy || deliveryBusy || rejectionBusy || replyBusy}
-                onClick={() => { setConfirmReject(true); setReplyOpen(false); setRejectionFeedback(undefined) }}>{t('reject')}</Button>)}
+                onClick={openReject}>{t('reject')}</Button>)}
             {replyFeedback !== undefined && <span role="status" className={css.meta}>{t(replyFeedback)}</span>}
             {rejectionFeedback !== undefined && <span role="status" className={css.meta}>{t(rejectionFeedback)}</span>}
           </div>}
@@ -417,11 +480,11 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
         {replyOpen && rejected !== true && !cancelled && <div className={css.replyForm}>
           <Input aria-label={t('reply')} placeholder={t('replyPlaceholder')} value={replyDraft} disabled={replyBusy}
             className={css.replyInput}
-            onChange={(event) => { setReplyDraft(event.currentTarget.value) }}
-            onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void submitReply() }} />
+            onChange={changeReplyDraft}
+            onKeyDown={submitReplyOnEnter} />
           <Button variant="primary" size="sm" disabled={replyBusy || replyDraft.trim() === ''}
-            onClick={() => { void submitReply() }}>{t(replyBusy ? 'sendingReply' : 'sendReply')}</Button>
-          <Button variant="ghost" size="sm" disabled={replyBusy} onClick={() => { setReplyOpen(false) }}>{t('cancelReply')}</Button>
+            onClick={handleReply}>{t(replyBusy ? 'sendingReply' : 'sendReply')}</Button>
+          <Button variant="ghost" size="sm" disabled={replyBusy} onClick={closeReply}>{t('cancelReply')}</Button>
         </div>}
 
       </div>
@@ -430,12 +493,12 @@ export function OperatorCard({ node, t, useFilter }: PropsRuntime<'conversation.
     {currentLightbox !== undefined && lightboxIndex !== null && <ImageLightbox
       src={currentLightbox.url}
       alt={currentLightbox.file.name}
-      onClose={() => { setLightbox(undefined) }}
-      onPrev={() => { setLightbox({ index: (lightboxIndex - 1 + images.length) % images.length, revision }) }}
-      onNext={() => { setLightbox({ index: (lightboxIndex + 1) % images.length, revision }) }}
+      onClose={closeLightbox}
+      onPrev={prevImage}
+      onNext={nextImage}
       {...(images.length > 1 ? { thumbnails: images.map(item => ({ src: item.url, label: item.file.name })) } : {})}
       thumbnailIndex={lightboxIndex}
-      onSelectThumbnail={(index) => { setLightbox({ index, revision }) }}
+      onSelectThumbnail={selectThumbnail}
       labels={{
         dialog: t('lightboxDialog'),
         title: `${t(roleLabel[currentLightbox.file.role])} · ${currentLightbox.file.name}`,

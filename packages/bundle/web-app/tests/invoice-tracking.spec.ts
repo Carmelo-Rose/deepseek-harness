@@ -29,9 +29,13 @@ function textValue(result: { isError: boolean; value?: unknown }): string {
 }
 
 async function boot(mode: 'workspace-write' | 'read-only', managed = false, prefix = 'GIF89a') {
-  const bytesOf = (file: string) => file === 'selectable.pdf' ? invoicePdf() : file === 'receipt.png'
-    ? Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
-    : Buffer.from(prefix + file)
+  const bytesOf = (file: string) => {
+    if (file === 'selectable.pdf') return invoicePdf()
+    if (file === 'receipt.png') {
+      return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+    }
+    return Buffer.from(prefix + file)
+  }
   const workspace = await realpath(await mkdtemp(join(tmpdir(), 'dsh-invoice-')))
   onTestFinished(() => rm(workspace, { recursive: true, force: true }))
   const ctx = new Context()
@@ -45,7 +49,7 @@ async function boot(mode: 'workspace-write' | 'read-only', managed = false, pref
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: workspace })
   if (managed) {
-    ctx.provide('llm', { resolveModelInfo: async () => ({ inputModalities: ['image'] }) } as unknown as Context['llm'])
+    ctx.provide('llm', { resolveModelInfo: async () => ({ inputModalities: ['image'] }) } as never)
     ctx.provide('invoiceTrackingAccess', { granted: true })
     ctx.provide('attachments', {
       imageLimits: { maxImageDimension: 1600, maxImagePixels: 2_560_000, maxImageBytes: 4_000_000, maxMessageImageBytes: 4_000_000, maxImagesPerMessage: 1, mediaTypes: ['image/png'] },
@@ -54,8 +58,8 @@ async function boot(mode: 'workspace-write' | 'read-only', managed = false, pref
           bytes: data.length, width: data.readUInt32BE(16), height: data.readUInt32BE(20) }]
       },
       async *readFileStream(file: { name: string }) { yield bytesOf(file.name) },
-    } as unknown as Context['attachments'])
-    ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as unknown as Context['userQuestions'])
+    } as never)
+    ctx.provide('userQuestions', { ask: async () => ({ answers: [] }) } as never)
   }
   ctx.baseUrl = 'file:///'
   await ctx.plugin(Loader).await()

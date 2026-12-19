@@ -158,7 +158,7 @@ it('offers the assistant reply insertion control only for eligible side replies 
       [{ kind: 'reasoning', text: 'think' }, { kind: 'text', text: '  Side conclusion  ' }],
     )} />)
     const idle = view.getByRole('button', { name: en['action.insertToMain'] })
-    expect(idle.querySelector('svg')!.getAttribute('data-icon')).toBe('dsw-icon-quote-outline-regular')
+    expect(idle.querySelector('svg')!.getAttribute('data-icon')).toBe('dsw-icon-edit-outline-regular')
     fireEvent.click(idle)
     expect(insertIntoMain).toHaveBeenCalledExactlyOnceWith(CHILD, 'Side conclusion')
     expect(view.getByRole('button', { name: en['action.insertToMain'] })).toBeDefined()

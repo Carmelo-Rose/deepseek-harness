@@ -4,7 +4,7 @@
  * Usage from repo root:
  *   node --import tsx/esm packages/media/product-pipeline/scripts/diagnose-folder-mains.ts 测试222
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -42,24 +42,21 @@ function analyzeAdaptiveWhiteGates(
   const patchSize = policy.referencePatchSize % 2 === 0 ? policy.referencePatchSize + 1 : policy.referencePatchSize
   const scaledPatch = Math.max(3, Math.round(patchSize * side / 800))
   const oddPatch = scaledPatch % 2 === 0 ? scaledPatch + 1 : scaledPatch
-  const radius = Math.floor(oddPatch / 2)
   const roiRight = roi.x + roi.width
   const roiBottom = roi.y + roi.height
   let roiPixels = 0
   let outsideMask = 0
-  let maskDistanceOk = 0
   let edgeDistanceOk = 0
   let rgbOk = 0
   let spreadOk = 0
   let allBaseValid = 0
-  let patchPassOk = 0
   for (let y = roi.y; y < roiBottom; y += 1) {
     for (let x = roi.x; x < roiRight; x += 1) {
       roiPixels += 1
       const index = y * side + x
       const offset = index * rgbChannels
-      const values = [rgb[offset], rgb[offset + 1], rgb[offset + 2]]
-      const onMask = mask[index * maskChannels] >= 128
+      const values = [rgb[offset] ?? 0, rgb[offset + 1] ?? 0, rgb[offset + 2] ?? 0]
+      const onMask = (mask[index * maskChannels] ?? 0) >= 128
       if (!onMask) outsideMask += 1
       const edgeDistance = Math.min(x - roi.x, roiRight - 1 - x, y - roi.y, roiBottom - 1 - y, x, side - 1 - x, y, side - 1 - y)
       if (edgeDistance >= minimumEdgeDistance) edgeDistanceOk += 1

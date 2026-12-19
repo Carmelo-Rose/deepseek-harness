@@ -37,12 +37,14 @@ function initialState(): MigrationRecord {
 }
 
 function migrationReport(state: MigrationRecord, activeCount: number | null) {
+  let progress = 0
+  if (['copied', 'verified', 'switched', 'rolled-back'].includes(state.status)) progress = 100
+  else if (state.total !== 0) progress = Math.min(100, Math.floor(100 * state.copied / state.total))
   return {
     count: activeCount,
     status: state.status,
     checkpoint: state.cursor === null ? (TABLES[state.tableIndex] ?? 'complete') : `${TABLES[state.tableIndex] ?? 'complete'}:${state.cursor}`,
-    progress: ['copied', 'verified', 'switched', 'rolled-back'].includes(state.status) ? 100
-      : state.total === 0 ? 0 : Math.min(100, Math.floor(100 * state.copied / state.total)),
+    progress,
     error: state.error,
     verified: state.verified,
     backup: state.backup,
@@ -134,44 +136,44 @@ export class ProductJobMigration {
    */
   async run(action: 'start' | 'pause' | 'resume' | 'retry' | 'verify' | 'switch' | 'rollback' | 'rebuild', batchSize: number): Promise<void> {
     if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 5000) {
-      throw new Error('product-pipeline: product job migration batchSize must be from 1 to 5000')
+      throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: product job migration batchSize must be from 1 to 5000')
     }
     const state = this.state()
     switch (action) {
       case 'start':
-        if (state.activeStore !== 'legacy') throw new Error('product-pipeline: jobs already use tenant SQLite')
-        if (state.status !== 'idle' && state.status !== 'failed' && state.status !== 'rolled-back') throw new Error('product-pipeline: job migration is already active')
+        if (state.activeStore !== 'legacy') throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: jobs already use tenant SQLite')
+        if (state.status !== 'idle' && state.status !== 'failed' && state.status !== 'rolled-back') throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job migration is already active')
         await this.resetTarget()
         await this.save({ ...initialState(), status: 'copying', total: count(this.legacy) })
         await this.copyBatch(batchSize)
         return
       case 'pause':
-        if (state.status !== 'copying') throw new Error('product-pipeline: only a running copy can be paused')
+        if (state.status !== 'copying') throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: only a running copy can be paused')
         await this.save({ ...state, status: 'paused' })
         return
       case 'resume':
       case 'retry':
         if (state.status !== 'copying' && state.status !== 'paused' && state.status !== 'failed') {
-          throw new Error('product-pipeline: job migration has no resumable copy')
+          throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job migration has no resumable copy')
         }
         await this.save({ ...state, status: 'copying', error: null })
         await this.copyBatch(batchSize)
         return
       case 'verify':
-        if (state.activeStore !== 'legacy') throw new Error('product-pipeline: verify the source before switching')
+        if (state.activeStore !== 'legacy') throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: verify the source before switching')
         if (state.status !== 'copied' && state.status !== 'verified' && state.status !== 'rolled-back') {
-          throw new Error('product-pipeline: finish the bounded job copy before verification')
+          throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: finish the bounded job copy before verification')
         }
         await this.syncToTarget()
         if (!this.equal(this.legacy, this.sqlite)) {
           await this.save({ ...this.state(), status: 'copied', verified: false, backup: false, rollbackReady: false,
             error: 'SQLite copy changed while verification was running; retry verification' })
-          throw new Error('product-pipeline: job verification failed')
+          throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job verification failed')
         }
         if (!this.equalBackup()) {
           await this.save({ ...this.state(), status: 'copied', verified: false, backup: false, rollbackReady: false,
             error: 'Persisted job backup differs from the legacy records; retry verification' })
-          throw new Error('product-pipeline: job backup verification failed')
+          throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job backup verification failed')
         }
         await this.save({ ...this.state(), status: 'verified', verified: true, backup: true, rollbackReady: true, error: null })
         return
@@ -182,7 +184,7 @@ export class ProductJobMigration {
         await this.rollback(state)
         return
       case 'rebuild':
-        if (state.activeStore !== 'legacy') throw new Error('product-pipeline: rebuild is available only while legacy jobs remain authoritative')
+        if (state.activeStore !== 'legacy') throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: rebuild is available only while legacy jobs remain authoritative')
         await this.resetTarget()
         await this.save({ ...initialState(), status: 'copying', total: count(this.legacy) })
         await this.copyBatch(batchSize)
@@ -315,15 +317,15 @@ export class ProductJobMigration {
   private async switchToSqlite(before: MigrationRecord): Promise<void> {
     if (before.activeStore !== 'legacy') return
     if (before.status !== 'verified' || !before.verified || !before.backup || !before.rollbackReady) {
-      throw new Error('product-pipeline: verify the job copy and persisted backup before switching')
+      throw /* plain-error: switchToSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: verify the job copy and persisted backup before switching')
     }
     let changed = false
     try {
       await this.hooks.pauseWrites()
-      if (this.hooks.hasActiveJobs()) throw new Error('product-pipeline: wait for active product jobs before switching storage')
+      if (this.hooks.hasActiveJobs()) throw /* plain-error: switchToSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: wait for active product jobs before switching storage')
       await this.reconcile(this.legacy, this.sqlite, true)
       if (!this.equal(this.legacy, this.sqlite) || !this.equalBackup()) {
-        throw new Error('product-pipeline: final product job verification or backup failed; legacy remains active')
+        throw /* plain-error: switchToSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: final product job verification or backup failed; legacy remains active')
       }
       const next: MigrationRecord = { ...this.state(), activeStore: 'sqlite', status: 'switched',
         verified: true, backup: true, rollbackReady: true, error: null, tableIndex: 2, cursor: null,
@@ -342,14 +344,14 @@ export class ProductJobMigration {
 
   private async rollback(before: MigrationRecord): Promise<void> {
     if (before.activeStore !== 'sqlite' || !before.rollbackReady || !before.backup) {
-      throw new Error('product-pipeline: job rollback requires a verified SQLite copy and persisted backup')
+      throw /* plain-error: rollback throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: job rollback requires a verified SQLite copy and persisted backup')
     }
     let changed = false
     try {
       await this.hooks.pauseWrites()
-      if (this.hooks.hasActiveJobs()) throw new Error('product-pipeline: wait for active product jobs before rolling back')
+      if (this.hooks.hasActiveJobs()) throw /* plain-error: rollback throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: wait for active product jobs before rolling back')
       await this.reconcile(this.sqlite, this.legacy, false)
-      if (!this.equal(this.sqlite, this.legacy)) throw new Error('product-pipeline: rollback verification failed; SQLite remains active')
+      if (!this.equal(this.sqlite, this.legacy)) throw /* plain-error: rollback throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: rollback verification failed; SQLite remains active')
       const next = { ...before, activeStore: 'legacy' as const, status: 'rolled-back' as const,
         verified: false, rollbackReady: false, error: null, copied: count(this.sqlite), tableIndex: 2, cursor: null }
       await this.save(next)

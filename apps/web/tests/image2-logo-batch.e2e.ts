@@ -87,7 +87,10 @@ it('adds the fixed logo to one, several, and more than six images', async () => 
         expect(data[offset]).toBeGreaterThan(180)
         expect(data[offset + 1]).toBeLessThan(100)
         expect(data[offset + 2]).toBeLessThan(100)
-        expect(info.height).toBe(info.width === 1440 ? 1440 : info.width === 800 ? 400 : 1200)
+        let expectedHeight = 1200
+        if (info.width === 1440) expectedHeight = 1440
+        else if (info.width === 800) expectedHeight = 400
+        expect(info.height).toBe(expectedHeight)
         let minX = info.width
         let minY = info.height
         let maxX = -1

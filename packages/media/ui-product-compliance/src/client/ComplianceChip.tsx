@@ -42,6 +42,23 @@ export interface ComplianceChipInjected {
 export type ComplianceChipProps = PropsRuntime<'conversation.input.left'>
   & PropsLocale<'productCompliance'> & InjectFace<ComplianceChipInjected>
 
+/** One received shared report row with a handler bound to its report id. */
+function ReceivedRow({ item, openShared, onClose, t }: {
+  readonly item: ComplianceSharedListing
+  readonly openShared: (reportId: ComplianceReportId) => void
+  readonly onClose: () => void
+  readonly t: ComplianceChipProps['t']
+}) {
+  const open = useCallback(() => {
+    openShared(item.reportId)
+    onClose()
+  }, [item.reportId, onClose, openShared])
+  return <li>
+    <span>{t('overview.fix')} {item.fix} · {t('overview.confirm')} {item.confirm} · {t('overview.unchecked')} {item.unchecked}</span>
+    <Button size="sm" onClick={open}>{t('forward.openShared')}</Button>
+  </li>
+}
+
 /**
  * Route text, links, screenshots, ordinary files, ZIP files, and local folders through direct inspection.
  * @param props - composer scope, focus source, and Session-bound inspection callbacks.
@@ -102,6 +119,14 @@ export function ComplianceChip({
   }, [createDrafts, inputActions, releaseDrafts, t])
   const dropFolder = useRef(chooseFolder)
   dropFolder.current = chooseFolder
+  const pickFiles = useCallback(() => { pickAttachments() }, [pickAttachments])
+  const openFolderPicker = useCallback(() => { folderInput.current?.click() }, [])
+  const closeChip = useCallback(() => { setFocus(null) }, [setFocus])
+  const closeReceived = useCallback(() => { setReceived(null) }, [])
+  const loadShared = useCallback(() => {
+    if (listShared === undefined) return
+    void listShared().then(setReceived, () => { setReceived([]) })
+  }, [listShared])
 
   // Dropping a folder never raises Chrome's "upload all files?" prompt (only the picker does). The shared
   // composer drop would refuse a browser directory, so while this mode is active a drop that carries one
@@ -215,12 +240,12 @@ export function ComplianceChip({
         {...active ? {} : { onClick: activate }}>{t('title')}</ModeChip.Segment>
       {active && <>
         <ModeChip.Segment kind="param" label={t('selectFiles')} icon={<IconPaperclipOutlineRegular size={14} />}
-          onClick={() => { pickAttachments() }}>{t('composer.files')}</ModeChip.Segment>
+          onClick={pickFiles}>{t('composer.files')}</ModeChip.Segment>
         <ModeChip.Segment kind="param" label={t('selectFolder')} icon={<IconFolderOpenOutlineRegular size={14} />}
-          onClick={() => { folderInput.current?.click() }}>
+          onClick={openFolderPicker}>
           {folderCount === 0 ? t('composer.folder') : t('composer.folderCount', { count: folderCount })}
         </ModeChip.Segment>
-        <ModeChip.Exit label={t('close')} onClick={() => { setFocus(null) }} />
+        <ModeChip.Exit label={t('close')} onClick={closeChip} />
       </>}
     </ModeChip>
     {active && draftRoute.kind === 'links' && <span className={css.hint}>{t('composer.linkCount', { count: draftRoute.urls.length })}</span>}
@@ -229,15 +254,12 @@ export function ComplianceChip({
         chooseFolder(Array.from(event.currentTarget.files ?? []), true)
         event.currentTarget.value = ''
       }} />}
-    {inbox !== undefined && <Button size="sm" onClick={() => {
-      void inbox.listShared().then(setReceived, () => { setReceived([]) })
-    }}>{t('forward.received')}</Button>}
-    {inbox !== undefined && received !== null && <Modal open title={t('forward.received')} description={t('forward.shareHint')} closeLabel={t('forward.close')} onClose={() => { setReceived(null) }}>
+    {inbox !== undefined && <Button size="sm" onClick={loadShared}>{t('forward.received')}</Button>}
+    {inbox !== undefined && received !== null && <Modal open title={t('forward.received')}
+      description={t('forward.shareHint')} closeLabel={t('forward.close')} onClose={closeReceived}>
       {received.length === 0 ? <p className={css.hint}>{t('forward.receivedEmpty')}</p> : <ul className={css.forwardList}>
-        {received.map(item => <li key={item.reportId}>
-          <span>{t('overview.fix')} {item.fix} · {t('overview.confirm')} {item.confirm} · {t('overview.unchecked')} {item.unchecked}</span>
-          <Button size="sm" onClick={() => { inbox.openShared(item.reportId); setReceived(null) }}>{t('forward.openShared')}</Button>
-        </li>)}
+        {received.map(item => <ReceivedRow key={item.reportId} item={item} openShared={inbox.openShared}
+          onClose={closeReceived} t={t} />)}
       </ul>}
     </Modal>}
     {(submitProblem ?? folderProblem) !== null

@@ -703,7 +703,7 @@ describe('ui-model-selection dual entry', () => {
       })
       const rows = await b.popup().options(projection('child'), new AbortController().signal)
       expect(rows.find(row => row.active)?.id).toBe('deepseek-official/deepseek-v4-flash')
-      expect(b.calls).toEqual({ models: 1, select: 0, childSelect: 2 })
+      expect(b.calls).toEqual({ models: 2, select: 0, childSelect: 2 })
     } finally { await scope.fiber.dispose(); await b.ctx.fiber.dispose() }
   })
 

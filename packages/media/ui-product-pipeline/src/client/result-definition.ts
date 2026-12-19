@@ -15,7 +15,7 @@ export const productResultDefinition: ConversationNodeDefinition<ProductPipeline
   kind: 'product-pipeline-result', target: 'chat',
   match: event => event.type === 'productPipeline/job-settled' ? { id: event.data.jobId, role: 'start' } : null,
   start: (_context, match) => {
-    if (match.event.type !== 'productPipeline/job-settled') throw new Error('product-pipeline: unexpected result event')
+    if (match.event.type !== 'productPipeline/job-settled') throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: unexpected result event')
     return match.event.data
   },
   update: (context, match) => match.event.type === 'productPipeline/job-settled' ? match.event.data : context.state,

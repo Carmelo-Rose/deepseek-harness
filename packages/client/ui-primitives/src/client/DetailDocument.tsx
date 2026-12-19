@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { Button } from './Button.tsx'
-import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './markdown/MarkdownText.tsx'
+import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './contract/markdown.ts'
 import { StateDot } from './StateDot.tsx'
 import css from './DetailDocument.module.css'
 

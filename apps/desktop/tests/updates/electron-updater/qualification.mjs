@@ -63,7 +63,7 @@ async function main() {
     ownedUpdater = target
     let channel = 'stable'
     let channelSource = 'default'
-    let configVersion = '1'
+    const configVersion = '1'
     target.logger = null
     target.autoDownload = false
     target.autoInstallOnAppQuit = false

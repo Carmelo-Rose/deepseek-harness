@@ -115,6 +115,8 @@
             name: '@deepseek-ai/dsh-tool-registry-ptc'
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-invoice-tracking
+            name: '@deepseek-ai/dsh-tool-invoice-tracking'
           - id: tool-document
             name: '@deepseek-ai/dsh-tool-document'
           - id: tool-plugin-manager

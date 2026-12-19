@@ -63,9 +63,9 @@ export function apply(ctx: Context): void {
       serialize: async (ref, signal) => {
         signal.throwIfAborted()
         const found = findFile(ref)
-        if (found === undefined) throw new Error(t('error.selectAgain'))
+        if (found === undefined) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(t('error.selectAgain'))
         if (ctx.conversation.toolFocus.storeFor(found[0]).getSnapshot() !== INVENTORY_TOOL_ID) {
-          throw new Error(t('error.modeChanged'))
+          throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(t('error.modeChanged'))
         }
         return found[1].file.name
       },

@@ -160,7 +160,7 @@ export const image2InspirationUseSchema = z.object({
  */
 export function parseImage2InspirationUse(value: Image2InspirationUse): Image2InspirationUse {
   const parsed = image2InspirationUseSchema.safeParse(value)
-  if (!parsed.success) throw new Error('image2: inspiration template is invalid')
+  if (!parsed.success) throw /* plain-error: parseImage2InspirationUse throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: inspiration template is invalid')
   return Object.freeze({
     id: parsed.data.id,
     origin: parsed.data.origin,

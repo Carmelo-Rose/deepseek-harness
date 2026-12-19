@@ -400,6 +400,11 @@ flowchart LR
   pkg_webhook_github["webhook-github"]
   pkg_lsp["lsp"]
   svc_lsp["ctx.lsp<br/>Language-server navigation seam"]
+  pkg_experimental_luopan_report["experimental-luopan-report"]
+  svc_luopanPicksAccess["ctx.luopanPicksAccess<br/>Tenant recommendation access"]
+  pkg_tool_luopan["tool-luopan"]
+  svc_luopanReportAccess["ctx.luopanReportAccess<br/>Tenant-authorized luopan report resolution"]
+  pkg_experimental_tool_luopan["experimental-tool-luopan"]
   pkg_cordis_host_runner["cordis-host-runner"]
   svc_dynamicCordisRunner["ctx.dynamicCordisRunner<br/>Dynamic Cordis package host runner"]
   pkg_image_generation["image-generation"]
@@ -490,6 +495,7 @@ flowchart LR
   pkg_deepseek_chat_import --> svc_deepseekChatImport
   pkg_deepseek_llm_api_extensions --> svc_deepseekLlmApiExtensions
   pkg_device_hub --> svc_deviceHub
+  pkg_entitlement_policy --> svc_entitlementPolicy
   pkg_exec_host --> svc_execHosts
   pkg_exec_host_local --> svc_execHosts
   pkg_exec_host_policy --> svc_execHostPolicy
@@ -508,6 +514,8 @@ flowchart LR
   pkg_experimental_forge_github --> svc_forge
   pkg_experimental_forge_session --> svc_forgeSession
   pkg_experimental_liveshare --> svc_liveshareShares
+  pkg_experimental_luopan_report --> svc_luopanPicksAccess
+  pkg_experimental_luopan_report --> svc_luopanReportAccess
   pkg_experimental_speech_to_text --> svc_speechToText
   pkg_experimental_speech_to_text_sensevoice --> svc_speechToText
   pkg_experimental_translator --> svc_translator
@@ -532,6 +540,9 @@ flowchart LR
   pkg_host_webserver --> svc_webServer
   pkg_im --> svc_im
   pkg_im_connector --> svc_imConnector
+  pkg_image2_mode --> svc_image2
+  pkg_image_generation --> svc_imageGeneration
+  pkg_image_generation --> svc_imageLogoRemoval
   pkg_inspector --> svc_inspector
   pkg_jobs --> svc_jobs
   pkg_jobs_local --> svc_jobs
@@ -542,6 +553,8 @@ flowchart LR
   pkg_llm_replay --> svc_llm
   pkg_lsp --> svc_lsp
   pkg_lsp_stdio --> svc_lsp
+  pkg_managed_workspaces --> svc_managedWorkspaces
+  pkg_managed_workspaces_local --> svc_managedWorkspaces
   pkg_mcp_account --> svc_mcpAccounts
   pkg_mcp_client --> svc_mcpClientHost
   pkg_mcp_client --> svc_mcpResources
@@ -630,6 +643,8 @@ flowchart LR
   pkg_tool_video_to_prompt --> svc_videoPromptAnalysis
   pkg_tools --> svc_tools
   pkg_typert_registry --> svc_typert
+  pkg_ui_action_log --> svc_uiActionLog
+  pkg_unified_storage --> svc_unifiedStorage
   pkg_upstream_skills --> svc_upstreamSkills
   pkg_user_approval --> svc_approval
   pkg_user_questions --> svc_userQuestions
@@ -691,6 +706,8 @@ flowchart LR
   svc_deepseekLlmApiExtensions --> pkg_llm_deepseek
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
+  svc_entitlementPolicy --> pkg_image2_mode
+  svc_entitlementPolicy --> pkg_tool_generate_image
   svc_execHostOption --> pkg_client_ui_exec_host
   svc_execHostPolicy --> pkg_agent_instructions
   svc_execHostPolicy --> pkg_cli_account
@@ -717,6 +734,10 @@ flowchart LR
   svc_imConnector --> pkg_client_ui_im_connector
   svc_imConnector --> pkg_im_connector_lark
   svc_imConnector --> pkg_im_connector_qq
+  svc_imageGeneration --> pkg_image2_mode
+  svc_imageGeneration --> pkg_product_pipeline
+  svc_imageGeneration --> pkg_tool_generate_image
+  svc_imageLogoRemoval --> pkg_image2_mode
   svc_jobs --> pkg_api_job_controller
   svc_jobs --> pkg_tool_bash
   svc_jobs --> pkg_tool_jobs
@@ -725,6 +746,10 @@ flowchart LR
   svc_llm --> pkg_agent_loop
   svc_llm --> pkg_compaction_basic
   svc_lsp --> pkg_tool_lsp
+  svc_luopanPicksAccess --> pkg_experimental_luopan_report
+  svc_luopanReportAccess --> pkg_experimental_tool_luopan
+  svc_managedWorkspaces --> pkg_api_session_controller
+  svc_managedWorkspaces --> pkg_api_workspace_controller
   svc_mcpClientHost --> pkg_mcp_manager
   svc_mcpResources --> pkg_mcp_resources
   svc_mediaLibrary --> pkg_client_ui_media_library
@@ -753,6 +778,8 @@ flowchart LR
   svc_sandboxPolicy --> pkg_fs_sandbox
   svc_sandboxPolicy --> pkg_terminal_bash
   svc_sandboxPolicy --> pkg_terminal_panel
+  svc_scriptCut --> pkg_tool_script_cut
+  svc_scriptCut --> pkg_ui_script_cut
   svc_sessionData --> pkg_agent_loop
   svc_sessionData --> pkg_session_projection
   svc_sessionData --> pkg_session_projection_cache
@@ -988,6 +1015,7 @@ flowchart LR
 | `ctx.sandboxPolicy` | `core` | [`sandbox-policy`](../packages/sandbox/sandbox-policy) | - | [`bash-sandbox`](../packages/shell/bash-sandbox), [`fs-sandbox`](../packages/fs/fs-sandbox), [`terminal-bash`](../packages/terminal/terminal-bash), [`terminal-panel`](../packages/experimental/terminal-panel) | - | The one home for the deployment default mode + workspace root; only the sandboxed executor and provider read the service (the tool layers use the pure `sandbox/mode` fold it also exports). Both enforcing families read it so bash and fs cannot confine to different roots. |
 | `ctx.approval` | `seam` | [`user-approval`](../packages/interaction/user-approval) | - | [`tools`](../packages/core/tools), [`tool-bash`](../packages/shell/tool-bash), [`acp`](../packages/acp/acp) | - | One-shot permission decisions dispatched over the `approval/request` waterfall; answerers are listeners (the ACP bridge for its own agents), absence fails closed to `unavailable`. |
 | `ctx.permissionPresets` | `core` | [`permission-presets`](../packages/interaction/permission-presets) | - | - | - | User-facing preset table (`workspace-write`/`danger-full-access`) bundling the sandbox-mode and approval-policy knobs; a switch writes one `permission/preset` event through to both knob events. |
+| `ctx.entitlementPolicy` | `core` | [`entitlement-policy`](../packages/interaction/entitlement-policy) | - | [`image2-mode`](../packages/media/image2-mode), [`tool-generate-image`](../packages/media/tool-generate-image) | - | Per-composition narrowing and daily metering over consumer-declared vocabularies (`EntitlementMap`); absent from a composition, every declared value is unrestricted. |
 | `ctx.ptcRuntime` | `seam` | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc) | - | Runs programs with asynchronous Host bindings. The PTC tool registry binds the tools available to the agent. |
 | `ctx.fs` | `seam` | [`fs`](../packages/fs/fs) | [`fs-local`](../packages/fs/fs-local), [`fs-sandbox`](../packages/fs/fs-sandbox), [`fs-ssh`](../packages/ssh/fs-ssh) | [`tool-fs`](../packages/fs/tool-fs) | [`fs-observation-policy`](../packages/fs/fs-observation-policy) | tool-fs executes read/write/edit through ctx.fs; fs-sandbox fences mutations by the shared sandbox mode; fs-observation-policy contributes observed-state checks through the fs/* event gate. |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | The basic backend consumes post-step pressure and request-error recovery events; there is no model-facing compact tool. |

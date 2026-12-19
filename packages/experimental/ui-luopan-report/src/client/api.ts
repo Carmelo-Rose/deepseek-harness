@@ -1,5 +1,6 @@
 /** Same-origin, cancellable reads of tenant-authorized report pages. */
 import { z } from 'zod'
+import { picksRecordSchema, reportRecordSchema } from '@deepseek-ai/dsh-experimental-luopan-report/records'
 import type {
   PickProductView, PicksItemsReply, PicksItemsRequest, ReportAccessRequest, ReportBoardRequest, ReportEventsRequest,
 } from '@deepseek-ai/dsh-experimental-luopan-report/report-api'
@@ -14,18 +15,12 @@ const board = product.extend({
   rank: z.number(), priceRange: z.string(), clicks: z.string(), cardOrderCount: z.string(),
   change: z.enum(['up', 'down', 'new', 'unchanged']),
 })
-const meta = z.object({
-  batchId: z.string(), reportId: z.string(), lane: z.string(), laneLabel: z.string(), date: z.string(), executedAt: z.string(),
-  runIds: z.array(z.string()), eventCount: z.number(), categoriesCollected: z.number(), failedCount: z.number(),
-  baselineCount: z.number(), noEventCount: z.number(), l1Counts: z.record(z.string(), z.number()),
-  includesBacklog: z.boolean(), scopePrefixes: z.array(z.string()), scopes: z.array(z.string()), eventTypes: z.array(z.string()),
+const meta = reportRecordSchema.extend({
+  scopes: z.array(z.string()), eventTypes: z.array(z.string()),
   scopeCounts: z.record(z.string(), z.number()),
 })
 const text = z.string()
-const pickCard = z.object({
-  batchId: text, pickId: text, category: text, source: text, date: text, importedAt: text, dataWindow: text,
-  total: z.number(), counts: z.record(z.string(), z.number()), revision: z.number(),
-})
+const pickCard = picksRecordSchema
 const origin = z.enum(['import', 'algorithm', 'buyer'])
 const result = z.enum(['orders', 'clicks', 'none'])
 const pickItem = z.object({
@@ -69,7 +64,7 @@ async function request<T>(path: string, body: object, schema: z.ZodType<T>, sign
     method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body), signal, redirect: 'error',
   })
-  if (!response.ok) throw new Error(`Report request failed (${response.status})`)
+  if (!response.ok) throw /* plain-error: request throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Report request failed (${response.status})`)
   return schema.parse(await response.json())
 }
 

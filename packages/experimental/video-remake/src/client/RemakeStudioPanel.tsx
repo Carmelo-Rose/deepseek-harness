@@ -431,6 +431,12 @@ function SlimSlotChip({
     return () => { window.clearTimeout(timer) }
   }, [fileSig])
 
+  let thumb: ReactElement
+  if (pendingVideo !== undefined) thumb = <PendingVideoThumb key={libraryAssetKey(pendingVideo)} asset={pendingVideo} />
+  else if (selected === undefined) thumb = <Icon size={14} />
+  else if (role === 'source') thumb = <MaterialVideoThumb file={selected} />
+  else thumb = <MaterialThumb file={selected} />
+
   return (
     <div
       className={cx(
@@ -467,13 +473,7 @@ function SlimSlotChip({
         onClick={() => { inputRef.current?.click() }}
       >
         <span className={css.slimSlotThumb} aria-hidden="true">
-          {pendingVideo !== undefined
-            ? <PendingVideoThumb key={libraryAssetKey(pendingVideo)} asset={pendingVideo} />
-            : selected === undefined
-              ? <Icon size={14} />
-              : role === 'source'
-                ? <MaterialVideoThumb file={selected} />
-                : <MaterialThumb file={selected} />}
+          {thumb}
         </span>
         <span className={css.slimSlotLabel}>{label}</span>
         {files.length > 1 && selected !== undefined && (
@@ -606,6 +606,10 @@ export function RemakeStudioPanel({
     if (images.length > 0) sessionFace.addImages(images)
   }, [sessionFace, submitting])
 
+  const handleModeChange = useCallback((nextMode: RemakeMode): void => {
+    sessionFace?.select(nextMode)
+  }, [sessionFace])
+
   const handleDragEnter = (event: DragEvent<HTMLDivElement>): void => {
     if (submitting || sessionFace === undefined) return
     const dragged = readFileDrag(event.dataTransfer)
@@ -670,6 +674,8 @@ export function RemakeStudioPanel({
   const hasAnyMaterials = draft.pendingVideo !== undefined || draft.materials.length > 0 || draft.pendingImages.length > 0
   const hasSwappableImages = draft.materials.some(item => item.role === 'product' || item.role === 'person')
   const trimmedQuery = query.trim()
+  const emptyVideosLabel = trimmedQuery.length > 0 ? t('libraryNoMatch') : t('studioEmptyVideos')
+  const emptyImagesLabel = trimmedQuery.length > 0 ? t('libraryNoMatch') : t('studioEmptyImages')
 
   return (
     <div
@@ -704,7 +710,7 @@ export function RemakeStudioPanel({
               value={mode}
               disabled={submitting}
               ariaLabel={t('editMode')}
-              onChange={(nextMode) => { sessionFace.select(nextMode) }}
+              onChange={handleModeChange}
             />
           </div>
         )}
@@ -766,7 +772,7 @@ export function RemakeStudioPanel({
         </div>
       </header>
 
-      {sessionFace === undefined ? (
+      {sessionFace === undefined && (
         <div className={css.fallbackWrap}>
           <div className={css.fallbackCard}>
             <span>{t('studioSessionMissing')}</span>
@@ -775,7 +781,8 @@ export function RemakeStudioPanel({
             </button>
           </div>
         </div>
-      ) : (
+      )}
+      {sessionFace !== undefined && (
         <>
           <div className={css.remakeScroll}>
             <div className={css.dualCanvas} data-remake-studio-wall>
@@ -798,7 +805,7 @@ export function RemakeStudioPanel({
 
                 {dualTracks.videos.length === 0 ? (
                   <div className={css.trackEmpty}>
-                    <span>{trimmedQuery.length > 0 ? t('libraryNoMatch') : t('studioEmptyVideos')}</span>
+                    <span>{emptyVideosLabel}</span>
                     <button
                       type="button"
                       className={css.ghostPillBtn}
@@ -812,9 +819,9 @@ export function RemakeStudioPanel({
                 ) : (
                   <div className={css.trackVideoStrip}>
                     {dualTracks.videos.map((asset) => {
-                      const assignedRole = draft.pendingVideo === undefined
-                        ? roleForLibraryAsset(draft.materials, libraryAssetKey(asset))
-                        : libraryAssetKey(draft.pendingVideo) === libraryAssetKey(asset) ? 'source' : undefined
+                      let assignedRole: RemakeRole | undefined
+                      if (draft.pendingVideo === undefined) assignedRole = roleForLibraryAsset(draft.materials, libraryAssetKey(asset))
+                      else if (libraryAssetKey(draft.pendingVideo) === libraryAssetKey(asset)) assignedRole = 'source'
                       return (
                         <StudioWallCard
                           key={libraryAssetKey(asset)}
@@ -852,7 +859,7 @@ export function RemakeStudioPanel({
 
                 {dualTracks.images.length === 0 ? (
                   <div className={css.trackEmpty}>
-                    <span>{trimmedQuery.length > 0 ? t('libraryNoMatch') : t('studioEmptyImages')}</span>
+                    <span>{emptyImagesLabel}</span>
                     <button
                       type="button"
                       className={css.ghostPillBtn}
@@ -908,9 +915,9 @@ export function RemakeStudioPanel({
                       </div>
                     )}
                     {draft.pendingImages.map((item) => {
-                      const targetRoles = mode === 'both'
-                        ? (['product', 'person'] as const)
-                        : ([mode === 'person' ? 'person' : 'product'] as const)
+                      let targetRoles: readonly ('product' | 'person')[]
+                      if (mode === 'both') targetRoles = ['product', 'person']
+                      else targetRoles = [mode === 'person' ? 'person' : 'product']
                       return (
                         <div
                           key={item.id}

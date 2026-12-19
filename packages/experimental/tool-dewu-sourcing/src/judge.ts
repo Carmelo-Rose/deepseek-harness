@@ -166,11 +166,14 @@ export async function judgeSameProduct(
   })
 
   const effort = settings.reasoningEffort?.trim() ?? ''
+  let thinkingField: Record<string, unknown>
+  if (isManagedQianwenBaseUrl(settings.baseUrl)) thinkingField = { enable_thinking: false }
+  else if (effort.length > 0) thinkingField = { reasoning_effort: effort }
+  else thinkingField = { thinking: { type: 'disabled' } }
   const body = JSON.stringify({
     model: settings.model,
     max_tokens: 128,
-    ...(isManagedQianwenBaseUrl(settings.baseUrl) ? { enable_thinking: false }
-      : effort.length > 0 ? { reasoning_effort: effort } : { thinking: { type: 'disabled' } }),
+    ...thinkingField,
     messages: [
       { role: 'system', content: JUDGE_INSTRUCTION },
       { role: 'user', content },
@@ -200,7 +203,7 @@ export async function judgeSameProduct(
     }
     if (response.ok) break
     let detail = ''
-    try { detail = (await response.text()).slice(0, 200) } catch { /* keep the status only */ }
+    try { detail = (await response.text()).slice(0, 200) } catch (_bodyReadFailed) { /* keep the status only */ }
     failure = { kind: 'failed', reason: `同款判定 API ${String(response.status)}：${detail}` }
     // Only a rate limit or a server-side error can clear on its own; a 4xx request error will not.
     if (response.status !== 429 && response.status < 500) break

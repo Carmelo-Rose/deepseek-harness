@@ -118,7 +118,7 @@ Send 时，拦截器基于 composer 自己看到的这次提交来规划整份�
 
 - [`generate_image` 工具](../../media/tool-generate-image/README.zh.md) — 面向模型的 schema 与 Host 结果契约
 - [Image2 模式 Host Remote](../../media/image2-mode/README.zh.md) — `image2` Host Remote 与任务生命周期
-- [locale-owned client UI copy](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.zh.md) — 本表面文案如何接入 `t` 座位
+- [locale-owned client UI copy](../../../.agents/notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md) — 本表面文案如何接入 `t` 座位
 
 -----
 

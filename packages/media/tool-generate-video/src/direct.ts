@@ -92,8 +92,15 @@ function providerTimedOut(error: unknown): boolean {
 
 /** Map a generation failure and the abort sources to the diagnostics disposition. */
 function failureDisposition(timedOut: boolean, timeout: AbortSignal, controller: AbortController): 'timeout' | 'dispose' | 'cancelled' | 'failed' {
-  return timeout.aborted || timedOut ? 'timeout'
-    : controller.signal.aborted ? controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled' : 'failed'
+  if (timeout.aborted || timedOut) return 'timeout'
+  if (!controller.signal.aborted) return 'failed'
+  return controller.signal.reason === 'dispose' ? 'dispose' : 'cancelled'
+}
+
+/** Map an aborted run to its durable stopped reason. */
+function stopReason(timedOut: boolean, timeout: AbortSignal, controller: AbortController): 'timeout' | 'dispose' | 'user' {
+  if (timeout.aborted || timedOut) return 'timeout'
+  return controller.signal.reason === 'dispose' ? 'dispose' : 'user'
 }
 
 /** Open direct-video jobs projection used by restart recovery and tests. */
@@ -119,7 +126,7 @@ export class VideoGenerationService extends TypertRemoteService {
   private accepting = true
 
   private assertAccepting(): void {
-    if (!this.accepting) throw new Error('videoGeneration: service is disposing')
+    if (!this.accepting) throw /* plain-error: assertAccepting throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: service is disposing')
   }
 
   private titleSessionIfUntitled(session: Session): void {
@@ -185,16 +192,16 @@ export class VideoGenerationService extends TypertRemoteService {
     const resolved = resolveRequest(args, this.config)
     const encoded = material.kind === 'frames' ? [material.firstFrame, material.lastFrame] : material.images
     const model = videoModel(resolved.model)
-    if (encoded.length > (material.kind === 'frames' ? 2 : model.maxImages)) throw new Error('videoGeneration: too many reference images')
+    if (encoded.length > (material.kind === 'frames' ? 2 : model.maxImages)) throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: too many reference images')
     let sourceVideo: FileAttachmentRef | undefined
     if (material.kind === 'video-reference') {
-      if (typeof material.requireAudio !== 'boolean') throw new Error('videoGeneration: requireAudio must be a boolean')
+      if (typeof material.requireAudio !== 'boolean') throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: requireAudio must be a boolean')
       const agent = this.ctx.agents.get(session.id)
       const uploads = this.ctx.get('fileUploads')
       const source = agent?.session === session ? uploads?.resolve(agent, material.videoReceiptId) : undefined
-      if (source?.type !== 'file') throw new Error('videoGeneration: reference video was not uploaded for this Session')
+      if (source?.type !== 'file') throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: reference video was not uploaded for this Session')
       if (!/\.mp4$/iu.test(source.attachment.name) || source.attachment.bytes > this.config.maxReferenceVideoBytes) {
-        throw new Error('videoGeneration: reference must be an MP4 within the configured byte limit')
+        throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: reference must be an MP4 within the configured byte limit')
       }
       sourceVideo = source.attachment
     }
@@ -205,12 +212,12 @@ export class VideoGenerationService extends TypertRemoteService {
     if (material.kind === 'frames') {
       const [firstFrame, lastFrame] = refs
       if (firstFrame === undefined || lastFrame === undefined) {
-        throw new Error('videoGeneration: both firstFrame and lastFrame are required')
+        throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: both firstFrame and lastFrame are required')
       }
       input = { kind: 'frames', firstFrame, lastFrame }
     } else if (material.kind === 'video-reference') {
       if (sourceVideo === undefined) {
-        throw new Error('videoGeneration: reference video was not uploaded for this Session')
+        throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('videoGeneration: reference video was not uploaded for this Session')
       }
       input = { kind: 'video-reference', images: refs, video: sourceVideo, startSeconds: material.startSeconds, requireAudio: material.requireAudio }
     } else {
@@ -244,9 +251,11 @@ export class VideoGenerationService extends TypertRemoteService {
       } catch (error) {
         const timedOut = providerTimedOut(error)
         await diagnostics.fail(error, failureDisposition(timedOut, timeout, controller))
-        checkpoint = signal.aborted || timedOut
-          ? { ...settings, content, status: 'stopped', reason: timeout.aborted || timedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
-          : { ...settings, content, status: 'failed', error: error instanceof Error ? error.message : String(error) }
+        if (signal.aborted || timedOut) {
+          checkpoint = { ...settings, content, status: 'stopped', reason: stopReason(timedOut, timeout, controller) }
+        } else {
+          checkpoint = { ...settings, content, status: 'failed', error: error instanceof Error ? error.message : String(error) }
+        }
       }
       session.append('video/generation-v2', checkpoint)
       return { ok: true, value: checkpoint }
@@ -267,18 +276,18 @@ export class VideoGenerationService extends TypertRemoteService {
   async remake(agent: Agent, request: DirectHatRemakeRequest): Promise<DirectVideoResult> {
     this.assertAccepting()
     if (!Number.isFinite(request.startSeconds) || request.startSeconds < 0 || request.notes.length > 2000) {
-      throw new Error('hat-remake: start must be finite and nonnegative; notes must not exceed 2000 characters')
+      throw /* plain-error: remake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: start must be finite and nonnegative; notes must not exceed 2000 characters')
     }
     const uploads = this.ctx.get('fileUploads')
-    if (uploads === undefined) throw new Error('hat-remake: file-upload service is required')
+    if (uploads === undefined) throw /* plain-error: remake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: file-upload service is required')
     const staged = uploads.resolve(agent, request.sourceReceiptId)
-    if (staged === undefined) throw new Error('hat-remake: source video was not uploaded for this Session')
-    if (staged.type !== 'file') throw new Error('hat-remake: the source upload must be a video file')
+    if (staged === undefined) throw /* plain-error: remake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: source video was not uploaded for this Session')
+    if (staged.type !== 'file') throw /* plain-error: remake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: the source upload must be a video file')
     const source = staged.attachment
     const session = agent.session
     if (this.ctx.sessions.get(session.id) !== session) return { ok: false, error: { code: 'session-not-found' } }
     const [product] = await admitEncodedImages(this.ctx.attachments, [request.productImage])
-    if (product === undefined) throw new Error('hat-remake: product image is required')
+    if (product === undefined) throw /* plain-error: remake throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('hat-remake: product image is required')
     this.assertAccepting()
     const jobId = randomUUID() as VideoJobId
     let settings = { jobId, prompt: request.notes, aspectRatio: 'portrait' as 'portrait' | 'landscape', resolution: '480p' as const, duration: 10 }
@@ -309,9 +318,11 @@ export class VideoGenerationService extends TypertRemoteService {
       } catch (error) {
         const timedOut = providerTimedOut(error)
         await diagnostics.fail(error, failureDisposition(timedOut, timeout, controller))
-        terminal = signal.aborted || timedOut
-          ? { ...settings, content, remake, status: 'stopped', reason: timeout.aborted || timedOut ? 'timeout' : controller.signal.reason === 'dispose' ? 'dispose' : 'user' }
-          : { ...settings, content, remake, status: 'failed', error: error instanceof Error ? error.message : String(error) }
+        if (signal.aborted || timedOut) {
+          terminal = { ...settings, content, remake, status: 'stopped', reason: stopReason(timedOut, timeout, controller) }
+        } else {
+          terminal = { ...settings, content, remake, status: 'failed', error: error instanceof Error ? error.message : String(error) }
+        }
       }
       session.append('video/generation', terminal)
       return { ok: true, value: terminal }

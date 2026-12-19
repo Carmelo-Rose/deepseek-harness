@@ -54,14 +54,14 @@ function contentParts(content: readonly unknown[]): {
   const texts: string[] = []
   const attachments: UserContentAttachment[] = []
   const rest: unknown[] = []
-  for (const block of content) {
+  for (const [contentIndex, block] of content.entries()) {
     const b = block as { type?: string; text?: string; attachment?: unknown }
     if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text)
     else if (b.type === 'image' && b.attachment !== undefined) {
-      attachments.push({ type: 'image', image: { attachment: (b as UserImage).attachment } })
+      attachments.push({ type: 'image', image: { attachment: (b as UserImage).attachment }, contentIndex })
     }
     else if (b.type === 'file' && b.attachment !== undefined) {
-      attachments.push({ type: 'file', file: (b as UserFile).attachment })
+      attachments.push({ type: 'file', file: (b as UserFile).attachment, contentIndex })
     }
     else rest.push(block)
   }
@@ -226,17 +226,14 @@ function TurnErrorItem({ node, t, offer, member = false }: {
       {shown.length > 0 && (
         <div className={css.turnErrorActions}>
           {shown.map((action) => {
-            const label = action.kind === 'restore'
-              ? t('message.failure.restoreModel')
-              : action.kind === 'retry'
-                ? t('message.failure.retry')
-                : t('message.failure.switchModel')
-            const aria = action.kind === 'retry'
-              ? t('message.failure.retryAria')
-              : t(
-                action.kind === 'restore' ? 'message.failure.restoreModelAria' : 'message.failure.switchModelAria',
-                { name: action.name },
-              )
+            let label: string
+            if (action.kind === 'restore') label = t('message.failure.restoreModel')
+            else if (action.kind === 'retry') label = t('message.failure.retry')
+            else label = t('message.failure.switchModel')
+            let aria: string
+            if (action.kind === 'retry') aria = t('message.failure.retryAria')
+            else if (action.kind === 'restore') aria = t('message.failure.restoreModelAria', { name: action.name })
+            else aria = t('message.failure.switchModelAria', { name: action.name })
             return (
               <button
                 key={action.kind}
@@ -346,6 +343,7 @@ function UserStyleBubble({
       {renderSlotChain('conversation.chat.user.before', { source: node.data.source, kind: node.kind }, { fallback: null })}
       {renderFactorySlot('conversation.chat.user.content', {
         content: prepared,
+        source: node.data.source,
         loadImage,
         facts,
         interactive,

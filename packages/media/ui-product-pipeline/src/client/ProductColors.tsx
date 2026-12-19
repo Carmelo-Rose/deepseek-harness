@@ -1,5 +1,5 @@
 /** Draft colour choices scoped to the current product, deliverables and template. */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button, IconChevronLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ProductColors, ProductColorOptions, ProductColorQuery, ProductPipelineRange, ProductTemplateChoice } from '@deepseek-ai/dsh-product-pipeline/types'
@@ -56,7 +56,14 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
     }, () => { if (active) setFailed(true) })
     return () => { active = false }
   }, [path, workflowId, read, attempt])
-  const reset = () => { setOriginalVersion(undefined); setLegacyPrimary(undefined); setOverrides(new Map()) }
+  const reset = useCallback(() => { setOriginalVersion(undefined); setLegacyPrimary(undefined); setOverrides(new Map()) }, [])
+  const retry = useCallback(() => { setAttempt(n => n + 1) }, [])
+  const choose = useCallback((target: string, id: string) => {
+    const next = new Map(overrides)
+    if (id) next.set(target, id)
+    else next.delete(target)
+    setOverrides(next)
+  }, [overrides])
   const rows: { target: string; name: string; thumbnail: string; multi: boolean }[] = []
   if (options) {
     if (range !== 'sku' && range !== 'images') {
@@ -81,6 +88,10 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
       const row = rows.find(item => item.target === target)
       return !row || !(row.multi ? wholePhotos : options.colors).some(color => color.id === id)
     }))
+  const done = useCallback(() => {
+    if (options) save(selected.length ? { version: options.version, overrides: selected } : undefined)
+  }, [options, save, selected])
+  const autoLabel = t('color.auto')
   return <section className={css.editor}>
     <div className={css.bar}>
       <Button size="sm" variant="ghost" aria-label={t('color.back')} onClick={close}>
@@ -91,28 +102,37 @@ export function ColorEditor({ read, path, range, template, initial, close, save,
     </div>
     <div className={css.scroll}>
       {!options && (failed ? <div role="alert">{t('color.error')}
-        <Button size="sm" variant="ghost" onClick={() => { setAttempt(n => n + 1) }}>{t('picker.retry')}</Button></div>
+        <Button size="sm" variant="ghost" onClick={retry}>{t('picker.retry')}</Button></div>
         : <p role="status">{t('color.loading')}</p>)}
-      {options && rows.map(row => <div className={css.row} key={row.target}>
-        <div className={css.target}>
-          <img src={row.thumbnail} alt="" />
-          <span>{row.name}</span>
-        </div>
-        <Swatches options={row.multi ? wholePhotos : options.colors} value={overrides.get(row.target)} automatic={t('color.auto')}
-          label={row.name} choose={(id) => {
-            const next = new Map(overrides)
-            if (id) next.set(row.target, id)
-            else next.delete(row.target)
-            setOverrides(next)
-          }} />
-      </div>)}
+      {options && rows.map(row => <SwatchRow key={row.target} target={row.target} name={row.name} thumbnail={row.thumbnail}
+        options={row.multi ? wholePhotos : options.colors} value={overrides.get(row.target)} automatic={autoLabel}
+        label={row.name} onChoose={choose} />)}
     </div>
     <div className={css.bar}>
       {stale && <span role="alert">{t('color.stale')}</span>}
       <Button variant="ghost" size="sm" onClick={close}>{t('panel.cancel')}</Button>
-      <Button variant="primary" size="sm" disabled={!options || stale} onClick={() => {
-        if (options) save(selected.length ? { version: options.version, overrides: selected } : undefined)
-      }}>{t('color.done')}</Button>
+      <Button variant="primary" size="sm" disabled={!options || stale} onClick={done}>{t('color.done')}</Button>
     </div>
   </section>
+}
+
+/** One target row of swatches with its stable chooser. */
+function SwatchRow({ target, name, thumbnail, options, value, automatic, label, onChoose }: {
+  target: string
+  name: string
+  thumbnail: string
+  options: ProductColorOptions['colors']
+  value?: string | undefined
+  automatic: string
+  label: string
+  onChoose: (target: string, id: string) => void
+}) {
+  const choose = useCallback((id: string) => { onChoose(target, id) }, [onChoose, target])
+  return <div className={css.row}>
+    <div className={css.target}>
+      <img src={thumbnail} alt="" />
+      <span>{name}</span>
+    </div>
+    <Swatches options={options} value={value} automatic={automatic} label={label} choose={choose} />
+  </div>
 }

@@ -52,7 +52,7 @@ export function boxFromMask(data: Buffer, side: number, channels: number): Norma
   let bottom = -1
   for (let y = 0; y < side; y += 1) {
     for (let x = 0; x < side; x += 1) {
-      if (data[(y * side + x) * channels] < 128) continue
+      if ((data[(y * side + x) * channels] ?? 0) < 128) continue
       left = Math.min(left, x)
       top = Math.min(top, y)
       right = Math.max(right, x)

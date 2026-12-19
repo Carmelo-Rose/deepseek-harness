@@ -462,7 +462,7 @@ function TaskDetailView(props: TaskDetailProps): ReactNode {
     </aside>
     {task !== undefined && <Modal open={confirmId === task.id}
       className={css.confirmDialog} contentClassName={css.confirmContent}
-      title={t('delete.title')} description={t('delete.description')} closeLabel={t('delete.close')} onClose={() => { onConfirm(null) }}
+      title={t('delete.title')} description={t('delete.description')} closeLabel={t('delete.close')} onClose={dismissConfirm}
       footer={<div className={css.confirmActions}>
         <Button data-modal-autofocus onClick={dismissConfirm}>{t('delete.cancel')}</Button>
         <Button disabled={busy} onClick={confirmDelete}>{t('delete.confirm')}</Button>

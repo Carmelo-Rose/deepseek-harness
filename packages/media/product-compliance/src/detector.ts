@@ -228,9 +228,9 @@ export interface ComplianceDetectorOptions {
 }
 
 /** Model input or response could not be retained for the audit trail. */
-export class AuditFailure extends Error {}
+export class AuditFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
-class ModelRequestError extends Error {
+class ModelRequestError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor(readonly code: 'timeout' | 'network' | 'provider', readonly retryable: boolean) {
     super(`Model request ${code}`)
   }
@@ -248,7 +248,7 @@ export function complianceThinkingFields(input: ComplianceModelInput): { thinkin
   }
   return {}
 }
-class RecognitionMaterialFailure extends Error {}
+class RecognitionMaterialFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {}
 
 function unchecked(asset: ComplianceAsset | undefined, summary: string): ComplianceFinding {
   const finding = uncheckedRule('source-coverage', summary,
@@ -295,7 +295,7 @@ function clipBox(box: ComplianceBox, width: number, height: number): ComplianceB
 export function complianceImageTiles(width: number, height: number, limits: ComplianceLimits): ComplianceBox[] {
   const positions = (size: number, extent: number): number[] => {
     const step = extent - limits.tileOverlap
-    if (step <= 0) throw new Error('图片分块重叠必须小于分块尺寸')
+    if (step <= 0) throw /* plain-error: positions throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片分块重叠必须小于分块尺寸')
     const result: number[] = []
     for (let position = 0; ; position = Math.min(position + step, size - extent)) {
       result.push(position)
@@ -308,7 +308,7 @@ export function complianceImageTiles(width: number, height: number, limits: Comp
 }
 
 async function boundedResponse(response: Response, maximum: number, signal: AbortSignal): Promise<string> {
-  if (response.body === null) throw new Error('模型返回空响应')
+  if (response.body === null) throw /* plain-error: boundedResponse throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('模型返回空响应')
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let size = 0
@@ -318,7 +318,7 @@ async function boundedResponse(response: Response, maximum: number, signal: Abor
       const chunk = await reader.read()
       if (chunk.done) break
       size += chunk.value.length
-      if (size > maximum) throw new Error('模型响应超限')
+      if (size > maximum) throw /* plain-error: boundedResponse throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('模型响应超限')
       chunks.push(chunk.value)
     }
   } finally {
@@ -329,7 +329,7 @@ async function boundedResponse(response: Response, maximum: number, signal: Abor
   let offset = 0
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length }
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
-  catch (error) { throw new Error('模型响应编码无效', { cause: error }) }
+  catch (error) { throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('模型响应编码无效', { cause: error }) }
 }
 
 type CompletionImage = {
@@ -408,7 +408,7 @@ async function completionAttempt(
   if (!response.ok) throw new ModelRequestError('provider', [429, 500, 502, 503, 504].includes(response.status))
   const envelope = envelopeSchema.parse(JSON.parse(raw))
   const choice = envelope.choices[0]
-  if (choice.finish_reason === 'length') throw new Error('模型答复不完整')
+  if (choice.finish_reason === 'length') throw /* plain-error: completionAttempt throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('模型答复不完整')
   const content = (typeof choice.message.content === 'string' ? choice.message.content : choice.message.content.map(part => part.text).join('\n')).trim()
   return JSON.parse(content.replace(/^```(?:json)?\s*/u, '').replace(/\s*```$/u, ''))
 }
@@ -575,7 +575,7 @@ async function recognizeUncached(
     }
     if (answer.invalidPhotos && people.length > 0) addPersonPhoto(photos, { status: 'uncertain', complete: false, tile })
     textLength += answer.text.length + answer.observations.reduce((sum, observation) => sum + observation.description.length, 0)
-    if (textLength > options.limits.maxTextCharacters) throw new Error('图片识别文字超限')
+    if (textLength > options.limits.maxTextCharacters) throw /* plain-error: recognizeUncached throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片识别文字超限')
     uncertain ||= answer.uncertain || answer.observations.length === 0 && answer.text.trim() !== ''
     for (const { box: reported, ...observation } of tileObservations) {
       if (observation.scope === 'uncertain' && reportsAbsence(observation.description)) continue
@@ -599,7 +599,9 @@ async function recognizeUncached(
         const partialScene = ['logo', 'text'].includes(scene.kind)
         const left = partialScene ? 0 : Math.floor(initial.x)
         const wholeHeight = initial.y === 0 && initial.height === asset.height
-        const top = partialScene ? 0 : Math.floor(initial.y + (wholeHeight && /底部|下方/u.test(scene.description) ? initial.height / 2 : 0))
+        let top: number
+        if (partialScene) top = 0
+        else top = Math.floor(initial.y + (wholeHeight && /底部|下方/u.test(scene.description) ? initial.height / 2 : 0))
         const right = partialScene ? asset.width : Math.min(asset.width, Math.ceil(initial.x + initial.width))
         const bottom = partialScene ? asset.height : Math.min(asset.height, Math.ceil(initial.y + initial.height))
         const crop = { x: left, y: top, width: right - left, height: bottom - top }
@@ -667,9 +669,10 @@ async function recognizeUncached(
         // Only the dedicated corner review accepts a fragment; the whole-image reading still needs “AI生成” to skip this review.
         // A transcribed label or fragment proves the label exists even when the model hesitates over the rest of it.
         const labelled = /AI\s*生成/iu.test(answer.text) || AI_LABEL_FRAGMENTS.has(answer.text.replace(/[\s\p{P}]/gu, '').toUpperCase())
-        status = answer.complete === false || photo.requiresCompleteReview === true && answer.complete !== true ? 'uncertain'
-          : answer.status !== 'missing' && labelled ? 'present'
-            : answer.status === 'missing' && !labelled ? 'missing' : 'uncertain'
+        if (answer.complete === false || photo.requiresCompleteReview === true && answer.complete !== true) status = 'uncertain'
+        else if (answer.status !== 'missing' && labelled) status = 'present'
+        else if (answer.status === 'missing' && !labelled) status = 'missing'
+        else status = 'uncertain'
         // A line already located in the label corner is the faint mark.
         // An uncertain review that does not transcribe it does not erase the line.
         if (status === 'uncertain' && answer.complete !== false && cornerLabelLine(photo.box, observations)) status = 'present'
@@ -757,7 +760,7 @@ async function reviewVulgarPromotion(
 ): Promise<ComplianceFinding | undefined> {
   const images: Array<{ file: FileAttachmentRef; mediaType: string; box: ComplianceBox; data: Uint8Array }> = []
   if (asset.kind === 'image') {
-    if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new Error('低俗宣传复核原图不可用')
+    if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw /* plain-error: reviewVulgarPromotion throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('低俗宣传复核原图不可用')
     const bytes = await options.io.readFile(asset.file, options.signal)
     const data = await sharp(bytes, { limitInputPixels: options.limits.maxImagePixels }).rotate().png().toBuffer()
     const file = await options.io.saveFile(data, 'promotion-review.png')
@@ -865,8 +868,10 @@ async function reviewImageText(
     const result = options.runRecognition === undefined ? await operation() : await options.runRecognition(operation)
     const parsed = z.object({ status: z.enum(['confirmed', 'rejected', 'uncertain']),
       text: z.string().max(options.limits.maxTextCharacters), correction: z.string().max(options.limits.maxTextCharacters) }).parse(result)
-    return parsed.status === 'confirmed' && parsed.text.includes(check.text) && parsed.correction === check.correction
-      ? { status: 'confirmed', text: parsed.text } : { status: parsed.status === 'rejected' ? 'rejected' : 'uncertain' }
+    if (parsed.status === 'confirmed' && parsed.text.includes(check.text) && parsed.correction === check.correction) {
+      return { status: 'confirmed', text: parsed.text }
+    }
+    return { status: parsed.status === 'rejected' ? 'rejected' : 'uncertain' }
   } catch (error) {
     return failedReview(error, options)
   }
@@ -884,8 +889,8 @@ async function reviewJapanese(
     const result = options.runRecognition === undefined ? await operation() : await options.runRecognition(operation)
     const parsed = z.object({ status: z.enum(['confirmed', 'rejected', 'uncertain']),
       text: z.string().trim().max(options.limits.maxTextCharacters) }).parse(result)
-    return parsed.status === 'confirmed' && KANA.test(parsed.text)
-      ? { status: 'confirmed', text: parsed.text } : { status: parsed.status === 'rejected' ? 'rejected' : 'uncertain' }
+    if (parsed.status === 'confirmed' && KANA.test(parsed.text)) return { status: 'confirmed', text: parsed.text }
+    return { status: parsed.status === 'rejected' ? 'rejected' : 'uncertain' }
   } catch (error) {
     return failedReview(error, options)
   }
@@ -1042,8 +1047,9 @@ function failedFindingEvidence(
   const observations = visual?.observations.filter(observation => observation.scope === 'product'
     && grounded(candidate.quote, [observation.description])) ?? []
   if (observations.length === 0 && !grounded(candidate.quote, [visual?.text ?? ''])) return evidence
-  const observation = candidate.box === undefined ? observations.length === 1 ? observations[0] : undefined
-    : observations.find(item => sameBox(item.box, candidate.box))
+  let observation: Observation | undefined
+  if (candidate.box === undefined) observation = observations.length === 1 ? observations[0] : undefined
+  else observation = observations.find(item => sameBox(item.box, candidate.box))
   return { ...evidence, quote: candidate.quote, ...(observation?.box === undefined ? {} : { box: observation.box }) }
 }
 
@@ -1114,9 +1120,9 @@ async function logoCrop(asset: ComplianceAsset, box: ComplianceBox, options: Com
   readonly box: ComplianceBox
   readonly data: Uint8Array
 }> {
-  if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw new Error('Logo原图不可用')
+  if (asset.file === undefined || asset.width === undefined || asset.height === undefined) throw /* plain-error: logoCrop throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo原图不可用')
   const clipped = clipBox(box, asset.width, asset.height)
-  if (clipped === undefined) throw new Error('Logo区域无法定位')
+  if (clipped === undefined) throw /* plain-error: logoCrop throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo区域无法定位')
   const left = Math.floor(clipped.x)
   const top = Math.floor(clipped.y)
   const width = Math.ceil(clipped.x + clipped.width) - left
@@ -1159,7 +1165,7 @@ async function checkLogoComparison(
     const widths = [left.box.width / left.asset.width, right.box.width / right.asset.width] as const
     const heights = [left.box.height / left.asset.height, right.box.height / right.asset.height] as const
     const tolerance = options.logoComparison?.sizeToleranceRatio
-    if (tolerance === undefined) throw new Error('Logo大小比较未配置允许误差')
+    if (tolerance === undefined) throw /* plain-error: checkLogoComparison throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo大小比较未配置允许误差')
     if (Math.abs(widths[0] - widths[1]) / Math.max(...widths) <= tolerance
       && Math.abs(heights[0] - heights[1]) / Math.max(...heights) <= tolerance) return undefined
   } else {
@@ -1178,7 +1184,7 @@ async function compareAssetLogo(
   asset: ComplianceAsset, box: ComplianceBox, references: readonly LogoReference[], options: ComplianceDetectorOptions,
   flights: Map<string, Promise<LogoComparisonResult>>,
 ): Promise<LogoComparisonResult> {
-  if (asset.file === undefined || options.logoComparison === undefined) throw new Error('Logo原图或比较配置不可用')
+  if (asset.file === undefined || options.logoComparison === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo原图或比较配置不可用')
   const key = JSON.stringify([asset.file.attachmentId, box, references.map(reference => reference.id)])
   let pending = flights.get(key)
   if (pending === undefined) {
@@ -1222,7 +1228,7 @@ async function checkLogoStandard(
       const original = await logoCrop(asset, originalBox, options)
       const data = await options.io.readFile(reference.file, options.signal)
       const standardImage = await sharp(data, { limitInputPixels: options.limits.maxImagePixels }).metadata()
-      if (!standardImage.width || !standardImage.height) throw new Error('Logo标准样本尺寸不可用')
+      if (!standardImage.width || !standardImage.height) throw /* plain-error: checkLogoStandard throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo标准样本尺寸不可用')
       const result = logoReviewSchema.extend({ difference: z.string().trim().max(options.limits.maxTextCharacters) }).parse(await completion('recognize',
         '直接对照商品Logo和已批准的标准Logo。图1是商品Logo局部，图2是批准样本，图3是商品原图上下文。以原图为准，局部裁剪漏掉但原图可见的部件不算缺失。'
           + COMPLIANCE_LOGO_REVIEW_INSTRUCTION,
@@ -1309,7 +1315,7 @@ function constrainedFinding(
   candidate: z.infer<typeof findingSchema>, product: ComplianceProduct,
   recognition: ReadonlyMap<string, ComplianceCachedRecognition>, maxTextCharacters: number,
 ): ComplianceFinding | undefined {
-  if (candidate.scope !== 'product') throw new Error('结论未确认属于商品内容')
+  if (candidate.scope !== 'product') throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('结论未确认属于商品内容')
   if (candidate.ruleId === 'person-ai-watermark' || candidate.ruleId === 'japanese') return undefined
   if (candidate.ruleId === 'other-brand' && candidate.quote.trim() !== '' && ownedBrandOnly(candidate.quote)) return undefined
   if (candidate.ruleId === 'infringement' && ownedBrandStoreOnly(candidate.quote)) return undefined
@@ -1332,18 +1338,18 @@ function constrainedFinding(
   const ipProduct = candidate.ruleId === 'ip-brand-placement' ? thirdPartyIp(candidate, asset, known, maxTextCharacters) : undefined
   if (candidate.ruleId === 'ip-brand-placement' && ipProduct === undefined) return undefined
   if (candidate.ruleId === 'typo' && !hasTypoEvidence(candidate, asset, known, maxTextCharacters)) return undefined
-  if (candidate.assetId !== null && asset === undefined) throw new Error('问题引用了不存在的素材')
-  if (asset === undefined && (candidate.status !== 'needs-evidence' || candidate.quote !== '')) throw new Error('问题没有可定位的素材')
-  if (asset?.kind === 'unsupported') throw new Error('问题引用了未检查的素材')
+  if (candidate.assetId !== null && asset === undefined) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('问题引用了不存在的素材')
+  if (asset === undefined && (candidate.status !== 'needs-evidence' || candidate.quote !== '')) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('问题没有可定位的素材')
+  if (asset?.kind === 'unsupported') throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('问题引用了未检查的素材')
   if (asset !== undefined && asset.part !== 'unclassified'
     && (candidate.ruleId === 'page-code' && asset.part !== 'detail'
       || candidate.ruleId === 'logo-presence-position' && asset.part !== 'main')) return undefined
   const textLocation = asset?.kind === 'text' && candidate.quote !== ''
     ? textEvidenceLocation(asset, candidate.quote, maxTextCharacters) : undefined
-  if (asset?.kind === 'text' && candidate.quote !== '' && textLocation === undefined) throw new Error('问题原文未在素材中找到')
+  if (asset?.kind === 'text' && candidate.quote !== '' && textLocation === undefined) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('问题原文未在素材中找到')
   const related: Array<{ assetId: ComplianceAsset['id']; quote: string; location: string }> = []
   if (asset?.kind === 'image' && (known === undefined || (candidate.quote !== ''
-    && !grounded(candidate.quote, [known.text, ...known.observations.filter(item => item.scope === 'product').map(item => item.description)])))) throw new Error('图片问题未在商品内容观察中找到')
+    && !grounded(candidate.quote, [known.text, ...known.observations.filter(item => item.scope === 'product').map(item => item.description)])))) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片问题未在商品内容观察中找到')
   if (asset?.kind === 'image' && candidate.ruleId === 'logo-presence-position') {
     if (/(?:未见|未发现|缺少|缺失|没有|未有|无)(?:左上角)?(?:Logo|标志|标识)?/iu.test(candidate.summary)
       && ownLogoInTopLeft(asset, known)) return undefined
@@ -1354,7 +1360,7 @@ function constrainedFinding(
   if (candidate.ruleId === 'logo-consistency' && candidate.logoCheck?.kind === 'comparison') {
     for (const evidence of [candidate.logoCheck.left, candidate.logoCheck.right]) {
       const source = product.assets.find(item => item.id === evidence.assetId || item.relativePath === evidence.assetId)
-      if (source === undefined) throw new Error('Logo对照素材不存在')
+      if (source === undefined) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo对照素材不存在')
       related.push({ assetId: source.id, quote: evidence.quote, location: source.relativePath })
     }
   }
@@ -1363,17 +1369,17 @@ function constrainedFinding(
     // Equal values for the same variant is no conflict at all; nothing was lost by dropping the claim.
     if (comparison !== undefined && comparison.left.variant === comparison.right.variant
       && comparison.left.value === comparison.right.value) return undefined
-    if (comparison === undefined || comparison.left.variant !== comparison.right.variant || comparison.left.value === comparison.right.value) throw new Error('参数冲突缺少同一规格的比较依据')
+    if (comparison === undefined || comparison.left.variant !== comparison.right.variant || comparison.left.value === comparison.right.value) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('参数冲突缺少同一规格的比较依据')
     for (const evidence of [comparison.left, comparison.right]) {
       const source = product.assets.find(item => item.id === evidence.assetId || item.relativePath === evidence.assetId)
-      if (source === undefined || source.kind === 'unsupported' || source.part === 'sku' && evidence.variant === null) throw new Error('参数冲突未确认同一SKU')
+      if (source === undefined || source.kind === 'unsupported' || source.part === 'sku' && evidence.variant === null) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('参数冲突未确认同一SKU')
       const facts = source.kind === 'text' ? source.texts?.map(item => item.text) ?? []
         : recognition.get(source.id)?.observations.filter(item => item.scope === 'product').map(item => item.description) ?? []
       if (!grounded(evidence.quote, facts) || !grounded(comparison.parameter, [evidence.quote])
         || !grounded(evidence.value, [evidence.quote])
-        || evidence.variant !== null && !grounded(evidence.variant, [evidence.quote])) throw new Error('参数冲突缺少对应参数、数值或规格原文')
+        || evidence.variant !== null && !grounded(evidence.variant, [evidence.quote])) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('参数冲突缺少对应参数、数值或规格原文')
       const location = source.kind === 'text' ? textEvidenceLocation(source, evidence.quote, maxTextCharacters) : undefined
-      if (source.kind === 'text' && location === undefined) throw new Error('参数比较引文没有连续来源')
+      if (source.kind === 'text' && location === undefined) throw /* plain-error: constrainedFinding throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('参数比较引文没有连续来源')
       related.push({ assetId: source.id, quote: evidence.quote, location: `${source.relativePath}${location === undefined ? '' : ` · ${location}`}` })
     }
   }
@@ -1381,21 +1387,30 @@ function constrainedFinding(
   const box = candidate.box !== undefined && asset?.kind === 'image' && known?.observations.some(item =>
     item.scope === 'product' && item.box !== undefined && JSON.stringify(item.box) === JSON.stringify(candidate.box)) ? candidate.box : (authorization ?? ipProduct)?.box
   const rule = COMPLIANCE_RULES.find(item => item.id === candidate.ruleId)
-  const status = candidate.ruleId === 'exaggerated-claim' ? 'issue' : rule?.requiredEvidence === 'business-record' ? 'needs-evidence'
-    : rule?.requiredEvidence === 'logo-standard' ? 'suspected'
-      : asset?.part === 'unclassified' && ['logo-presence-position', 'page-code'].includes(candidate.ruleId) ? 'suspected' : candidate.status
+  let status: ComplianceFinding['status']
+  if (candidate.ruleId === 'exaggerated-claim') status = 'issue'
+  else if (rule?.requiredEvidence === 'business-record') status = 'needs-evidence'
+  else if (rule?.requiredEvidence === 'logo-standard') status = 'suspected'
+  else if (asset?.part === 'unclassified' && ['logo-presence-position', 'page-code'].includes(candidate.ruleId)) status = 'suspected'
+  else status = candidate.status
   const location = asset?.kind === 'text'
     ? `${asset.relativePath} · ${textLocation ?? candidate.location}`
     : asset?.relativePath ?? '商品资料'
+  let summary: string
+  if (authorization !== undefined) summary = `请确认是否有“${authorization.subject}”的授权`
+  else if (ipProduct !== undefined) summary = `“${ipProduct.subject}”是第三方IP商品时，主图和详情页不能出现名创信息`
+  else if (candidate.ruleId === 'exaggerated-claim') summary = `“${candidate.quote}”含有夸张或绝对化用语`
+  else if (rule?.requiredEvidence === 'business-record') summary = `请核对${rule.label}所需的资料`
+  else summary = candidate.summary
+  let suggestion: string
+  if (authorization !== undefined) suggestion = '查看该品牌、IP 或代言对象的授权资料'
+  else if (candidate.ruleId === 'exaggerated-claim') suggestion = '删除夸张或绝对化用语，按商品实际情况描述'
+  else if (rule?.requiredEvidence === 'business-record') suggestion = rule.action ?? rule.description
+  else suggestion = candidate.suggestion
   return {
     id: randomUUID(), ruleId: candidate.ruleId, status,
-    summary: authorization !== undefined ? `请确认是否有“${authorization.subject}”的授权`
-      : ipProduct !== undefined ? `“${ipProduct.subject}”是第三方IP商品时，主图和详情页不能出现名创信息`
-        : candidate.ruleId === 'exaggerated-claim' ? `“${candidate.quote}”含有夸张或绝对化用语`
-          : rule?.requiredEvidence === 'business-record' ? `请核对${rule.label}所需的资料` : candidate.summary,
-    suggestion: authorization !== undefined ? '查看该品牌、IP 或代言对象的授权资料'
-      : candidate.ruleId === 'exaggerated-claim' ? '删除夸张或绝对化用语，按商品实际情况描述'
-        : rule?.requiredEvidence === 'business-record' ? rule.action ?? rule.description : candidate.suggestion,
+    summary,
+    suggestion,
     evidence: { ...(asset === undefined ? {} : { assetId: asset.id }), quote: candidate.quote, location,
       ...(related.length === 0 ? {} : { related }),
       ...(box === undefined ? {} : { box }) },
@@ -1450,7 +1465,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
   const unreadable = new Set<string>()
   let retryable = false
   const imageConcurrency = options.imageConcurrency ?? 1
-  if (!Number.isSafeInteger(imageConcurrency) || imageConcurrency < 1) throw new RangeError('图片并发数必须为正整数')
+  if (!Number.isSafeInteger(imageConcurrency) || imageConcurrency < 1) throw /* plain-error: inspectProduct throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new RangeError('图片并发数必须为正整数')
   const imageAssets = product.assets.filter(asset => asset.kind === 'image')
   const inFlight = options.recognitionFlights ?? new Map<string, Promise<ComplianceCachedRecognition>>()
   const ready = new Map<number, {
@@ -1602,7 +1617,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
             options.signal.throwIfAborted()
             if (result.kind === 'unreadable') continue
             const standard = comparison.references.find(reference => reference.template.id === result.referenceId)
-            if (standard === undefined) throw new Error('Logo标准样本无法定位')
+            if (standard === undefined) throw /* plain-error: inspectProduct throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Logo标准样本无法定位')
             if (result.kind !== 'match') {
               if (!/购物袋|MINI|名创/iu.test(observation.description)) continue
               const candidate = findingSchema.parse({ ruleId: 'logo-consistency', status: 'suspected', scope: 'product',
@@ -1662,7 +1677,7 @@ export async function inspectProduct(product: ComplianceProduct, options: Compli
       const logoStandards = options.logoComparison?.references.map(reference => reference.template.id) ?? []
       const userText = JSON.stringify({ product: product.name, coverage: product.coverage,
         ...(logoStandards.length === 0 ? {} : { logoStandards }), assets: admitted })
-      if (userText.length > options.limits.maxTextCharacters) throw new Error('商品文字总量超限')
+      if (userText.length > options.limits.maxTextCharacters) throw /* plain-error: inspectProduct throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('商品文字总量超限')
       const result = assessmentSchema.parse(await completion('assess', COMPLIANCE_ASSESSMENT_INSTRUCTION + '\n规则：'
         + JSON.stringify(COMPLIANCE_RULES.filter(rule => rule.id !== 'japanese')), userText, [], options))
       const textReviews = new Map<string, ImageTextReview>()

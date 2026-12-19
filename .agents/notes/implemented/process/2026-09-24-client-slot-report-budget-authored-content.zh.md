@@ -26,7 +26,7 @@ Status: implemented
 
 预算现在只会因它理由中点名的两种原因失败，并在工作区增长时保持安静。确实很长的报告仍要靠 prose、owner share 或注册项文档挣到行数。
 
-`tool.call.toolview` 仍保留下传子系统规模的 owner share：`ToolCallOwnerProps` 由 `ToolCallCommonProps` 与一个 phase 联合组成，其 `result` 分支携带 `ToolResultNode`。该 slot 的分发决策由[客户端派生工具展示](../architecture/2026-08-23-client-derived-tool-presentation.zh.md)拥有；本 note 只记录它的 owner share 过大，且收窄推迟到出现第二个信号时。
+`tool.call.toolview` 仍保留下传子系统规模的 owner share：`ToolCallOwnerProps` 由 `ToolCallCommonProps` 与一个 phase 联合组成，其 `result` 分支携带 `ToolResultNode`。该 slot 的分发决策由[客户端派生工具展示](../../archived/architecture/2026-08-23-client-derived-tool-presentation.md)拥有；本 note 只记录它的 owner share 过大，且收窄推迟到出现第二个信号时。
 
 ## 测试
 

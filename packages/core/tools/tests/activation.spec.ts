@@ -69,7 +69,7 @@ it('withdraws a captured registration when its owner unregisters it', async () =
 it('passes the selected model and cancellation signal to asynchronous conditions', async () => {
   const h = await setup()
   const gate = Promise.withResolvers<boolean>()
-  h.ctx.tools.register(h.tool, { when: context => {
+  h.ctx.tools.register(h.tool, { when: (context) => {
     expect(context).toEqual({ agent: h.agent, modelSelection: h.modelSelection, signal: h.controller.signal })
     return gate.promise
   } })

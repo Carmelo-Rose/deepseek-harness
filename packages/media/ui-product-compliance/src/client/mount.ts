@@ -48,7 +48,7 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
   const intakes = new WeakMap<Context, ReturnType<typeof createComplianceIntakeState>>()
   const intakeFor = (sessionId: SessionId): ReturnType<typeof createComplianceIntakeState> => {
     const scope = ctx.sessions.scope(sessionId)
-    if (scope === undefined) throw new Error('Inspection requires a live Session scope')
+    if (scope === undefined) throw /* plain-error: intakeFor throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Inspection requires a live Session scope')
     const existing = intakes.get(scope)
     if (existing !== undefined) return existing
     const intake = createComplianceIntakeState()
@@ -79,9 +79,11 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
       if (response.error.code === 'product-compliance/forward') {
         throw new ComplianceForwardError(forwardFailureText(t, response.error.details), response.error.details.reason)
       }
-      throw new ComplianceActionError(response.error.code === 'product-compliance/unavailable'
-        ? t(`error.${response.error.details.reason}`)
-        : response.error.code === 'product-compliance/invalid-link' ? t('submit.invalidLink') : t('operationFailed'))
+      let message: string
+      if (response.error.code === 'product-compliance/unavailable') message = t(`error.${response.error.details.reason}`)
+      else if (response.error.code === 'product-compliance/invalid-link') message = t('submit.invalidLink')
+      else message = t('operationFailed')
+      throw new ComplianceActionError(message)
     }
     return response.value
   }
@@ -124,7 +126,8 @@ export async function mountProductCompliance(ctx: Context, contribution: TypertR
     },
   }
   const open = (sessionId: SessionId, reportId: ComplianceReportId, productId?: ComplianceProductId, findingId?: string): void => {
-    const params = productId === undefined ? undefined : {
+    let params: { product: ComplianceProductId; finding?: string } | undefined
+    if (productId !== undefined) params = {
       product: productId, ...(findingId === undefined ? {} : { finding: findingId }),
     }
     ctx.sidebarRight.openResourceIn(sessionId, reportAddress(sessionId, reportId),

@@ -1,5 +1,5 @@
 /** Chat presentation of a browser-local inventory task. */
-import { useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { Button, IconDownloadOutlineRegular, StateDot, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CommandRowProps } from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -38,6 +38,9 @@ function savedFailure(record: InventoryRecord): InventoryFailure | undefined {
 export function InventoryActivityCard({ node, inputActions, stage, t }:
   PropsRuntime<'conversation.chat.node', 'inventory-reconciliation'> & Copy & InjectFace<InventoryActivityInjected>) {
   const data = node.data
+  const onStage = useCallback((files: readonly File[]): void => {
+    stage(files, () => inputActions.captureInsertion())
+  }, [inputActions, stage])
   if (data.kind === 'command') return <div className={css.commandInput}>
     <UserMessageBubble className={css.userMessage} data-message-bubble="">
       <p>{t('command.header', { filename: data.filename })}</p>
@@ -54,7 +57,7 @@ export function InventoryActivityCard({ node, inputActions, stage, t }:
       <bdi>{filename}</bdi>
     </UserMessageBubble>}
     <InventoryResult filename={filename} status={status} summary={summary} failure={failure}
-      activity={undefined} stage={(files) => { stage(files, () => inputActions.captureInsertion()) }} download={undefined} t={t} />
+      activity={undefined} stage={onStage} download={undefined} t={t} />
   </section>
 }
 
@@ -67,6 +70,10 @@ export function InventoryCommandCard({ node, inputActions, useInventoryActivity,
   CommandRowProps & Copy & InjectFace<InventoryActivityInjected>) {
   const activity = useInventoryActivity(activities => activities.find(item => item.id === node.commandId))
   const record = readInventoryCommand(node.args)
+  const onStage = useCallback((files: readonly File[]): void => {
+    stage(files, () => inputActions.captureInsertion())
+  }, [inputActions, stage])
+  const onDownload = useCallback((): void => { download(node.commandId) }, [download, node.commandId])
   if (record === undefined || node.outcome?.kind === 'error') {
     return <p role="alert" className={css.error}>{t(record === undefined ? 'error.commandInput' : 'error.record')}</p>
   }
@@ -76,8 +83,8 @@ export function InventoryCommandCard({ node, inputActions, useInventoryActivity,
   else if (node.outcome === null) status = 'running'
   return <section className={css.commandConversation} aria-label={t('title')} data-inventory-status={status}>
     <InventoryResult filename={record.filename} status={status} summary={record.summary} failure={record.failure}
-      activity={failed ? undefined : activity} stage={(files) => { stage(files, () => inputActions.captureInsertion()) }}
-      download={failed ? undefined : () => { download(node.commandId) }} t={t} />
+      activity={failed ? undefined : activity} stage={onStage}
+      download={failed ? undefined : onDownload} t={t} />
   </section>
 }
 
@@ -91,6 +98,7 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
   download: (() => void) | undefined
 } & Copy) {
   const input = useRef<HTMLInputElement>(null)
+  const chooseFile = useCallback((): void => { input.current?.click() }, [])
   const needsFile = activity === undefined && (status === 'ready' || (status === 'running' && summary === undefined))
   const pricingIssues = activity?.pricingIssues
 
@@ -122,7 +130,7 @@ function InventoryResult({ filename, status, summary, failure, activity, stage, 
     <div className={css.actions}>
       {(needsFile || status === 'failed' || status === 'cancelled') && <>
         <WorkbookPicker input={input} label={t('replace')} onSelect={stage} />
-        <Button size="sm" variant="outline" onClick={() => { input.current?.click() }}>{t('replace')}</Button>
+        <Button size="sm" variant="outline" onClick={chooseFile}>{t('replace')}</Button>
       </>}
       {activity !== undefined && <Button size="sm" variant="primary" icon={<IconDownloadOutlineRegular size={14} />}
         onClick={download}>{t('download')}</Button>}

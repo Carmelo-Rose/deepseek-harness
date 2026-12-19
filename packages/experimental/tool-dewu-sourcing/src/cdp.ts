@@ -180,7 +180,7 @@ async function waitForCdp(endpoint: string, timeoutMs: number, signal: AbortSign
       const timer = setTimeout(resolve, Math.min(CDP_POLL_MS, remaining))
       const onAbort = (): void => {
         clearTimeout(timer)
-        reject(signal.reason instanceof Error ? signal.reason : new Error('aborted'))
+        reject(signal.reason instanceof Error ? signal.reason : /* plain-error: onAbort constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('aborted'))
       }
       if (signal.aborted) {
         onAbort()

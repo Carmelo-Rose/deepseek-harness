@@ -59,8 +59,12 @@ function noise(width: number, height: number): Uint8Array {
 }
 
 function distanceTo(x: number, y: number, box: LogoPixelBox): number {
-  const dx = x < box.x ? box.x - x : x >= box.x + box.width ? x - (box.x + box.width - 1) : 0
-  const dy = y < box.y ? box.y - y : y >= box.y + box.height ? y - (box.y + box.height - 1) : 0
+  let dx = 0
+  if (x < box.x) dx = box.x - x
+  else if (x >= box.x + box.width) dx = x - (box.x + box.width - 1)
+  let dy = 0
+  if (y < box.y) dy = box.y - y
+  else if (y >= box.y + box.height) dy = y - (box.y + box.height - 1)
   return dx === 0 && dy === 0 ? 0 : Math.max(dx, dy)
 }
 
@@ -505,7 +509,10 @@ describe('logo removal batch', () => {
     const other = await rasterFile(4, 4, 'png', () => {})
     const client = resolveComfyClient({ comfyUrl: 'http://comfy.test', timeoutMs: 5_000, pollIntervalMs: 0 })
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      let url: string
+      if (typeof input === 'string') url = input
+      else if (input instanceof URL) url = input.href
+      else url = input.url
       if (url.endsWith('/upload/image')) return Response.json({ name: 'crop.png' })
       if (url.endsWith('/prompt') && init?.method === 'POST') return Response.json({ prompt_id: 'logo-1' })
       if (url.endsWith('/history/logo-1')) {
@@ -518,7 +525,10 @@ describe('logo removal batch', () => {
     const filled = await comfyLogoInpainter(client, workflows)(crop, new AbortController().signal)
     expect(filled.length).toBe(8 * 8 * 4)
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      let url: string
+      if (typeof input === 'string') url = input
+      else if (input instanceof URL) url = input.href
+      else url = input.url
       if (url.endsWith('/upload/image')) return Response.json({ name: 'crop.png' })
       if (url.endsWith('/prompt')) return Response.json({ prompt_id: 'logo-2' })
       if (url.endsWith('/history/logo-2')) {

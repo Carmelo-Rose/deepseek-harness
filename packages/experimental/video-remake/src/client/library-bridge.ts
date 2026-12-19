@@ -247,7 +247,7 @@ export function createRemakeLibraryBridge(ctx: Context): RemakeLibraryBridge {
     fetchFile: async (asset, signal) => {
       const lib = syncBinding()
       if (lib?.fetchFile === undefined) {
-        throw new Error('video-remake: media library service is unavailable')
+        throw /* plain-error: createRemakeLibraryBridge throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: media library service is unavailable')
       }
       return tagLibraryFile(await lib.fetchFile(asset, signal), libraryAssetKey(asset))
     },

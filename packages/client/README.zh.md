@@ -68,7 +68,6 @@ kind: "package-group"
 | [`ui-approval/`](ui-approval/README.zh.md) | 展示批准请求并返回用户决策 | — |
 | [`ui-tool/`](ui-tool/README.zh.md) | 编排工具调用树与按工具键控的视图 | — |
 | [`ui-generate-video/`](ui-generate-video/README.zh.md) | 呈现 `generate_video` 的等待、播放、下载、停止与失败状态 | — |
-| [`ui-workflow-run/`](ui-workflow-run/README.zh.md) | 把持久工作流运行回放为嵌套对话折叠项 | — |
 | [`ui-goal/`](ui-goal/README.zh.md) | 展示与管理当前目标 | — |
 | [`ui-trajectory/`](ui-trajectory/README.zh.md) | 提供 agent（智能体）活动的其他视图 | — |
 | [`ui-commands/`](ui-commands/README.zh.md) | 提供会话感知的命令发现与分发 | — |
@@ -112,6 +111,11 @@ kind: "package-group"
 | [`ui-context-menu/`](ui-context-menu/README.zh.md) | 带捕获目标的类型化、可由插件扩展的右键上下文菜单 | `ctx.contextMenus` |
 | [`ui-file-actions/`](ui-file-actions/README.zh.md) | Web 与 Desktop 的原始文件下载/另存及图片剪贴板操作 | `ctx.fileActions` |
 | [`ui-file-drag/`](ui-file-drag/README.zh.md) | 应用作用域内的文件拖放传递与本地化失败反馈 | `ctx.fileDrag` |
+| [`ui-gateway-account/`](ui-gateway-account/README.zh.md) | 侧栏设置入口的网关账号启动器：已登录头像、设置入口、管理员控制台链接与退出登录 | `ctx.accountUi`, `ctx.accountSignIn` |
+| [`ui-image2/`](ui-image2/README.zh.md) | Image2 界面：`generate_image` 图库工具视图与专用图像生成输入模式 | — |
+| [`ui-inventory-reconciliation/`](ui-inventory-reconciliation/README.zh.md) | 仅浏览器端的项目库存对账，基于 XLSX 工作簿 | — |
+| [`ui-media-library/`](ui-media-library/README.zh.md) | 统一媒体库 Web 界面：整页管理器、可停靠侧栏标签页、弹窗素材选择器、主题与 toast 反馈 | `ctx.mediaLibrary` |
+| [`ui-settings-plugin-inventory/`](ui-settings-plugin-inventory/README.zh.md) | Web 插件页中的只读 Cordis Loader 清单标签页 | — |
 
 -----
 

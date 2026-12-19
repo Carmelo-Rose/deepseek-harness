@@ -25,7 +25,7 @@ export function assertImageAreas(areas: readonly ImageArea[], width: number, hei
     if (![area.left, area.top, area.width, area.height].every(Number.isInteger)
       || area.left < 0 || area.top < 0 || area.width <= 0 || area.height <= 0
       || area.left + area.width > width || area.top + area.height > height) {
-      throw new Error(`product-pipeline: ${label} area exceeds page capacity`)
+      throw /* plain-error: assertImageAreas throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: ${label} area exceeds page capacity`)
     }
   }
 }
@@ -59,7 +59,7 @@ export async function assertFixedPixels(
   const result = await sharp(rendered).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const { width, height } = original.info
   if (result.info.width !== width || result.info.height !== height) {
-    throw new Error(`product-pipeline: artwork size differs from page ${pageId}`)
+    throw /* plain-error: assertFixedPixels throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: artwork size differs from page ${pageId}`)
   }
   assertImageAreas(mutableAreas, width, height, `page ${pageId}`)
   for (let y = 0; y < height; y += 1) {
@@ -69,7 +69,7 @@ export async function assertFixedPixels(
       const offset = (y * width + x) * 4
       if (original.data[offset] !== result.data[offset] || original.data[offset + 1] !== result.data[offset + 1]
         || original.data[offset + 2] !== result.data[offset + 2] || original.data[offset + 3] !== result.data[offset + 3]) {
-        throw new Error(`product-pipeline: fixed pixels changed on page ${pageId}`)
+        throw /* plain-error: assertFixedPixels throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: fixed pixels changed on page ${pageId}`)
       }
     }
   }
@@ -86,13 +86,13 @@ export async function assertOverlayPixels(source: Buffer, overlay: Buffer, pageI
   const original = await sharp(source).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   const fixed = await sharp(overlay).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true })
   if (original.info.width !== fixed.info.width || original.info.height !== fixed.info.height) {
-    throw new Error(`product-pipeline: overlay size differs from page ${pageId}`)
+    throw /* plain-error: assertOverlayPixels throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: overlay size differs from page ${pageId}`)
   }
   for (let offset = 0; offset < original.data.length; offset += 4) {
     if (fixed.data[offset + 3] !== 255) continue
     if (original.data[offset] !== fixed.data[offset] || original.data[offset + 1] !== fixed.data[offset + 1]
       || original.data[offset + 2] !== fixed.data[offset + 2] || original.data[offset + 3] !== 255) {
-      throw new Error(`product-pipeline: fixed pixels changed on page ${pageId}`)
+      throw /* plain-error: assertOverlayPixels throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: fixed pixels changed on page ${pageId}`)
     }
   }
 }

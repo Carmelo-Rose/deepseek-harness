@@ -69,24 +69,28 @@ export async function listIndexedTemplates(
   if (!storage || bundled(root)) return listProductTemplates(root, reviewWorkflowId, imageUrl)
   const rows = await storage.templates(root)
   if (rows === undefined) return listProductTemplates(root, reviewWorkflowId, imageUrl)
-  if (reviewWorkflowId !== undefined) throw new Error('Template review requires a private directory')
+  if (reviewWorkflowId !== undefined) throw /* plain-error: listIndexedTemplates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Template review requires a private directory')
   return rows.map((raw) => {
     const parsed = data.parse(raw)
     const register = (encoded: string) => {
       const ref = image.parse(JSON.parse(encoded))
-      if (ref[0] !== parsed.workflowId) throw new Error('Template preview owner mismatch')
+      if (ref[0] !== parsed.workflowId) throw /* plain-error: register throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Template preview owner mismatch')
       return imageUrl ? imageUrl(...ref) : ''
     }
     const { provider, release, parameterPage, ...choice } = parsed
+    let parameterPageValue: ProductTemplateChoice['parameterPage']
+    if (parameterPage !== undefined) {
+      parameterPageValue = {
+        width: parameterPage.width, height: parameterPage.height,
+        ...(parameterPage.layout === undefined ? {} : { layout: parameterPage.layout }),
+        ...(parameterPage.alwaysPresent === undefined ? {} : { alwaysPresent: parameterPage.alwaysPresent }),
+      }
+    }
     return {
       ...choice, preview: register(parsed.preview), previews: parsed.previews.map(register),
       ...(provider === undefined ? {} : { provider }),
       ...(release === undefined ? {} : { release }),
-      ...(parameterPage === undefined ? {} : { parameterPage: {
-        width: parameterPage.width, height: parameterPage.height,
-        ...(parameterPage.layout === undefined ? {} : { layout: parameterPage.layout }),
-        ...(parameterPage.alwaysPresent === undefined ? {} : { alwaysPresent: parameterPage.alwaysPresent }),
-      } }),
+      ...(parameterPageValue === undefined ? {} : { parameterPage: parameterPageValue }),
     }
   })
 }

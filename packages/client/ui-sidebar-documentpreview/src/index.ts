@@ -54,7 +54,7 @@ function payloadBytes(): Buffer {
   try {
     return readFileSync(PAYLOAD_FILE)
   } catch (error) {
-    throw new Error(
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
       `PDF.js payload ${PAYLOAD_FILE} is unreadable; build @deepseek-ai/dsh-client-ui-sidebar-documentpreview before serving the Web host`,
       { cause: error },
     )

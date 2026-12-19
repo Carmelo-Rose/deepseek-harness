@@ -228,7 +228,7 @@ export interface CloudMainBranchResult {
 export type CloudMainFailureCode = ProductPipelineMainFailureCode
 
 /** Expected per-source failure; other independent originals can still complete. */
-export class CloudMainFailure extends Error {
+export class CloudMainFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** @param code - stable failure identity. @param message - affected original and safe next action. */
   constructor(
     readonly code: CloudMainFailureCode,
@@ -252,8 +252,9 @@ export function cloudMainAttemptCount(checkpoint: CloudMainCheckpoint | undefine
   if (checkpoint === undefined) return 0
   if (checkpoint.attempts !== undefined) return checkpoint.attempts
   const failures = checkpoint.failureLog ?? []
-  const current = checkpoint.taskId !== undefined && !failures.some(failure => failure.taskId === checkpoint.taskId)
-    ? 1 : checkpoint.state === 'submitting' || checkpoint.state === 'unknown' ? 1 : 0
+  let current = 0
+  if ((checkpoint.taskId !== undefined && !failures.some(failure => failure.taskId === checkpoint.taskId))
+    || checkpoint.state === 'submitting' || checkpoint.state === 'unknown') current = 1
   return failures.length + current
 }
 
@@ -537,7 +538,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
   for (const result of settled) {
     if (result.status === 'fulfilled') continue
     const reason: unknown = result.reason
-    throw reason instanceof Error ? reason : new Error('product-pipeline: cloud main execution stopped')
+    throw reason instanceof Error ? reason : /* plain-error: runCloudMainBranch constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: cloud main execution stopped')
   }
 
   async function collect(source: SourceImage): Promise<void> {
@@ -574,7 +575,7 @@ export async function runCloudMainBranch(input: CloudMainRun & {
               checkpoint = next
             } catch (checkpointError: unknown) {
               throw new ProductPipelineStateFailure('accepted task ' + accepted.taskId + ' checkpoint for ' + source.name,
-                new AggregateError([error, checkpointError], 'The accepted task ID could not be persisted'))
+                /* plain-error: persistAcceptance constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new AggregateError([error, checkpointError], 'The accepted task ID could not be persisted'))
             }
             throw error
           }

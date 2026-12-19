@@ -14,7 +14,7 @@ const DATE_ID = /^(\d{4})-(\d{2})-(\d{2})$/
  * @returns never.
  */
 function fail(message: string): never {
-  throw new Error(`release notes: ${message}`)
+  throw /* plain-error: fail throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`release notes: ${message}`)
 }
 
 /**

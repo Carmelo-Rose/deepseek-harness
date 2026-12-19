@@ -27,6 +27,8 @@ Clients can call `pluginInventory/list` to display the host’s current plugins 
 
 Call `pluginInventory/list` when a client or settings page needs to show what is currently composed in the host — which plugins are loaded, enabled, and alive, and what each agent preset would give a session. The Remote is the only entry point: the service is Remote-only and deliberately declares no same-process Cordis `Context` merge.
 
+For a startup status check, pass exact module names in `statusOf`. The response contains only matching non-group entries in Loader order, without metadata, diagnostics or preset compositions. An empty array selects nothing. Omit the argument for the full snapshot.
+
 ### What a snapshot contains
 
 Each row is one non-group Loader entry: its entry id, the exact module specifier, the effective enablement (including disabled ancestor groups), and the current root Fiber phase. `pending` means the entry waits to load, `loading` that it is being read, `active` that it is running, `failed` that its fiber rejected, and `unloading` that it is being torn down; `null` means no live root Fiber exists at all. Structural group rows are skipped.

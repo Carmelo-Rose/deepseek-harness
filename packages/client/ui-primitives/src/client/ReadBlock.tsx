@@ -9,8 +9,8 @@ import {
   highlightLines,
   subscribeGrammarLoaded,
   type HighlightSpan,
-} from './markdown/highlight.ts'
-import { useViewportHighlighting } from './markdown/useViewportHighlighting.ts'
+} from './contract/markdown.ts'
+import { useViewportHighlighting } from './contract/markdown.ts'
 import css from './ReadBlock.module.css'
 
 /**

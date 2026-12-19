@@ -145,15 +145,15 @@ export function inspirationDispatchUse(input: {
 export function jsonStorageRoot(storage: {
   readonly backend: { get(name: string): { readonly root?: string } }
 } | undefined): string {
-  if (storage === undefined) throw new Error('image2: inspiration template usage requires storage')
+  if (storage === undefined) throw /* plain-error: jsonStorageRoot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: inspiration template usage requires storage')
   let backend: { readonly root?: string }
   try {
     backend = storage.backend.get('json')
   } catch (error) {
-    throw new Error('image2: inspiration template usage requires the json storage backend', { cause: error })
+    throw /* plain-error: jsonStorageRoot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: inspiration template usage requires the json storage backend', { cause: error })
   }
   if (backend.root === undefined || backend.root === '') {
-    throw new Error('image2: json storage backend has no directory root')
+    throw /* plain-error: jsonStorageRoot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: json storage backend has no directory root')
   }
   return backend.root
 }
@@ -310,11 +310,11 @@ async function readUsage(path: string): Promise<ImageInspirationTemplateUsageFil
   try {
     parsed = JSON.parse(text)
   } catch (error) {
-    throw new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE} is not valid JSON`, { cause: error })
+    throw /* plain-error: readUsage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE} is not valid JSON`, { cause: error })
   }
   const result = fileSchema.safeParse(parsed)
   if (!result.success) {
-    throw new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE} does not match version 1`)
+    throw /* plain-error: readUsage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_FILE} does not match version 1`)
   }
   return result.data
 }
@@ -326,10 +326,10 @@ async function readMarker(path: string): Promise<boolean> {
   try {
     parsed = JSON.parse(text)
   } catch (error) {
-    throw new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE} is not valid JSON`, { cause: error })
+    throw /* plain-error: readMarker throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE} is not valid JSON`, { cause: error })
   }
   if (!markerSchema.safeParse(parsed).success) {
-    throw new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE} does not match version 1`)
+    throw /* plain-error: readMarker throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: ${IMAGE_INSPIRATION_TEMPLATE_USAGE_BACKFILL_FILE} does not match version 1`)
   }
   return true
 }

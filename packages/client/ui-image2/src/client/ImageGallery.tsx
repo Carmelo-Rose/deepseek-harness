@@ -1,6 +1,6 @@
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState,
-  type CSSProperties, type ReactNode,
+  type CSSProperties, type Dispatch, type ReactNode, type SetStateAction,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { zipSync } from 'fflate/browser'
@@ -50,6 +50,19 @@ function retainAvailableSelectionKeys(
     else changed = true
   }
   return changed ? next : current
+}
+
+function useToggleSelectionKey(
+  setLocalKeys: Dispatch<SetStateAction<ReadonlySet<string>>>,
+): (key: string, next: boolean) => void {
+  return useCallback((key: string, next: boolean): void => {
+    setLocalKeys((prev) => {
+      const copy = new Set(prev)
+      if (next) copy.add(key)
+      else copy.delete(key)
+      return copy
+    })
+  }, [setLocalKeys])
 }
 
 /** Localized label for one failure's `errorSource`. */
@@ -146,7 +159,7 @@ function GalleryImage({
   /** Open the layer split for this committed image. */
   onSplitLayers?: ((image: GeneratedImage) => void) | undefined
   /** Re-run this slot in place on the same prompt; absent hides the action. */
-  onRegenerate?: () => void
+  onRegenerate?: (() => void) | undefined
   /** Long-form results use a scrollable preview. */
   allowLongForm?: boolean
   /** Size the preview to the committed image instead of the job's requested ratio. */
@@ -221,12 +234,78 @@ function GalleryImage({
   const openLightbox = (): void => {
     if (src !== null) onOpen({ image, index, src })
   }
+  const closeLayerConfirm = useCallback((): void => { setLayerConfirmOpen(false) }, [])
+  const confirmLayerSplit = useCallback((): void => {
+    if (layerOriginal === null || onSplitLayers === undefined) return
+    onSplitLayers(image)
+    setLayerConfirmOpen(false)
+  }, [image, layerOriginal, onSplitLayers])
 
   if (error) {
     return (
       <button type="button" className={css.tileError} onClick={() => { setAttempt(attempt + 1) }}>
         {t('gallery.loadFailed')}
       </button>
+    )
+  }
+  let tileBody
+  if (longForm) {
+    tileBody = (
+      <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
+        {src === null
+          ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+          : (
+            <button
+              type="button"
+              className={css.tileLongOpen}
+              data-image2-open="thumbnail"
+              onClick={openLightbox}
+              aria-label={t('gallery.openNamed', { name })}
+            >
+              <img
+                className={css.tileLongImage}
+                src={src}
+                alt={name}
+                decoding="async"
+                onError={() => { setError(true) }}
+              />
+            </button>
+          )}
+      </div>
+    )
+  } else {
+    tileBody = (
+      <button
+        type="button"
+        className={css.tileButton}
+        data-image2-open="thumbnail"
+        disabled={src === null}
+        aria-label={t('gallery.openNamed', { name })}
+        onClick={openLightbox}
+      >
+        {src === null
+          ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
+          : (
+            <img
+              className={css.tileImage}
+              src={src}
+              alt={name}
+              draggable
+              decoding="async"
+              onError={() => { setError(true) }}
+            />
+          )}
+      </button>
+    )
+  }
+  let layerPreview
+  if (layerOriginal !== null) {
+    layerPreview = <img className={css.layerConfirmImage} src={layerOriginal} alt={t('layers.original')} />
+  } else {
+    layerPreview = (
+      <span className={css.layerConfirmStatus} role={layerPreviewFailed ? 'alert' : 'status'}>
+        {layerPreviewFailed ? t('layers.previewFailed') : t('layers.loading')}
+      </span>
     )
   }
   return (
@@ -254,53 +333,7 @@ function GalleryImage({
           />
         </label>
       )}
-      {longForm
-        ? (
-          <div className={css.tileScroll} tabIndex={0} role="region" aria-label={name}>
-            {src === null
-              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : (
-                <button
-                  type="button"
-                  className={css.tileLongOpen}
-                  data-image2-open="thumbnail"
-                  onClick={openLightbox}
-                  aria-label={t('gallery.openNamed', { name })}
-                >
-                  <img
-                    className={css.tileLongImage}
-                    src={src}
-                    alt={name}
-                    decoding="async"
-                    onError={() => { setError(true) }}
-                  />
-                </button>
-              )}
-          </div>
-        )
-        : (
-          <button
-            type="button"
-            className={css.tileButton}
-            data-image2-open="thumbnail"
-            disabled={src === null}
-            aria-label={t('gallery.openNamed', { name })}
-            onClick={openLightbox}
-          >
-            {src === null
-              ? <span className={css.tileLoading}>{t('gallery.loading')}</span>
-              : (
-                <img
-                  className={css.tileImage}
-                  src={src}
-                  alt={name}
-                  draggable
-                  decoding="async"
-                  onError={() => { setError(true) }}
-                />
-              )}
-          </button>
-        )}
+      {tileBody}
       {src !== null && (
         <>
           {/* Size (and, when known, model + quality) — hidden until hover/focus. */}
@@ -366,7 +399,7 @@ function GalleryImage({
       )}
       <Modal
         open={layerConfirmOpen}
-        onClose={() => { setLayerConfirmOpen(false) }}
+        onClose={closeLayerConfirm}
         title={t('layers.confirm.title')}
         description={t('layers.confirm.description')}
         closeLabel={t('layers.confirm.close')}
@@ -378,7 +411,7 @@ function GalleryImage({
               size="sm"
               variant="ghost"
               data-image2-layer-cancel
-              onClick={() => { setLayerConfirmOpen(false) }}
+              onClick={closeLayerConfirm}
             >
               {t('layers.confirm.cancel')}
             </Button>
@@ -388,11 +421,7 @@ function GalleryImage({
               variant="primary"
               data-image2-layer-confirm
               disabled={layerOriginal === null}
-              onClick={() => {
-                if (layerOriginal === null || onSplitLayers === undefined) return
-                onSplitLayers(image)
-                setLayerConfirmOpen(false)
-              }}
+              onClick={confirmLayerSplit}
             >
               {t('layers.confirm.submit')}
             </Button>
@@ -400,15 +429,120 @@ function GalleryImage({
         )}
       >
         <div className={css.layerConfirmBody} aria-busy={layerOriginal === null && !layerPreviewFailed || undefined}>
-          {layerOriginal !== null
-            ? <img className={css.layerConfirmImage} src={layerOriginal} alt={t('layers.original')} />
-            : <span className={css.layerConfirmStatus} role={layerPreviewFailed ? 'alert' : 'status'}>
-              {layerPreviewFailed ? t('layers.previewFailed') : t('layers.loading')}
-            </span>}
+          {layerPreview}
         </div>
       </Modal>
     </div>
   )
+}
+
+/** One committed tile with its own selection toggle bound to the entry key. */
+function GalleryTile({
+  entryKey, image, index, sourceIndex, loadImage, t, selected, selectionActive,
+  onToggleSelected, onUseAsReference, onDownload, onOpen,
+}: {
+  entryKey: string
+  image: GeneratedImage
+  index: number
+  sourceIndex?: number | undefined
+  loadImage: GenerateImageFace['loadImage']
+  t: TranslateNS<'image2'>
+  selected: boolean
+  selectionActive: boolean
+  onToggleSelected: (key: string, next: boolean) => void
+  onUseAsReference: (image: GeneratedImage) => void
+  onDownload: () => void
+  onOpen: (opened: OpenedImage) => void
+}) {
+  const onSelectedChange = useCallback((next: boolean): void => {
+    onToggleSelected(entryKey, next)
+  }, [entryKey, onToggleSelected])
+  return (
+    <GalleryImage
+      image={image}
+      index={index}
+      sourceIndex={sourceIndex}
+      loadImage={loadImage}
+      allowLongForm
+      selected={selected}
+      selectionActive={selectionActive}
+      onSelectedChange={onSelectedChange}
+      onUseAsReference={onUseAsReference}
+      onDownload={onDownload}
+      onOpen={onOpen}
+      t={t}
+    />
+  )
+}
+
+/** One committed slot tile with slot-bound selection and regenerate handlers. */
+function SlotImageTile({
+  slotIndex, image, selectionScope, preserveImageRatio, modelBadge, loadImage, t, selected, selectionActive,
+  recordUiAction, onToggleSelected, onUseAsReference, onSplit, onSplitLayers, onDownload, onOpen, onRegenerate,
+}: {
+  slotIndex: number
+  image: GeneratedImage
+  selectionScope: string
+  preserveImageRatio: boolean
+  modelBadge?: string | undefined
+  loadImage: GenerateImageFace['loadImage']
+  t: TranslateNS<'image2'>
+  selected: boolean
+  selectionActive: boolean
+  recordUiAction: UiActionRecorder
+  onToggleSelected: (key: string, next: boolean) => void
+  onUseAsReference: (image: GeneratedImage) => void
+  onSplit: (image: GeneratedImage) => void
+  onSplitLayers?: SplitImage2Layers | undefined
+  onDownload: () => void
+  onOpen: (opened: OpenedImage) => void
+  onRegenerate: ((index: number) => void) | undefined
+}) {
+  const key = `${selectionScope}:${String(slotIndex)}`
+  const onSelectedChange = useCallback((next: boolean): void => {
+    onToggleSelected(key, next)
+  }, [key, onToggleSelected])
+  const regenerate = useCallback((): void => {
+    recordUiAction('image2', 'regenerate', selectionScope)
+    onRegenerate?.(slotIndex)
+  }, [onRegenerate, recordUiAction, selectionScope, slotIndex])
+  return (
+    <GalleryImage
+      image={image}
+      index={slotIndex}
+      loadImage={loadImage}
+      allowLongForm={!preserveImageRatio}
+      preserveImageRatio={preserveImageRatio}
+      onUseAsReference={onUseAsReference}
+      onSplit={onSplit}
+      onSplitLayers={onSplitLayers}
+      onDownload={onDownload}
+      onRegenerate={onRegenerate === undefined ? undefined : regenerate}
+      selected={selected}
+      selectionActive={selectionActive}
+      onSelectedChange={onSelectedChange}
+      onOpen={onOpen}
+      modelBadge={modelBadge}
+      t={t}
+    />
+  )
+}
+
+/** One failed slot tile with its row-bound retry handler. */
+function FailedSlotTile({ slot, selectionScope, recordUiAction, onRetry, t }: {
+  slot: Image2JobSlot
+  selectionScope: string
+  recordUiAction: UiActionRecorder
+  onRetry: ((index: number) => void) | undefined
+  t: TranslateNS<'image2'>
+}) {
+  const retry = useCallback((index: number): void => {
+    recordUiAction('image2', 'retry', selectionScope)
+    onRetry?.(index)
+  }, [onRetry, recordUiAction, selectionScope])
+  const retryAllowed = onRetry !== undefined && slot.errorCode !== 'submission-outcome-unknown'
+    && slot.error?.includes('接单结果未知') !== true
+  return <FailedTile slot={slot} onRetry={retryAllowed ? retry : undefined} t={t} />
 }
 
 /** Download every selected image through the session-authorized loader. */
@@ -673,6 +807,19 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
     setLocalKeys(previous => retainAvailableSelectionKeys(previous, selectedKeys, previouslyAvailable))
   }, [selectedKeys])
 
+  const toggleLocalKey = useToggleSelectionKey(setLocalKeys)
+  const handleTileReference = useCallback((image: GeneratedImage): void => {
+    logUiAction(recordUiAction, 'image2', 'reference')
+    onUseAsReference([image])
+  }, [onUseAsReference, recordUiAction])
+  const handleTileDownload = useCallback((): void => {
+    logUiAction(recordUiAction, 'image2', 'download')
+  }, [recordUiAction])
+  const handleTileOpen = useCallback((opened: OpenedImage): void => {
+    logUiAction(recordUiAction, 'image2', 'open')
+    openAt(opened)
+  }, [openAt, recordUiAction])
+
   return (
     <div className={css.body}>
       {dock}
@@ -683,32 +830,19 @@ export function ImageGallery({ gallery, loadImage, onUseAsReference, recordUiAct
             '--image2-tile-height': tileSize(gallery.aspectRatio).height,
           } as CSSProperties}>
             {keyed.map(entry => (
-              <GalleryImage
+              <GalleryTile
                 key={entry.key}
+                entryKey={entry.key}
                 image={entry.image}
                 index={entry.index}
                 sourceIndex={entry.image.sourceIndex}
                 loadImage={loadImage}
-                allowLongForm
                 selected={localKeys.has(entry.key)}
                 selectionActive={selectedKeys.size > 0}
-                onSelectedChange={(next) => {
-                  setLocalKeys((prev) => {
-                    const copy = new Set(prev)
-                    if (next) copy.add(entry.key)
-                    else copy.delete(entry.key)
-                    return copy
-                  })
-                }}
-                onUseAsReference={(image) => {
-                  logUiAction(recordUiAction, 'image2', 'reference')
-                  onUseAsReference([image])
-                }}
-                onDownload={() => { logUiAction(recordUiAction, 'image2', 'download') }}
-                onOpen={(opened) => {
-                  logUiAction(recordUiAction, 'image2', 'open')
-                  openAt(opened)
-                }}
+                onToggleSelected={toggleLocalKey}
+                onUseAsReference={handleTileReference}
+                onDownload={handleTileDownload}
+                onOpen={handleTileOpen}
                 t={t}
               />
             ))}
@@ -804,6 +938,11 @@ function DowngradeBanner({ failedIndices, onDowngrade, t }: {
   t: TranslateNS<'image2'>
 }) {
   const [open, setOpen] = useState(false)
+  const selectDefault = useCallback((): void => {
+    setOpen(false)
+    onDowngrade(failedIndices, IMAGE2_DEFAULT_MODEL)
+  }, [failedIndices, onDowngrade])
+  const close = useCallback((): void => { setOpen(false) }, [])
   const items: MenuEntry[] = [{
     id: IMAGE2_DEFAULT_MODEL.model,
     label: image2ModelLabel(IMAGE2_DEFAULT_MODEL, t),
@@ -816,11 +955,8 @@ function DowngradeBanner({ failedIndices, onDowngrade, t }: {
         portal
         compact
         items={items}
-        onSelect={() => {
-          setOpen(false)
-          onDowngrade(failedIndices, IMAGE2_DEFAULT_MODEL)
-        }}
-        onClose={() => { setOpen(false) }}
+        onSelect={selectDefault}
+        onClose={close}
         anchor={(
           <button
             type="button"
@@ -938,6 +1074,22 @@ export function Image2SlotGallery({
   )
   const showDowngrade = jobModel?.model === 'gpt-image-2.5-sunburst' && jobModel.background !== 'transparent'
     && onDowngrade !== undefined && failedIndices.length > 0
+  const toggleLocalKey = useToggleSelectionKey(setLocalKeys)
+  const handleSlotReference = useCallback((image: GeneratedImage): void => {
+    recordUiAction('image2', 'reference', selectionScope)
+    onUseAsReference([image])
+  }, [onUseAsReference, recordUiAction, selectionScope])
+  const handleSlotSplit = useCallback((image: GeneratedImage): void => {
+    recordUiAction('image2', 'storyboard', selectionScope)
+    beginSplit(image)
+  }, [beginSplit, recordUiAction, selectionScope])
+  const handleSlotDownload = useCallback((): void => {
+    recordUiAction('image2', 'download', selectionScope)
+  }, [recordUiAction, selectionScope])
+  const handleSlotOpen = useCallback((opened: OpenedImage): void => {
+    recordUiAction('image2', 'open', selectionScope)
+    openAt(opened)
+  }, [openAt, recordUiAction, selectionScope])
 
   return (
     <div className={css.body}>
@@ -946,69 +1098,54 @@ export function Image2SlotGallery({
         <DowngradeBanner failedIndices={failedIndices} onDowngrade={onDowngrade} t={t} />
       )}
       <div className={css.tiles} data-single={slots.length === 1 || undefined} style={sizing}>
-        {slots.map(slot => slot.image !== undefined
-          ? (
-            <GalleryImage
-              key={slot.index}
-              image={slot.image}
-              index={slot.index}
-              loadImage={loadImage}
-              allowLongForm={!preserveImageRatio}
-              preserveImageRatio={preserveImageRatio}
-              onUseAsReference={(image) => {
-                recordUiAction('image2', 'reference', selectionScope)
-                onUseAsReference([image])
-              }}
-              onSplit={(image) => {
-                recordUiAction('image2', 'storyboard', selectionScope)
-                beginSplit(image)
-              }}
-              onSplitLayers={splitLayers}
-              onDownload={() => { recordUiAction('image2', 'download', selectionScope) }}
-              {...onRegenerate === undefined
-                ? {}
-                : { onRegenerate: () => {
-                  recordUiAction('image2', 'regenerate', selectionScope)
-                  onRegenerate(slot.index)
-                } }}
-              selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
-              selectionActive={selectedKeys.size > 0}
-              onSelectedChange={(next) => {
-                const key = `${selectionScope}:${String(slot.index)}`
-                setLocalKeys((prev) => {
-                  const copy = new Set(prev)
-                  if (next) copy.add(key)
-                  else copy.delete(key)
-                  return copy
-                })
-              }}
-              onOpen={(opened) => {
-                recordUiAction('image2', 'open', selectionScope)
-                openAt(opened)
-              }}
-              modelBadge={modelBadgeFor(slot)}
-              t={t}
-            />
-          )
-          : slot.status === 'failed'
-            ? (
-              <FailedTile
-                key={`${String(slot.index)}:${slot.errorCode ?? ''}:${slot.taskId ?? ''}`}
-                slot={slot}
-                onRetry={onRetry === undefined || slot.errorCode === 'submission-outcome-unknown'
-                  || slot.error?.includes('接单结果未知') === true ? undefined : (index) => {
-                    recordUiAction('image2', 'retry', selectionScope)
-                    onRetry(index)
-                  }}
+        {slots.map((slot) => {
+          if (slot.image !== undefined) {
+            return (
+              <SlotImageTile
+                key={slot.index}
+                slotIndex={slot.index}
+                image={slot.image}
+                selectionScope={selectionScope}
+                preserveImageRatio={preserveImageRatio}
+                modelBadge={modelBadgeFor(slot)}
+                loadImage={loadImage}
+                selected={localKeys.has(`${selectionScope}:${String(slot.index)}`)}
+                selectionActive={selectedKeys.size > 0}
+                recordUiAction={recordUiAction}
+                onToggleSelected={toggleLocalKey}
+                onUseAsReference={handleSlotReference}
+                onSplit={handleSlotSplit}
+                onSplitLayers={splitLayers}
+                onDownload={handleSlotDownload}
+                onOpen={handleSlotOpen}
+                onRegenerate={onRegenerate}
                 t={t}
               />
             )
-            : (
-              <PendingTile
-                key={slot.index}
-                label={slot.taskId !== undefined ? t('tile.collecting') : slot.status === 'retrying' ? t('tile.retrying') : t('tile.generating')}
+          }
+          if (slot.status === 'failed') {
+            return (
+              <FailedSlotTile
+                key={`${String(slot.index)}:${slot.errorCode ?? ''}:${slot.taskId ?? ''}`}
+                slot={slot}
+                selectionScope={selectionScope}
+                recordUiAction={recordUiAction}
+                onRetry={onRetry}
+                t={t}
               />
-            ))}
+            )
+          }
+          let label: string
+          if (slot.taskId !== undefined) label = t('tile.collecting')
+          else if (slot.status === 'retrying') label = t('tile.retrying')
+          else label = t('tile.generating')
+          return (
+            <PendingTile
+              key={slot.index}
+              label={label}
+            />
+          )
+        })}
       </div>
       {lightbox}
       {splitDialog}

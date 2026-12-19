@@ -16,6 +16,11 @@ export function OverviewView({ report, onOpen, t }: Copy & {
   readonly onOpen: (action: ComplianceOverviewAction) => void
 }) {
   const overview = complianceOverview(report)
+  const kindLabel = (kind: ComplianceOverviewAction['kind']): string => {
+    if (kind === 'fix') return t('overview.fix')
+    if (kind === 'confirm') return t('overview.confirm')
+    return t('overview.unchecked')
+  }
   const kpis = [
     { kind: 'fix' as const, label: t('overview.fix'), value: overview.fix },
     { kind: 'confirm' as const, label: t('overview.confirm'), value: overview.confirm },
@@ -52,7 +57,7 @@ export function OverviewView({ report, onOpen, t }: Copy & {
           {overview.priority.map((action, index) => <li key={action.findingId}>
             <button type="button" onClick={() => { onOpen(action) }}
               aria-label={t('overview.priorityItem', { index: index + 1, name: action.productName })}>
-              <span>{action.kind === 'fix' ? t('overview.fix') : action.kind === 'confirm' ? t('overview.confirm') : t('overview.unchecked')}</span>
+              <span>{kindLabel(action.kind)}</span>
               {action.productName} · {action.summary}
             </button>
           </li>)}

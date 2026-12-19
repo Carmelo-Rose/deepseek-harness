@@ -103,6 +103,10 @@ kind: "package-group"
 | [`ui-dewu-sourcing`](ui-dewu-sourcing/README.zh.md) | 混合输入 1688 目录与商品链接的输入框入口 | 注册一个 `conversation.input.left` chip |
 | [`tool-luopan`](tool-luopan/README.zh.md) | 只读外部 luopan 采集器的 compass.db 看抖音罗盘榜单：采集轮次、单轮排名异动、带上轮名次的整榜切片与单商品走势 | 在 `ctx.tools` 上注册 `luopan_runs`、`luopan_events`、`luopan_board` 与 `luopan_product` |
 | [`ui-tool-luopan`](ui-tool-luopan/README.zh.md) | `luopan_events` 与 `luopan_board` 的 Web 列表卡片：每行主图加上本轮、上轮与升幅列 | — |
+| [`feedback-ledger`](feedback-ledger/README.zh.md) | 宿主机侧的本地消息评分与会话反馈账本，附带被评对话，供部署方审查导出 | — |
+| [`luopan-report`](luopan-report/README.zh.md) | 宿主侧的罗盘报告投递：把冻结的采集批次折叠进租户日报会话并返回报告坐标 | — |
+| [`ui-luopan-report`](ui-luopan-report/README.zh.md) | 罗盘日报卡片、分页侧栏报告与报告链接 | — |
+| [`video-remake`](video-remake/README.zh.md) | Baoluo 视频复刻接单与持久人工交付卡片 | — |
 | [`tool-worktree`](tool-worktree/README.zh.md) | 创建并进入工作树的可选 bundle 与模型工具 | `ctx.tools` |
 | [`webworker-packer`](webworker-packer/README.zh.md) | 构建浏览器 worker 预览所消费的 gzip 压缩虚拟文件系统（VFS）镜像 | 库与 CLI（命令行界面），不使用 ctx key |
 | [`webworker-runtime`](webworker-runtime/README.zh.md) | 在专用浏览器 worker 中运行 harness 插件树 | 库与 worker 入口，不使用 ctx key |

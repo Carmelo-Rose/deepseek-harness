@@ -50,18 +50,18 @@ export function VideoToPromptChip({
   // not ours to remove.
   const picked = useRef<PickedAttachments[]>([])
 
-  const close = (): void => {
+  const close = useCallback((): void => {
     setOpen(false)
     setLinkDraft(null)
-  }
+  }, [])
 
   /** Replace the draft with this chip's request and remember it for exit. */
-  const writeDraft = (text: string): void => {
+  const writeDraft = useCallback((text: string): void => {
     setPrefill(text)
     inputActions.setDraft(text)
-  }
+  }, [inputActions])
 
-  const chooseFile = (): void => {
+  const chooseFile = useCallback((): void => {
     // A picked video is a non-image draft: the composer uploads it on pick and
     // the LLM layer resolves the durable ref to an execution-world path, which
     // is what the model passes as `videoPath`.
@@ -69,15 +69,15 @@ export function VideoToPromptChip({
     writeDraft(t('chip.draft.file'))
     close()
     pickAttachments((batch) => { picked.current.push(batch) })
-  }
+  }, [close, pickAttachments, t, writeDraft])
 
-  const chooseLink = (): void => {
+  const chooseLink = useCallback((): void => {
     const url = extractShareUrl(linkDraft ?? '')
     if (url === '') return
     setSource(SOURCE_LINK)
     writeDraft(t('chip.draft.link', { url }))
     close()
-  }
+  }, [close, linkDraft, t, writeDraft])
 
   const activate = useCallback((): void => {
     // A fresh entry owns only what it picks from here on: an earlier visit
@@ -88,6 +88,34 @@ export function VideoToPromptChip({
     setOpen(true)
   }, [pickAttachments, setFocus])
   useEffect(() => registerActivation(activate), [activate, registerActivation])
+
+  const selectSource = useCallback((id: string): void => {
+    if (id === SOURCE_FILE) chooseFile()
+    // The first click on the link row opens the field; the second one,
+    // now that the row reads "use this link", commits what was pasted.
+    else if (linkDraft === null) setLinkDraft('')
+    else chooseLink()
+  }, [chooseFile, chooseLink, linkDraft])
+
+  const toggleMenu = useCallback((): void => {
+    if (open) close()
+    else setOpen(true)
+  }, [close, open])
+
+  const exit = useCallback((): void => {
+    // Only an untouched request is taken back: edited text is the
+    // user's. The draft write mirrors into the persisted Conversation
+    // draft, so a refresh does not restore the abandoned request.
+    if (draftIsPrefill) inputActions.setDraft('')
+    // The picked video belongs to the abandoned request too: leaving it
+    // would keep Send enabled for a video with no prompt.
+    for (const batch of picked.current) batch.remove()
+    picked.current = []
+    close()
+    setSource(null)
+    setPrefill(null)
+    setFocus(null)
+  }, [close, draftIsPrefill, inputActions, setFocus])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.
@@ -120,9 +148,10 @@ export function VideoToPromptChip({
       disabled: extractShareUrl(linkDraft) === '',
     }]
 
-  const sourceLabel = source === SOURCE_LINK
-    ? t('source.chosen.link')
-    : source === SOURCE_FILE ? t('source.chosen.file') : t('source.label')
+  let sourceLabel: string
+  if (source === SOURCE_LINK) sourceLabel = t('source.chosen.link')
+  else if (source === SOURCE_FILE) sourceLabel = t('source.chosen.file')
+  else sourceLabel = t('source.label')
 
   return (
     <ModeChip focused>
@@ -153,23 +182,14 @@ export function VideoToPromptChip({
             }}
           />
         )}
-        onSelect={(id) => {
-          if (id === SOURCE_FILE) chooseFile()
-          // The first click on the link row opens the field; the second one,
-          // now that the row reads "use this link", commits what was pasted.
-          else if (linkDraft === null) setLinkDraft('')
-          else chooseLink()
-        }}
+        onSelect={selectSource}
         onClose={close}
         anchor={(
           <ModeChip.Segment
             kind="target"
             label={t('source.aria')}
             expanded={open}
-            onClick={() => {
-              if (open) close()
-              else setOpen(true)
-            }}
+            onClick={toggleMenu}
           >
             {sourceLabel}
           </ModeChip.Segment>
@@ -177,20 +197,7 @@ export function VideoToPromptChip({
       />
       <ModeChip.Exit
         label={t('chip.close.aria')}
-        onClick={() => {
-          // Only an untouched request is taken back: edited text is the
-          // user's. The draft write mirrors into the persisted Conversation
-          // draft, so a refresh does not restore the abandoned request.
-          if (draftIsPrefill) inputActions.setDraft('')
-          // The picked video belongs to the abandoned request too: leaving it
-          // would keep Send enabled for a video with no prompt.
-          for (const batch of picked.current) batch.remove()
-          picked.current = []
-          close()
-          setSource(null)
-          setPrefill(null)
-          setFocus(null)
-        }}
+        onClick={exit}
       />
     </ModeChip>
   )

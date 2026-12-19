@@ -62,7 +62,7 @@ interface ResolvedConfig {
 function httpUrl(value: string): string {
   const url = new URL(value)
   if (!['https:', 'http:'].includes(url.protocol) || url.username !== '' || url.password !== '') {
-    throw new Error('grsai-model-status: URLs must use HTTP(S) without embedded credentials')
+    throw /* plain-error: httpUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('grsai-model-status: URLs must use HTTP(S) without embedded credentials')
   }
   return url.href.replace(/\/$/, '')
 }
@@ -74,7 +74,7 @@ function resolveConfig(config: Config): ResolvedConfig {
   /* v8 ignore next 1 -- the Config schema defaults an omitted schedule before this call. */
   const dailyTimes = [...new Set(config.dailyTimes ?? ['09:00', '13:00', '16:00'])].sort()
   if (dailyTimes.length === 0 || dailyTimes.some(time => !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) {
-    throw new Error('grsai-model-status: dailyTimes must contain local HH:mm times')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('grsai-model-status: dailyTimes must contain local HH:mm times')
   }
   /* v8 ignore next 1 -- the Config schema defaults an omitted deadline before this call. */
   const timeoutMs = config.timeoutMs ?? 15_000
@@ -86,9 +86,9 @@ function resolveConfig(config: Config): ResolvedConfig {
   const maxRetries = config.maxRetries ?? 5
   if (![timeoutMs, staleAfterMs, retryDelayMs].every(value => Number.isSafeInteger(value) && value > 0)
     || timeoutMs > 2_147_483_647 || retryDelayMs > 2_147_483_647) {
-    throw new Error('grsai-model-status: timing budgets must be positive safe integers; timeoutMs and retryDelayMs must fit a Node timer')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('grsai-model-status: timing budgets must be positive safe integers; timeoutMs and retryDelayMs must fit a Node timer')
   }
-  if (!Number.isSafeInteger(maxRetries)) throw new Error('grsai-model-status: maxRetries must be a nonnegative safe integer')
+  if (!Number.isSafeInteger(maxRetries)) throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('grsai-model-status: maxRetries must be a nonnegative safe integer')
   return {
     generationBaseUrl: httpUrl(config.generationBaseUrl),
     /* v8 ignore next 1 -- the Config schema defaults an omitted catalog URL before this call. */
@@ -136,7 +136,7 @@ export class GrsaiModelStatusService extends Service {
         await this.initialized
         const status = this.snapshot().models.find(row => row.model === model)
         if (status?.status === 'maintenance') {
-          throw new Error(`模型 ${model} 维护中${status.message === '' ? '' : `：${status.message}`}。请选择其他模型`)
+          throw /* plain-error: GrsaiModelStatusService throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`模型 ${model} 维护中${status.message === '' ? '' : `：${status.message}`}。请选择其他模型`)
         }
       }
       await next()
@@ -174,7 +174,7 @@ export class GrsaiModelStatusService extends Service {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', redirect: 'error',
         signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(this.config.timeoutMs)]),
       })
-      if (!response.ok) throw new Error(`catalog HTTP ${String(response.status)}`)
+      if (!response.ok) throw /* plain-error: readCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`catalog HTTP ${String(response.status)}`)
       const value: unknown = await response.json()
       const models = parseGrsaiCatalog(value)
       if (this.lifetime.signal.aborted) return

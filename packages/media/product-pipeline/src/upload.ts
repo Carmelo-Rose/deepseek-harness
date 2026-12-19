@@ -38,7 +38,7 @@ export interface ProductUploadLimits {
 }
 
 /** A rejected upload with the HTTP status the route answers. */
-export class ProductUploadError extends Error {
+export class ProductUploadError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param message - operator-facing reason without Host paths.
    * @param status - HTTP status for the upload route.

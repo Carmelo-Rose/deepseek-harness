@@ -56,7 +56,7 @@ export class VideoResolveRuntime extends Service {
    */
   registerProvider(provider: VideoResolveProvider): () => void {
     if (this.providers.has(provider.id)) {
-      throw new Error(`videoResolve: duplicate provider id ${JSON.stringify(provider.id)}`)
+      throw /* plain-error: registerProvider throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`videoResolve: duplicate provider id ${JSON.stringify(provider.id)}`)
     }
     this.providers.set(provider.id, provider)
     return () => {

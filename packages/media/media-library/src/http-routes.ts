@@ -71,13 +71,18 @@ function matchesIfNoneMatch(request: Request, etag: string): boolean {
   })
 }
 
+function previewCacheControl(etag: string | undefined, immutable: boolean): string {
+  if (etag !== undefined) return 'private, no-cache, must-revalidate'
+  return immutable ? 'private, max-age=31536000, immutable' : 'no-store'
+}
+
 function webpPreviewResponse(webp: Uint8Array, immutable: boolean, etag: string | undefined): Response {
   return new Response(new Uint8Array(webp), {
     status: 200,
     headers: securityHeaders({
       'content-type': 'image/webp',
       'content-length': String(webp.byteLength),
-      'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate' : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
+      'cache-control': previewCacheControl(etag, immutable),
       ...etag === undefined ? {} : { etag },
     }),
   })
@@ -259,8 +264,7 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
         headers: securityHeaders({
           'content-type': 'image/webp',
           'content-length': String(thumbnail.bytes.byteLength),
-          'cache-control': etag !== undefined ? 'private, no-cache, must-revalidate'
-            : (immutable ? 'private, max-age=31536000, immutable' : 'no-store'),
+          'cache-control': previewCacheControl(etag, immutable),
           ...etag === undefined ? {} : { etag },
           ...durationSeconds === undefined ? {} : { 'x-media-duration-seconds': String(durationSeconds) },
         }),
@@ -362,7 +366,7 @@ export async function handleContentRequest(request: Request, deps: MediaLibraryH
         deps.authorizeTenant?.()
         return new Response(null, { status: 304, headers: securityHeaders({ 'cache-control': 'private, no-cache, must-revalidate', etag }) })
       }
-      if (webp === undefined) throw new Error('Missing image preview')
+      if (webp === undefined) throw /* plain-error: handleContentRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Missing image preview')
       return webpPreviewResponse(webp, immutable, etag)
     }
     deps.authorizeTenant?.()

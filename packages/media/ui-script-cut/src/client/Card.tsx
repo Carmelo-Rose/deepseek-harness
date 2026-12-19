@@ -1,5 +1,5 @@
 /** Tool-result entry that opens a persisted pick task or plays a delivered trim. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, DisclosureRow, IconVideoPromptOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -109,12 +109,18 @@ function PickCard(props: Props & { taskId: string | undefined; action: string | 
   }, [taskId, read, pollIntervalMs])
   const text = props.phase === 'result' ? props.block.content.map(item => item.type === 'text' ? item.text : '').join('\n') : ''
   const shown = view?.mode ?? mode
+  const toggleExpanded = useCallback((): void => { setExpanded(!expanded) }, [expanded])
+  const openTask = useCallback((): void => {
+    if (taskId !== undefined) openReview(taskId)
+  }, [openReview, taskId])
   return <div data-tool="script_cut" data-mode={shown}>
-    <DisclosureRow title={t(shown === 'trim' ? 'label.trim' : 'label')} icon={<IconVideoPromptOutlineRegular size={14} />} running={props.phase !== 'result'} open={expanded} expandable={text !== ''} onToggle={() => { setExpanded(!expanded) }}>
+    <DisclosureRow title={t(shown === 'trim' ? 'label.trim' : 'label')}
+      icon={<IconVideoPromptOutlineRegular size={14} />} running={props.phase !== 'result'}
+      open={expanded} expandable={text !== ''} onToggle={toggleExpanded}>
       <pre>{text}</pre>
     </DisclosureRow>
     {view !== null && <span role="status">{stageLabel(view.stage, t)}</span>}
-    {taskId !== undefined && <Button size="sm" onClick={() => { openReview(taskId) }}>{t(shown === 'trim' ? 'open.trim' : 'open')}</Button>}
+    {taskId !== undefined && <Button size="sm" onClick={openTask}>{t(shown === 'trim' ? 'open.trim' : 'open')}</Button>}
   </div>
 }
 
@@ -153,14 +159,14 @@ function TrimCard(props: Props & { taskId: string | undefined; action: string | 
   const ready = stage === 'ready' && (view?.trim?.variants.length ?? 0) > 0
   const surface = action === 'publish' || action === 'restore'
   const tracksJob = surface || action === 'trim' || action === 'stop'
-  const retry = (): void => {
+  const retry = useCallback((): void => {
     if (taskId === undefined) return
     setSending(true)
     void send(t('request.retry.trim', { id: taskId })).catch((error: unknown) => {
       // Admission failure keeps the reason on screen.
       void error
     }).finally(() => { setSending(false) })
-  }
+  }, [send, t, taskId])
   if (taskId === undefined || props.phase !== 'result') {
     return <div data-tool="script_cut" data-mode="trim"><p role="status" data-script-cut-progress>{stageLabel(stage, t)}</p></div>
   }

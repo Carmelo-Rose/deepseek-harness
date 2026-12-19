@@ -79,19 +79,25 @@ it('updates a submitted remake in its original conversation until the operator s
           stage: 'submitted' | 'updated' | 'started' | 'delivered' | 'rejected' | 'cancelled' | 'reply',
           authorization = bearer,
           extra: Record<string, string> = {},
-        ) => scaffold.hostFetch('/api/internal/video-remake/events', {
-          method: 'POST', headers: { 'content-type': 'application/json', authorization },
-          body: JSON.stringify({
-            jobId, sessionId, mode: jobId === primaryJob || jobRepair !== undefined ? jobMode : 'product', stage,
-            revision: jobRevision,
-            ...(jobRepair === undefined ? {} : { repair: jobRepair }),
-            ...(stage === 'delivered' ? {
+        ) => {
+          let delivery: { filename: string; directory: string; deliveryVersion: number } | undefined
+          if (stage === 'delivered') {
+            delivery = {
               filename: jobRepair === undefined ? filename : revisedFilename,
               directory, deliveryVersion: jobRepair === undefined ? 1 : jobRepair.baseVersion + 1,
-            } : {}),
-            ...extra,
-          }),
-        })
+            }
+          }
+          return scaffold.hostFetch('/api/internal/video-remake/events', {
+            method: 'POST', headers: { 'content-type': 'application/json', authorization },
+            body: JSON.stringify({
+              jobId, sessionId, mode: jobId === primaryJob || jobRepair !== undefined ? jobMode : 'product', stage,
+              revision: jobRevision,
+              ...(jobRepair === undefined ? {} : { repair: jobRepair }),
+              ...(delivery === undefined ? {} : delivery),
+              ...extra,
+            }),
+          })
+        }
         const routeGateway = (browserPage: Page) => browserPage.route('**/api/video-remake/**', async (route) => {
           const path = new URL(route.request().url()).pathname
           const method = route.request().method()

@@ -14,7 +14,7 @@ Status: implemented
 
 输入框在异步编码前捕获焦点身份、直接提交方式和请求功能。直接模式拦截器仅接收捕获时属于自己的模式，并拒绝已退出或不可用的模式。功能元数据随接收的消息传递，包括队列编辑和插话。选中的功能不可用时拒绝接收；接收后移除最后一个允许的定义时，组装失败，不会悄悄替换成普通工具。
 
-共享的 Image2、视频生成和视频分析 provider 与模型可见性保持独立。反推继续通过 Agent loop，因此既有工具事件、取消、结果和卡片保留原有所有者。[声明式预设](2026-09-18-declarative-agent-presets.zh.md)仍拥有插件修订；[宿主面所有权](2026-08-10-host-plane-ownership-after-presets.zh.md)仍拥有共享 provider 与投影。
+共享的 Image2、视频生成和视频分析 provider 与模型可见性保持独立。反推继续通过 Agent loop，因此既有工具事件、取消、结果和卡片保留原有所有者。[声明式预设](../../archived/architecture/2026-09-18-declarative-agent-presets.md)仍拥有插件修订；[宿主面所有权](2026-08-10-host-plane-ownership-after-presets.zh.md)仍拥有共享 provider 与投影。
 
 ## 考虑过的替代方案
 

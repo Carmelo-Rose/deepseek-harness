@@ -2,7 +2,6 @@
  * Merge slot 5/6 gold standards, presets, and regression rows into manifest.json.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { calibratedShadowManifestSha256 } from '../src/calibrated-shadow.ts'
 
@@ -17,7 +16,7 @@ const exportData = JSON.parse(log.slice(jsonStart)) as {
 const manifestPath = fileURLToPath(new URL('../shadows/hat-ps-shadow-v2.5/manifest.json', import.meta.url))
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
   goldStandards: unknown[]
-  presets: Array<{ id: string; whiteSamplePolicy: unknown }>
+  presets: Array<Record<string, unknown> & { id: string; whiteSamplePolicy: unknown }>
   regressionAssets: unknown[]
 }
 

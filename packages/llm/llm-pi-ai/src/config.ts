@@ -553,7 +553,7 @@ export function resolveProfiles(
     if (!Number.isFinite(firstChunkTimeoutMs)
       || firstChunkTimeoutMs <= 0
       || firstChunkTimeoutMs > MAX_TIMER_DELAY_MS) {
-      throw new Error(
+      throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(
         `llm-pi-ai: provider "${provider}" firstChunkTimeoutMs must be a positive finite number no greater than ${MAX_TIMER_DELAY_MS}`,
       )
     }

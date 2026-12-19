@@ -13,7 +13,6 @@
     "src/agent.ts",
     "src/assistant-stream.ts",
     "src/catalog.ts",
-    "src/model-choice.ts",
     "src/commands.ts",
     "src/fork-cut.ts",
     "src/control.ts",
@@ -32,6 +31,7 @@
   ],
   "references": [
     { "path": "../settings-controller" },
+    { "path": "../workspace-files/tsconfig.host.json" },
     {
       "path": "../gateway/tsconfig.host.json"
     },

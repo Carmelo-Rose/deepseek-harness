@@ -22,6 +22,10 @@
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"
     },
+    "./desktop-files": {
+      "types": "./lib/types/desktop-files.d.ts",
+      "default": "./lib/types/desktop-files.js"
+    },
     "./client": {
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"

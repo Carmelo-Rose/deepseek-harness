@@ -62,11 +62,11 @@ export function createAssetRefCodec(deps: AssetRefCodecDeps): ReferenceCodec {
     },
     serialize: async (ref) => {
       const decoded = decodeAssetRef(ref)
-      if (decoded === undefined) throw new Error(deps.missingError())
+      if (decoded === undefined) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(deps.missingError())
       const wasPending = await deps.waitIfPendingAttach(decoded.sessionId, decoded.assetId)
-      if (wasPending) throw new Error(deps.loadingError())
+      if (wasPending) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(deps.loadingError())
       const asset = deps.findById(decoded.assetId)
-      if (asset === undefined) throw new Error(deps.missingError())
+      if (asset === undefined) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(deps.missingError())
       return `@${asset.name}`
     },
   }

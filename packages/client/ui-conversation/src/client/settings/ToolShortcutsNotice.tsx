@@ -1,5 +1,6 @@
 /** App-wide save outcome for pinned composer-tool preferences. */
 
+import { useCallback } from 'react'
 import { Toast, IconWarningTriangleOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -26,6 +27,9 @@ export type ToolShortcutsNoticeProps =
  */
 export function ToolShortcutsNotice({ useNotice, clear, t }: ToolShortcutsNoticeProps) {
   const notice = useNotice(value => value)
+  const dismiss = useCallback(() => {
+    if (notice !== null) clear(notice.sequence)
+  }, [clear, notice])
   if (notice === null) return null
   const saved = notice.kind === 'saved'
   return (
@@ -35,7 +39,7 @@ export function ToolShortcutsNotice({ useNotice, clear, t }: ToolShortcutsNotice
       {...saved ? { tone: 'success' as const, live: 'status' as const } : {
         icon: <IconWarningTriangleOutlineRegular size={16} />,
       }}
-      onDone={() => { clear(notice.sequence) }}
+      onDone={dismiss}
     />
   )
 }

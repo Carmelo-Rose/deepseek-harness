@@ -228,7 +228,7 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
   // target this deployment forbids outright must not reach a human, because an
   // approval prompt the user is not allowed to grant is only a way to grant it.
   if (!allowedTargets.includes(mode as SandboxMode)) {
-    throw new Error(`sandbox escalation to "${mode}" is not permitted by this deployment (permitted targets: ${allowedTargets.length === 0 ? 'none' : allowedTargets.join(', ')})`)
+    throw /* plain-error: approveEscalation throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`sandbox escalation to "${mode}" is not permitted by this deployment (permitted targets: ${allowedTargets.length === 0 ? 'none' : allowedTargets.join(', ')})`)
   }
   if (approval.approver === undefined) {
     throw new SandboxEscalationError(

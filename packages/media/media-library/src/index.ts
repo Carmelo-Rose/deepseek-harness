@@ -89,8 +89,8 @@ function attachmentUpsertInput(req: SaveFromAttachmentRequest, origin: MediaAsse
     ...req.note === undefined ? {} : { note: req.note },
     ...req.originMeta === undefined ? {} : { originMeta: req.originMeta },
   }
-  return storage.kind === 'image-attachment'
-    ? {
+  if (storage.kind === 'image-attachment') {
+    return {
       kind: 'image',
       role: req.role ?? 'general',
       origin,
@@ -105,19 +105,20 @@ function attachmentUpsertInput(req: SaveFromAttachmentRequest, origin: MediaAsse
       ...req.pinnedSubject === undefined ? {} : { pinnedSubject: req.pinnedSubject },
       ...common,
     }
-    : {
-      kind: kindFromMediaType(storage.mediaType),
-      role: req.role ?? 'general',
-      origin,
-      name: req.name ?? storage.ref.name,
-      mediaType: storage.mediaType,
-      bytes: storage.ref.bytes,
-      contentKey: `file:${storage.ref.attachmentId}`,
-      version: storage.ref.attachmentId,
-      storage,
-      pinnedSubject: false,
-      ...common,
-    }
+  }
+  return {
+    kind: kindFromMediaType(storage.mediaType),
+    role: req.role ?? 'general',
+    origin,
+    name: req.name ?? storage.ref.name,
+    mediaType: storage.mediaType,
+    bytes: storage.ref.bytes,
+    contentKey: `file:${storage.ref.attachmentId}`,
+    version: storage.ref.attachmentId,
+    storage,
+    pinnedSubject: false,
+    ...common,
+  }
 }
 
 /** Host service and Typert Remote for the unified media library. */
@@ -231,7 +232,7 @@ export class MediaLibraryService extends TypertRemoteService {
     const cutoverMode = this.cutoverDomain.global.get().mode
     const unifiedStorage = this.ctx.get('unifiedStorage')
     if (unifiedStorage === undefined && cutoverMode !== 'legacy') {
-      throw new Error('media-library: unified storage was removed after cutover; restore it before starting this tenant')
+      throw /* plain-error: initialize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: unified storage was removed after cutover; restore it before starting this tenant')
     }
     if (unifiedStorage !== undefined) {
       const file = unifiedStorage.databasePath('media')
@@ -252,11 +253,11 @@ export class MediaLibraryService extends TypertRemoteService {
         },
       )
       if (this.sqliteStore.isActive && cutoverMode === 'legacy') {
-        throw new Error('media-library: SQLite is active without a durable cutover marker')
+        throw /* plain-error: initialize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite is active without a durable cutover marker')
       }
       if (!this.sqliteStore.isActive && cutoverMode !== 'legacy') {
         if (!await this.personal.matchesSqliteSnapshot()) {
-          throw new Error('media-library: cutover is incomplete and the legacy snapshot differs; media access is blocked')
+          throw /* plain-error: initialize throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: cutover is incomplete and the legacy snapshot differs; media access is blocked')
         }
         await this.cutoverDomain.global.set({ mode: 'legacy' })
       } else if (this.sqliteStore.isActive && cutoverMode === 'switching') {
@@ -353,7 +354,7 @@ export class MediaLibraryService extends TypertRemoteService {
     const mode = this.cutoverDomain.global.get().mode
     const sqliteActive = this.sqliteStore?.isActive === true
     if ((mode === 'legacy' && sqliteActive) || (mode !== 'legacy' && !sqliteActive)) {
-      throw new Error('media-library: cutover state is changing; refresh after storage recovery')
+      throw /* plain-error: assertPersonalOperational throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: cutover state is changing; refresh after storage recovery')
     }
   }
 
@@ -437,7 +438,7 @@ export class MediaLibraryService extends TypertRemoteService {
           return { ...page, items }
         }
       }
-      throw new Error('Media changed during the query. Refresh the list.')
+      throw /* plain-error: list throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Media changed during the query. Refresh the list.')
     }
     return list(q)
   }
@@ -527,7 +528,7 @@ export class MediaLibraryService extends TypertRemoteService {
       attachmentUpsertInput(req, req.origin ?? 'manual-upload'), 'explicit')
 
     if (result === undefined) {
-      throw new Error('media-library: failed to save attachment')
+      throw /* plain-error: saveFromAttachment throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: failed to save attachment')
     }
     this.emitChanged('upsert')
     return result
@@ -543,12 +544,12 @@ export class MediaLibraryService extends TypertRemoteService {
     await this.ready
     const src = this.sourcesMap.get(req.sourceId)
     if (src === undefined || src.resolveContent === undefined) {
-      throw new Error(`media-library: source "${req.sourceId}" does not support import`)
+      throw /* plain-error: importFromSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: source "${req.sourceId}" does not support import`)
     }
     const asset = await src.get(req.id)
     const target = await src.resolveContent(req.id)
     if (asset === undefined || target === undefined || target.hostPath === undefined) {
-      throw new Error('media-library: source asset not found')
+      throw /* plain-error: importFromSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: source asset not found')
     }
 
     const data = await readFile(target.hostPath)
@@ -572,7 +573,7 @@ export class MediaLibraryService extends TypertRemoteService {
         mediaType: target.mediaType as ImageMediaType,
         name: target.filename,
       }])
-      if (ref === undefined) throw new Error('media-library: failed to store imported image')
+      if (ref === undefined) throw /* plain-error: importFromSource throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: failed to store imported image')
       result = await this.saveFromAttachment({
         storage: { kind: 'image-attachment', ref },
         ...req.pinnedSubject === undefined ? {} : { pinnedSubject: req.pinnedSubject },

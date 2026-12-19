@@ -2,7 +2,7 @@
 
 [English](responding-to-pr-review-on-a-stack.md) | 中文
 
-评审意见可能同时针对一条依赖堆叠（`A ← B ← C …`）中的多个 PR（Pull Request）。请通过 GitHub 官方的堆叠 PR 功能保持这条链的关联。本指南负责评审修复的归属与传播；[堆叠决策记录](../../.agents/notes/implemented/process/2026-08-02-native-github-stacks-and-optional-rebases.zh.md)记录落地与刷新规则。
+评审意见可能同时针对一条依赖堆叠（`A ← B ← C …`）中的多个 PR（Pull Request）。请通过 GitHub 官方的堆叠 PR 功能保持这条链的关联。本指南负责评审修复的归属与传播；[堆叠决策记录](../../.agents/notes/archived/process/2026-08-02-native-github-stacks-and-optional-rebases.md)记录落地与刷新规则。
 
 ## 基本规则
 

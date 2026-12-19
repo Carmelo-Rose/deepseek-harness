@@ -162,7 +162,7 @@ function resolveBackoff(config: BackoffConfig | undefined, path: string): Resolv
 function resolveElapsedBudget(maxElapsedMs: number | undefined, path: string): ResolvedRetryTimeBudget {
   const resolved = maxElapsedMs ?? DEFAULT_MAX_ELAPSED_MS
   if (!Number.isFinite(resolved) || resolved <= 0 || resolved > MAX_TIMER_DELAY_MS) {
-    throw new Error(`${path} must be a positive finite number no greater than ${MAX_TIMER_DELAY_MS}`)
+    throw /* plain-error: resolveElapsedBudget throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`${path} must be a positive finite number no greater than ${MAX_TIMER_DELAY_MS}`)
   }
   return { maxElapsedMs: resolved }
 }
