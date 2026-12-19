@@ -5,7 +5,7 @@
  * @see [How it reads](../../README.md#how-it-reads)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { DocumentScrollNavigation } from './document/contract.ts'
+import type { DocumentScrollNavigation } from './contract/document.ts'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'

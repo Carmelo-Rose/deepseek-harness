@@ -116,9 +116,11 @@ describe('composer layer-split registrations', () => {
       uiConversation: { events: { register: vi.fn() } },
       conversation,
       effect: (start: () => unknown) => { start() },
-      get: (name: string) => name === 'inputTriggers'
-        ? { registerSource: () => () => undefined }
-        : name === 'connection' ? { state: connectionState } : undefined,
+      get: (name: string) => {
+        if (name === 'inputTriggers') return { registerSource: () => () => undefined }
+        if (name === 'connection') return { state: connectionState }
+        return undefined
+      },
       locale: { bind: () => t },
       remote,
       sessions: { scope: vi.fn() },

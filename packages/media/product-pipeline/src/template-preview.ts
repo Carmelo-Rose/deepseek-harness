@@ -117,7 +117,9 @@ export class TemplatePreviewStore {
       // Filesystem and decode errors may disclose configured Host paths.
       return fail(404)
     }
-    const mode = thumb === '1' ? 'thumb' : width !== null ? 'display' : 'file'
+    let mode: 'thumb' | 'display' | 'file' = 'file'
+    if (thumb === '1') mode = 'thumb'
+    else if (width !== null) mode = 'display'
     const memoized = this.verifiedFiles.get(identity) === asset.digest
     if (mode === 'file' || !memoized) {
       try {

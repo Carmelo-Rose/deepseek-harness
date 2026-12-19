@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconDownloadOutlineRegular, IconLoadingOutlineRegular,
-} from './icons/index.tsx'
+} from './contract/icons.ts'
 import { menuPopupSelector } from './useModalLayer.ts'
 import css from './ImageLightbox.module.css'
 
@@ -38,16 +38,18 @@ export interface ImageLightboxThumbnail {
 
 type ImageLightboxGestures = Pick<HTMLAttributes<HTMLElement>, 'onContextMenu' | 'onKeyDown' | 'tabIndex'>
 
-function StripFrame({ src, label, current, deferred, onSelect }: {
+function StripFrame({ src, label, current, deferred, index, onSelect }: {
   deferred: boolean
   src: string
   label: string
   current: boolean
-  onSelect: () => void
+  index: number
+  onSelect: (index: number) => void
 }) {
   const ref = useRef<HTMLButtonElement | null>(null)
   const stripImage = useRef<HTMLImageElement | null>(null)
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  const select = useCallback(() => { onSelect(index) }, [onSelect, index])
   useEffect(() => {
     const button = ref.current
     const root = button?.parentElement ?? null
@@ -71,7 +73,7 @@ function StripFrame({ src, label, current, deferred, onSelect }: {
       className={css.thumb}
       aria-label={label}
       aria-current={current ? 'true' : undefined}
-      onClick={onSelect}
+      onClick={select}
     >
       {near && !deferred && <img ref={stripImage} src={src} alt="" fetchPriority="low" />}
     </button>
@@ -220,12 +222,17 @@ export function ImageLightbox({
     : undefined
   const showStrip = gallery !== undefined
   const canDownload = onDownload !== undefined && labels.download !== undefined
+  const handleImageLoaded = useCallback(() => {
+    setStripReady(true)
+    setImageState({ src, settled: true })
+    onImageLoad?.()
+  }, [src, onImageLoad])
   const image = labels.failed === undefined
     ? <img key={src} ref={bindImage} className={css.image} src={src} alt={alt} draggable={false} {...contextMenuProps}
       onError={onFailure} onLoad={onImageLoad} />
     : <LightboxImage key={src} src={src} alt={alt} failedLabel={labels.failed} contextMenuProps={contextMenuProps}
       imageRef={bindImage} onFailure={onFailure} previewSrc={previewSrc}
-      onLoad={() => { setStripReady(true); setImageState({ src, settled: true }); onImageLoad?.() }} />
+      onLoad={handleImageLoaded} />
 
   useEffect(() => {
     setScale(1)
@@ -236,11 +243,11 @@ export function ImageLightbox({
     const node = imageNode
     if (node === null) return
     const idle = scale === 1 && offset.x === 0 && offset.y === 0
-    node.style.transform = idle
-      ? ''
-      : offset.x === 0 && offset.y === 0
-        ? `scale(${String(scale)})`
-        : `translate(${String(offset.x)}px, ${String(offset.y)}px) scale(${String(scale)})`
+    let transform: string
+    if (idle) transform = ''
+    else if (offset.x === 0 && offset.y === 0) transform = `scale(${String(scale)})`
+    else transform = `translate(${String(offset.x)}px, ${String(offset.y)}px) scale(${String(scale)})`
+    node.style.transform = transform
     node.style.transformOrigin = 'center center'
     node.style.cursor = scale > 1 ? 'grab' : ''
   }, [imageNode, scale, offset])
@@ -473,7 +480,8 @@ export function ImageLightbox({
                   label={frame.label}
                   deferred={previewSrc !== undefined && labels.failed !== undefined && !stripReady && index !== thumbnailIndex}
                   current={index === thumbnailIndex}
-                  onSelect={() => { gallery.select(index) }}
+                  index={index}
+                  onSelect={gallery.select}
                 />
               ))}
             </div>

@@ -73,9 +73,11 @@ it.each(['diagnostic', 'abort', 'timeout', 'runtime', 'decode'] as const)(
     const controller = new AbortController()
     const pending = runInventory(file, limits, controller.signal)
     const diagnostic = { ok: false, code: 'invalidQuantity', sheet: '出库表', cell: 'E2' } as const
-    const expected = outcome === 'diagnostic' ? { code: diagnostic.code, sheet: diagnostic.sheet, cell: diagnostic.cell }
-      : outcome === 'abort' ? { name: 'AbortError' }
-        : { code: outcome === 'timeout' ? 'timeout' : 'unavailable' }
+    let expected: Record<string, unknown>
+    if (outcome === 'diagnostic') expected = { code: diagnostic.code, sheet: diagnostic.sheet, cell: diagnostic.cell }
+    else if (outcome === 'abort') expected = { name: 'AbortError' }
+    else if (outcome === 'timeout') expected = { code: 'timeout' }
+    else expected = { code: 'unavailable' }
     const rejection = expect(pending).rejects.toMatchObject(expected)
     await posted
     switch (outcome) {

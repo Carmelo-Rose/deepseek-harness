@@ -8,7 +8,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
 >
   <div
     class="root collapsed railIn quietBars"
-    style=""
+    style="--sidebar-scrollbar-linger: 2000ms;"
   >
     <div
       class="logoRow"
@@ -121,7 +121,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
 >
   <div
     class="root quietBars"
-    style="width: 300px;"
+    style="--sidebar-scrollbar-linger: 2000ms; width: 300px;"
   >
     <div
       class="logoRow"
@@ -277,7 +277,7 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
 >
   <div
     class="root collapsed railIn quietBars"
-    style=""
+    style="--sidebar-scrollbar-linger: 2000ms;"
   >
     <div
       class="logoRow"
@@ -407,7 +407,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
 >
   <div
     class="root quietBars"
-    style="width: 300px;"
+    style="--sidebar-scrollbar-linger: 2000ms; width: 300px;"
   >
     <div
       class="logoRow"
@@ -563,7 +563,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
 >
   <div
     class="root quietBars"
-    style="width: 300px;"
+    style="--sidebar-scrollbar-linger: 2000ms; width: 300px;"
   >
     <div
       class="logoRow"

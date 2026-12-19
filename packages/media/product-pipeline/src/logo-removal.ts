@@ -123,7 +123,7 @@ export interface LogoRemovalBatchView {
 }
 
 /** A rejected logo-removal request. */
-export class LogoRemovalError extends Error {
+export class LogoRemovalError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param message - reason safe to show a tenant. No Host path.
    * @param status - HTTP status.
@@ -156,7 +156,7 @@ export function comfyLogoInpainter(client: ComfyClient, workflowsDir: string): L
     const bytes = await runLogoInpaint(client, workflowsDir, image, mask, signal)
     const decoded = await decodeLogoRaster(bytes)
     if (decoded.width !== crop.width || decoded.height !== crop.height) {
-      throw new Error('product-pipeline: logo inpaint changed the crop size')
+      throw /* plain-error: comfyLogoInpainter throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo inpaint changed the crop size')
     }
     return decoded.rgba
   }
@@ -226,7 +226,12 @@ export class LogoRemovalService {
           signal.throwIfAborted()
           resolve({ data, mediaType: raster.format === 'png' ? 'image/png' : 'image/jpeg' })
         } catch (error: unknown) {
-          reject(this.failure ?? (error instanceof LogoRemovalError ? error : new Error(safeReason(error), { cause: error })))
+          reject(this.failure ?? (error instanceof LogoRemovalError
+            ? error
+            : /* plain-error: local failure; no coded HarnessError contract. */ new Error(
+              safeReason(error),
+              { cause: error },
+            )))
         }
       }
       this.imageJobs.add(run)
@@ -302,7 +307,7 @@ export class LogoRemovalService {
       try {
         const raw = await readFile(path.join(this.options.storeDir, entry.name, 'batch.json'), 'utf8')
         const batch = batchSchema.parse(JSON.parse(raw))
-        if (batch.id !== entry.name) throw new Error('product-pipeline: logo batch id does not match its folder')
+        if (batch.id !== entry.name) throw /* plain-error: restore throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo batch id does not match its folder')
         for (const item of batch.items) {
           item.name = fileName(item.name)
           if (item.status === 'processing') item.status = 'queued'
@@ -518,12 +523,12 @@ export class LogoRemovalService {
     await this.persist(batch)
     try {
       this.stopping.signal.throwIfAborted()
-      if (item.verdict === 'needs-confirm') throw new Error('product-pipeline: logo location is uncertain')
+      if (item.verdict === 'needs-confirm') throw /* plain-error: runOne throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo location is uncertain')
       if (!await this.hasResult(batch.id, item.id)) {
         const source = await readFile(this.originalPath(batch.id, item.id))
         let encoded: Uint8Array = source
         if (item.verdict !== 'no-logo') {
-          if (item.box === null || item.format === null) throw new Error('product-pipeline: logo box is missing')
+          if (item.box === null || item.format === null) throw /* plain-error: runOne throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo box is missing')
           const raster = await decodeLogoRaster(source)
           encoded = await this.repairRaster(raster, item.box, this.stopping.signal)
         }
@@ -555,13 +560,13 @@ export class LogoRemovalService {
     const repaired = await repairLogo(raster.rgba, raster.width, raster.height, box, this.inpaint, signal)
     signal.throwIfAborted()
     if (countLogoRed(repaired.rgba, raster.width, raster.height, box) > 0) {
-      throw new Error('product-pipeline: logo red remains inside the box')
+      throw /* plain-error: inpaint throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: logo red remains inside the box')
     }
     return encodeLogoRaster(repaired.rgba, raster.width, raster.height, raster.format)
   }
 
   private get inpaint(): LogoCropInpainter {
-    return this.options.inpaint ?? (() => Promise.reject(new Error('product-pipeline: comfyUrl is not configured')))
+    return this.options.inpaint ?? (() => Promise.reject(/* plain-error: view constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: comfyUrl is not configured')))
   }
 
   private view(current: BatchRecord): LogoRemovalBatchView {

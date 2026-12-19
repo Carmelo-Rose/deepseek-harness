@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { ChangeEvent, KeyboardEvent } from 'react'
 import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ImageAttachmentRef, ImageDisplayVariant } from '@deepseek-ai/dsh-attachment'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -75,7 +76,7 @@ export function SaveTemplateDialog({ open, draft, loadImage, onSave, onClose, t 
   }, [open, thumbnail, loadImage])
 
   const trimmed = title.trim()
-  const save = (): void => {
+  const save = useCallback((): void => {
     if (trimmed === '' || saving) return
     setSaving(true)
     setError(null)
@@ -83,7 +84,13 @@ export function SaveTemplateDialog({ open, draft, loadImage, onSave, onClose, t 
       setSaving(false)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [onClose, onSave, saving, trimmed])
+  const changeTitle = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    setTitle(event.target.value)
+  }, [])
+  const saveOnEnter = useCallback((event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Enter') save()
+  }, [save])
 
   return (
     <Modal
@@ -110,10 +117,8 @@ export function SaveTemplateDialog({ open, draft, loadImage, onSave, onClose, t 
             autoFocus
             maxLength={IMAGE2_TEMPLATE_TITLE_MAX}
             aria-label={t('template.save.name')}
-            onChange={(event) => { setTitle(event.target.value) }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') save()
-            }}
+            onChange={changeTitle}
+            onKeyDown={saveOnEnter}
           />
         </label>
         {error !== null && <p className={css.error} role="alert">{error}</p>}

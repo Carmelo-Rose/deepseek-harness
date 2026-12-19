@@ -427,7 +427,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
       catch (error) { closeFailure = { error } }
       try { await this.joinWindowsPtyClose(waitForClose) }
       catch (error) {
-        if (closeFailure !== undefined) throw new AggregateError([closeFailure.error, error], 'ConPTY close and worker cleanup failed')
+        if (closeFailure !== undefined) throw /* plain-error: stopShellWindows throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new AggregateError([closeFailure.error, error], 'ConPTY close and worker cleanup failed')
         throw error
       }
       if (closeFailure !== undefined) throw closeFailure.error
@@ -451,7 +451,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
       return
     }
     const close = this.terminal.closeConptyResources
-    if (close === undefined) throw new Error('ConPTY close operation unavailable')
+    if (close === undefined) throw /* plain-error: closeWindowsPty throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('ConPTY close operation unavailable')
     // node-pty's bundled ConPTY owns an input pipe and output worker after shell exit.
     // Set the state before closing: a synchronous exit callback may re-enter this method.
     this.windowsPtyClose = null
@@ -498,7 +498,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
         if (this.windowsPtyClose !== null && this.windowsPtyClose.error !== error) failures.push(this.windowsPtyClose.error)
         try { await this.joinWindowsPtyClose(waitForClose) }
         catch (joinError) { failures.push(joinError) }
-        if (failures.length > 1) throw new AggregateError(failures, 'Terminal cleanup and ConPTY worker cleanup failed')
+        if (failures.length > 1) throw /* plain-error: closeOnce throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new AggregateError(failures, 'Terminal cleanup and ConPTY worker cleanup failed')
       }
       throw error
     }

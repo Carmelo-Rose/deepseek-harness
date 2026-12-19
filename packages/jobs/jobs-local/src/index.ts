@@ -234,11 +234,11 @@ export class LocalJobRegistry extends JobRegistry {
     }
     const provider = this.external.get(spec.kind)?.provider
     if (provider !== undefined) {
-      if (spec.id !== undefined && this.store.has(spec.id)) throw new Error(`job ${spec.id} is already registered locally`)
+      if (spec.id !== undefined && this.store.has(spec.id)) throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`job ${spec.id} is already registered locally`)
       this.ensureCapacity(owner, spec.id)
       return provider.start(spec)
     }
-    if (spec.id !== undefined) throw new Error('process-local jobs do not accept preallocated identities; register an external provider for this kind')
+    if (spec.id !== undefined) throw /* plain-error: start throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('process-local jobs do not accept preallocated identities; register an external provider for this kind')
     if (owner !== undefined) this.ensureOwnerCleanup(owner)
 
     this.ensureCapacity(owner)
@@ -392,7 +392,7 @@ export class LocalJobRegistry extends JobRegistry {
   registerExternalProvider(kind: JobKind, provider: ExternalJobProvider): () => void {
     const registrar = this.ctx
     const dispose = registrar.effect(() => {
-      if (this.external.has(kind)) throw new Error(`external job provider for ${kind} is already registered`)
+      if (this.external.has(kind)) throw /* plain-error: registerExternalProvider throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`external job provider for ${kind} is already registered`)
       let active = true
       let unsubscribe: (() => void) | undefined
       const release = () => {

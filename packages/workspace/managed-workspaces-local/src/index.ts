@@ -121,7 +121,7 @@ export class ManagedWorkspacesLocal extends ManagedWorkspaces {
       try {
         await rmdir(path)
       } catch (cleanupError) {
-        throw new AggregateError(
+        throw /* plain-error: local failure; no coded HarnessError contract. */ new AggregateError(
           [error, cleanupError],
           `Workspace '${displayName}' registration failed and its new directory could not be removed`,
         )
@@ -200,7 +200,7 @@ export class ManagedWorkspacesLocal extends ManagedWorkspaces {
       await this.writeManifest(manifestPath, manifest)
       await moveWorkspace(manifest)
       if (!await this.ctx.workspaceRegistry.retire(workspaceId)) {
-        throw new Error(`Workspace '${workspaceId}' disappeared before registry retirement`)
+        throw /* plain-error: retire throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Workspace '${workspaceId}' disappeared before registry retirement`)
       }
     } catch (error) {
       if (this.ctx.workspaceRegistry.get(workspaceId) !== undefined) {
@@ -248,7 +248,7 @@ export class ManagedWorkspacesLocal extends ManagedWorkspaces {
       this.assertWorkspacePath(manifest.sourcePath)
       if (manifest.targetPath !== this.retirementTarget(manifest.workspaceId)
         || path !== this.manifestPath(manifest.workspaceId)) {
-        throw new Error(`managed workspace retirement manifest '${path}' names an invalid retirement target`)
+        throw /* plain-error: recoverRetirements throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`managed workspace retirement manifest '${path}' names an invalid retirement target`)
       }
       if (await exists(manifest.sourcePath)) await this.validateWorkspacePath(manifest.sourcePath)
       await moveWorkspace(manifest)
@@ -318,7 +318,7 @@ export class ManagedWorkspacesLocal extends ManagedWorkspaces {
   }
 
   private requireRoots(): Roots {
-    if (this.roots === undefined) throw new Error('managed workspaces are not initialized')
+    if (this.roots === undefined) throw /* plain-error: prepareRoots throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('managed workspaces are not initialized')
     return this.roots
   }
 }
@@ -326,7 +326,7 @@ export class ManagedWorkspacesLocal extends ManagedWorkspaces {
 async function prepareRoots(config: Config): Promise<Roots> {
   const values = [config.workspacesRoot, config.scratchRoot, config.retiredRoot]
   for (const path of values) {
-    if (!isAbsolute(path)) throw new Error(`managed workspace root must be absolute: ${path}`)
+    if (!isAbsolute(path)) throw /* plain-error: prepareRoots throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`managed workspace root must be absolute: ${path}`)
     await mkdir(path, { recursive: true })
   }
   const canonical = await Promise.all(values.map(path => realpath(resolve(path))))
@@ -334,7 +334,7 @@ async function prepareRoots(config: Config): Promise<Roots> {
     for (let right = left + 1; right < canonical.length; right += 1) {
       if (contains(canonical[left] as string, canonical[right] as string)
         || contains(canonical[right] as string, canonical[left] as string)) {
-        throw new Error(`managed workspace roots overlap: '${canonical[left]}' and '${canonical[right]}'`)
+        throw /* plain-error: prepareRoots throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`managed workspace roots overlap: '${canonical[left]}' and '${canonical[right]}'`)
       }
     }
   }
@@ -343,7 +343,7 @@ async function prepareRoots(config: Config): Promise<Roots> {
     stat(canonical[2] as string),
   ])
   if (workspaceDevice.dev !== retiredDevice.dev) {
-    throw new Error('managed workspaces and retired workspaces must be on the same filesystem')
+    throw /* plain-error: contains throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('managed workspaces and retired workspaces must be on the same filesystem')
   }
   const retired = canonical[2] as string
   const journal = join(retired, '.journal')
@@ -394,9 +394,9 @@ async function exists(path: string): Promise<boolean> {
 async function moveWorkspace(manifest: RetirementManifest): Promise<void> {
   const sourceExists = await exists(manifest.sourcePath)
   const targetExists = await exists(manifest.targetPath)
-  if (sourceExists && targetExists) throw new Error(`retirement target '${manifest.targetPath}' already exists`)
+  if (sourceExists && targetExists) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`retirement target '${manifest.targetPath}' already exists`)
   if (!sourceExists && targetExists) return
-  if (!sourceExists) throw new Error(`retirement source '${manifest.sourcePath}' is missing`)
+  if (!sourceExists) throw /* plain-error: rollbackMove throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`retirement source '${manifest.sourcePath}' is missing`)
   await mkdir(dirname(manifest.targetPath), { recursive: true })
   await rename(manifest.sourcePath, manifest.targetPath)
 }
@@ -412,7 +412,7 @@ function parseManifest(text: string, path: string): RetirementManifest {
   try {
     value = JSON.parse(text)
   } catch (error) {
-    throw new Error(`managed workspace retirement manifest '${path}' is not valid JSON: ${errorMessage(error)}`)
+    throw /* plain-error: parseManifest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`managed workspace retirement manifest '${path}' is not valid JSON: ${errorMessage(error)}`)
   }
   if (typeof value !== 'object' || value === null
     || !('version' in value) || value.version !== 1
@@ -425,7 +425,7 @@ function parseManifest(text: string, path: string): RetirementManifest {
     || ('completedAt' in value && typeof value.completedAt !== 'string')
     || !('sessionIds' in value) || !Array.isArray(value.sessionIds)
     || value.sessionIds.some(id => typeof id !== 'string')) {
-    throw new Error(`managed workspace retirement manifest '${path}' is invalid`)
+    throw /* plain-error: workspaceIdSegment throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`managed workspace retirement manifest '${path}' is invalid`)
   }
   return value as RetirementManifest
 }
@@ -443,7 +443,7 @@ function workspaceIdSegment(id: WorkspaceId): string {
   const value = String(id)
   if (value === '' || basename(value) !== value || value === '.' || value === '..'
     || WINDOWS_RESERVED.test(value) || /[<>:"/\\|?*\u0000-\u001F]|[. ]$/u.test(value)) {
-    throw new Error(`Workspace id '${value}' is not a safe retirement segment`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Workspace id '${value}' is not a safe retirement segment`)
   }
   return value
 }

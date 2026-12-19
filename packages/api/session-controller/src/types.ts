@@ -8,11 +8,11 @@ import type {
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId, TextBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionOrigin, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
-import type { LlmModelBadge } from '@deepseek-ai/dsh-llm'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { ModelCatalogSelection } from '@deepseek-ai/dsh-api-settings-controller/types'
 
 export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 
@@ -80,59 +80,16 @@ export type PromptContentPart =
   | { readonly type: 'file'; readonly receiptId: Branded<'file-upload-receipt-id'> }
 
 /** Complete model selection for one Session. */
-export interface ModelSelection {
-  readonly provider: string
-  readonly model: string
-  readonly reasoningEffort?: string
-}
+export type ModelSelection = ModelCatalogSelection
 
-/** One adapter-owned reasoning effort for an exact model route. */
-export interface ModelReasoningEffort {
-  readonly id: string
-  readonly name: string
-  readonly description?: string
-}
-
-/** Selectable reasoning metadata for one exact model route. */
-export interface ModelReasoning {
-  readonly efforts: readonly ModelReasoningEffort[]
-  readonly defaultEffort?: string
-}
-
-/** One model displayed inside its provider group. */
-export interface ModelCatalogModel {
-  readonly id: string
-  readonly name: string
-  readonly description?: string
-  readonly reasoning?: ModelReasoning
-  /** Provider-authored label shown beside the name; display data only. */
-  readonly badge?: LlmModelBadge
-}
-
-/** One provider and its successfully loaded model catalog. */
-export interface ModelProviderGroup {
-  readonly id: string
-  readonly name: string
-  readonly models: readonly ModelCatalogModel[]
-}
-
-/** One provider whose model catalog lookup failed. */
-export interface ModelCatalogFailure {
-  readonly id: string
-  readonly name: string
-  readonly message: string
-}
-
-/** Host-generation model catalog and the default used by unconfigured Sessions. */
-export interface ModelCatalog {
-  /** Live Gateway picker access. Omitted when the original deployment controls the picker. */
-  readonly tenantSelection?: 'enabled' | 'disabled'
-  readonly default: ModelSelection
-  /** Provider routes with at least one currently available catalog model. */
-  readonly routableProviders: readonly string[]
-  readonly groups: readonly ModelProviderGroup[]
-  readonly failures: readonly ModelCatalogFailure[]
-}
+export type {
+  ModelCatalog,
+  ModelCatalogFailure,
+  ModelCatalogModel,
+  ModelProviderGroup,
+  ModelReasoning,
+  ModelReasoningEffort,
+} from '@deepseek-ai/dsh-api-settings-controller/types'
 
 /** One client-requested mutation of a still-pending queue item. */
 export type QueueAction =

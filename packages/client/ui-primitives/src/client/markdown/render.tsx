@@ -701,7 +701,14 @@ function MarkdownImage({ destination, alt, pathImages, streaming, inLink, labels
   const resolved = file === undefined ? undefined : fileImages?.resolve(file.path)
   const src = resolved === undefined ? imageSource(destination, pathImages, load) : freshImageUrl(resolved, load)
   if (src === undefined) return <span className={css.imageAlt}>{alt}</span>
-  const preview = inLink ? undefined : fileImages === undefined ? labels : {
+  let preview: (MarkdownImageLabels & {
+    failed?: string | undefined
+    fileDrag?: FileDragActions | undefined
+    resourceAddress?: ((path: string) => string) | undefined
+  }) | undefined
+  if (inLink) preview = undefined
+  else if (fileImages === undefined) preview = labels
+  else preview = {
     open: fileImages.labels.open,
     openNamed: (label: string) => alt ? `${fileImages.labels.open}: ${label}` : fileImages.labels.open,
     lightbox: { dialog: fileImages.labels.dialog, close: fileImages.labels.close },
@@ -736,12 +743,17 @@ function LoadedMarkdownImage({ src, alt, destination, preview }: {
   const urlFileName = destination.split('/').at(-1)?.split(/[?#]/u)[0]
   const exportName = localFileName || urlFileName || 'image'
   // Labels-only previews (no file-image delegate) keep a plain image without original-file dragging.
-  const img = preview.fileDrag === undefined ? <img {...imageProps} /> : <DraggableImage
-    fileDrag={preview.fileDrag}
-    {...imageProps}
-    resourceAddress={file === undefined ? undefined : preview.resourceAddress?.(file.path)}
-    name={exportName}
-  />
+  let img: ReactNode
+  if (preview.fileDrag === undefined) {
+    img = <img {...imageProps} />
+  } else {
+    img = <DraggableImage
+      fileDrag={preview.fileDrag}
+      {...imageProps}
+      resourceAddress={file === undefined ? undefined : preview.resourceAddress?.(file.path)}
+      name={exportName}
+    />
+  }
   return <>
     <button type="button" className={css.imageButton} title={preview.open}
       {...contextMenuProps}

@@ -36,6 +36,32 @@ export function PicksBoard(props: PropsRuntime<'main'> & Copy & Actions) {
 
 type Overlay = { kind: 'photo'; key: string } | { kind: 'list'; edit?: string; remove?: string }
 
+function boardTitle(sessionId: string, algorithm: boolean | undefined, t: T): string {
+  if (sessionId.startsWith('luopan-picks-acc-')) return t('board.acc')
+  if (sessionId.startsWith('luopan-picks-main-')) return t('board.main')
+  if (algorithm) return t('picks.origin.algorithm')
+  return t('picks.dailyTitle')
+}
+
+function scoreLabel(
+  sort: 'score' | 'new' | 'rise',
+  item: PickItemView,
+  ranking: NonNullable<PickProductView['ranking']>,
+  t: T,
+): string {
+  if (sort === 'rise' && ranking.delta !== undefined) {
+    return t('board.delta', { count: (ranking.delta > 0 ? '+' : '') + String(ranking.delta) })
+  }
+  if (sort === 'new' && item.climb?.signal === 'new') return t('event.NEW_ENTRY')
+  return t('board.score', { score: ranking.score.toFixed(1) })
+}
+
+function recordLabel(editing: boolean, result: PickProductView['result'], t: T): string {
+  if (editing) return t('board.collapse')
+  if (result) return t('picks.library.edit')
+  return t('board.result')
+}
+
 function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: Actions & Copy & { target: PicksItemsRequest }) {
   const { sessionId, pickId } = target
   const load = useCallback((signal: AbortSignal) => loadPicks({ sessionId, pickId }, signal), [loadPicks, sessionId, pickId])
@@ -47,8 +73,8 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
   const writer = usePickWriter(review, libraryApi, { sessionId, pickId: latest })
   const [overlay, setOverlay] = useState<Overlay>()
   const editTrigger = useRef<HTMLButtonElement | null>(null)
-  const close = (): void => { setOverlay(undefined) }
-  const list = (): void => { setOverlay({ kind: 'list' }) }
+  const close = useCallback((): void => { setOverlay(undefined) }, [])
+  const list = useCallback((): void => { setOverlay({ kind: 'list' }) }, [])
   const busy = writer.busy !== undefined || refreshing || failed
   const saved = useMemo(() => new Set(reply?.saved?.map(item => item.key)), [reply])
   const products = reply?.recommendations
@@ -74,10 +100,17 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
     ? products.every(product => recommendingOrigins(product).includes('algorithm'))
     : reply?.card.source === 'algorithm'
   const photo = overlay?.kind === 'photo' ? products?.find(product => product.key === overlay.key) : undefined
+  const addProduct = useCallback((product: PickProductView): void => { void writer.write(product, 'put') }, [writer])
   const saveButton = (product: PickProductView) => reply?.saved !== undefined && (
     <SaveButton product={product} added={saved.has(product.key)} busy={busy} t={t}
-      onAdd={() => { void writer.write(product, 'put') }} onList={list} />
+      onAdd={addProduct} onList={list} />
   )
+  const saveResult = useCallback(async (entry: PickProductView, result: TestResult | null): Promise<void> => {
+    const trigger = editTrigger.current
+    if (!await writer.write(entry, { result })) return
+    setOverlay(active => active === overlay ? { kind: 'list' } : active)
+    if (trigger?.isConnected && trigger === editTrigger.current) trigger.focus({ preventScroll: true })
+  }, [editTrigger, overlay, setOverlay, writer])
   const notice = failed ? <div role="alert" className={css.notice}>{t('picks.failed')}
     <button type="button" onClick={retry}>{t('retry')}</button></div>
     : writer.failed && <p role="alert" className={css.notice}>{t('picks.writeFailed')}</p>
@@ -104,9 +137,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
       {reply && <>
         <div className={css.intro}>
           <div className={css.head}>
-            <h1>{t(sessionId.startsWith('luopan-picks-acc-') ? 'board.acc'
-              : sessionId.startsWith('luopan-picks-main-') ? 'board.main'
-                : algorithm ? 'picks.origin.algorithm' : 'picks.dailyTitle')}</h1>
+            <h1>{boardTitle(sessionId, algorithm, t)}</h1>
             <p>
               {t('picks.visibleCount', { count: visible.length })}
               {products?.some(p => p.ranking?.samples) ? ' · ' + t('board.personal') : ''}
@@ -136,10 +167,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
               aria-label={t('picks.openDetail', { title: item.title })} aria-haspopup="dialog">
               <ProductImage item={item} t={t} />
               {product.ranking && <span className={css.score}>
-                {sort === 'rise' && product.ranking.delta !== undefined
-                  ? t('board.delta', { count: (product.ranking.delta > 0 ? '+' : '') + String(product.ranking.delta) })
-                  : sort === 'new' && item.climb?.signal === 'new' ? t('event.NEW_ENTRY')
-                    : t('board.score', { score: product.ranking.score.toFixed(1) })}
+                {scoreLabel(sort, item, product.ranking, t)}
               </span>}
             </button>
             <div className={css.info}>
@@ -197,7 +225,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
                 if (overlay.edit === entry.key) list()
                 else setOverlay({ kind: 'list', edit: entry.key })
               }}>
-              {t(overlay.edit === entry.key ? 'board.collapse' : entry.result ? 'picks.library.edit' : 'board.result')}
+              {recordLabel(overlay.edit === entry.key, entry.result, t)}
             </button>
             <button type="button" disabled={busy} onClick={() => {
               if (entry.result) setOverlay({ kind: 'list', remove: entry.key })
@@ -210,12 +238,7 @@ function Board({ target, loadPicks, review, libraryApi = picksApi, watch, t }: A
             <button type="button" onClick={list}>{t('picks.library.cancel')}</button>
           </div>}
           {overlay.edit === entry.key && <ResultEditor entry={entry} disabled={busy} t={t}
-            onSave={async (result) => {
-              const trigger = editTrigger.current
-              if (!await writer.write(entry, { result })) return
-              setOverlay(active => active === overlay ? { kind: 'list' } : active)
-              if (trigger?.isConnected && trigger === editTrigger.current) trigger.focus({ preventScroll: true })
-            }} />}
+            onSave={saveResult} />}
         </div>)}
       </div>
     </Modal>}
@@ -226,12 +249,12 @@ function ResultEditor({ entry, disabled, t, onSave }: {
   entry: PickProductView
   disabled: boolean
   t: T
-  onSave: (result: TestResult | null) => Promise<void>
+  onSave: (entry: PickProductView, result: TestResult | null) => Promise<void>
 }) {
   const [draft, setDraft] = useState<TestResult | undefined>(entry.result)
   return <form className={css.editor} onSubmit={(event) => {
     event.preventDefault()
-    if (!disabled && draft !== undefined && draft !== entry.result) void onSave(draft)
+    if (!disabled && draft !== undefined && draft !== entry.result) void onSave(entry, draft)
   }}>
     <div className={css.options} role="radiogroup" aria-label={t('picks.library.result')}>
       {(['orders', 'clicks', 'none'] as const).map(choice => <label key={choice}>
@@ -242,7 +265,7 @@ function ResultEditor({ entry, disabled, t, onSave }: {
     </div>
     <div className={css.tools}>
       {entry.result && <button type="button" disabled={disabled}
-        onClick={() => { void onSave(null) }}>{t('picks.library.withdraw')}</button>}
+        onClick={() => { void onSave(entry, null) }}>{t('picks.library.withdraw')}</button>}
       <button type="submit" className={css.record} disabled={disabled || draft === undefined || draft === entry.result}>
         {t('picks.library.save')}
       </button>
@@ -290,11 +313,12 @@ function SaveButton({ product, added, busy, t, onAdd, onList }: {
   added: boolean
   busy: boolean
   t: T
-  onAdd: () => void
+  onAdd: (product: PickProductView) => void
   onList: () => void
 }) {
+  const add = useCallback((): void => { onAdd(product) }, [onAdd, product])
   return <button type="button" className={css.add} data-added={added} disabled={busy && !added}
-    title={added ? t('board.savedAction') : product.item.title} onClick={added ? onList : onAdd}>
+    title={added ? t('board.savedAction') : product.item.title} onClick={added ? onList : add}>
     {added ? <IconCheckOutlineMedium size={15} /> : <IconPlusOutlineMedium size={15} />}
     {t(added ? 'board.added' : 'board.add')}
   </button>

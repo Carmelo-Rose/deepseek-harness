@@ -14,9 +14,11 @@ vi.mock('node:fs', async original => ({
   ...await original<typeof import('node:fs')>(),
   realpath: vi.fn((path: string, callback: (error: null, result: string) => void) => {
     filesystem.realpaths++
-    const result = filesystem.defect === 'directory-moved' && filesystem.realpaths === 3 ? filesystem.outside
-      : filesystem.defect === 'file-escaped' && path.endsWith('a.txt') ? join(filesystem.outside, 'a.txt')
-        : filesystem.defect === 'final-path' && filesystem.realpaths === 5 ? join(filesystem.root, 'other.txt') : path
+    let result: string
+    if (filesystem.defect === 'directory-moved' && filesystem.realpaths === 3) result = filesystem.outside
+    else if (filesystem.defect === 'file-escaped' && path.endsWith('a.txt')) result = join(filesystem.outside, 'a.txt')
+    else if (filesystem.defect === 'final-path' && filesystem.realpaths === 5) result = join(filesystem.root, 'other.txt')
+    else result = path
     callback(null, result)
   }),
 }))

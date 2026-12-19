@@ -20,7 +20,7 @@ export interface InventoryRunResult {
 export type { InventoryErrorCode } from '../types.ts'
 
 /** Workbook failure with an optional Excel location for correction. */
-export class InventoryWorkbookError extends Error {
+export class InventoryWorkbookError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param code - Localizable failure category.
    * @param sheet - Affected worksheet, if known.

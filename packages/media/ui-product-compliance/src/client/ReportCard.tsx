@@ -1,5 +1,5 @@
 /** Shared saved results keep the conversation card and its report in agreement. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button, DisclosureRow, IconChecklistOutlineRegular, IconLoadingOutlineRegular, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -73,13 +73,20 @@ function itemVerdict({ item, inspection }: CardProduct, state: CompliancePublish
     return { text: t(`state.${state}`), kind: 'pending' }
   }
   if (item.state !== 'completed') {
-    const text = item.state === 'failed' ? t('verdictFailed') : item.state === 'awaiting-user' ? t('verdictLogin') : t(`state.${item.state}`)
+    let text: string
+    if (item.state === 'failed') text = t('verdictFailed')
+    else if (item.state === 'awaiting-user') text = t('verdictLogin')
+    else text = t(`state.${item.state}`)
     return { text: item.reason ? `${text}${t('listSeparator')}${failureCopy(item.reason, t)}` : text, kind: 'pending' }
   }
   const parts = [item.issues > 0 ? t('verdictFix', { count: item.issues }) : '', item.confirm > 0 ? t('verdictConfirm', { count: item.confirm }) : ''].filter(Boolean)
   if (parts.length > 0) return { text: parts.join(t('listSeparator')), kind: item.issues > 0 ? 'fix' : 'confirm' }
   const hasResults = inspection?.hasResults ?? item.unchecked === 0
-  return { text: t(hasResults ? 'noFindings' : inspection === undefined ? 'cardReviewNeeded' : 'noResults'),
+  let textKey: 'noFindings' | 'cardReviewNeeded' | 'noResults'
+  if (hasResults) textKey = 'noFindings'
+  else if (inspection === undefined) textKey = 'cardReviewNeeded'
+  else textKey = 'noResults'
+  return { text: t(textKey),
     kind: hasResults && !(inspection?.unchecked ?? false) ? 'ok' : 'pending' }
 }
 
@@ -104,15 +111,29 @@ export function ReportCard({
   const products = cardProducts(saved, publication, t)
   const state = saved?.state ?? publication.state
   const failedReason = saved?.error ?? saved?.products.find(product => product.error !== undefined)?.error
-  const headline = cardHeadline(saved === undefined ? publication : {
-    reportId: saved.id, state, products: saved.products.length,
-    findings: saved.products.reduce((count, product) => count + product.findings.length, 0),
-    failedProducts: saved.products.filter(product => product.state === 'failed').length,
-    items: products.map(product => product.item),
-    ...(failedReason === undefined ? {} : { reason: failedReason }),
-  }, t)
+  let headlineReport: CompliancePublished
+  if (saved === undefined) headlineReport = publication
+  else {
+    headlineReport = {
+      reportId: saved.id, state, products: saved.products.length,
+      findings: saved.products.reduce((count, product) => count + product.findings.length, 0),
+      failedProducts: saved.products.filter(product => product.state === 'failed').length,
+      items: products.map(product => product.item),
+      ...(failedReason === undefined ? {} : { reason: failedReason }),
+    }
+  }
+  const headline = cardHeadline(headlineReport, t)
   const [open, setOpen] = useState(true)
   const [showAll, setShowAll] = useState(false)
+  const retryRead = useCallback(() => {
+    recordUiAction('product-compliance', 'retry', uiActionTarget(publication.reportId))
+    refreshReport(publication.reportId)
+  }, [recordUiAction, publication.reportId, refreshReport])
+  const toggleOpen = useCallback(() => { setOpen(value => !value) }, [])
+  const openSelected = useCallback(() => {
+    recordUiAction('product-compliance', 'open', uiActionTarget(publication.reportId))
+    openReport(publication.reportId)
+  }, [recordUiAction, publication.reportId, openReport])
   const single = products.length === 1
   const listed = single ? products : products.filter(product => !isClean(product))
   const clean = products.length - listed.length
@@ -120,18 +141,13 @@ export function ReportCard({
   const login = state === 'awaiting-user'
   return <section className={css.card} data-product-compliance-report={publication.reportId} data-failed={headline.failed}>
     {resource.status === 'failed' && <p className={css.notice} role="alert">{t('failed')}
-      <Button size="sm" onClick={() => {
-        recordUiAction('product-compliance', 'retry', uiActionTarget(publication.reportId))
-        refreshReport(publication.reportId)
-      }}>{t('retryRead')}</Button></p>}
+      <Button size="sm" onClick={retryRead}>{t('retryRead')}</Button></p>}
     <DisclosureRow icon={<IconChecklistOutlineRegular />}
-      title={t('reportTitle')} open={open && products.length > 0} expandable={products.length > 0} onToggle={() => { setOpen(value => !value) }}
+      title={t('reportTitle')} open={open && products.length > 0} expandable={products.length > 0} onToggle={toggleOpen}
       expandOnRowClick keepContentWhenOpen running={state === 'running'} rowClassName={css.cardRow} contentLayoutClassName={css.cardHeaderContent}
       collapsedContent={<>{state === 'running' && <IconLoadingOutlineRegular className={css.spinner} />}<TextShimmer className={css.hint}>{headline.text}</TextShimmer></>}
-      headerAccessory={<Button variant={login ? 'primary' : 'outline'} size="sm" onClick={() => {
-        recordUiAction('product-compliance', 'open', uiActionTarget(publication.reportId))
-        openReport(publication.reportId)
-      }}>{t(login ? 'cardLoginAction' : 'openReport')}</Button>}>
+      headerAccessory={<Button variant={login ? 'primary' : 'outline'} size="sm" onClick={openSelected}>
+        {t(login ? 'cardLoginAction' : 'openReport')}</Button>}>
       <ul className={css.cardItems}>{visible.map((product) => {
         const { item, inspection } = product
         const verdict = itemVerdict(product, state, t)

@@ -195,11 +195,14 @@ export function apply(ctx: Context, config: Config): void {
     // (OPENAI_API_KEY and friends), billing another tenant for a request the
     // deployment meant to authenticate differently.
     if (ref === undefined) return undefined
-    const managedKey = provider === 'baoluo-qianwen' && ref === 'DSH_QIANWEN_MANAGED_KEY'
-      ? managedConversationKey(signal, 'qianwen') ?? readManagedQianwenKey()
-      : provider === 'baoluo-qianwen-plan' && ref === 'DSH_QIANWEN_PLAN_MANAGED_KEY'
-        ? managedConversationKey(signal, 'qianwen-plan') ?? readManagedQianwenPlanKey()
-        : undefined
+    let managedKey: string | undefined
+    if (provider === 'baoluo-qianwen' && ref === 'DSH_QIANWEN_MANAGED_KEY') {
+      managedKey = managedConversationKey(signal, 'qianwen') ?? readManagedQianwenKey()
+    } else if (provider === 'baoluo-qianwen-plan' && ref === 'DSH_QIANWEN_PLAN_MANAGED_KEY') {
+      managedKey = managedConversationKey(signal, 'qianwen-plan') ?? readManagedQianwenPlanKey()
+    } else {
+      managedKey = undefined
+    }
     const credentials = ctx.get('credentials')
     const hit = managedKey ?? (credentials !== undefined
       ? (await credentials.resolve(ref))?.value
@@ -342,19 +345,21 @@ export function apply(ctx: Context, config: Config): void {
     }
   })
 
-  // Provides `ctx.piAiProviders` for as long as this row runs.
-  new PiAiProviderRegistry(ctx, (next) => {
-    const previous = rows
-    rows = next
-    try {
-      ensureRegistrationFacts()
-      ensureDirectory()
-    } catch (error) {
-      // The row whose change conflicts with another adapter's route fails alone; every other route keeps serving.
-      rows = previous
-      ensureRegistrationFacts()
-      ensureDirectory()
-      throw error
-    }
-  })
+  // The managed entry is a second full instance in the same context; provider rows belong to the settings-backed entry.
+  if (!managed) {
+    new PiAiProviderRegistry(ctx, (next) => {
+      const previous = rows
+      rows = next
+      try {
+        ensureRegistrationFacts()
+        ensureDirectory()
+      } catch (error) {
+        // The row whose change conflicts with another adapter's route fails alone; every other route keeps serving.
+        rows = previous
+        ensureRegistrationFacts()
+        ensureDirectory()
+        throw error
+      }
+    })
+  }
 }

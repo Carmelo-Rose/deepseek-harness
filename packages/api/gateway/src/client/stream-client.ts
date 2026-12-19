@@ -25,7 +25,8 @@ export interface RemoteStreamCarrierFailure extends Error {
 const REMOTE_STREAM_CARRIER_CODE: RemoteStreamCarrierFailure['code'] = 'gateway/carrier-lost'
 
 /** Physical Remote stream socket failure that may be retried by a domain transport. */
-export class RemoteStreamCarrierError extends Error implements RemoteStreamCarrierFailure {
+export class RemoteStreamCarrierError extends /* plain-error: package-local error class; no coded public contract. */ Error
+  implements RemoteStreamCarrierFailure {
   readonly code: RemoteStreamCarrierFailure['code'] = REMOTE_STREAM_CARRIER_CODE
   /** True when the peer announced a deliberate restart (close code 1012). */
   readonly serviceRestart: boolean

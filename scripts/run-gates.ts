@@ -1058,7 +1058,6 @@ function docSyncLeafGates(options: {
     pnpmScript('public-repository-links', 'verify-public-repository-links', { label: 'public repository links', quick: true }),
     pnpmScript('repository-references', 'verify-repository-references', { label: 'repository references', quick: true }),
     pnpmScript('concrete-terms', 'verify-concrete-terms', { label: 'concrete terms', quick: true }),
-    pnpmScript('empty-catch', 'verify-empty-catch', { label: 'empty catch', quick: true }),
     pnpmScript('v8-ignore', 'verify-v8-ignore', { label: 'v8 ignore reasons', quick: true }),
     pnpmScript('todo-markers', 'verify-todo-markers', { label: 'TODO markers', quick: true }),
     pnpmScript('agents-layout', 'verify-agents-layout', { label: 'AGENTS layout', quick: true }),

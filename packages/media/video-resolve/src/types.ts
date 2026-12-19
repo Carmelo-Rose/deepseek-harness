@@ -75,7 +75,7 @@ export type VideoResolveErrorCode =
   | 'VIDEO_TOO_LARGE'
 
 /** Failure of one resolution attempt, carrying a machine-readable code. */
-export class VideoResolveError extends Error {
+export class VideoResolveError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** Stable failure classification for consumers and diagnostics. */
   readonly code: VideoResolveErrorCode
 

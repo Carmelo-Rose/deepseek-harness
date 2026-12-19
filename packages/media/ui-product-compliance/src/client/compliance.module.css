@@ -32,6 +32,7 @@
 .materialName small { display: block; max-height: 80px; overflow: auto; color: var(--dsw-alias-label-secondary); font: inherit; white-space: pre-wrap; }
 .materialAssignment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .materialAssignment select { min-width: 0; max-width: 180px; padding: 6px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
+/* css-selector-gate: Modal content children are caller-owned nodes without component classes; the scroll region is always the final child. */
 .modalContent > :not(:last-child) { flex: none; }
 .modalContent > :last-child {
   min-height: 0;

@@ -63,6 +63,7 @@
   display: none;
 }
 
+/* css-selector-gate: A later non-empty registration outlet determines whether this outlet keeps a separator; outlet emptiness is slot DOM state. */
 .group[data-member-view] .card > [data-slot] > [data-slot-item] > [data-slot]:has(~ [data-slot] > [data-slot-item] > *) > [data-slot-item] > :last-child {
   border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }

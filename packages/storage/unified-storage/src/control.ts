@@ -1,6 +1,6 @@
 /** Durable commands and revision-checked deployment settings, separate from query caches. */
 import { randomUUID } from 'node:crypto'
-import { existsSync, statSync, statfsSync } from 'node:fs'
+import { existsSync, statSync, statfsSync, type BigIntStatsFs } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { z } from 'zod'
@@ -89,7 +89,7 @@ interface ControlOverview {
   operations: (Record<string, SQLOutputValue> & { ts: string; summary: string })[]
 }
 /** Safe administrative failure. */
-export class Conflict extends Error {}
+export class Conflict extends /* plain-error: Conflict is a package-local error class without a coded public error contract. */ Error {}
 
 function bytes(file: string) {
   return existsSync(file) ? statSync(file).size : 0
@@ -116,7 +116,7 @@ export class Control {
     const db = this.db = new DatabaseSync(join(settings.dir, 'control.sqlite'))
     try {
       const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-      if (version !== 0 && version !== SCHEMA_VERSION) throw new Error('Unknown management schema')
+      if (version !== 0 && version !== SCHEMA_VERSION) throw /* plain-error: Control throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown management schema')
       db.exec(`
         PRAGMA journal_mode=WAL;
         PRAGMA busy_timeout=500;
@@ -137,7 +137,7 @@ export class Control {
         COMMIT;
       `)
       const current = db.prepare('SELECT * FROM settings WHERE id=1').get()
-      if (!current) throw new Error('Missing control settings row')
+      if (!current) throw /* plain-error: Control throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Missing control settings row')
       this.config = tuning.parse(JSON.parse(String(current.config)))
       this.revision = Number(current.revision)
       this.publisher = new Publisher(db, settings, () => this.config, templates)
@@ -271,12 +271,13 @@ export class Control {
     const errors = publicIndexes.flatMap(item => item.error ? [item.id + ' ' + item.error] : [])
     const degraded = !this.cache.ready || errors.length > 0 || publicIndexes.some(item => item.count === null)
     let freeBytes: number | null = null
+    let stats: BigIntStatsFs | undefined
     try {
-      const fs = statfsSync(this.settings.dir)
-      freeBytes = fs.bavail * fs.bsize
-    } catch (_error) {
+      stats = statfsSync(this.settings.dir, { bigint: true })
+    } catch (_statfsFailed) {
       // Capacity can be unknown while previously published catalogs remain readable.
     }
+    if (stats !== undefined) freeBytes = Number(stats.bavail * stats.bsize)
     let sqliteBytes: number | null = tenants.reduce((sum, item) => sum + item.sqliteBytes, bytes(join(this.settings.dir, 'control.sqlite')))
     for (const source of policy.sources) {
       try {

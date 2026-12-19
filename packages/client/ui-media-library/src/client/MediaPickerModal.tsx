@@ -137,6 +137,7 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
 
   const selectedThumbs = (props.selectedAssets ?? items.filter(asset => props.selectedIds.has(asset.id))).slice(0, 4)
   const showSearchInput = searchOpen || props.search.length > 0
+  const emptyText = props.loading ? t('mediaLibrary.loading') : t('mediaLibrary.empty')
 
   return (
     <Modal
@@ -307,7 +308,7 @@ export function MediaPickerModal(props: MediaPickerModalProps): React.ReactEleme
 
       <div className={css.pickerGridWrap}>
         {items.length === 0 ? (
-          <div className={css.empty}>{props.loading ? t('mediaLibrary.loading') : t('mediaLibrary.empty')}</div>
+          <div className={css.empty}>{emptyText}</div>
         ) : (
           <div className={css.pickerGrid}>
             {items.map(asset => (

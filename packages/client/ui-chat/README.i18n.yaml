@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-chat/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-browser-chat-target-that-renders-session-conversation-nodes-historical-images-actions-localization-and-scroll-state-kind-package-reference:
-  en: b517ea86c575679d
-  zh: 4b0f2707356814cf
+  en: d88f75fc0178ba53
+  zh: 52bc7ae9551ab1cf
 /deepseek-ai-dsh-client-ui-chat:
   en: b0c5ee7b94cb5f6f
   zh: da69d4f0e39d5563
@@ -15,8 +12,8 @@
   en: 4f2d50107db6c4f8
   zh: ea7ccfcce8f1849e
 /deepseek-ai-dsh-client-ui-chat/table-of-contents:
-  en: 24c4e26b9458457e
-  zh: e3169586d4d5923a
+  en: 5ee429751fcbeb4f
+  zh: 981a37018b6cae3a
 /deepseek-ai-dsh-client-ui-chat/reference-previews:
   en: 78498c0adcb35781
   zh: fd4694827dd9d3c6
@@ -42,8 +39,8 @@
   en: aa0455ac836c0b6d
   zh: 867f534486f9a0de
 /deepseek-ai-dsh-client-ui-chat/scroll-ownership:
-  en: cbbd1981af8f8794
-  zh: 71308bf460be13e1
+  en: 0129899b2a7cd88d
+  zh: 1be5278d30479042
 /deepseek-ai-dsh-client-ui-chat/model-experience:
   en: c17b4dd43a61c569
   zh: f7414309810c3a08
@@ -51,8 +48,8 @@
   en: 15a7151ff9268f15
   zh: 6eae68c718be579b
 /deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work:
-  en: d4a00d8a5615d95d
-  zh: d037c88edbc0ff0b
+  en: b3b03e8e2fe371a1
+  zh: c5eb8b7205e0e880
 /deepseek-ai-dsh-client-ui-chat/known-limitations-and-deferred-work/dev-note:
-  en: 34651d247c0d1bba
-  zh: 86522cb525d85ef7
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

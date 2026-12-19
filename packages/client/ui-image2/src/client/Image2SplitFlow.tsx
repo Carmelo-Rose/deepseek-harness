@@ -149,14 +149,19 @@ function ToolMenu({ label, items, open, disabled, mark, onOpenChange, onSelect }
   onOpenChange: (open: boolean) => void
   onSelect: (id: string) => void
 }) {
+  const handleSelect = useCallback((id: string): void => {
+    onSelect(id)
+    onOpenChange(false)
+  }, [onOpenChange, onSelect])
+  const handleClose = useCallback((): void => { onOpenChange(false) }, [onOpenChange])
   return (
     <Menu
       open={open}
       portal
       compact
       items={items}
-      onSelect={(id) => { onSelect(id); onOpenChange(false) }}
-      onClose={() => { onOpenChange(false) }}
+      onSelect={handleSelect}
+      onClose={handleClose}
       anchor={(
         <button
           type="button"
@@ -183,6 +188,11 @@ function PanelRatioBadge({ ratio, index, open, disabled, onOpenChange, onSelect,
   onSelect: (ratio: Image2SplitRatio) => void
   t: TranslateNS<'image2'>
 }) {
+  const handleSelect = useCallback((id: string): void => {
+    onSelect(id as Image2SplitRatio)
+    onOpenChange(false)
+  }, [onOpenChange, onSelect])
+  const handleClose = useCallback((): void => { onOpenChange(false) }, [onOpenChange])
   return (
     <Menu
       open={open}
@@ -191,8 +201,8 @@ function PanelRatioBadge({ ratio, index, open, disabled, onOpenChange, onSelect,
       className={css.boxRatioAnchor}
       selectedId={ratio}
       items={ratioMenuItems(t)}
-      onSelect={(id) => { onSelect(id as Image2SplitRatio); onOpenChange(false) }}
-      onClose={() => { onOpenChange(false) }}
+      onSelect={handleSelect}
+      onClose={handleClose}
       anchor={(
         <button
           type="button"
@@ -219,6 +229,26 @@ interface SplitEdits {
   add: () => void
   grid: (rows: number, columns: number) => void
   reset: () => void
+}
+
+/** Ratio badge with handlers bound to one candidate box's identity and edit verbs. */
+function SplitPanelRatio({ panel, index, open, disabled, edits, onOpenRatio, t }: {
+  panel: SplitPanel
+  index: number
+  open: boolean
+  disabled: boolean
+  edits: SplitEdits
+  onOpenRatio: (id: string | null) => void
+  t: TranslateNS<'image2'>
+}) {
+  const handleOpenChange = useCallback((next: boolean): void => {
+    onOpenRatio(next ? panel.id : null)
+  }, [onOpenRatio, panel.id])
+  const handleSelect = useCallback((next: Image2SplitRatio): void => {
+    edits.setRatio(panel.id, next)
+  }, [edits, panel.id])
+  return <PanelRatioBadge ratio={panel.ratio} index={index} open={open} disabled={disabled}
+    onOpenChange={handleOpenChange} onSelect={handleSelect} t={t} />
 }
 
 /** A drag in flight, frozen at the moment it began. */
@@ -278,7 +308,7 @@ function SplitStage({ preview, src, locked, edits, openRatio, onOpenRatio, t }: 
     // every environment implements it, and none of them owe us the pointer id.
     try {
       element.setPointerCapture(event.pointerId)
-    } catch {
+    } catch (_captureFailed) {
       // Left to the frame's own pointer events.
     }
   }
@@ -338,13 +368,13 @@ function SplitStage({ preview, src, locked, edits, openRatio, onOpenRatio, t }: 
               >
                 <IconCloseOutlineRegular size={10} />
               </button>
-              <PanelRatioBadge
-                ratio={panel.ratio}
+              <SplitPanelRatio
+                panel={panel}
                 index={index}
                 open={openRatio === panel.id}
                 disabled={locked}
-                onOpenChange={(next) => { onOpenRatio(next ? panel.id : null) }}
-                onSelect={(next) => { edits.setRatio(panel.id, next) }}
+                edits={edits}
+                onOpenRatio={onOpenRatio}
                 t={t}
               />
               {PANEL_HANDLES.map(handle => (
@@ -384,6 +414,15 @@ function SplitDialog({ preview, src, onCancel, onConfirm, edits, t }: {
     id: `${String(rows)}x${String(columns)}`,
     label: t('split.grid.option', { rows, columns }),
   })), [t])
+  const setGridOpen = useCallback((next: boolean): void => { setOpenMenu(next ? 'grid' : null) }, [])
+  const selectGrid = useCallback((id: string): void => {
+    const [rows, columns] = id.split('x')
+    edits.grid(Number(rows), Number(columns))
+  }, [edits])
+  const setRatioAllOpen = useCallback((next: boolean): void => { setOpenMenu(next ? 'ratio-all' : null) }, [])
+  const selectRatioAll = useCallback((id: string): void => {
+    edits.setAllRatios(id as Image2SplitRatio)
+  }, [edits])
   return createPortal(
     <div className={css.backdrop} data-image2-split-dialog onClick={onCancel}>
       <div
@@ -415,11 +454,8 @@ function SplitDialog({ preview, src, onCancel, onConfirm, edits, t }: {
               mark="grid"
               open={openMenu === 'grid'}
               disabled={locked}
-              onOpenChange={(next) => { setOpenMenu(next ? 'grid' : null) }}
-              onSelect={(id) => {
-                const [rows, columns] = id.split('x')
-                edits.grid(Number(rows), Number(columns))
-              }}
+              onOpenChange={setGridOpen}
+              onSelect={selectGrid}
             />
             <button
               type="button"
@@ -438,8 +474,8 @@ function SplitDialog({ preview, src, onCancel, onConfirm, edits, t }: {
                 mark="ratio-all"
                 open={openMenu === 'ratio-all'}
                 disabled={locked}
-                onOpenChange={(next) => { setOpenMenu(next ? 'ratio-all' : null) }}
-                onSelect={(id) => { edits.setAllRatios(id as Image2SplitRatio) }}
+                onOpenChange={setRatioAllOpen}
+                onSelect={selectRatioAll}
               />
             )}
             {restorable && (
@@ -549,7 +585,8 @@ export function useImage2SplitFlow(
       setPreview((current) => {
         /* v8 ignore next -- the token guard above abandons every closed confirmation's answer, so this preview is never null. */
         if (current === null) return current
-        return current.edited ? { ...current, detection: boxes } : {
+        if (current.edited) return { ...current, detection: boxes }
+        return {
           ...current,
           panels: boxes.map(asPanel),
           detection: boxes,

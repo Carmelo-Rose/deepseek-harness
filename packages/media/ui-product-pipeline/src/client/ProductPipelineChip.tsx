@@ -207,11 +207,14 @@ export function ProductPipelineChip({
     let cancelled = false
     setCandidatesLoading(true)
     setCandidatesError(null)
-    const pending = codeRequest.query !== undefined
-      ? listing.current.listCandidates(codeRequest.force, codeRequest.folder, codeRequest.query)
-      : codeRequest.folder === undefined
-        ? listing.current.listCandidates(codeRequest.force)
-        : listing.current.listCandidates(codeRequest.force, codeRequest.folder)
+    let pending: Promise<ProductPipelineListCandidatesValue>
+    if (codeRequest.query !== undefined) {
+      pending = listing.current.listCandidates(codeRequest.force, codeRequest.folder, codeRequest.query)
+    } else if (codeRequest.folder === undefined) {
+      pending = listing.current.listCandidates(codeRequest.force)
+    } else {
+      pending = listing.current.listCandidates(codeRequest.force, codeRequest.folder)
+    }
     void pending.then(
       (next) => {
         if (cancelled) return
@@ -301,11 +304,20 @@ export function ProductPipelineChip({
     chipRef.current?.querySelector('button')?.focus()
   }, [active])
 
-  const dismiss = (handBack: boolean): void => {
+  const dismiss = useCallback((handBack: boolean): void => {
     restoreFocus.current = handBack
     setReleaseRequest(null)
     setPanelOpen(false)
-  }
+  }, [])
+  const toggle = useCallback((): void => {
+    if (panelOpen) setReleaseRequest(null)
+    setPanelOpen(current => !current)
+  }, [panelOpen])
+  const closeChip = useCallback((): void => {
+    restoreFocus.current = true
+    setPanelOpen(false)
+    setFocus(null)
+  }, [setFocus])
 
   // Both are stable: the panel calls the first from an effect, and an unstable
   // identity there would turn "load it once" into a request per render.
@@ -402,15 +414,18 @@ export function ProductPipelineChip({
     }
     if (generation !== searchGeneration.current) return []
     setAllCandidatePage({ ...state, cursors })
-    return [...merged.values()].sort((left, right) => left.relativePath < right.relativePath ? -1
-      : left.relativePath > right.relativePath ? 1 : 0)
+    return [...merged.values()].sort((left, right) => {
+      if (left.relativePath < right.relativePath) return -1
+      if (left.relativePath > right.relativePath) return 1
+      return 0
+    })
   }, [allCandidatePage, candidatesLoading])
 
   const readParameterHistory = useCallback((request: ProductParameterHistoryRequest) => listing.current.parameterHistory(request), [])
   const upload = useCallback<ProductUploadFormProps['onUpload']>(
     (code, files, onProgress) => listing.current.uploadOriginals(code, files, onProgress), [])
 
-  const confirm = async (selection: ProductPipelineSelection): Promise<void> => {
+  const confirm = useCallback(async (selection: ProductPipelineSelection): Promise<void> => {
     const { relativePath } = selection
     /* v8 ignore next -- the panel's primary action is disabled without a code */
     if (relativePath === null) return
@@ -442,7 +457,7 @@ export function ProductPipelineChip({
     inputActions.setDraft(text)
     lastFilled.current = text
     dismiss(true)
-  }
+  }, [templates, t, language, actions, inputActions, dismiss])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.
@@ -453,15 +468,13 @@ export function ProductPipelineChip({
   // confirmed selection on its target segment, so an unopened chip stays clean.
   const summary = t('chip.label')
   const selectedFolder = catalog?.browseFolders.find(folder => selectedPath?.startsWith(`${folder}/`))
-  const selectedCode = selectedPath === null ? null : selectedFolder === undefined
-    ? selectedPath : selectedPath.slice(selectedFolder.length + 1)
+  let selectedCode: string | null
+  if (selectedPath === null) selectedCode = null
+  else if (selectedFolder === undefined) selectedCode = selectedPath
+  else selectedCode = selectedPath.slice(selectedFolder.length + 1)
   const selectionText = selectedPath === null
     ? t('chip.summary.unset')
     : t('chip.summary.selection', { code: selectedCode, range: rangeLabel })
-  const toggle = (): void => {
-    if (panelOpen) setReleaseRequest(null)
-    setPanelOpen(current => !current)
-  }
 
   return (
     <span ref={chipRef} className={css.anchor}>
@@ -486,11 +499,7 @@ export function ProductPipelineChip({
           </ModeChip.Segment>
           <ModeChip.Exit
             label={t('chip.close.aria')}
-            onClick={() => {
-              restoreFocus.current = true
-              setPanelOpen(false)
-              setFocus(null)
-            }}
+            onClick={closeChip}
           />
         </ModeChip>
       ) : (

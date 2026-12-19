@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { expect, it } from 'vitest'
@@ -17,7 +17,7 @@ function writePackageTarball(tarball: string, manifest: { name: string; version:
   const packageDirectory = join(directory, 'package')
   mkdirSync(packageDirectory, { recursive: true })
   writeFileSync(join(packageDirectory, 'package.json'), `${JSON.stringify(manifest)}\n`)
-  const result = spawnSync('tar', ['-czf', tarball, '-C', directory, 'package'], { encoding: 'utf8' })
+  const result = spawnSync('tar', ['-czf', basename(tarball), '-C', directory, 'package'], { cwd: dirname(tarball), encoding: 'utf8' })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`tar failed: ${result.stdout}\n${result.stderr}`)
 }

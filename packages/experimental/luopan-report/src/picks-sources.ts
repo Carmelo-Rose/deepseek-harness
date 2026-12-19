@@ -82,7 +82,7 @@ export function algorithmSelection(db: DatabaseSync, date: string, category: str
       const scopes = Object.keys(countReportBatchEventsByScope(db, { batchId: batch.batchId, scopePrefix }))
       if (!scopes.some(matchesCategory)) continue
     }
-    if (reportLane && reportLane !== batch.lane) throw new Error('category belongs to multiple report lanes, specify a lane')
+    if (reportLane && reportLane !== batch.lane) throw /* plain-error: algorithmSelection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('category belongs to multiple report lanes, specify a lane')
     reportLane = batch.lane
     reportIds.push(batch.batchId)
     observed ||= hasBoard

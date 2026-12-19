@@ -352,9 +352,11 @@ it.each(['image', 'result', 'accepted', 'budget'] as const)('rejects corrupt dur
   const [sampleKey, sample] = Object.entries(campaign.samples)[0]!
   if (kind === 'budget') await f.table.put(key, { ...campaign, paidLimit: 4 })
   else {
-    const invalid = kind === 'image' ? { ...sample, result: { image: { ...image, width: 0 }, model: success.model, attempt: 1, stopped: false } }
-      : kind === 'result' ? { ...sample, result: undefined }
-        : { ...sample, state: 'accepted' as const, deadline: undefined, taskId: undefined }
+    const invalid = (() => {
+      if (kind === 'image') return { ...sample, result: { image: { ...image, width: 0 }, model: success.model, attempt: 1, stopped: false } }
+      if (kind === 'result') return { ...sample, result: undefined }
+      return { ...sample, state: 'accepted' as const, deadline: undefined, taskId: undefined }
+    })()
     await f.table.put(key, { ...campaign, samples: { [sampleKey]: invalid } })
   }
   await f.domain.close()

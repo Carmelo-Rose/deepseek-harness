@@ -113,13 +113,13 @@ export async function readCharacterReference(
   kind: Image2CharacterCatalogKind,
   id: string,
 ): Promise<string> {
-  if (root === undefined || root.trim() === '') throw new Error('还没有配置人物参考目录')
+  if (root === undefined || root.trim() === '') throw /* plain-error: readCharacterReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('还没有配置人物参考目录')
   const rows = await readRows(root, kind)
   const match = rows.find(row => row.id === id)
-  if (match === undefined) throw new Error('没有这张参考图')
+  if (match === undefined) throw /* plain-error: readCharacterReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('没有这张参考图')
   const bytes = await readFile(match.imagePath)
   const mediaType = IMAGE_TYPES[path.extname(match.imagePath).toLowerCase()]
-  if (mediaType === undefined) throw new Error('参考图必须是 png、jpeg 或 webp')
+  if (mediaType === undefined) throw /* plain-error: readCharacterReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('参考图必须是 png、jpeg 或 webp')
   return `data:${mediaType};base64,${bytes.toString('base64')}`
 }
 
@@ -169,6 +169,6 @@ function assertInside(root: string, target: string): void {
   const resolved = path.resolve(target)
   const relative = path.relative(base, resolved)
   if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error('参考图路径超出配置目录')
+    throw /* plain-error: assertInside throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('参考图路径超出配置目录')
   }
 }

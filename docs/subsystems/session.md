@@ -628,16 +628,14 @@ interface Session {
     ...opts: T extends SurfaceEventType ? [opts: SurfaceIntent<T>] : []
   ): SessionEvent<T>
 
-  /**
-   * Record optional product state that an earlier reader may skip.
-   * @param type - declared log-only event type.
-   * @param data - payload to snapshot and commit.
-   * @returns the committed event with its ignorable envelope marker.
-   */
-  appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(
-    type: T,
-    data: SessionEventMap[T],
-  ): SessionEvent<T>;
+  /** Append an optional, log-only event that older readers may skip. */
+  appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(type: T, data: SessionEventMap[T]): SessionEvent<T>
+
+  /** Register work that must stop before the Session closes. */
+  registerDisposalTask(stop: () => Promise<void>): () => void
+
+  /** Stop registered work and wait for it to settle before closing the Session. */
+  prepareDisposal(): Promise<void> | undefined
   /**
    * The {@link EpochHeader} in force after the log's last header event — the
    * header the NEXT request will be compared against — or undefined before
@@ -702,6 +700,9 @@ interface Session {
  * and plugins reach live instances through `ctx.sessions`.
  */
 declare class Session implements SessionInterface {
+  registerDisposalTask(stop: () => Promise<void>): () => void;
+  prepareDisposal(): Promise<void> | undefined;
+  appendIgnorable<T extends Exclude<SessionEventType, SurfaceEventType>>(type: T, data: SessionEventMap[T]): SessionEvent<T>;
   get surface(): SessionSurface;
   readonly header: SessionHeader;
   readonly inheritedEventCount: SessionLogOffset;
@@ -1298,6 +1299,42 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 @Remote('selectModel') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>
 
 /**
+ * Describe every currently routable model for Host-generation selectors.
+ * @returns provider-grouped models, the deployment default, and isolated provider failures.
+ */
+@Remote('modelCatalog') async modelCatalog(): Promise<ModelCatalog>
+
+/**
+ * Report whether this deployment can hand a Session workspace path to a native desktop.
+ * @returns true when the matching open operation is available.
+ */
+@Remote canOpenWorkspacePath(): boolean
+
+/**
+ * Describe the serving desktop for authenticated file-action routes.
+ * @returns Host name, configured availability, and platform-specific file-manager behavior.
+ */
+workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'explorer' | 'directory' | null }
+
+/**
+ * Verify one path through the composed filesystem and open it on the Host desktop.
+ * @param request - path after best-effort Session workspace resolution.
+ * @param signal - caller lifetime; abort terminates the native command.
+ * @returns confirmation after the native opener accepts the path.
+ * @throws RemoteError when the request is invalid, has no verified Host mapping, is cancelled, or the opener fails.
+ */
+@Remote('openWorkspacePath') async openWorkspacePath( request: SessionOpenWorkspacePathRequest, signal: AbortSignal, ): Promise<SessionOpenWorkspacePathValue>
+
+/**
+ * Query current file handlers on the serving desktop without activating an Agent.
+ * @param request - file path in Host filesystem syntax.
+ * @param signal - caller lifetime, propagated to filesystem and desktop queries.
+ * @returns OS application names, icons, and default selection; empty when desktop opening is unavailable.
+ * @throws RemoteError when the path is invalid, the query is cancelled, or native discovery fails.
+ */
+@Remote('workspacePathApplications') async workspacePathApplications( request: { readonly path: string }, signal: AbortSignal, ): Promise<readonly SessionWorkspacePathApplication[]>
+
+/**
  * Rename one Session after explicitly resuming it.
  * @param request - Session identity and proposed title.
  * @returns the accepted title and durable event sequence.
@@ -1429,7 +1466,7 @@ forkSession(sessionId: SessionId, plan: ForkPlanner): Promise<SessionForkValue>
 @Remote({ mode: 'stream' }) async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame>
 ```
 
-Types: [SessionId](core.md) · [SessionSearchRequest](session-query.md)
+Types: [ModelCatalog](settings.md) · [SessionId](core.md) · [SessionSearchRequest](session-query.md)
 
 Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 

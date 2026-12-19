@@ -40,7 +40,7 @@ export function DialogFrame({ title, description, closeLabel, onClose, footer, c
     return () => { observer.disconnect() }
   }, [hasBody])
   return (
-    <Modal open headless title={title} onClose={onClose} className={css.dialog as string}>
+    <Modal open headless title={title} onClose={onClose} className={css.dialog}>
       <div className={css.content}>
         <div className={css.header}>
           <h2 className={css.title}>{title}</h2>

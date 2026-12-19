@@ -81,8 +81,10 @@ async function model(hold: boolean | number = false, failFirst = false) {
         }
         if (response.destroyed) return
         response.setHeader('content-type', 'application/json')
-        const content = failFirst && requests.length === 1 ? { invalid: true }
-          : requests.at(-1)!.includes('商品素材识别器') ? { text: 'MINISO', observations: [{ kind: 'text', scope: 'product', description: 'MINISO' }] } : { findings: [] }
+        let content: unknown
+        if (failFirst && requests.length === 1) content = { invalid: true }
+        else if (requests.at(-1)!.includes('商品素材识别器')) content = { text: 'MINISO', observations: [{ kind: 'text', scope: 'product', description: 'MINISO' }] }
+        else content = { findings: [] }
         response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(content) } }] }))
       } finally {
         activeRequests -= 1
@@ -788,8 +790,12 @@ describe('inspection admission and retained evidence', () => {
     if (scenario === 'failed') gate.reject(new TaobaoCollectorError('browser-operation'))
     else gate.resolve({ ...collected, name: 'MINISO-62608142 棉帽', requiresLogin: false })
     await ctx.jobs.wait(JobId(started.jobId), 10_000, agent.id)
-    expect(ctx.sessionTitle.get(agent.session)?.title).toBe(scenario === 'manual' ? '我的标题'
-      : scenario === 'failed' ? '检测 · 商品' : scenario === 'multiple' ? '检测 · 62608142 等 2 个商品' : '检测 · 62608142')
+    let expectedTitle: string
+    if (scenario === 'manual') expectedTitle = '我的标题'
+    else if (scenario === 'failed') expectedTitle = '检测 · 商品'
+    else if (scenario === 'multiple') expectedTitle = '检测 · 62608142 等 2 个商品'
+    else expectedTitle = '检测 · 62608142'
+    expect(ctx.sessionTitle.get(agent.session)?.title).toBe(expectedTitle)
   })
 
   it('updates a link title after login and keeps another report from taking it over', async () => {
@@ -899,9 +905,12 @@ describe('inspection admission and retained evidence', () => {
     const copy = await ctx.attachments.saveFile({ name: 'copy.txt', data: new TextEncoder().encode('MINISO 帽子') })
     const imageReceipt = 'image-receipt' as FileUploadReceiptId
     const copyReceipt = 'copy-receipt' as FileUploadReceiptId
-    staged.resolve.mockImplementation((receiver, receipt) => receiver !== agent ? undefined
-      : receipt === imageReceipt ? { type: 'file', attachment: picture }
-        : receipt === copyReceipt ? { type: 'file', attachment: copy } : undefined)
+    staged.resolve.mockImplementation((receiver, receipt) => {
+      if (receiver !== agent) return undefined
+      if (receipt === imageReceipt) return { type: 'file', attachment: picture }
+      if (receipt === copyReceipt) return { type: 'file', attachment: copy }
+      return undefined
+    })
     if (previewLimited) vi.spyOn(ctx.attachments, 'saveImage').mockRejectedValueOnce(new AttachmentError('preview too large', 'IMAGE_TOO_LARGE'))
     const inject = vi.spyOn(agent, 'inject')
     const completed = new Promise<void>((resolve) => {

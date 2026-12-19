@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-ui-action-log",
   "description": "Appends catalogued interface clicks to a local JSONL file under the harness home",
-  "version": "0.2.2-rc.2",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },

@@ -194,9 +194,9 @@ export function createImage2SubjectSource(deps: Image2SubjectSourceDeps): InputT
       },
       serialize: (ref) => {
         const block = deps.blockOf(ref)
-        if (block === 'missing') return Promise.reject(new Error(deps.t('submit.error.subjectMissing')))
-        if (block === 'structured') return Promise.reject(new Error(deps.t('submit.error.subjectStructured')))
-        if (block === 'inactive') return Promise.reject(new Error(deps.t('submit.error.subjectInactive')))
+        if (block === 'missing') return Promise.reject(/* plain-error: createImage2SubjectSource constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(deps.t('submit.error.subjectMissing')))
+        if (block === 'structured') return Promise.reject(/* plain-error: createImage2SubjectSource constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(deps.t('submit.error.subjectStructured')))
+        if (block === 'inactive') return Promise.reject(/* plain-error: createImage2SubjectSource constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(deps.t('submit.error.subjectInactive')))
         // The send is committed to this subject now; hold it against the
         // rail-clear teardown that fires before the interceptor compiles it.
         deps.beginSend(ref)

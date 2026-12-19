@@ -316,7 +316,7 @@ export function image2SlotReferences(
   if (slotMasterCount === undefined) return references
   const master = references[index]
   if (master === undefined) {
-    throw new Error(`image2: slot ${String(index)} has no master among ${String(slotMasterCount)} leading masters`)
+    throw /* plain-error: image2SlotReferences throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: slot ${String(index)} has no master among ${String(slotMasterCount)} leading masters`)
   }
   return [master, ...references.slice(slotMasterCount)]
 }
@@ -446,13 +446,13 @@ export function resolveImage2Model(selection: Image2ModelSelection): Image2Resol
   if (selection.quality === 'standard') {
     const model = IMAGE2_STANDARD_VENDOR[selection.model]
     if (model === undefined) {
-      throw new Error(`image2: model ${selection.model} has no standard vendor model`)
+      throw /* plain-error: resolveImage2Model throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: model ${selection.model} has no standard vendor model`)
     }
     return Object.freeze({ model, ...axes })
   }
   const model = IMAGE2_HD_VENDOR[selection.model]
   if (model === undefined) {
-    throw new Error(`image2: model ${selection.model} has no HD vendor model`)
+    throw /* plain-error: resolveImage2Model throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: model ${selection.model} has no HD vendor model`)
   }
   const vipDefault = model === 'gpt-image-2-vip' && axes.quality === undefined
     ? { quality: 'medium' as const }
@@ -941,7 +941,7 @@ function jobEventModelFields(
   if (isJobEventModelV3(selection)) return { modelV3: selection }
   if (isJobEventModelGptImage2(selection)) return { modelV2: selection }
   if (isJobEventModelV1(selection)) return { model: selection }
-  throw new Error(`image2: model ${selection.model} has no session-event field`)
+  throw /* plain-error: jobEventModelFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: model ${selection.model} has no session-event field`)
 }
 
 /** Keep model selections from durable Session fields, including older Nano Banana 2.1 standard events. */

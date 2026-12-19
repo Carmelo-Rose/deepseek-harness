@@ -43,12 +43,12 @@ export async function resolveSkuVariantPlan(
     const state = savedPlanSchema.parse(value)
     if (state.sources.length !== sources.length || state.sources.some(previous =>
       !sources.some(source => source.name === previous.name && source.hash === previous.hash))) {
-      throw new Error('product-pipeline: SKU originals changed since classification; start a new job for changed sources')
+      throw /* plain-error: resolveSkuVariantPlan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: SKU originals changed since classification; start a new job for changed sources')
     }
     assertSkuVariantPlanSources(state.plan, sources)
     return state.plan
   }
-  if (resolve === undefined) throw new Error('product-pipeline: SKU variant recognition is unavailable; configure source vision before generating SKU')
+  if (resolve === undefined) throw /* plain-error: resolveSkuVariantPlan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: SKU variant recognition is unavailable; configure source vision before generating SKU')
   const options = await resolve()
   const plan = await classifySkuVariants({ ...options, sources, signal })
   signal.throwIfAborted()

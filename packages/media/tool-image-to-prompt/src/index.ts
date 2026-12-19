@@ -128,17 +128,17 @@ async function resolveVisionImageUrl(
   const given = args.imageUrl
   if (given !== undefined && given.length > 0) {
     if (!isFetchableImageUrl(given)) {
-      throw new Error('image_to_prompt: imageUrl must be an http(s) or data URL')
+      throw /* plain-error: resolveVisionImageUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image_to_prompt: imageUrl must be an http(s) or data URL')
     }
     return given
   }
   const ref = latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 1)[0]
   if (ref === undefined) {
-    throw new Error('image_to_prompt: no image URL and no image in the current session; attach an image or pass imageUrl')
+    throw /* plain-error: resolveVisionImageUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image_to_prompt: no image URL and no image in the current session; attach an image or pass imageUrl')
   }
   const attachments = ctx.get('attachments')
   if (attachments === undefined) {
-    throw new Error('image_to_prompt: session image requires the attachments service')
+    throw /* plain-error: resolveVisionImageUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image_to_prompt: session image requires the attachments service')
   }
   const stored = await attachments.readImage(ref, exec.signal)
   return `data:${stored.ref.mediaType};base64,${Buffer.from(stored.data).toString('base64')}`

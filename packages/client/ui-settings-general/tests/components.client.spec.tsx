@@ -190,7 +190,12 @@ describe('GeneralSection', () => {
       ((key: string, _owner: object, options?: { only?: string }) => <div data-testid={`slot-${key}-${options?.only}`} />) as GeneralSectionComponentProps['renderSlot'],
     )
     const props: GeneralSectionComponentProps = {
-      ...kit, t, renderSlot, close: vi.fn(), useMemberView: bindSnapshotSelector(createSnapshotStore(member)), useGroups: bindSnapshotSelector(source),
+      ...kit,
+      t,
+      renderSlot,
+      close: vi.fn(),
+      useMemberView: bindSnapshotSelector(createSnapshotStore(member)),
+      useGroups: bindSnapshotSelector(source),
     }
     const view = render(<GeneralSection {...props} />)
     return { view, renderSlot, source }

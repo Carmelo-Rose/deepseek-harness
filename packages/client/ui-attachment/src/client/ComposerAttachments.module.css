@@ -25,6 +25,7 @@
   padding: 2px 0 0;
 }
 
+/* css-selector-gate: The attachment rail is projected by a child slot; aligning the add tile with that row requires inspecting the rendered rail, since the leading wrapper carries no attachment-count state. */
 .leading:has(.rail) .leadingAdd {
   margin-top: 8px;
 }

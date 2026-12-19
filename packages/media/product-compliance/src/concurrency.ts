@@ -43,7 +43,7 @@ export async function mapConcurrent<T, R>(
     while (!failed && cursor < items.length) {
       const index = cursor++
       const item = items[index]
-      if (item === undefined) throw new Error(`mapConcurrent: missing item at index ${String(index)}`)
+      if (item === undefined) throw /* plain-error: mapConcurrent throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`mapConcurrent: missing item at index ${String(index)}`)
       try {
         signal.throwIfAborted()
         results[index] = await operation(item, index)

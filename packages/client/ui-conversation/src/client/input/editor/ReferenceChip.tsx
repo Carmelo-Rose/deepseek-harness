@@ -27,13 +27,13 @@ export interface ReferenceChipProps {
  * @returns the chip body (icon + truncating label).
  */
 export function ReferenceChip({ label, appearance, thumbnailUrl, invalid }: ReferenceChipProps): ReactNode {
+  let body: ReactNode
+  if (thumbnailUrl !== undefined) body = <img src={thumbnailUrl} alt="" className={css.thumb} />
+  else if (appearance === undefined) body = <span className={css.marker} aria-hidden>@</span>
+  else body = <ReferenceIconRegular kind={appearance} size={14} className={css.icon} />
   return (
     <span className={clsx(referenceCss.reference, css.chip, appearance === 'file' && !invalid && referenceCss.openable, invalid && css.invalid)} title={label}>
-      {thumbnailUrl !== undefined
-        ? <img src={thumbnailUrl} alt="" className={css.thumb} />
-        : appearance === undefined
-          ? <span className={css.marker} aria-hidden>@</span>
-          : <ReferenceIconRegular kind={appearance} size={14} className={css.icon} />}
+      {body}
       <span className={css.label}>{label}</span>
     </span>
   )

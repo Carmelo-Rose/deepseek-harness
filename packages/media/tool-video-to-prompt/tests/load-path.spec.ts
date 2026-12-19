@@ -30,10 +30,10 @@ describe('dsh-tool-video-to-prompt real-load-path guard', () => {
   it('boots over ctx.tools through the unwrapped module without an inject error', async () => {
     const ctx = new Context()
     await ctx.plugin(MemorySessionDataService)
-  await ctx.plugin(SessionProjectionRegistry)
-  await ctx.plugin(SystemPrompt)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolRegistry)
+    await ctx.plugin(NativeToolRegistry)
 
     const loader = Object.create(Loader.prototype) as Loader
     const unwrapped = loader.unwrapExports(toolVideoToPrompt) as Parameters<Context['plugin']>[0]

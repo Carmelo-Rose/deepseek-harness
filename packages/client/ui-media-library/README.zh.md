@@ -58,7 +58,7 @@ kind: package-reference
 ## 进一步探索
 
 - [媒体库 Host 服务](../../media/media-library/README.zh.md) — 本表面背后的持久索引、来源、回填与 HTTP 路由
-- [客户端 UI 文案归语言所有](../../../.agents/notes/implemented/architecture/2026-08-23-locale-owned-client-ui-copy.zh.md) — 本表面的文案如何到达 `t` 位置
+- [客户端 UI 文案归语言所有](../../../.agents/notes/archived/architecture/2026-08-23-locale-owned-client-ui-copy.md) — 本表面的文案如何到达 `t` 位置
 
 -----
 

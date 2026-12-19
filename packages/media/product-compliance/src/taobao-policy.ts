@@ -4,7 +4,7 @@ import type { LookupAddress } from 'node:dns'
 import ipaddr from 'ipaddr.js'
 
 /** Expected collection failures contain no browser input, credentials, or provider exception. */
-export class TaobaoCollectorError extends Error {
+export class TaobaoCollectorError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /**
    * @param code - stable failure identity.
    */

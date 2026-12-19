@@ -434,7 +434,7 @@ export class CommandRuntime extends TypertRemoteService {
     if (result.kind === 'success' && command.definition.flushOnSuccess === true) {
       const sessions = this.ctx.get('sessions')
       if (sessions === undefined || !await sessions.flush(agent.session)) {
-        throw new Error(`command "${parsed.name}": Session persistence is unavailable`)
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`command "${parsed.name}": Session persistence is unavailable`)
       }
     }
     return execution

@@ -233,7 +233,11 @@ export function segmentHan(text: string): string {
   return text.replace(/\p{Script=Han}/gu, ' $& ')
 }
 
-/** @param text - text to inspect. @returns whether it contains a Han character. */
+/**
+ * Whether a text contains a Han character.
+ * @param text - text to inspect.
+ * @returns whether it contains a Han character.
+ */
 export function hasHan(text: string): boolean {
   return /\p{Script=Han}/u.test(text)
 }

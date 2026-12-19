@@ -55,6 +55,19 @@ function decisionNote(decision: Decision | undefined, t: T): string {
   return t('picks.status.skipped')
 }
 
+function picksNoteText(report: boolean, library: boolean, hasSaved: boolean, t: T): string {
+  if (report) return t('picks.reportHint')
+  if (library) return t('picks.savedHint')
+  if (!hasSaved) return t('picks.readHint')
+  return t('picks.feedHint')
+}
+
+function emptyText(library: boolean, main: boolean, t: T): string {
+  if (library) return t('picks.library.empty')
+  if (main) return t('picks.noRecommendations')
+  return t('picks.empty')
+}
+
 /**
  * @param props - published card, tenant reads, navigation and localized copy.
  * @returns the daily product list or an earlier card's original report.
@@ -86,7 +99,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
     }
   }, [reply])
   const skipping = line.skip === null ? undefined : rows.find(row => row.key === line.skip?.key)
-  const open = (rowKey: RowKey): void => { openPick(pickId, rowKey) }
+  const openRow = useCallback((rowKey: RowKey): void => { openPick(pickId, rowKey) }, [openPick, pickId])
   useEffect(() => {
     if (line.skip === null) return
     const onKey = (event: KeyboardEvent): void => {
@@ -98,14 +111,27 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
   const main = view === 'list'
   const library = view === 'library'
   const report = view === 'report'
-  const show = (next: 'list' | 'library' | 'report'): void => { review.setView(key, next) }
+  const show = useCallback((next: 'list' | 'library' | 'report'): void => { review.setView(key, next) }, [review, key])
+  const openPrefs = useCallback((): void => { review.setView(key, 'prefs') }, [review, key])
+  const backToList = useCallback((): void => { show('list') }, [show])
+  const unblockShop = useCallback((shop: string): void => { review.unblockShop(key, shop) }, [review, key])
+  const restoreCategory = useCallback((name: string): void => { review.restoreCategory(key, name) }, [review, key])
+  const resetPrefs = useCallback((): void => { review.resetPreferences(key) }, [review, key])
+  const chooseSkipReason = useCallback((reason: SkipReason): void => { review.chooseSkipReason(key, reason) }, [review, key])
+  const cancelSkip = useCallback((): void => { review.cancelSkip(key) }, [review, key])
+  const confirmSkip = useCallback((): void => {
+    if (line.skip === null || skipping === undefined) return
+    review.confirmSkip(key, skipping, line.skip.reason)
+    const next = rows[rows.findIndex(row => row.key === skipping.key) + 1]
+    if (next) openRow(next.key)
+  }, [line.skip, review, key, skipping, rows, openRow])
   if (archived && main) return <section className={css.archiveCard} data-luopan-picks={pickId}>
     <button type="button" className={css.picksQuiet} onClick={() => { show('report') }}>
       {t('picks.originalNamed', { category, id: pickId })}
     </button>
   </section>
   return <>
-    {line.banner && <ConfirmBanner banner={line.banner} t={t} onPrefs={() => { review.setView(key, 'prefs') }} />}
+    {line.banner && <ConfirmBanner banner={line.banner} t={t} onPrefs={openPrefs} />}
     <section className={css.card} data-luopan-picks={pickId}>
       {(main || library || report) && <>
         <header className={css.picksHeader}>
@@ -124,8 +150,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
         </div>}
         {reply && <>
           {report && !archived && <h3 className={css.reportScope}>{t('picks.reportScope', { category, id: pickId })}</h3>}
-          <p className={css.picksNote}>{t(report ? 'picks.reportHint' : library ? 'picks.savedHint'
-            : reply.saved === undefined ? 'picks.readHint' : 'picks.feedHint')}</p>
+          <p className={css.picksNote}>{picksNoteText(report, library, reply.saved !== undefined, t)}</p>
           {report && node.data.dataWindow !== '' && <p className={css.picksWindow}>{t('picks.window', { window: node.data.dataWindow })}</p>}
         </>}
         {reply === undefined && !failed && <p className={css.picksNote} role="status">{t('picks.loading')}</p>}
@@ -145,7 +170,7 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
               {choices.categories.map(name => <option key={name} value={name}>{name}</option>)}
             </select>}
           </div>}
-          {rows.length === 0 ? <p className={css.picksNote}>{t(library ? 'picks.library.empty' : main ? 'picks.noRecommendations' : 'picks.empty')}
+          {rows.length === 0 ? <p className={css.picksNote}>{emptyText(library, main, t)}
             {main && (line.originFilter || line.categoryFilter) && <button type="button"
               onClick={() => { review.filter(key, { originFilter: '', categoryFilter: '' }) }}>{t('picks.clearFilters')}</button>}
           </p>
@@ -153,13 +178,17 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
               {rows.map((row) => {
                 const product = row.product
                 const added = product !== undefined && saved.has(product.key)
+                let status: string | undefined
+                if (report) status = row.item.verdict
+                else if (library) status = product?.result ? t(RESULT_KEY[product.result]) : t('picks.library.pending')
+                else if (!added && line.decisions[row.key]) status = t('picks.status.skipped')
+                const addedLabel = added ? 'picks.status.added' : 'picks.add'
                 return <PickRow key={row.key} row={row} active={activeKey === row.key} t={t}
-                  status={report ? row.item.verdict : library ? product?.result ? t(RESULT_KEY[product.result]) : t('picks.library.pending')
-                    : !added && line.decisions[row.key] ? t('picks.status.skipped') : undefined}
-                  onOpen={() => { open(row.key) }}
+                  status={status}
+                  open={openRow}
                   action={main && product && reply.saved !== undefined ? <button type="button" disabled={added || writer.busy !== undefined}
                     className={css.pickSave} onClick={() => { void writer.write(product, 'put') }}>
-                    {t(added ? 'picks.status.added' : 'picks.add')}
+                    {t(addedLabel)}
                   </button> : undefined} />
               })}
             </div>}
@@ -174,52 +203,48 @@ export function PicksCard({ node, sessionId, loadPicks, openPick, openBoard, use
         {row.item.title}<span>{decisionNote(line.decisions[row.key], t)}</span>
       </li>)}</ul></>}
       {view === 'prefs' && <PrefsView shops={line.blockedShops} categories={line.downweighted} t={t}
-        onBack={() => { show('list') }} onUnblock={(shop) => { review.unblockShop(key, shop) }}
-        onRestore={(name) => { review.restoreCategory(key, name) }} onReset={() => { review.resetPreferences(key) }} />}
+        onBack={backToList} onUnblock={unblockShop}
+        onRestore={restoreCategory} onReset={resetPrefs} />}
     </section>
     {skipping && line.skip && <SkipSheet item={skipping.item} reason={line.skip.reason} t={t}
-      onReason={(reason) => { review.chooseSkipReason(key, reason) }} onCancel={() => { review.cancelSkip(key) }}
-      onPrefs={() => { review.setView(key, 'prefs') }}
-      onConfirm={() => {
-        if (line.skip === null) return
-        review.confirmSkip(key, skipping, line.skip.reason)
-        const next = rows[rows.findIndex(row => row.key === skipping.key) + 1]
-        if (next) open(next.key)
-      }} />}
+      onReason={chooseSkipReason} onCancel={cancelSkip}
+      onPrefs={openPrefs}
+      onConfirm={confirmSkip} />}
   </>
 }
 
 function ConfirmBanner({ banner, t, onPrefs }: { banner: SkipBanner; t: T; onPrefs: () => void }) {
-  const lead = banner.kind === 'plain'
-    ? t('picks.banner.plainLead', { title: banner.title })
-    : banner.kind === 'blocked'
-      ? t('picks.banner.blockedLead', { title: banner.title, shop: banner.shop })
-      : t('picks.banner.downLead', { title: banner.title, category: banner.category })
+  let lead: string
+  if (banner.kind === 'plain') lead = t('picks.banner.plainLead', { title: banner.title })
+  else if (banner.kind === 'blocked') lead = t('picks.banner.blockedLead', { title: banner.title, shop: banner.shop })
+  else lead = t('picks.banner.downLead', { title: banner.title, category: banner.category })
   return <p className={css.picksBanner}>
     {lead}<button type="button" className={css.picksQuiet} onClick={onPrefs}>{t('picks.prefs')}</button>{t('picks.banner.tail')}
   </p>
 }
 
 
-function PickRow({ row, active, status, action, t, onOpen }: {
+function PickRow({ row, active, status, action, t, open }: {
   row: ReviewRow
   active: boolean
   status: string | undefined
   action: React.ReactNode
   t: T
-  onOpen: () => void
+  open: (key: RowKey) => void
 }) {
   const { item, product } = row
   const origins = product ? recommendingOrigins(product) : []
   const image = webUrl(item.image)
   const url = webUrl(item.productUrl)
   const [zoom, setZoom] = useState(false)
+  const openRow = useCallback(() => { open(row.key) }, [open, row.key])
+  const closeZoom = useCallback(() => { setZoom(false) }, [])
   const price = sellingPriceOf(item.priceText)?.text
   return <div className={css.pickRow} data-active={active || undefined}>
     {image ? <button type="button" className={css.pickZoom} aria-label={t('image.openNamed', { title: item.title })}
       onClick={() => { setZoom(true) }}><img className={css.pickThumb} src={image} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" /></button>
       : <span className={css.pickThumb} data-pick-thumb="" />}
-    <button type="button" className={css.pickRowOpen} onClick={onOpen} aria-current={active ? 'true' : undefined}
+    <button type="button" className={css.pickRowOpen} onClick={openRow} aria-current={active ? 'true' : undefined}
       aria-label={t('picks.openDetail', { title: item.title })}>
       <span className={css.pickTitleText}>{item.title}</span>
       {item.reason && <span className={css.pickReason}>{item.reason}</span>}
@@ -238,7 +263,7 @@ function PickRow({ row, active, status, action, t, onOpen }: {
       {url && <a href={url} target="_blank" rel="noopener noreferrer">{t('picks.productPage')}</a>}
     </div>}
     {zoom && image && <ImageLightbox src={image} alt={t('image.alt', { title: item.title })}
-      labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }} onClose={() => { setZoom(false) }} />}
+      labels={{ dialog: t('lightbox.dialog'), close: t('lightbox.close') }} onClose={closeZoom} />}
   </div>
 }
 

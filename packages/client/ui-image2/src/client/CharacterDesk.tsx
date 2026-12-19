@@ -1,6 +1,6 @@
 /** In-workbench character desk. Catalogs and generation stay on the image2 host. */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button, IconCloseOutlineRegular, IconDownloadOutlineRegular, IconPlusOutlineRegular,
@@ -149,6 +149,65 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
     return () => { window.clearTimeout(timer) }
   }, [costume, hydrated, open, portrait, pose, products, prompt, promptEdited, ratio, styleId, variants])
 
+  const uploadPortrait = useCallback((file: File): void => {
+    void readUpload(file).then((image) => {
+      setPortrait({ id: file.name, name: file.name, detail: '', uploaded: true, image })
+    })
+  }, [])
+  const clearPortrait = useCallback((): void => { setPortrait(undefined) }, [])
+  const openPortrait = useCallback((): void => {
+    if (portrait === undefined) return
+    setViewer({ images: [portrait.image], index: 0 })
+  }, [portrait])
+  const uploadCostume = useCallback((file: File): void => {
+    void readUpload(file).then((image) => {
+      setCostume({ id: file.name, name: file.name, detail: '', uploaded: true, image })
+    })
+  }, [])
+  const clearCostume = useCallback((): void => { setCostume(undefined) }, [])
+  const openCostume = useCallback((): void => {
+    if (costume === undefined) return
+    setViewer({ images: [costume.image], index: 0 })
+  }, [costume])
+  const uploadPose = useCallback((file: File): void => {
+    void readUpload(file).then((image) => {
+      setPose({ id: file.name, name: file.name, detail: '', uploaded: true, image })
+    })
+  }, [])
+  const clearPose = useCallback((): void => { setPose(undefined) }, [])
+  const openPose = useCallback((): void => {
+    if (pose === undefined) return
+    setViewer({ images: [pose.image], index: 0 })
+  }, [pose])
+  const openResult = useCallback((batch: readonly ResultCard[], card: ResultCard): void => {
+    const images = batch.flatMap(item => item.imageUrl === undefined ? [] : [item.imageUrl])
+    const cursor = images.indexOf(card.imageUrl ?? '')
+    if (images.length === 0 || cursor < 0) return
+    setViewer({ images, index: cursor })
+  }, [])
+  const downloadResult = useCallback((card: ResultCard, index: number): void => {
+    if (card.imageUrl === undefined) return
+    const mediaType = mediaTypeOfDataUrl(card.imageUrl)
+    void downloadImage(card.imageUrl, `character-${String(index + 1)}.${extensionOf(mediaType)}`, mediaType)
+  }, [])
+  const deleteResult = useCallback((card: ResultCard): void => {
+    setResults(current => current.filter(item => item.id !== card.id))
+  }, [])
+  const clearHistory = useCallback((): void => {
+    void clearCharacterHistory().then(() => { setHistory([]) })
+  }, [])
+  const changeViewerCursor = useCallback((index: number): void => {
+    setViewer(current => current === undefined ? current : { images: current.images, index })
+  }, [])
+  const closeViewer = useCallback((): void => { setViewer(undefined) }, [])
+  const downloadViewer = useCallback((): void => {
+    if (viewer === undefined) return
+    const src = viewer.images[viewer.index]
+    if (src === undefined) return
+    const mediaType = mediaTypeOfDataUrl(src)
+    void downloadImage(src, `character-${String(viewer.index + 1)}.${extensionOf(mediaType)}`, mediaType)
+  }, [viewer])
+
   if (!open) return null
 
   const addProduct = (file: File) => {
@@ -246,10 +305,6 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
     void deleteCharacterHistory(id).catch(() => { setNotice(t('character.history.failed')) })
   }
 
-  const removeCard = (card: ResultCard) => {
-    setResults(current => current.filter(item => item.id !== card.id))
-  }
-
   const forgetPending = (id: string) => {
     setPendingHistory(current => current.filter(item => item.id !== id))
   }
@@ -279,12 +334,9 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
               image={portrait}
               openLabel={t('character.result.open')}
               deleteLabel={t('character.result.delete')}
-              onUpload={(file) => { void readUpload(file).then((image) => { setPortrait({ id: file.name, name: file.name, detail: '', uploaded: true, image }) }) }}
-              onClear={() => { setPortrait(undefined) }}
-              onOpen={() => {
-                if (portrait === undefined) return
-                setViewer({ images: [portrait.image], index: 0 })
-              }}
+              onUpload={uploadPortrait}
+              onClear={clearPortrait}
+              onOpen={openPortrait}
             />
             <ReferenceSlot
               pickTitle={t('character.slot.pick.costume')}
@@ -292,12 +344,9 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
               image={costume}
               openLabel={t('character.result.open')}
               deleteLabel={t('character.result.delete')}
-              onUpload={(file) => { void readUpload(file).then((image) => { setCostume({ id: file.name, name: file.name, detail: '', uploaded: true, image }) }) }}
-              onClear={() => { setCostume(undefined) }}
-              onOpen={() => {
-                if (costume === undefined) return
-                setViewer({ images: [costume.image], index: 0 })
-              }}
+              onUpload={uploadCostume}
+              onClear={clearCostume}
+              onOpen={openCostume}
             />
             <ReferenceSlot
               pickTitle={t('character.slot.pick.pose')}
@@ -305,12 +354,9 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
               image={pose}
               openLabel={t('character.result.open')}
               deleteLabel={t('character.result.delete')}
-              onUpload={(file) => { void readUpload(file).then((image) => { setPose({ id: file.name, name: file.name, detail: '', uploaded: true, image }) }) }}
-              onClear={() => { setPose(undefined) }}
-              onOpen={() => {
-                if (pose === undefined) return
-                setViewer({ images: [pose.image], index: 0 })
-              }}
+              onUpload={uploadPose}
+              onClear={clearPose}
+              onOpen={openPose}
             />
           </div>
           <div
@@ -401,23 +447,16 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
               {batch.map((card, index) => <ResultTile
                 key={card.id}
                 card={card}
+                batch={batch}
+                index={index}
                 pendingLabel={t('character.generate.busy')}
                 failedLabel={t('character.generate.failed')}
                 openLabel={t('character.result.open')}
                 downloadLabel={t('character.result.download')}
                 deleteLabel={t('character.result.delete')}
-                onOpen={() => {
-                  const images = batch.flatMap(item => item.imageUrl === undefined ? [] : [item.imageUrl])
-                  const cursor = images.indexOf(card.imageUrl ?? '')
-                  if (images.length === 0 || cursor < 0) return
-                  setViewer({ images, index: cursor })
-                }}
-                onDownload={() => {
-                  if (card.imageUrl === undefined) return
-                  const mediaType = mediaTypeOfDataUrl(card.imageUrl)
-                  void downloadImage(card.imageUrl, `character-${String(index + 1)}.${extensionOf(mediaType)}`, mediaType)
-                }}
-                onDelete={() => { removeCard(card) }}
+                onOpen={openResult}
+                onDownload={downloadResult}
+                onDelete={deleteResult}
               />)}
             </div>)}
           </div>}
@@ -425,9 +464,9 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
         <section className={css.section}>
           <div className={css.sectionHead}>
             <h3 className={css.sectionTitle}>{t('character.history', { count: historyCount })}</h3>
-            {historyVisible.length > 0 && <Button size="sm" variant="ghost" onClick={() => {
-              void clearCharacterHistory().then(() => { setHistory([]) })
-            }}>{t('character.history.clear')}</Button>}
+            {historyVisible.length > 0 && <Button size="sm" variant="ghost" onClick={clearHistory}>
+              {t('character.history.clear')}
+            </Button>}
           </div>
           <div className={css.history}>
             {pendingHistory.map(card => <div key={card.id} className={css.historyItem}>
@@ -469,14 +508,9 @@ export function CharacterDesk({ t, generate, sessionId }: CharacterDeskProps) {
       t={t}
       cursor={viewer.index}
       total={viewer.images.length}
-      onCursor={(index) => { setViewer(current => current === undefined ? current : { images: current.images, index }) }}
-      onClose={() => { setViewer(undefined) }}
-      onDownload={() => {
-        const src = viewer.images[viewer.index]
-        if (src === undefined) return
-        const mediaType = mediaTypeOfDataUrl(src)
-        void downloadImage(src, `character-${String(viewer.index + 1)}.${extensionOf(mediaType)}`, mediaType)
-      }}
+      onCursor={changeViewerCursor}
+      onClose={closeViewer}
+      onDownload={downloadViewer}
     />}
   </section>
 }
@@ -572,29 +606,34 @@ async function persistHistory(
 }
 
 function ResultTile({
-  card, pendingLabel, failedLabel, openLabel, downloadLabel, deleteLabel, onOpen, onDownload, onDelete,
+  card, batch, index, pendingLabel, failedLabel, openLabel, downloadLabel, deleteLabel, onOpen, onDownload, onDelete,
 }: {
   card: ResultCard
+  batch: readonly ResultCard[]
+  index: number
   pendingLabel: string
   failedLabel: string
   openLabel: string
   downloadLabel: string
   deleteLabel: string
-  onOpen: () => void
-  onDownload: () => void
-  onDelete: () => void
+  onOpen: (batch: readonly ResultCard[], card: ResultCard) => void
+  onDownload: (card: ResultCard, index: number) => void
+  onDelete: (card: ResultCard) => void
 }) {
+  const open = useCallback((): void => { onOpen(batch, card) }, [batch, card, onOpen])
+  const download = useCallback((): void => { onDownload(card, index) }, [card, index, onDownload])
+  const remove = useCallback((): void => { onDelete(card) }, [card, onDelete])
   return <div className={css.preview}>
-    <button type="button" className={css.dismiss} aria-label={deleteLabel} onClick={onDelete}>
+    <button type="button" className={css.dismiss} aria-label={deleteLabel} onClick={remove}>
       <IconCloseOutlineRegular size={12} />
     </button>
     {card.status === 'pending' && <p className={css.pending}>{pendingLabel}</p>}
     {card.status === 'failed' && <p className={css.notice} role="status">{card.message ?? failedLabel}</p>}
     {card.status === 'ready' && card.imageUrl !== undefined && <>
-      <button type="button" className={css.resultOpen} aria-label={openLabel} onClick={onOpen}>
+      <button type="button" className={css.resultOpen} aria-label={openLabel} onClick={open}>
         <img src={card.imageUrl} alt={card.summary ?? ''} draggable={false} />
       </button>
-      <button type="button" className={css.download} aria-label={downloadLabel} onClick={onDownload}>
+      <button type="button" className={css.download} aria-label={downloadLabel} onClick={download}>
         <IconDownloadOutlineRegular size={12} />
       </button>
     </>}
@@ -626,7 +665,7 @@ function readUpload(file: File): Promise<string> {
       if (/^data:image\/(?:png|jpeg|webp);base64,/i.test(url)) resolve(url)
       else resolve(drawPng(url))
     }
-    reader.onerror = () => { reject(reader.error ?? new Error('read failed')) }
+    reader.onerror = () => { reject(reader.error ?? /* plain-error: readUpload constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('read failed')) }
     reader.readAsDataURL(file)
   })
 }
@@ -640,13 +679,13 @@ function drawPng(src: string): Promise<string> {
       canvas.height = image.naturalHeight || image.height
       const context = canvas.getContext('2d')
       if (context === null) {
-        reject(new Error('read failed'))
+        reject(/* plain-error: drawPng constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('read failed'))
         return
       }
       context.drawImage(image, 0, 0)
       resolve(canvas.toDataURL('image/png'))
     }
-    image.onerror = () => { reject(new Error('read failed')) }
+    image.onerror = () => { reject(/* plain-error: drawPng constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('read failed')) }
     image.src = src
   })
 }

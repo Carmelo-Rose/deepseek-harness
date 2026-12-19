@@ -95,7 +95,7 @@ export class ProductCutoutScheduler implements CutoutScheduler {
   }
 
   private acquire(folderKey: string, signal?: AbortSignal): Promise<() => void> {
-    if (folderKey.length === 0) return Promise.reject(new Error('product-pipeline: cutout queue id is empty'))
+    if (folderKey.length === 0) return Promise.reject(/* plain-error: acquire constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('product-pipeline: cutout queue id is empty'))
     if (signal?.aborted) return Promise.reject(callerAbortError(signal))
     return new Promise<() => void>((resolve, reject) => {
       const waiter: CutoutWaiter = { folderKey, resolve, reject, ...(signal === undefined ? {} : { signal }) }

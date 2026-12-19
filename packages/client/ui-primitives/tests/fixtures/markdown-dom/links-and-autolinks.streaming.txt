@@ -1,66 +1,66 @@
 <div class="_markdown_a633fb">
   <p>
     <a href="https://example.com" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "https ok"
     #text " and "
     <a href="mailto:dev@example.com">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "mailto ok"
     #text "."
   <p>
     #text "relative dropped and js dropped and "
     <a href="HTTPS://example.com" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "upper kept"
     #text "."
   <p>
     <a href="https://deepseek.com" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "https://deepseek.com"
     #text " and bare autolink "
     <a href="https://autolink.example.com" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "https://autolink.example.com"
     #text " literal."
   <p>
     #text "中文 "
     <a href="https://autolink.example.com/a" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "https://autolink.example.com/a"
     #text "。后文 ends before CJK punctuation."
   <p>
     #text "[spaces encoded]("
     <a href="https://example.com/a" rel="noopener noreferrer" target="_blank">
-      <svg aria-hidden="true" class="_linkIcon_404681" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke-linecap="square" stroke="currentColor">
-        <path d="…" stroke="currentColor">
-        <path d="…" stroke="currentColor">
+      <svg aria-hidden="true" class="_linkIcon_a633fb" fill="none" height="14" stroke-width="1.3" viewBox="0 0 16 16" width="14" xmlns="http://www.w3.org/2000/svg">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke-linecap="square" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="…" stroke="currentColor" vector-effect="non-scaling-stroke">
       #text "https://example.com/a"
     #text " b)"
   <p>

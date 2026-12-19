@@ -1,5 +1,5 @@
 /** Folded folder originals in the composer and durable inspection messages. */
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   Button, fileSizeText, IconFolderOpenOutlineRegular, useObjectUrl,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -36,6 +36,10 @@ export function FolderAttachments({
   const loose = attachments.filter(attachment => !isComplianceFolderMaterial({ attachment, relativePath: '' }))
   const busy = useInput(state => state.phase !== 'plain')
   const uncertain = useIntake(state => state.uncertain)
+  const adjust = useCallback((): void => {
+    requestReview()
+    inputActions.submit()
+  }, [inputActions, requestReview])
   return <div className={css.folderIntake}>
     {folders.map(folder => <DraftFolder key={folder.name} name={folder.name}
       materials={materials.filter(material => folder.paths.includes(material.relativePath))}
@@ -45,7 +49,7 @@ export function FolderAttachments({
       ...(dropLimits === undefined ? {} : { dropLimits }),
     })}
     <div className={css.actions}>
-      <Button size="sm" disabled={busy || uncertain || !canSubmit} onClick={() => { requestReview(); inputActions.submit() }}>{t('folder.adjust')}</Button>
+      <Button size="sm" disabled={busy || uncertain || !canSubmit} onClick={adjust}>{t('folder.adjust')}</Button>
     </div>
     {uncertain && <p className={css.notice} role="alert">{t('submit.unknownOutcome')}</p>}
   </div>
@@ -59,14 +63,18 @@ function DraftFolder({ name, materials, uploads, disabled, onRemove, t }: {
   readonly onRemove: FolderAttachmentsProps['onRemoveAttachment']
 } & PropsLocale<'productCompliance'>) {
   const [expanded, setExpanded] = useState(false)
+  const toggleExpanded = useCallback((): void => { setExpanded(value => !value) }, [])
+  const removeMaterials = useCallback((): void => {
+    for (const material of materials) onRemove(material.attachment.id)
+  }, [materials, onRemove])
   const done = materials.filter(material => uploads[material.attachment.id]?.status === 'ready').length
   const uploading = materials.some(material => uploads[material.attachment.id]?.status === 'uploading')
   const failed = materials.some(material => uploads[material.attachment.id]?.status === 'error')
   return <section className={css.folderCard}>
     <FolderSummary name={name} count={materials.length}
       bytes={materials.reduce((total, material) => total + material.attachment.file.size, 0)}
-      expanded={expanded} onToggle={() => { setExpanded(value => !value) }} disabled={disabled}
-      onRemove={() => { for (const material of materials) onRemove(material.attachment.id) }} t={t} />
+      expanded={expanded} onToggle={toggleExpanded} disabled={disabled}
+      onRemove={removeMaterials} t={t} />
     {uploading && <p className={css.folderProgress} role="status">{t('folder.uploading', { done, total: materials.length })}</p>}
     {failed && <p className={css.notice} role="alert">{t('uploadFailed')}</p>}
     {expanded && <ul className={css.folderMaterials}>{materials.map(material => <li key={material.attachment.id}>
@@ -124,11 +132,12 @@ function SubmittedFolder({ folder, source, attachments, loadImage, renderFactory
 } & Pick<PropsRuntime<'conversation.chat.user.attachments'>, 'source' | 'attachments' | 'loadImage'>
 & PropsRenderFactories & PropsLocale<'productCompliance'>) {
   const [expanded, setExpanded] = useState(false)
+  const toggleExpanded = useCallback((): void => { setExpanded(value => !value) }, [])
   const indices = new Set(folder.materials.map(material => material.contentIndex))
   const members = attachments.filter(attachment => attachment.contentIndex !== undefined && indices.has(attachment.contentIndex))
   return <section className={css.folderCard}>
     <FolderSummary name={folder.name} count={folder.materials.length} bytes={folder.bytes}
-      expanded={expanded} onToggle={() => { setExpanded(value => !value) }} t={t} />
+      expanded={expanded} onToggle={toggleExpanded} t={t} />
     {expanded && renderFactorySlot('conversation.chat.user.attachments.default', { source, attachments: members, loadImage })}
   </section>
 }

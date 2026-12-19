@@ -31,11 +31,19 @@ function mount(action: string, view: View | undefined, extra: { phase?: 'start' 
   const openReview = vi.fn()
   const send = vi.fn().mockResolvedValue(undefined)
   const phase = extra.phase ?? 'result'
+  let block
+  if (phase === 'result') {
+    block = {
+      meta: { taskId, action, mode: extra.mode ?? 'trim' },
+      isError: extra.isError === true,
+      content: extra.text === undefined ? [] : [{ type: 'text', text: extra.text }],
+    }
+  } else {
+    block = { argsRaw: JSON.stringify({ action, mode: extra.mode ?? 'trim', taskId }) }
+  }
   const props = {
     phase,
-    block: phase === 'result'
-      ? { meta: { taskId, action, mode: extra.mode ?? 'trim' }, isError: extra.isError === true, content: extra.text === undefined ? [] : [{ type: 'text', text: extra.text }] }
-      : { argsRaw: JSON.stringify({ action, mode: extra.mode ?? 'trim', taskId }) },
+    block,
     openReview, send, pollIntervalMs: 2000, t,
     read: vi.fn(() => view === undefined ? new Promise<View>(() => {}) : Promise.resolve(view)),
   } as Parameters<typeof Card>[0]

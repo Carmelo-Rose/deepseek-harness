@@ -81,7 +81,7 @@ export {
 export const MEDIA_LIBRARY_PANEL_ID = 'media-library' as MainPanelId
 
 /** Required client services. */
-export const inject = ['remote', 'remote.mediaLibrary', 'locale', 'slots', 'layout'] as const
+export const inject = ['remote', 'remote.mediaLibrary', 'locale', 'slots', 'layout', 'theme'] as const
 
 async function readRemote<T>(call: Promise<{ ok: true; value: T } | { ok: false }>): Promise<T | undefined> {
   try {
@@ -251,7 +251,7 @@ export function apply(ctx: Context): void {
       const url = mediaAssetContentUrl(asset, 'original')
       const response = await fetch(url, signal === undefined ? {} : { signal })
       if (!response.ok) {
-        throw new Error(`Failed to fetch media asset (${response.status})`)
+        throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`Failed to fetch media asset (${response.status})`)
       }
       const blob = await response.blob()
       return new File([blob], asset.name, { type: asset.mediaType || blob.type })
@@ -382,7 +382,7 @@ export function apply(ctx: Context): void {
           const drafts = conversation.createDrafts(sessionId, files, { upload: 'manual' })
           if (drafts.length > 0 && !conversation.input.for(liveScope).addAttachments(drafts.map(item => item.id))) {
             conversation.releaseDraftAttachments(drafts)
-            throw new Error('Failed to attach media assets to session composer')
+            throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Failed to attach media assets to session composer')
           }
         }
         conversation.input.for(liveScope).submit()
@@ -461,9 +461,9 @@ export function apply(ctx: Context): void {
       if (liveScope === undefined) return
       const isVideoFocused = conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_GENERATION_TOOL_ID
       const isOrdinary = sessions.binding(sessionId)?.session.getSnapshot().subagent === null
-      const drafts = isVideoFocused
-        ? conversation.createDrafts(sessionId, files)
-        : conversation.createDrafts(sessionId, files, { upload: isOrdinary ? 'immediate' : 'inline' })
+      let drafts
+      if (isVideoFocused) drafts = conversation.createDrafts(sessionId, files)
+      else drafts = conversation.createDrafts(sessionId, files, { upload: isOrdinary ? 'immediate' : 'inline' })
       if (drafts.length === 0) return
       if (!conversation.input.for(liveScope).addAttachments(drafts.map(item => item.id))) {
         conversation.releaseDraftAttachments(drafts)
@@ -520,9 +520,9 @@ export function apply(ctx: Context): void {
           if (liveScope === undefined) return
           const isVideoFocused = scope.conversation.toolFocus.storeFor(sessionId).getSnapshot() === VIDEO_GENERATION_TOOL_ID
           const isOrdinary = scope.sessions.binding(sessionId)?.session.getSnapshot().subagent === null
-          const drafts = isVideoFocused
-            ? scope.conversation.createDrafts(sessionId, [file])
-            : scope.conversation.createDrafts(sessionId, [file], { upload: isOrdinary ? 'immediate' : 'inline' })
+          let drafts
+          if (isVideoFocused) drafts = scope.conversation.createDrafts(sessionId, [file])
+          else drafts = scope.conversation.createDrafts(sessionId, [file], { upload: isOrdinary ? 'immediate' : 'inline' })
           const first = drafts[0]
           if (first === undefined) return
           if (!scope.conversation.input.for(liveScope).addAttachments([first.id])) {

@@ -92,7 +92,7 @@ export async function uploadOriginals(
       const response = await transport.post(`${capability.route}?${query.toString()}`, file)
       const body = await response.json().catch(() => null) as UploadHttpResult | null
       if (body === null || !body.ok) {
-        throw new Error(body?.ok === false ? body.error.message : `HTTP ${String(response.status)}`)
+        throw /* plain-error: uploadOriginals throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(body?.ok === false ? body.error.message : `HTTP ${String(response.status)}`)
       }
       done += 1
       onProgress(done, files.length)

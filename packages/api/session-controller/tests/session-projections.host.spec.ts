@@ -848,7 +848,7 @@ describe('Session control projection frames', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     const abort = new AbortController()
     const stream = proxy.control(abort.signal)
-    const collected = collect(stream, 3, abort, ['test/last-user', 'sessionListMetadata'])
+    const collected = collect(stream, 2, abort, ['test/last-user', 'sessionListMetadata'])
 
     const now = vi.spyOn(Date, 'now').mockReturnValue(100)
     seedMessages(session, 1)
@@ -868,14 +868,9 @@ describe('Session control projection frames', () => {
           { key: 'modelSelection', val: { lastUsed: null, next: null } },
           { key: 'inbox', val: { 'next-turn': [], 'next-step': [] } },
           { key: 'test/last-user', val: { text: 'm0' } },
-          { key: 'sessionListMetadata', val: { blank: true, lastPromptAt: 100 } },
+          { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: 100 } },
           { key: 'conversationContinuation', val: null },
           { key: 'imageLimits', val: ctx.attachments.imageLimits },
-        ],
-      },
-      {
-        type: 'projection', sessionId: session.id, seq: 1, changes: [
-          { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: 100 } },
         ],
       },
       {
@@ -912,7 +907,7 @@ describe('Session control projection frames', () => {
           { key: 'modelSelection', val: { lastUsed: null, next: null } },
           { key: 'inbox', val: { 'next-turn': [], 'next-step': [] } },
           { key: 'test/last-user', val: { text: 'm0' } },
-          { key: 'sessionListMetadata', val: { blank: true, lastPromptAt: 100 } },
+          { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: 100 } },
           { key: 'conversationContinuation', val: null },
           { key: 'imageLimits', val: ctx.attachments.imageLimits },
         ],

@@ -70,7 +70,7 @@ export function createProcessShutdown(
   const start = (code: number, forceAfterDispose: boolean): Promise<void> => {
     if (pending !== undefined) return pending
     timeout = setTimeout(() => {
-      failAndExit(new Error(`shutdown timed out after ${String(timeoutMs)} ms; pending work may not have been saved`), code)
+      failAndExit(/* plain-error: start constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error(`shutdown timed out after ${String(timeoutMs)} ms; pending work may not have been saved`), code)
     }, timeoutMs)
     pending = Promise.resolve().then(dispose).then(
       () => {

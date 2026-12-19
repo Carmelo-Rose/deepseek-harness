@@ -13,7 +13,8 @@ const token = 'share-token-value'
 
 /** Read the request URL from the stubbed fetch arguments. */
 function requestUrl(input: Parameters<typeof fetch>[0]): string {
-  return input instanceof URL ? input.href : typeof input === 'string' ? input : input.url
+  if (input instanceof URL) return input.href
+  return typeof input === 'string' ? input : input.url
 }
 
 /** Parse the JSON text this client posts; every stubbed fetch body is a JSON string. */

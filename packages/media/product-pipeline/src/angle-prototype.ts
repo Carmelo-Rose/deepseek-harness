@@ -231,7 +231,7 @@ function effectivePrototypeMargin(scored: PrototypeScoreMap, config: AngleProtot
 export async function buildAnglePrototypeBank(referenceRoot: string): Promise<AnglePrototypeBank> {
   const references = listAngleReferenceImages(referenceRoot)
   if (references.length === 0) {
-    throw new Error(`product-pipeline: angle reference corpus is empty under ${referenceRoot}`)
+    throw /* plain-error: buildAnglePrototypeBank throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: angle reference corpus is empty under ${referenceRoot}`)
   }
 
   const bySlot = new Map<number, { label: string; vectors: PrototypeFeatureVector[] }>()

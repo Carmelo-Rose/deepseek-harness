@@ -266,7 +266,11 @@ export function presentedForClosing(owner: TurnTailOwnerProps): PresentedPath[] 
   return [...files.values()]
 }
 
-/** Keep the latest generated snapshot per turn while preserving its exact file address. */
+/**
+ * Keep the latest generated snapshot per turn while preserving its exact file address.
+ * @param file - presented file entry to classify.
+ * @returns whether the entry is the generated invoice workbook.
+ */
 export function invoiceWorkbook(file: PresentedPath): boolean {
   return file.description === 'Excel 工作簿 · 3 个工作表'
     && /^发票跟踪-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.xlsx$/iu.test(basename(file.path))

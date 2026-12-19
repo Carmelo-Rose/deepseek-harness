@@ -371,11 +371,14 @@ export function describeProxyRoute(policy: ProxyPolicy, url: URL): ProxyRouteDes
   if (proxy === undefined) return { kind: 'direct' }
   const parsed = URL.parse(proxy)
   if (parsed === null || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) return { kind: 'direct' }
+  const protocol = parsed.protocol === 'https:' ? 'https' : 'http'
+  let port = parsed.port
+  if (port === '') port = parsed.protocol === 'https:' ? '443' : '80'
   return {
     kind: 'proxy',
-    protocol: parsed.protocol === 'https:' ? 'https' : 'http',
+    protocol,
     host: parsed.hostname,
-    port: parsed.port !== '' ? parsed.port : parsed.protocol === 'https:' ? '443' : '80',
+    port,
     authenticated: parsed.username !== '' || parsed.password !== '',
   }
 }

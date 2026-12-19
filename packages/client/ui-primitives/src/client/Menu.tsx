@@ -137,7 +137,7 @@ function MenuEntryRow({ entry, reserveIcon, selected, selection, submenu, onSele
     submenu.focusParent(entry.id, event.currentTarget)
   }, [entry.id, submenu])
   const activate = useCallback((event: ReactMouseEvent<HTMLButtonElement>): void => {
-    if (hasSub) submenu.openChild(entry.id, event.currentTarget, true)
+    if (hasSub && entry.selectableWithSubmenu !== true) submenu.openChild(entry.id, event.currentTarget, true)
     if (!hasSub || entry.selectableWithSubmenu === true) onSelect?.(entry.id)
   }, [entry.id, entry.selectableWithSubmenu, hasSub, onSelect, submenu])
   return (

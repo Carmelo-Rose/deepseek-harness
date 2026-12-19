@@ -155,6 +155,7 @@
   height: 24px;
 }
 
+/* css-selector-gate: The browse heading collapses its title when the browse button is present; the button is conditionally rendered inside the heading. */
 .browseHeading:has(.iconButton) .sectionTitle {
   display: none;
 }

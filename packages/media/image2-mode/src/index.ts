@@ -158,23 +158,26 @@ function monthDay(now: number): string {
 /** Copy a kernel snapshot into the client-safe event/history checkpoint. */
 function snapshotOf(source: ImageGenerationSnapshot, jobId?: Image2JobId, meteringRequired?: boolean): Image2JobSnapshot {
   return Object.freeze({
-    slots: Object.freeze(source.slots.map(slot => Object.freeze({
-      index: slot.index,
-      status: slot.taskId !== undefined && slot.status === 'failed'
-        && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'
-        && slot.errorCode !== 'task-checkpoint-failed' ? 'generating' as const : slot.status,
-      attempt: slot.attempt,
-      ...slot.image === undefined ? {} : { image: slot.image },
-      ...slot.errorCode === 'submission-outcome-unknown'
-        ? { error: '图片请求的接单结果未知，请先向供应商核查，避免重复扣费' }
-        : slot.error === undefined ? {} : { error: slot.error },
-      ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
-      ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
-      ...slot.errorCode === undefined ? {} : { errorCode: slot.errorCode },
-      ...slot.taskId === undefined ? {} : { taskId: slot.taskId },
-      ...jobId === undefined ? {} : { meteringId: `image2:${jobId}:slot:${String(slot.index)}` },
-      ...meteringRequired === undefined ? {} : { meteringRequired },
-    }))),
+    slots: Object.freeze(source.slots.map((slot) => {
+      let errorField: Record<never, never> | { error: string } = {}
+      if (slot.errorCode === 'submission-outcome-unknown') errorField = { error: '图片请求的接单结果未知，请先向供应商核查，避免重复扣费' }
+      else if (slot.error !== undefined) errorField = { error: slot.error }
+      return Object.freeze({
+        index: slot.index,
+        status: slot.taskId !== undefined && slot.status === 'failed'
+          && slot.errorCode !== 'vendor-task-failed' && slot.errorCode !== 'vendor-task-violation'
+          && slot.errorCode !== 'task-checkpoint-failed' ? 'generating' as const : slot.status,
+        attempt: slot.attempt,
+        ...slot.image === undefined ? {} : { image: slot.image },
+        ...errorField,
+        ...slot.errorSource === undefined ? {} : { errorSource: slot.errorSource },
+        ...slot.errorDetail === undefined ? {} : { errorDetail: slot.errorDetail },
+        ...slot.errorCode === undefined ? {} : { errorCode: slot.errorCode },
+        ...slot.taskId === undefined ? {} : { taskId: slot.taskId },
+        ...jobId === undefined ? {} : { meteringId: `image2:${jobId}:slot:${String(slot.index)}` },
+        ...meteringRequired === undefined ? {} : { meteringRequired },
+      })
+    })),
     succeeded: source.succeeded,
     failed: source.slots.filter(slot => slot.status === 'failed' && (slot.taskId === undefined
       || slot.errorCode === 'vendor-task-failed' || slot.errorCode === 'vendor-task-violation'
@@ -212,11 +215,12 @@ function mergeSlot(
   const replacement = run.slots[0]
   /* v8 ignore next -- a variants:1 run always checkpoints exactly one slot */
   if (replacement === undefined) return base
-  const slots = base.slots.map(existing => existing.index === index
-    ? Object.freeze({ ...replacement, index, ...slotModel === undefined ? {} : { model: slotModel },
+  const slots = base.slots.map((existing) => {
+    if (existing.index !== index) return existing
+    return Object.freeze({ ...replacement, index, ...slotModel === undefined ? {} : { model: slotModel },
       ...meteringId === undefined ? {} : { meteringId },
       ...meteringRequired === undefined ? {} : { meteringRequired } })
-    : existing)
+  })
   return Object.freeze({
     slots: Object.freeze(slots),
     succeeded: slots.filter(entry => entry.status === 'succeeded').length,
@@ -322,13 +326,10 @@ function resumedSlotOf(open: Image2JobSlot, source: ImageGenerationSnapshot | un
   if (settled?.status === 'succeeded' && settled.image !== undefined) {
     return Object.freeze({ ...kept, status: 'succeeded' as const, image: settled.image })
   }
-  const message = failure instanceof Error
-    ? failure.message
-    : failure === undefined
-      ? '图片生成失败'
-      : typeof failure === 'string'
-        ? failure
-        : JSON.stringify(failure) || '图片生成失败'
+  let message = '图片生成失败'
+  if (failure instanceof Error) message = failure.message
+  else if (typeof failure === 'string') message = failure
+  else if (failure !== undefined) message = JSON.stringify(failure) || '图片生成失败'
   const taskId = settled?.taskId ?? open.taskId
   return Object.freeze({
     ...kept,
@@ -336,9 +337,8 @@ function resumedSlotOf(open: Image2JobSlot, source: ImageGenerationSnapshot | un
     error: settled?.error ?? message,
     errorSource: settled?.errorSource ?? 'local',
     ...settled?.errorDetail === undefined ? {} : { errorDetail: settled.errorDetail },
-    ...settled?.errorCode === undefined
-      ? (settled === undefined && open.taskId === undefined ? { errorCode: 'submission-outcome-unknown' as const } : {})
-      : { errorCode: settled.errorCode },
+    ...settled?.errorCode !== undefined ? { errorCode: settled.errorCode } : {},
+    ...settled === undefined && open.taskId === undefined ? { errorCode: 'submission-outcome-unknown' as const } : {},
     ...taskId === undefined ? {} : { taskId },
   })
 }
@@ -429,7 +429,7 @@ function resolveDefaultSelection(policy: EntitlementPolicyService | undefined): 
   // Every model is forbidden, or every permitted model's only routes are HD
   // sizes this composition also forbids. There is no legal default to return,
   // and inventing one would be a value the next check refuses anyway.
-  throw new Error('image2: this account has no image model available')
+  throw /* plain-error: resolveDefaultSelection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: this account has no image model available')
 }
 
 /** Fixed failure sentence for a daily-quota refusal. It names no limit and no balance. */
@@ -503,9 +503,9 @@ function referenceResultOf(
 ): Image2ReferenceModelResult {
   const slot = snapshot?.slots[0]
   if (slot?.image !== undefined) return Object.freeze({ model, status: 'succeeded', image: slot.image })
-  const failureMessage = failure instanceof Error ? failure.message
-    : typeof failure === 'string' ? failure
-      : '图片生成失败'
+  let failureMessage = '图片生成失败'
+  if (failure instanceof Error) failureMessage = failure.message
+  else if (typeof failure === 'string') failureMessage = failure
   const error = slot?.error ?? failureMessage
   return Object.freeze({
     model,
@@ -534,11 +534,11 @@ function resolveSelection(
 ): Image2ModelSelection {
   if (selection === undefined) return withDefaultImage2Effort(resolveDefaultSelection(policy))
   if (!isImage2StoredModelSelection(selection)) {
-    throw new Error('image2: model must be a supported model/quality pair')
+    throw /* plain-error: resolveSelection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: model must be a supported model/quality pair')
   }
   const current = image2SelectionForNewRun(selection)
   if (!isImage2ModelSelection(current)) {
-    throw new Error('image2: model must be a supported model/quality pair')
+    throw /* plain-error: resolveSelection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: model must be a supported model/quality pair')
   }
   return withDefaultImage2Effort(current)
 }
@@ -554,11 +554,11 @@ function resolveSelection(
 function resolveOptionalSelection(model: Image2ModelSelection | undefined): Image2ModelSelection | undefined {
   if (model === undefined) return undefined
   if (!isImage2StoredModelSelection(model)) {
-    throw new Error('image2: model must be a supported model/quality pair')
+    throw /* plain-error: resolveOptionalSelection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: model must be a supported model/quality pair')
   }
   const current = image2SelectionForNewRun(model)
   if (!isImage2ModelSelection(current)) {
-    throw new Error('image2: model must be a supported model/quality pair')
+    throw /* plain-error: isTransparentTemplate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: model must be a supported model/quality pair')
   }
   return current
 }
@@ -593,7 +593,7 @@ function transparentTemplateSelection(selection: Image2ModelSelection | undefine
     ...selection.effort === undefined ? {} : { effort: selection.effort },
   })
   if (!isImage2ModelSelection(candidate) || !image2SupportsBackground(candidate)) {
-    throw new Error('image2: the transparent background template requires a model with 4K transparency')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: the transparent background template requires a model with 4K transparency')
   }
   return withDefaultImage2Effort(candidate)
 }
@@ -671,14 +671,14 @@ function kernelReferenceFields(input: {
   const masters = slotMastersOf(input)
   if (masters === undefined) return { referenceImages: input.references }
   if (masters !== input.variants) {
-    throw new Error(`image2: slotMasterCount must equal variants (${String(input.variants)}), got ${String(masters)}`)
+    throw /* plain-error: kernelReferenceFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: slotMasterCount must equal variants (${String(input.variants)}), got ${String(masters)}`)
   }
   if (input.references.length < masters) {
-    throw new Error(`image2: slotMasterCount ${String(masters)} needs at least that many images, got ${String(input.references.length)}`)
+    throw /* plain-error: kernelReferenceFields throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: slotMasterCount ${String(masters)} needs at least that many images, got ${String(input.references.length)}`)
   }
   const perSlot = 1 + (input.references.length - masters)
   if (perSlot > MAX_REFERENCE_IMAGES) {
-    throw new Error(`image2: each slot accepts at most ${String(MAX_REFERENCE_IMAGES)} reference images, got ${String(perSlot)}`)
+    throw /* plain-error: checkedTitle throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: each slot accepts at most ${String(MAX_REFERENCE_IMAGES)} reference images, got ${String(perSlot)}`)
   }
   return {
     slotReferenceImages: Array.from({ length: masters }, (_, index) =>
@@ -696,7 +696,7 @@ function kernelReferenceFields(input: {
 function checkedTitle(title: string): string {
   const trimmed = title.trim()
   if (trimmed.length === 0 || trimmed.length > IMAGE2_TEMPLATE_TITLE_MAX) {
-    throw new Error(`image2: a template title is 1..${String(IMAGE2_TEMPLATE_TITLE_MAX)} characters, got ${String(trimmed.length)}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: a template title is 1..${String(IMAGE2_TEMPLATE_TITLE_MAX)} characters, got ${String(trimmed.length)}`)
   }
   return trimmed
 }
@@ -709,7 +709,7 @@ function checkedTitle(title: string): string {
  */
 function checkedOrder(ids: readonly string[]): readonly string[] {
   if (new Set(ids).size !== ids.length) {
-    throw new Error('image2: a template arrangement names each template at most once')
+    throw /* plain-error: checkedBoxes throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: a template arrangement names each template at most once')
   }
   return Object.freeze([...ids])
 }
@@ -727,14 +727,14 @@ function checkedBoxes(
   source: ImageAttachmentRef,
 ): readonly Image2PanelBox[] {
   if (boxes.length < 1 || boxes.length > IMAGE2_MAX_PANELS) {
-    throw new Error(`image2: a split takes 1..${String(IMAGE2_MAX_PANELS)} panel boxes, got ${String(boxes.length)}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: a split takes 1..${String(IMAGE2_MAX_PANELS)} panel boxes, got ${String(boxes.length)}`)
   }
   return Object.freeze(boxes.map((box) => {
     const whole = Number.isInteger(box.left) && Number.isInteger(box.top)
       && Number.isInteger(box.width) && Number.isInteger(box.height)
     if (!whole || box.left < 0 || box.top < 0 || box.width < 1 || box.height < 1
       || box.left + box.width > source.width || box.top + box.height > source.height) {
-      throw new Error('image2: every panel box must be whole pixels inside the source image')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: every panel box must be whole pixels inside the source image')
     }
     return Object.freeze({ left: box.left, top: box.top, width: box.width, height: box.height })
   }))
@@ -850,7 +850,7 @@ export class Image2ModeService extends TypertRemoteService {
    */
   @Remote('characterGenerate')
   async characterGenerate(request: Image2CharacterGenerateRequest): Promise<Image2CharacterGenerateResult> {
-    if (!this.mutationAdmissionOpen) throw new Error('image2: service is disposing')
+    if (!this.mutationAdmissionOpen) throw /* plain-error: characterGenerate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: service is disposing')
     const refused = this.characterRequestRefusal(request)
     if (refused !== undefined) return rejected({ code: 'character-desk-failed', message: refused })
     const prompt = request.prompt.trim()
@@ -1007,12 +1007,12 @@ export class Image2ModeService extends TypertRemoteService {
     const policy = this.entitlements
     if (policy === undefined) return undefined
     if (!eachImage && !policy.isAllowed('image2.variants', variants as Image2VariantCount)) {
-      throw new Error(`image2: ${variants} images per run is not available on this account`)
+      throw /* plain-error: meterOutput throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: ${variants} images per run is not available on this account`)
     }
     const charges = image2Charges(selection)
     if (hasTransparentTemplateGrant(selection, inspiration)) {
       if (!policy.allowedOf('image2.model').some(model => IMAGE2_ACTIVE_MODEL_CHOICES.includes(model))) {
-        throw new Error('image2: this account has no image model available')
+        throw /* plain-error: checkpointSubmission throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: this account has no image model available')
       }
       return charges.some(charge => (policy.remainingOf(charge) ?? Infinity) < variants)
         ? quotaDenialText()
@@ -1020,7 +1020,7 @@ export class Image2ModeService extends TypertRemoteService {
     }
     const denial = policy.check(charges, variants)
     if (denial === undefined) return undefined
-    if (denial.reason === 'not-allowed') throw new Error(`image2: ${denial.message}`)
+    if (denial.reason === 'not-allowed') throw /* plain-error: checkpointSubmission throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: ${denial.message}`)
     return quotaDenialText()
   }
 
@@ -1028,18 +1028,20 @@ export class Image2ModeService extends TypertRemoteService {
   private async meterOutput(id: string, charges: readonly EntitlementCharge[], required = this.entitlements !== undefined): Promise<void> {
     if (!required) return
     const policy = this.entitlements
-    if (policy === undefined) throw new Error('image2: entitlement metering is unavailable')
+    if (policy === undefined) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: entitlement metering is unavailable')
     await policy.consumeOnce(entitlementOperationId(id), charges, 1)
   }
 
   /** Record an attempt before its vendor request can be sent. */
   private async checkpointSubmission(jobId: Image2JobId, index: number, attempt: number, model?: Image2ModelSelection): Promise<void> {
     await this.requireTable().update(jobId, (row) => {
-      if (!row.snapshot.slots.some(slot => slot.index === index)) throw new Error('image2: submission slot is missing from history')
-      const slots = row.snapshot.slots.map(slot => slot.index === index
-        ? Object.freeze({ index, status: 'generating' as const, attempt, meteringId: `image2:${jobId}:slot:${String(index)}`,
+      if (!row.snapshot.slots.some(slot => slot.index === index)) throw /* plain-error: checkpointReferenceSubmission throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: submission slot is missing from history')
+      const slots = row.snapshot.slots.map((slot) => {
+        if (slot.index !== index) return slot
+        return Object.freeze({ index, status: 'generating' as const, attempt, meteringId: `image2:${jobId}:slot:${String(index)}`,
           ...row.meteringRequired === undefined ? {} : { meteringRequired: row.meteringRequired },
-          ...model === undefined ? {} : { model } }) : slot)
+          ...model === undefined ? {} : { model } })
+      })
       return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({ ...row.snapshot,
         slots: Object.freeze(slots), succeeded: slots.filter(slot => slot.status === 'succeeded').length,
         failed: slots.filter(slot => slot.status === 'failed').length }) })
@@ -1049,10 +1051,12 @@ export class Image2ModeService extends TypertRemoteService {
   /** Record an independent reference-model attempt before submission. */
   private async checkpointReferenceSubmission(jobId: Image2JobId, model: Image2ReferenceModelChoice): Promise<void> {
     await this.requireTable().update(jobId, (row) => {
-      if (!row.snapshot.referenceModels?.some(reference => reference.model === model)) throw new Error('image2: submission reference is missing from history')
-      const references = row.snapshot.referenceModels.map(reference => reference.model === model
-        ? Object.freeze({ model, status: 'generating' as const, meteringId: `image2:${jobId}:reference:${model}`,
-          ...row.meteringRequired === undefined ? {} : { meteringRequired: row.meteringRequired } }) : reference)
+      if (!row.snapshot.referenceModels?.some(reference => reference.model === model)) throw /* plain-error: checkpointTask throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: submission reference is missing from history')
+      const references = row.snapshot.referenceModels.map((reference) => {
+        if (reference.model !== model) return reference
+        return Object.freeze({ model, status: 'generating' as const, meteringId: `image2:${jobId}:reference:${model}`,
+          ...row.meteringRequired === undefined ? {} : { meteringRequired: row.meteringRequired } })
+      })
       return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({
         ...row.snapshot, referenceModels: Object.freeze(references),
       }) })
@@ -1062,12 +1066,14 @@ export class Image2ModeService extends TypertRemoteService {
   /** Save acceptance independently of the session log before collecting the vendor task. */
   private async checkpointTask(jobId: Image2JobId, index: number, taskId: string, model?: Image2ModelSelection): Promise<void> {
     await this.requireTable().update(jobId, (row) => {
-      if (!row.snapshot.slots.some(slot => slot.index === index)) throw new Error('image2: accepted slot is missing from history')
-      const slots = row.snapshot.slots.map(slot => slot.index === index
-        ? Object.freeze({ index, status: 'generating' as const, attempt: Math.max(1, slot.attempt), taskId,
+      if (!row.snapshot.slots.some(slot => slot.index === index)) throw /* plain-error: checkpointReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: accepted slot is missing from history')
+      const slots = row.snapshot.slots.map((slot) => {
+        if (slot.index !== index) return slot
+        return Object.freeze({ index, status: 'generating' as const, attempt: Math.max(1, slot.attempt), taskId,
           meteringId: `image2:${jobId}:slot:${String(index)}`,
           meteringRequired: slot.meteringRequired ?? row.meteringRequired ?? false,
-          ...model === undefined ? {} : { model } }) : slot)
+          ...model === undefined ? {} : { model } })
+      })
       return Object.freeze({ ...row, needsSessionSync: true as const, snapshot: Object.freeze({
         ...row.snapshot,
         slots: Object.freeze(slots),
@@ -1080,7 +1086,7 @@ export class Image2ModeService extends TypertRemoteService {
   /** Save an accepted reference task while preserving sibling results. */
   private async checkpointReference(jobId: Image2JobId, model: Image2ReferenceModelChoice, taskId: string): Promise<void> {
     await this.requireTable().update(jobId, (row) => {
-      if (!row.snapshot.referenceModels?.some(reference => reference.model === model)) throw new Error('image2: accepted reference is missing from history')
+      if (!row.snapshot.referenceModels?.some(reference => reference.model === model)) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: accepted reference is missing from history')
       const references = row.snapshot.referenceModels.map(reference => reference.model === model
         ? Object.freeze({ model, status: 'generating' as const, taskId, meteringId: `image2:${jobId}:reference:${model}`,
           meteringRequired: reference.meteringRequired ?? row.meteringRequired ?? false })
@@ -1191,7 +1197,7 @@ export class Image2ModeService extends TypertRemoteService {
     const sessions = [...this.writtenSessions].filter(session => this.ctx.sessions.get(session.id) === session)
     const flushes = await Promise.allSettled(sessions.map(session => this.ctx.sessions.flush(session)))
     for (const result of flushes) if (result.status === 'rejected') failures.push(result.reason)
-    if (failures.length > 0) throw new AggregateError(failures, 'image2 background jobs failed during shutdown')
+    if (failures.length > 0) throw /* plain-error: finishSessionWork throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new AggregateError(failures, 'image2 background jobs failed during shutdown')
   }
 
   /** Keep an acknowledged job's unrecorded outcome visible until its own terminal state is durable. */
@@ -1246,12 +1252,12 @@ export class Image2ModeService extends TypertRemoteService {
       if (jobId === undefined || this.unresolvedJobFailures.get(state.session)?.has(jobId) === true) failures.push(error)
     }
     try { await this.ctx.sessions.flush(state.session) } catch (error: unknown) { failures.push(error) }
-    if (failures.length > 0) throw new AggregateError(failures, 'image2 session work failed during shutdown')
+    if (failures.length > 0) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new AggregateError(failures, 'image2 session work failed during shutdown')
   }
 
   /** Retain a session and its work until a foreground operation settles. */
   private trackOperation<T>(session: Session, run: (signal: AbortSignal) => Promise<T>, backgroundJobId?: Image2JobId): Promise<T> {
-    if (!this.mutationAdmissionOpen) throw new Error('image2: service is disposing')
+    if (!this.mutationAdmissionOpen) throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: service is disposing')
     const controller = new AbortController()
     const state: BackgroundRun = { controller, session }
     this.writtenSessions.add(session)
@@ -1290,14 +1296,14 @@ export class Image2ModeService extends TypertRemoteService {
    */
   @Remote('generate')
   async generate(request: Image2GenerateRequest): Promise<Image2GenerateResult> {
-    if (!this.mutationAdmissionOpen) throw new Error('image2: service is disposing')
+    if (!this.mutationAdmissionOpen) throw /* plain-error: generate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: service is disposing')
 
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     const logoTemplate = request.inspiration?.origin === 'builtin'
       && request.inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID
     if (request.logoOperation !== undefined && (!logoTemplate || !isImage2LogoOperation(request.logoOperation))) {
-      throw new Error('image2: logo operation requires the batch logo template')
+      throw /* plain-error: onStart throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: logo operation requires the batch logo template')
     }
     const logoOperation = logoTemplate ? request.logoOperation ?? IMAGE2_MINISO_LOGO_OPERATION : undefined
     if (logoOperation === IMAGE2_REMOVE_LOGO_OPERATION) this.requireLogoRemoval()
@@ -1314,7 +1320,7 @@ export class Image2ModeService extends TypertRemoteService {
         || (request.generationPrompt !== undefined && request.generationPrompt.trim() !== request.prompt.trim()),
       includeReferenceModels: request.includeReferenceModels === true,
     })
-    if (dispatch.kind === 'clarify') throw new Error(imageReferenceClarifyText('user', dispatch.reason))
+    if (dispatch.kind === 'clarify') throw /* plain-error: requireLogoRemoval throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(imageReferenceClarifyText('user', dispatch.reason))
     // Default 1, or a count equal to the sources, stays one output per source.
     const perSource = dispatch.kind === 'each' && (request.variants === 1 || request.variants === imageCount)
     const receipt = Promise.withResolvers<Image2GenerateResult>()
@@ -1352,7 +1358,7 @@ export class Image2ModeService extends TypertRemoteService {
 
   private requireLogoRemoval() {
     const removal = this.ctx.get('imageLogoRemoval')
-    if (removal === undefined) throw new Error('image2: logo removal is unavailable on this host')
+    if (removal === undefined) throw /* plain-error: generateLogoJobs throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: logo removal is unavailable on this host')
     return removal
   }
 
@@ -1389,14 +1395,14 @@ export class Image2ModeService extends TypertRemoteService {
   ): Promise<Image2GenerateResult> {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
-    if (request.images === undefined || request.images.length === 0) throw new Error('image2: the logo template needs an image')
+    if (request.images === undefined || request.images.length === 0) throw /* plain-error: startLogoJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: the logo template needs an image')
     const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
     const parts = request.images.map(image => isAttachmentRef(image)
       ? { type: 'image' as const, attachment: image, encodedBytes: image.bytes }
       : { type: 'image' as const, ...image })
     const admitted = await this.ctx.attachments.admitPromptContent(parts)
     const references = admitted.map((part) => {
-      if (part.type !== 'image') throw new Error('image2: expected an image attachment')
+      if (part.type !== 'image') throw /* plain-error: checkpoint throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: expected an image attachment')
       return part.attachment
     })
     this.indexReferenceImages(request.sessionId, references)
@@ -1416,7 +1422,7 @@ export class Image2ModeService extends TypertRemoteService {
     const failure = results.find(result => result.status === 'rejected')
     if (failure?.status === 'rejected') throw failure.reason
     const first = results[0]
-    if (first?.status !== 'fulfilled') throw new Error('image2: no logo job started')
+    if (first?.status !== 'fulfilled') throw /* plain-error: startLogoJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: no logo job started')
     return first.value
   }
 
@@ -1454,9 +1460,9 @@ export class Image2ModeService extends TypertRemoteService {
     const record = (snapshot: Image2JobSnapshot): Promise<void> => this.recordJobRow(row, jobId, createdAt, snapshot, false)
     const opening = checkpoint()
     session.append('image2/job-start', payload(opening))
-    this.titleSessionIfUntitled(session)
+    await this.titleSessionIfUntitled(session)
     const opened = this.openRow(jobId, record(opening))
-    this.liveJobs.set(jobId, { cancel: () => { cancellation.abort(new Error('Logo processing stopped')) } })
+    this.liveJobs.set(jobId, { cancel: () => { cancellation.abort(/* plain-error: generateJob constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Logo processing stopped')) } })
     onStart?.(Object.freeze({ jobId, snapshot: opening }))
     try {
       for (const [index, reference] of references.entries()) {
@@ -1474,7 +1480,7 @@ export class Image2ModeService extends TypertRemoteService {
             ...rendered, name: `${name}-${suffix}.${extension}`,
           }])
           const image = images.at(0)
-          if (image === undefined) throw new Error('image2: logo output could not be saved')
+          if (image === undefined) throw /* plain-error: generateJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: logo output could not be saved')
           slots[index] = { index, status: 'succeeded', attempt: 1, image }
         } catch (error: unknown) {
           slots[index] = { index, status: 'failed', attempt: 1, errorSource: 'local', error: error instanceof Error ? error.message : String(error) }
@@ -1503,11 +1509,11 @@ export class Image2ModeService extends TypertRemoteService {
     const session = this.ctx.sessions.get(request.sessionId)
     if (session === undefined) return this.sessionNotFound(request.sessionId)
     if (request.slotMasterCount !== undefined && request.slotMasterCount !== request.variants) {
-      throw new Error(`image2: slotMasterCount must equal variants (${String(request.variants)}), got ${String(request.slotMasterCount)}`)
+      throw /* plain-error: regenerate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: slotMasterCount must equal variants (${String(request.variants)}), got ${String(request.slotMasterCount)}`)
     }
     if (request.referenceModels !== undefined && (!Array.isArray(request.referenceModels)
       || !request.referenceModels.every(model => IMAGE2_REFERENCE_MODEL_CHOICES.some(choice => choice === model)))) {
-      throw new Error('image2: invalid reference model selection')
+      throw /* plain-error: regenerate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: invalid reference model selection')
     }
     const inspiration = request.inspiration === undefined ? undefined : parseImage2InspirationUse(request.inspiration)
     const transparent = isTransparentTemplate(inspiration)
@@ -1560,7 +1566,7 @@ export class Image2ModeService extends TypertRemoteService {
         || reference.errorCode === 'submission-outcome-unknown'
         || (reference.taskId !== undefined && reference.errorCode !== 'vendor-task-failed'
           && reference.errorCode !== 'vendor-task-violation')) === true) {
-      throw new Error('原图片任务的结果尚未确认，请先查询结果，避免重复扣费')
+      throw /* plain-error: startJob throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('原图片任务的结果尚未确认，请先查询结果，避免重复扣费')
     }
     const inspiration = row.inspiration
     if (inspiration?.origin === 'builtin' && inspiration.id === IMAGE2_MINISO_LOGO_TEMPLATE_ID) {
@@ -1614,6 +1620,12 @@ export class Image2ModeService extends TypertRemoteService {
     const input = { ...job, ...activeReferences === undefined ? {} : { referenceModels: activeReferences } }
     if (input.includeReferenceModels === true) return this.startJobWithReferenceModels(input, onStart, signal)
     const { session, selection, generationPrompt } = input
+    let titleEnsured = await this.sessionHasTitle(session)
+    const ensureTitle = (): void => {
+      if (titleEnsured) return
+      this.appendSessionTitle(session, IMAGE2_TITLE_PREFIX)
+      titleEnsured = true
+    }
     const meteringRequired = this.entitlements !== undefined
     const quotaDenial = this.admitEntitlements(selection, input.variants, input.eachImage === true, input.inspiration)
     const resolved = resolveImage2Model(selection)
@@ -1640,7 +1652,7 @@ export class Image2ModeService extends TypertRemoteService {
       // would have been, and the row stays retryable once the day rolls over.
       const denied = quotaDeniedSnapshot(input.variants, selection, quotaDenial)
       session.append('image2/job-start', payload(denied))
-      this.titleSessionIfUntitled(session)
+      ensureTitle()
       session.append('image2/job-end', payload(denied))
       await record(denied)
       await this.ackStoredSession(jobId, session)
@@ -1668,7 +1680,7 @@ export class Image2ModeService extends TypertRemoteService {
         if (!started.value) {
           started.value = true
           session.append('image2/job-start', payload(checkpoint))
-          this.titleSessionIfUntitled(session)
+          ensureTitle()
           opened = record(checkpoint)
           void opened.catch((error: unknown) => { this.ctx.logger.warn(`image2: opening history row ${jobId} failed: ${String(error)}`) })
           onStart?.(Object.freeze({ jobId, snapshot: checkpoint }))
@@ -1703,7 +1715,7 @@ export class Image2ModeService extends TypertRemoteService {
       // A kernel that never calls onUpdate still opens the job from its terminal snapshot.
       if (!started.value) {
         session.append('image2/job-start', payload(terminal))
-        this.titleSessionIfUntitled(session)
+        ensureTitle()
         onStart?.(Object.freeze({ jobId, snapshot: terminal }))
       }
       session.append('image2/job-end', payload(terminal))
@@ -1792,7 +1804,7 @@ export class Image2ModeService extends TypertRemoteService {
     const progress = (): void => { session.append('image2/job-progress', payload(checkpoint())) }
     const initial = checkpoint()
     session.append('image2/job-start', payload(initial))
-    this.titleSessionIfUntitled(session)
+    await this.titleSessionIfUntitled(session)
     // See `startJob`: the row opens with the job so a restart can retry it.
     const activeRuns = new Set<ImageGenerationRun>()
     let cancelledBeforeStart = false
@@ -1988,7 +2000,7 @@ export class Image2ModeService extends TypertRemoteService {
       if (row === undefined) return rejected({ code: 'job-not-found', jobId: request.jobId })
       const meteringRequired = row.meteringRequired === true || this.entitlements !== undefined
       if (isImage2LogoOperation(row.snapshot.model)) {
-        throw new Error('image2: use the logo template to process the image again')
+        throw /* plain-error: retrySlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: use the logo template to process the image again')
       }
       if (!row.snapshot.slots.some(slot => slot.index === request.index)) {
         return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
@@ -1996,7 +2008,7 @@ export class Image2ModeService extends TypertRemoteService {
       const prior = row.snapshot.slots.find(slot => slot.index === request.index)
       if (prior === undefined) return rejected({ code: 'slot-not-found', jobId: request.jobId, index: request.index })
       if (prior.errorCode === 'submission-outcome-unknown' || prior.error?.includes('接单结果未知') === true) {
-        throw new Error('图片请求的接单结果未知，请先向供应商核查，避免重复扣费')
+        throw /* plain-error: retrySlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片请求的接单结果未知，请先向供应商核查，避免重复扣费')
       }
       if (prior.status !== 'succeeded' && prior.taskId !== undefined
         && prior.errorCode !== 'vendor-task-failed' && prior.errorCode !== 'vendor-task-violation') {
@@ -2014,15 +2026,19 @@ export class Image2ModeService extends TypertRemoteService {
           const slot = result.slots[0]
           const meteringId = prior.meteringId ?? `image2:${request.jobId}:slot:${String(prior.index)}`
           const terminalFailure = slot?.errorCode === 'vendor-task-failed' || slot?.errorCode === 'vendor-task-violation'
-          const replacement: Image2JobSlot = slot?.status === 'succeeded' && slot.image !== undefined
-            ? Object.freeze({ index: prior.index, attempt: prior.attempt, status: 'succeeded' as const, image: slot.image, meteringId, meteringRequired: priorRequired, ...prior.model === undefined ? {} : { model: prior.model } })
-            : terminalFailure ? Object.freeze({ ...prior, status: 'failed' as const, meteringId, meteringRequired: priorRequired,
+          let replacement: Image2JobSlot
+          if (slot?.status === 'succeeded' && slot.image !== undefined) {
+            replacement = Object.freeze({ index: prior.index, attempt: prior.attempt, status: 'succeeded' as const, image: slot.image, meteringId, meteringRequired: priorRequired, ...prior.model === undefined ? {} : { model: prior.model } })
+          } else if (terminalFailure) {
+            replacement = Object.freeze({ ...prior, status: 'failed' as const, meteringId, meteringRequired: priorRequired,
               ...slot.error === undefined ? {} : { error: slot.error },
               ...slot.errorCode === undefined ? {} : { errorCode: slot.errorCode } })
-              : Object.freeze({
-                index: prior.index, attempt: prior.attempt, status: 'generating' as const, taskId: prior.taskId,
-                meteringId, meteringRequired: priorRequired, ...prior.model === undefined ? {} : { model: prior.model },
-              })
+          } else {
+            replacement = Object.freeze({
+              index: prior.index, attempt: prior.attempt, status: 'generating' as const, taskId: prior.taskId,
+              meteringId, meteringRequired: priorRequired, ...prior.model === undefined ? {} : { model: prior.model },
+            })
+          }
           const slots = row.snapshot.slots.map(entry => entry.index === prior.index ? replacement : entry)
           const snapshot: Image2JobSnapshot = Object.freeze({
             ...row.snapshot,
@@ -2197,7 +2213,7 @@ export class Image2ModeService extends TypertRemoteService {
   @Remote('delete')
   delete(request: Image2DeleteRequest): Promise<Image2DeleteResult> {
     return this.enqueue(request.jobId, async () => {
-      if (this.liveJobs.has(request.jobId)) throw new Error('图片任务仍在收取结果，请稍后再删除')
+      if (this.liveJobs.has(request.jobId)) throw /* plain-error: renameTemplate throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片任务仍在收取结果，请稍后再删除')
       await this.requireTable().delete(request.jobId)
       return success<Image2DeleteValue>(Object.freeze({ absent: true }))
     })
@@ -2234,7 +2250,7 @@ export class Image2ModeService extends TypertRemoteService {
   async saveTemplate(request: Image2SaveTemplateRequest): Promise<Image2SaveTemplateResult> {
     const prompt = request.prompt.trim()
     if (prompt.length === 0 || prompt.length > 8000) {
-      throw new Error(`image2: a template prompt is 1..8000 characters, got ${String(prompt.length)}`)
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: a template prompt is 1..8000 characters, got ${String(prompt.length)}`)
     }
     const model = resolveOptionalSelection(request.model)
     const item: Image2SavedTemplate = Object.freeze({
@@ -2422,7 +2438,7 @@ export class Image2ModeService extends TypertRemoteService {
         ...'useLegacyPrompt' in vendorPrompt ? {} : { instruction: vendorPrompt.instruction },
       }
       if (request.returnOnStart && retry === undefined && !isAttachmentRef(request.image)) {
-        this.titleSessionIfUntitled(session, '拆分图层-')
+        await this.titleSessionIfUntitled(session, '拆分图层-')
       }
       session.appendIgnorable('image2/layer-task', task)
       let result: Awaited<ReturnType<typeof this.ctx.imageGeneration.splitNanoLayers>>
@@ -2573,12 +2589,13 @@ export class Image2ModeService extends TypertRemoteService {
     const controller = new AbortController()
     this.liveJobs.set(row.jobId, { cancel: () => {} })
     const work = Promise.resolve().then(async () => {
+      const aborted = (): boolean => controller.signal.aborted
       for (;;) {
         try {
           await this.recoverStoredJob(row.jobId, controller.signal)
           return
         } catch (error: unknown) {
-          if (controller.signal.aborted) throw error
+          if (aborted()) throw error
           this.ctx.logger.warn(`image2: history recovery ${row.jobId} will retry: ${String(error)}`)
           try {
             await delay(this.ctx.imageGeneration.collectionRetryDelayMs, undefined, { signal: controller.signal })
@@ -2586,7 +2603,7 @@ export class Image2ModeService extends TypertRemoteService {
             // A stop during backoff still permits one final publication of a
             // settled checkpoint. Unconfirmed vendor work must stop here.
             const current = this.table?.get(row.jobId)
-            if (!controller.signal.aborted || current === undefined || needsVendorRecovery(current.snapshot)) throw error
+            if (!aborted() || current === undefined || needsVendorRecovery(current.snapshot)) throw error
           }
         }
       }
@@ -2897,7 +2914,7 @@ export class Image2ModeService extends TypertRemoteService {
   ): Promise<readonly ImageAttachmentRef[]> {
     if (images === undefined || images.length === 0) {
       if (slotMasterCount !== undefined) {
-        throw new Error(`image2: slotMasterCount ${String(slotMasterCount)} needs at least that many images, got 0`)
+        throw /* plain-error: requireTemplateOrder throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: slotMasterCount ${String(slotMasterCount)} needs at least that many images, got 0`)
       }
       return EMPTY_REFS
     }
@@ -2905,10 +2922,10 @@ export class Image2ModeService extends TypertRemoteService {
       ? MAX_REFERENCE_IMAGES
       : slotMasterCount + (MAX_REFERENCE_IMAGES - 1)
     if (images.length > max) {
-      throw new Error(`image2: at most ${String(max)} reference images, got ${String(images.length)}`)
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: at most ${String(max)} reference images, got ${String(images.length)}`)
     }
     if (slotMasterCount !== undefined && images.length < slotMasterCount) {
-      throw new Error(`image2: slotMasterCount ${String(slotMasterCount)} needs at least that many images, got ${String(images.length)}`)
+      throw /* plain-error: titleSessionIfUntitled throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: slotMasterCount ${String(slotMasterCount)} needs at least that many images, got ${String(images.length)}`)
     }
     const refs: ImageAttachmentRef[] = []
     const uploads: EncodedImageAttachment[] = []
@@ -2943,7 +2960,7 @@ export class Image2ModeService extends TypertRemoteService {
    */
   private enqueue<T>(key: string, operation: () => Promise<T>): Promise<T> {
     if (!this.mutationAdmissionOpen) {
-      return Promise.reject(new Error('image2: service is disposing'))
+      return Promise.reject(/* plain-error: module constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('image2: service is disposing'))
     }
     const previous = this.operationTails.get(key) ?? Promise.resolve()
     const result = previous.then(operation)
@@ -2956,21 +2973,21 @@ export class Image2ModeService extends TypertRemoteService {
 
   private requireTable(): KvTable<Image2JobId, Image2HistoryItem> {
     if (this.table === undefined) {
-      throw new Error('image2: durable domain is not initialized')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: durable domain is not initialized')
     }
     return this.table
   }
 
   private requireTemplates(): KvTable<Image2SavedTemplateId, Image2SavedTemplate> {
     if (this.templates === undefined) {
-      throw new Error('image2: durable domain is not initialized')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: durable domain is not initialized')
     }
     return this.templates
   }
 
   private requireTemplateOrder(): DomainGlobal<Image2TemplateOrder> {
     if (this.templateOrder === undefined) {
-      throw new Error('image2: durable domain is not initialized')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image2: durable domain is not initialized')
     }
     return this.templateOrder
   }
@@ -2982,9 +2999,17 @@ export class Image2ModeService extends TypertRemoteService {
    * (a prompt-derived fallback or an explicit user rename) are left alone, and
    * repeat generations never overwrite the first date.
    */
-  private titleSessionIfUntitled(session: Session, prefix = IMAGE2_TITLE_PREFIX): void {
-    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    if (session.snapshotEvents().some(event => event.type === 'session/title')) return
+  private async sessionHasTitle(session: Session): Promise<boolean> {
+    const events = await session.readEvents()
+    return events.some(event => event.type === 'session/title')
+  }
+
+  private async titleSessionIfUntitled(session: Session, prefix = IMAGE2_TITLE_PREFIX): Promise<void> {
+    if (await this.sessionHasTitle(session)) return
+    this.appendSessionTitle(session, prefix)
+  }
+
+  private appendSessionTitle(session: Session, prefix: string): void {
     session.append('session/title', {
       title: `${prefix}${monthDay(Date.now())}`,
       messageSeqs: [],

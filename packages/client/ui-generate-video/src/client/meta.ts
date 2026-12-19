@@ -25,7 +25,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function videoOf(block: ToolCallBlock): GeneratedVideo | null {
   if (!('kind' in block) || block.isError || !isRecord(block.meta)) return null
   const { resolution, duration, files, model } = block.meta
-  const aspectRatio = block.meta.aspectRatio === 'landscape' ? '16:9' : block.meta.aspectRatio === 'portrait' ? '9:16' : block.meta.aspectRatio
+  const rawAspectRatio = block.meta.aspectRatio
+  let aspectRatio: unknown
+  if (rawAspectRatio === 'landscape') aspectRatio = '16:9'
+  else if (rawAspectRatio === 'portrait') aspectRatio = '9:16'
+  else aspectRatio = rawAspectRatio
   if (aspectRatio !== '16:9' && aspectRatio !== '9:16' && aspectRatio !== '21:9' && aspectRatio !== '4:3' && aspectRatio !== '1:1' && aspectRatio !== '3:4') return null
   if (resolution !== '480p' && resolution !== '720p' && resolution !== '768p' && resolution !== '1080p') return null
   if (typeof duration !== 'number' || !Number.isInteger(duration) || duration < 1 || duration > 15) return null

@@ -464,7 +464,7 @@ export function ImportServersDialog({ state, t, onRetry, onImport, onClose }: {
   }, [phase, asking])
   const frame = (body: ReactNode, buttons: ReactNode, description = ''): ReactNode => (
     <Modal open title={t('import.action')} closeLabel={t('close')} description={description} onClose={onClose}
-      className={css.dialog as string} contentClassName={css.content as string}
+      className={css.dialog} contentClassName={css.content}
       footer={<div ref={buttonRow} className={css.buttons}>{buttons}</div>}>
       {body}
     </Modal>

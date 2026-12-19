@@ -10,7 +10,9 @@ async function shoot(extra = false) {
   const prepared: PreparedArticleSource[] = []
   for (const [index, stem] of ['black-front', 'black-side', 'black-back', 'cream-front', 'cream-side', 'gray-front',
     ...(extra ? ['gray-oblique'] : [])].entries()) {
-    const lightness = stem.startsWith('black') ? 10 : stem.startsWith('cream') ? 90 : 50
+    let lightness = 50
+    if (stem.startsWith('black')) lightness = 10
+    else if (stem.startsWith('cream')) lightness = 90
     const foreground = await sharp({ create: { width: 64, height: 64, channels: 4,
       background: { r: lightness, g: lightness, b: lightness, alpha: 1 } } }).png().toBuffer()
     prepared.push({

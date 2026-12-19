@@ -10,7 +10,7 @@ Every Web homepage refresh downloaded and compiled the PDF.js worker, fonts, and
 
 ## Decision
 
-The client bundle no longer inlines the worker or decoder files. tsdown writes `lib/pdf-payload.json` next to `lib/client.js`. The host half registers exact `GET /dsh-documentpreview/pdf-payload.json` and serves that artifact. `loadPdfPayload()` fetches it once per page on first PDF open, then constructs the module Worker Blob and `BinaryDataFactory` from the parsed JSON. Version matching stays package-local: the JSON is emitted from the same `pdfjs-dist` install as the PDF.js runtime. PDF.js licenses remain as comments on `lib/client.js`. The [document-preview operations note](../architecture/2026-09-08-document-preview-operations.md) owns preview loading policy; this note owns why those bytes are not in the combo.
+The client bundle no longer inlines the worker or decoder files. tsdown writes `lib/pdf-payload.json` next to `lib/client.js`. The host half registers exact `GET /dsh-documentpreview/pdf-payload.json` and serves that artifact. `loadPdfPayload()` fetches it once per page on first PDF open, then constructs the module Worker Blob and `BinaryDataFactory` from the parsed JSON. Version matching stays package-local: the JSON is emitted from the same `pdfjs-dist` install as the PDF.js runtime. PDF.js licenses remain as comments on `lib/client.js`. The [document-preview operations note](../../archived/architecture/2026-09-08-document-preview-operations.md) owns preview loading policy; this note owns why those bytes are not in the combo.
 
 ## Alternatives considered
 

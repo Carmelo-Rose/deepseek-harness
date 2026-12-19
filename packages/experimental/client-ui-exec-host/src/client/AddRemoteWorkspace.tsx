@@ -311,8 +311,8 @@ function OpenFlow({
       closeLabel={t('close')}
       // While a reason shows, the list is where a person tries again.
       description={notice === undefined ? t('flowDescription') : t('flowRetry')}
-      className={css.dialog as string}
-      contentClassName={css.content as string}
+      className={css.dialog}
+      contentClassName={css.content}
     >
       {notice !== undefined && <p className={css.notice} role="alert">{notice}</p>}
       <ul className={css.places}>

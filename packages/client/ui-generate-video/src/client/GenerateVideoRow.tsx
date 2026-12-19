@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   Button, IconDownloadOutlineRegular, IconInspectOutlineRegular, IconSparkleRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -48,18 +48,42 @@ export function GenerateVideoRow({
   const video = videoOf(block)
   const hatRemake = remake !== undefined || isHatRemake(block)
   const failed = !running && !stopped && (block.isError || video === null)
-  const argsRaw = running ? block.phase === 'start' ? block.argsRaw : '' : (block.call?.argsRaw ?? '')
+  let argsRaw: string
+  if (running) argsRaw = block.phase === 'start' ? block.argsRaw : ''
+  else argsRaw = block.call?.argsRaw ?? ''
   const prompt = promptText(argsRaw)
   const reusable = videoDraftOf(argsRaw)
   const title = prompt.split('\n')[0] || t('title')
-  const state = running ? 'running' : stopped ? 'stopped' : failed ? 'error' : 'ready'
+  let state: 'running' | 'stopped' | 'error' | 'ready'
+  if (running) state = 'running'
+  else if (stopped) state = 'stopped'
+  else if (failed) state = 'error'
+  else state = 'ready'
   const status = t(state)
   const source = video === null ? undefined : `/api/session-attachment?sessionId=${encodeURIComponent(sessionId)}&attachmentId=${encodeURIComponent(video.file.attachmentId)}`
+  let stateIcon = <IconSparkleRegular size={14} />
+  if (failed) stateIcon = <StateDot state="error" />
+  else if (stopped) stateIcon = <StateDot state="warning" />
+  const stop = useCallback(() => {
+    if (cancel === undefined) return
+    setStopError(false)
+    void cancel().catch(() => { setStopError(true) })
+  }, [cancel])
+  const editAgain = useCallback(() => {
+    if (reusable === null) return
+    logUiAction(recordUiAction, 'generate-video', 'edit')
+    actions.restore(video === null || video.model === null ? reusable : { ...reusable,
+      model: video.model,
+      aspectRatio: video.aspectRatio, resolution: video.resolution, duration: video.duration,
+    })
+    inputActions.setDraft(reusable.prompt)
+    activate()
+  }, [actions, activate, inputActions, recordUiAction, reusable, video])
   return (
     <article className={css.card} data-tool={toolName} data-video-card data-state={state} aria-label={t('title')}>
       <header className={css.header}>
         <span className={css.icon}>
-          {failed ? <StateDot state="error" /> : stopped ? <StateDot state="warning" /> : <IconSparkleRegular size={14} />}
+          {stateIcon}
         </span>
         <span className={css.title} title={title}>{title}</span>
         <span className={css.status} role="status">{status}</span>
@@ -84,10 +108,7 @@ export function GenerateVideoRow({
           <p>{t('waiting')}</p>
         </div>
       )}
-      {running && cancel !== undefined && <Button size="sm" variant="outline" onClick={() => {
-        setStopError(false)
-        void cancel().catch(() => { setStopError(true) })
-      }}>{t('stop')}</Button>}
+      {running && cancel !== undefined && <Button size="sm" variant="outline" onClick={stop}>{t('stop')}</Button>}
       {stopError && <p className={css.feedback} role="alert">{t('stopFailed')}</p>}
       {(failed || stopped) && <p className={css.feedback}>{t(stopped ? 'stoppedHint' : 'errorHint')}</p>}
       {failed && 'kind' in block && block.error?.reason !== undefined && <details className={css.prompt}>
@@ -95,15 +116,7 @@ export function GenerateVideoRow({
       </details>}
       {!running && !hatRemake && reusable !== null && (
         <div className={css.actions}>
-          <Button size="sm" variant="outline" onClick={() => {
-            logUiAction(recordUiAction, 'generate-video', 'edit')
-            actions.restore(video === null || video.model === null ? reusable : { ...reusable,
-              model: video.model,
-              aspectRatio: video.aspectRatio, resolution: video.resolution, duration: video.duration,
-            })
-            inputActions.setDraft(reusable.prompt)
-            activate()
-          }}>{t('editAgain')}</Button>
+          <Button size="sm" variant="outline" onClick={editAgain}>{t('editAgain')}</Button>
           <span className={css.meta}>{t('editHint')}</span>
         </div>
       )}

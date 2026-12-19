@@ -88,7 +88,9 @@ async function directory(ctx: Context, exec: ToolExecution): Promise<string> {
 function status(book: Book, row: Row) {
   if (row.state !== 'active') return row.state
   const balance = remaining(book, row)
-  return !balance ? 'matched' : balance === row.cents ? 'open' : 'partial'
+  if (!balance) return 'matched'
+  if (balance === row.cents) return 'open'
+  return 'partial'
 }
 
 interface Filters { id?: string; party?: string; from?: string; to?: string; kind?: string; status?: string; offset?: number }
@@ -96,12 +98,16 @@ interface Filters { id?: string; party?: string; from?: string; to?: string; kin
 function query(book: Book, filter: Filters) {
   const { id, party, from, to, kind, offset = 0 } = filter
   if ((from && !calendar(from)) || (to && !calendar(to)) || offset < 0) throw new FinanceError('请核对日期和分页起点。')
+  const matchesStatus = (row: Row): boolean => {
+    if (filter.status === 'pending') return row.state === 'duplicate' || row.state === 'incomplete' || row.pendingMatch === true
+    if (filter.status === 'outstanding') return row.state === 'active' && remaining(book, row) > 0
+    if (filter.status) return status(book, row) === filter.status
+    return !['void', 'merged'].includes(row.state)
+  }
   const rows = book.rows.filter(row => (!id || row.id === id) && (!kind || row.kind === kind)
     && (!party || row.payer.includes(party) || row.payee.includes(party))
     && (!from || row.date >= calendar(from)) && (!to || row.date <= calendar(to))
-    && (filter.status === 'pending' ? row.state === 'duplicate' || row.state === 'incomplete' || row.pendingMatch
-      : filter.status === 'outstanding' ? row.state === 'active' && remaining(book, row) > 0
-        : filter.status ? status(book, row) === filter.status : !['void', 'merged'].includes(row.state)))
+    && matchesStatus(row))
   const outstanding = (type: Row['kind']) => rows.reduce((sum, row) =>
     sum + (row.state === 'active' && row.kind === type ? remaining(book, row) : 0), 0)
   return {
@@ -175,9 +181,15 @@ export async function mountFinance(ctx: Context, scope: FinanceScope): Promise<v
       return loadOriginal(db, pdf)
     }) : undefined
     const file = upload ?? downloaded
-    const checked = kind === 'invoice' ? checkInvoice(fields, file?.ext === 'pdf'
-      ? await readInvoiceHeader(file.data, exec.signal) : undefined)
-      : file && file.ext !== 'pdf' ? checkReceipt(fields, await readReceipt(file.data, exec.signal)) : undefined
+    let checked: ReturnType<typeof checkInvoice> | ReturnType<typeof checkReceipt> | undefined
+    if (kind === 'invoice') {
+      checked = checkInvoice(fields, file?.ext === 'pdf'
+        ? await readInvoiceHeader(file.data, exec.signal) : undefined)
+    } else if (file && file.ext !== 'pdf') {
+      checked = checkReceipt(fields, await readReceipt(file.data, exec.signal))
+    } else {
+      checked = undefined
+    }
     exec.signal.throwIfAborted()
     return access(scope, (db) => {
       exec.signal.throwIfAborted()

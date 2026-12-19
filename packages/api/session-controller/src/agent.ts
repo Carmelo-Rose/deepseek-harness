@@ -19,7 +19,7 @@ import {
   readConversationChoices, readManagedConversation, type ManagedConversationBinding,
 } from '@deepseek-ai/dsh-util-values/managed-model-routing'
 import type {} from '@deepseek-ai/dsh-typert-registry'
-import { isSharedFreePoolModel } from './model-choice.ts'
+import { isSharedFreePoolModel } from '@deepseek-ai/dsh-api-settings-controller/model-choice'
 import type { ModelCatalog, ModelSelection } from './types.ts'
 
 function agentSelection(selection: ModelSelection): AgentModelSelection {
@@ -98,9 +98,22 @@ function installManagedModelSelection(ctx: Context, defaultSelection: () => Agen
     const failure = rejectedRequests.get(signal)
     if (failure === undefined) return next()
     rejectedRequests.delete(signal)
-    return (async function* () {
-      yield { type: 'finish' as const, reason: { kind: 'error' as const, failure: failure.failure } }
-    })()
+    return {
+      [Symbol.asyncIterator]: () => {
+        let emitted = false
+        return {
+          next: () => {
+            if (emitted) return Promise.resolve({ done: true as const, value: undefined })
+            emitted = true
+            const chunk = {
+              type: 'finish' as const,
+              reason: { kind: 'error' as const, failure: failure.failure },
+            }
+            return Promise.resolve({ done: false as const, value: chunk })
+          },
+        }
+      },
+    }
   })
   ctx.on('agent/turn-stopping', ({ signal }) => {
     active = undefined
@@ -136,7 +149,7 @@ export async function inspectApiSession(
     return {
       meta: observation.header,
       inheritedEventCount: observation.inheritedEventCount,
-      events: [...observation.events],
+      events: [...await observation.data.readEvents()],
     }
   } catch (error: unknown) {
     if (error instanceof SessionQueryError
@@ -505,7 +518,8 @@ export class ApiSessionAgentController {
       if (!await this.namesDirectory(observed.header.cwd, request.cwd)) {
         throw new ApiSessionCwdConflict(sessionId, request.cwd, observed.header.cwd)
       }
-      reusable = request.reusable(sessionId) && !observed.events.some(isSessionListActivity)
+      const events = await observed.data.readEvents()
+      reusable = request.reusable(sessionId) && !events.some(isSessionListActivity)
     }
     const composition = await this.composeAgent(request.agentPreset)
     if (!reusable) return this.createMinted(request.cwd, composition)
@@ -571,7 +585,10 @@ export class ApiSessionAgentController {
    */
   private alignReusedBlank(agent: Agent): Agent {
     const access = readConversationChoices()
-    const preferred = access === 'disabled' ? undefined : access ? conversationSelection(access.defaultModel) : this.catalogDefault
+    let preferred: AgentModelSelection | undefined
+    if (access === 'disabled') preferred = undefined
+    else if (access) preferred = conversationSelection(access.defaultModel)
+    else preferred = this.catalogDefault
     if (preferred === undefined || !this.isBlank(agent.session)) return agent
     const current = agent.model.current()
     if (current !== undefined && sameRoute(current, preferred)) return agent

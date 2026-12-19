@@ -717,8 +717,9 @@ async function launchPanel(failureShot: string, scenario: 'normal' | 'follow-up'
     if (failures.length > 0) throw new AggregateError(failures, 'Forge panel teardown failed')
   })
   const { command: gh } = await installGhDouble(root)
-  const glab = options.glab === "missing" ? join(root, "missing-glab")
-    : options.glab ? await installGlabDouble(root, options.signedIn ?? []) : undefined
+  let glab: string | undefined
+  if (options.glab === 'missing') glab = join(root, 'missing-glab')
+  else if (options.glab) glab = await installGlabDouble(root, options.signedIn ?? [])
   await writeFile(join(root, 'pr-7.diff'), PR7_DIFF)
   await writeFile(join(root, 'pr-9.diff'), PR9_DIFF)
   const panelText = `${Array.from({ length: 20 }, (_, index) => panelLine(index + 1, 'new')).join('\n')}\n`

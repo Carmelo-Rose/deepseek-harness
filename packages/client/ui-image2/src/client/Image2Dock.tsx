@@ -198,14 +198,12 @@ export function Image2Dock({
     })
   }, [actions, draftHasContent, inputActions])
 
-  if (!active) return null
-
-  const closeHistory = (): void => {
+  const closeHistory = useCallback((): void => {
     setConfirmJob(null)
     actions.setHistoryOpen(false)
-  }
+  }, [actions])
 
-  const finishReedit = (jobId: Image2JobId, replace: boolean): void => {
+  const finishReedit = useCallback((jobId: Image2JobId, replace: boolean): void => {
     const pending = replace ? reedit(jobId, { replace: true }) : reedit(jobId)
     void pending.then((result) => {
       if (result.kind === 'needs-confirm') {
@@ -214,19 +212,32 @@ export function Image2Dock({
       }
       closeHistory()
     })
-  }
+  }, [closeHistory, reedit])
 
-  const createFirstFromHistory = (): void => {
+  const createFirstFromHistory = useCallback((): void => {
     closeHistory()
     // The history Modal held focus; hand it back to the composer after unmount.
     queueMicrotask(() => {
       document.querySelector<HTMLElement>('[data-composer-input]')?.focus()
     })
-  }
+  }, [closeHistory])
 
-  const restore = (item: Image2HistoryItem): void => {
+  const restore = useCallback((item: Image2HistoryItem): void => {
     finishReedit(item.jobId, false)
-  }
+  }, [finishReedit])
+
+  const openTemplates = useCallback((): void => { actions.setTemplatesOpen(true) }, [actions])
+  const openHistory = useCallback((): void => { actions.setHistoryOpen(true) }, [actions])
+  const closeTemplates = useCallback((): void => { actions.setTemplatesOpen(false) }, [actions])
+  const reorderTemplates = useCallback((ids: readonly string[]): void => {
+    void setTemplateOrder(ids).then(refresh)
+  }, [refresh, setTemplateOrder])
+  const replaceReedit = useCallback((): void => {
+    if (confirmJob !== null) finishReedit(confirmJob, true)
+  }, [confirmJob, finishReedit])
+  const cancelReedit = useCallback((): void => { setConfirmJob(null) }, [])
+
+  if (!active) return null
 
   // The track shows only on a blank Session's first Image2 use; once it
   // retires (a generation ran, or the Session has already moved on) the dock
@@ -241,10 +252,10 @@ export function Image2Dock({
           <div className={css.heading}>
             <strong>{t('dock.title')}</strong>
             <span className={css.headingActions}>
-              <Button size="sm" variant="ghost" onClick={() => { actions.setTemplatesOpen(true) }}>
+              <Button size="sm" variant="ghost" onClick={openTemplates}>
                 {t('template.manage.open')}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => { actions.setHistoryOpen(true) }}>
+              <Button size="sm" variant="ghost" onClick={openHistory}>
                 {t('history.title')}
               </Button>
             </span>
@@ -253,7 +264,7 @@ export function Image2Dock({
             cards={cards}
             activeId={templateId}
             onApply={applyCard}
-            onReorder={(ids) => { void setTemplateOrder(ids).then(refresh) }}
+            onReorder={reorderTemplates}
             loadImage={loadImage}
             label={t('control.template')}
             highlightId={locate?.id}
@@ -265,7 +276,7 @@ export function Image2Dock({
       )}
       <Image2TemplatesDialog
         open={templatesOpen}
-        onClose={() => { actions.setTemplatesOpen(false) }}
+        onClose={closeTemplates}
         cards={cards}
         onApply={applyCard}
         verbs={templateVerbs}
@@ -286,8 +297,8 @@ export function Image2Dock({
       {confirmJob !== null && (
         <Image2ReeditConfirm
           open
-          onReplace={() => { finishReedit(confirmJob, true) }}
-          onCancel={() => { setConfirmJob(null) }}
+          onReplace={replaceReedit}
+          onCancel={cancelReedit}
           t={t}
         />
       )}

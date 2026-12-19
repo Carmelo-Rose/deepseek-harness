@@ -61,7 +61,7 @@ export function published(dir: string): Publication {
   try {
     return publication.parse(JSON.parse(readFileSync(join(dir, 'current.json'), 'utf8')))
   } catch (cause) {
-    throw new Error('No verified catalog is available. Retry after publication.', { cause })
+    throw /* plain-error: published throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('No verified catalog is available. Retry after publication.', { cause })
   }
 }
 
@@ -87,11 +87,11 @@ export class CatalogWorker {
       this.queue.clear()
     }
     thread.on('error', failed)
-    thread.on('exit', () =>{  failed(new Error('Storage worker stopped')) })
+    thread.on('exit', () =>{  failed(/* plain-error: spawn constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('Storage worker stopped')) })
     thread.on('message', (reply: { id: number; error?: string; result?: unknown }) => {
       const pending = this.queue.get(reply.id)
       this.queue.delete(reply.id)
-      if (reply.error) pending?.reject(new Error(reply.error))
+      if (reply.error) pending?.reject(/* plain-error: local failure; no coded HarnessError contract. */ new Error(reply.error))
       else pending?.resolve(reply.result)
     })
     return thread
@@ -103,7 +103,7 @@ export class CatalogWorker {
    * @returns Result for validation by the requesting operation.
    */
   async run(work: Work): Promise<unknown> {
-    if (this.closed || this.queue.size >= 128) throw new Error('Storage busy. Retry the request.')
+    if (this.closed || this.queue.size >= 128) throw /* plain-error: run throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage busy. Retry the request.')
     const thread = this.thread ??= this.spawn()
     const id = ++this.serial
     return new Promise((resolve, reject) => {

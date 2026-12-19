@@ -17,6 +17,7 @@ describe('provider retry policy', () => {
       mode: 'normal',
       maxRetries: 5,
       retryableCodes: ['EMPTY_RESPONSE', 'INVALID_TOOL_ARGUMENTS', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'],
+      maxElapsedMs: 120_000,
       initialDelayMs: 500,
       maxDelayMs: 10_000,
       jitterRatio: 0.1,

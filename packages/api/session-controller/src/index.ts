@@ -1,7 +1,5 @@
 /** Session Remote owner: cold reads, explicit Agent commands, and live control state. */
 
-import { hostname } from 'node:os'
-import { resolve } from 'node:path'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -9,7 +7,7 @@ import type { ImageDisplayPolicy } from '@deepseek-ai/dsh-attachment'
 import { errorChain, type MessageSource } from '@deepseek-ai/dsh-llm'
 import { buildModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
-import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
+import { DesktopFileBindings, type DesktopFileIntegrations } from '@deepseek-ai/dsh-api-workspace-files/desktop-files'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
@@ -106,18 +104,7 @@ export interface Config {
 type ResolvedConfig = Config & { readonly listWorkSliceMs: number }
 
 /** Host integrations replaceable by direct unit tests. */
-export interface SessionControllerInternals {
-  /** Native default-application handoff. */
-  readonly openPath?: (path: string, signal: AbortSignal) => Promise<void>
-  /** Native file-association query. */
-  readonly fileApplications?: typeof nativeFileApplications
-  /** Explicit registered-application handoff. */
-  readonly openFileApplication?: typeof openNativeFileApplication
-  /** Native file-manager handoff. */
-  readonly revealPath?: (path: string, signal: AbortSignal) => Promise<void>
-  /** Native handoff availability probe. */
-  readonly canOpenPath?: () => boolean
-}
+export type SessionControllerInternals = DesktopFileIntegrations
 
 /** Host service backing the generated `ctx.remote.session` namespace. */
 export class SessionController extends TypertRemoteService {
@@ -154,11 +141,7 @@ export class SessionController extends TypertRemoteService {
   private controlState!: SessionControlController
   private listState!: ApiSessionList
   private readonly listWorkSliceMs: number
-  private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
-  private readonly fileApplications: typeof nativeFileApplications
-  private readonly openFileApplication: typeof openNativeFileApplication
-  private readonly revealPath: (path: string, signal: AbortSignal) => Promise<void>
-  private readonly canOpenPath: () => boolean
+  private readonly desktopPathActions: DesktopFileBindings
   /** Display-variant budget resolved from the deployment config. */
   private readonly displayImagePolicy: ImageDisplayPolicy
   private readonly promotions = new Set<Promise<void>>()
@@ -176,11 +159,7 @@ export class SessionController extends TypertRemoteService {
       maxBytes: config.displayImageMaxBytes ?? DEFAULT_DISPLAY_IMAGE_POLICY.maxBytes,
     }
     this.listWorkSliceMs = SessionController.Config(config).listWorkSliceMs
-    this.fileApplications = internals.fileApplications ?? nativeFileApplications
-    this.openFileApplication = internals.openFileApplication ?? openNativeFileApplication
-    this.openPath = internals.openPath ?? openNativeAssociatedPath
-    this.revealPath = internals.revealPath ?? revealNativePath
-    this.canOpenPath = internals.canOpenPath ?? (() => internals.openPath !== undefined || canOpenNativePath())
+    this.desktopPathActions = new DesktopFileBindings(ctx, config, internals)
   }
 
   /**
@@ -189,15 +168,14 @@ export class SessionController extends TypertRemoteService {
    * @param signal - optional caller cancellation for persistence reads.
    * @returns the current attached state or persisted header and event prefix.
    */
-  private inspect(sessionId: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
+  private async inspect(sessionId: SessionId, signal?: AbortSignal): Promise<SessionInspection> {
     const attached = this.ctx.sessions.get(sessionId)
     if (attached !== undefined) {
-      return Promise.resolve({
+      return {
         meta: attached.header,
         inheritedEventCount: attached.inheritedEventCount,
-        // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-        events: attached.snapshotEvents(),
-      })
+        events: [...await attached.readEvents()],
+      }
     }
     return inspectApiSession(this.ctx, sessionId, signal)
   }
@@ -207,7 +185,7 @@ export class SessionController extends TypertRemoteService {
     ctx.typert.resources.register('session', { resolve: resolveSessionResource })
     this.agents = new ApiSessionAgentController(ctx, session => this.listState.isBlank(session))
     this.agents.initialize()
-    ctx.on('models/catalog-built', catalog => { this.agents.noteCatalog(catalog) })
+    ctx.on('models/catalog-built', (catalog) => { this.agents.noteCatalog(catalog) })
     this.commands = new SessionCommandController(ctx, this.agents, process.cwd(), this.displayImagePolicy)
     ctx.effect(() => ctx.fileUploads.registerAgentResolver(async (sessionId) => {
       const result = await this.agents.resolveAgent(sessionId)
@@ -353,7 +331,7 @@ export class SessionController extends TypertRemoteService {
    */
   @Remote
   canOpenWorkspacePath(): boolean {
-    return this.canOpenPath()
+    return this.desktopPathActions.canOpen()
   }
 
   /**
@@ -361,8 +339,7 @@ export class SessionController extends TypertRemoteService {
    * @returns Host name, configured availability, and platform-specific file-manager behavior.
    */
   workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'explorer' | 'directory' | null } {
-    const fileManager = nativeFileManager()
-    return { name: hostname(), available: fileManager !== null && this.canOpenPath(), fileManager }
+    return this.desktopPathActions.hostDesktop()
   }
 
   /**
@@ -377,22 +354,7 @@ export class SessionController extends TypertRemoteService {
     request: SessionOpenWorkspacePathRequest,
     signal: AbortSignal,
   ): Promise<SessionOpenWorkspacePathValue> {
-    try {
-      const path = await this.verifyDesktopPath(request.path, signal)
-      if (request.action === 'reveal') await this.revealPath(path, signal)
-      else if (request.application !== undefined) await this.openFileApplication(path, request.application, signal)
-      else await this.openPath(path, signal)
-      return { opened: true }
-    } catch (error: unknown) {
-      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'path open was aborted', {})
-      if (error instanceof RemoteError) throw error
-      throw new RemoteError(
-        'gateway/internal',
-        'path open failed',
-        {},
-        { cause: error },
-      )
-    }
+    return this.desktopPathActions.open(request, signal)
   }
 
   /**
@@ -406,28 +368,7 @@ export class SessionController extends TypertRemoteService {
   async workspacePathApplications(
     request: { readonly path: string }, signal: AbortSignal,
   ): Promise<readonly SessionWorkspacePathApplication[]> {
-    if (!this.canOpenPath()) return []
-    try {
-      const path = await this.verifyDesktopPath(request.path, signal)
-      return await this.fileApplications(path, signal)
-    } catch (error: unknown) {
-      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'application query was aborted', {})
-      if (error instanceof RemoteError) throw error
-      throw new RemoteError('gateway/internal', 'file application query failed', {}, { cause: error })
-    }
-  }
-
-  private async verifyDesktopPath(path: string, signal: AbortSignal): Promise<string> {
-    if (path.length === 0) throw new RemoteError('gateway/bad-request', 'A non-empty file path is required', {})
-    signal.throwIfAborted()
-    const hostPath = resolve(path)
-    const { fs } = this.ctx
-    const mapped = fs.processPathFromHostPath(hostPath)
-    if (mapped === undefined || fs.processPath(await fs.resolve(mapped, { signal })) !== hostPath) {
-      throw new RemoteError('gateway/bad-request', 'Path has no verified Host path', {})
-    }
-    signal.throwIfAborted()
-    return hostPath
+    return this.desktopPathActions.applications(request, signal)
   }
 
   /**
@@ -497,9 +438,12 @@ export class SessionController extends TypertRemoteService {
       ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
       ...(principal === undefined ? {} : { principal }),
     }
-    const source: MessageSource = request.content.length === 0
-      ? { kind: 'retry', ...caller }
-      : { kind: 'user', ...caller, ...(request.toolFeature === undefined ? {} : { toolFeature: request.toolFeature }) }
+    let source: MessageSource
+    if (request.content.length === 0) {
+      source = { kind: 'retry', ...caller }
+    } else {
+      source = { kind: 'user', ...caller, ...(request.toolFeature === undefined ? {} : { toolFeature: request.toolFeature }) }
+    }
     return this.commands.prompt(request, source)
   }
 

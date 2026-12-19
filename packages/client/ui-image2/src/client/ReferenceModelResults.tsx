@@ -20,6 +20,10 @@ export function ReferenceModelResults({ models, loadImage, onUseAsReference, t }
     [models],
   )
   const { openAt, lightbox } = useReferenceLightbox(navigable, loadImage, t)
+  const openReference = useCallback((image: ImageAttachmentRef, src: string): void => {
+    const index = navigable.findIndex(entry => entry.image === image)
+    if (index >= 0) openAt(index, src)
+  }, [navigable, openAt])
   if (models.length === 0) return null
   return (
     <details
@@ -42,10 +46,7 @@ export function ReferenceModelResults({ models, loadImage, onUseAsReference, t }
                   image={result.image}
                   loadImage={loadImage}
                   t={t}
-                  onOpen={(src) => {
-                    const index = navigable.findIndex(entry => entry.image === result.image)
-                    if (index >= 0) openAt(index, src)
-                  }}
+                  onOpen={openReference}
                 />
               )}
               {onUseAsReference !== undefined && (
@@ -142,7 +143,7 @@ function ReferenceImage({ image, loadImage, t, onOpen }: {
   image: ImageAttachmentRef
   loadImage: GenerateImageFace['loadImage']
   t: TranslateNS<'image2'>
-  onOpen: (src: string) => void
+  onOpen: (image: ImageAttachmentRef, src: string) => void
 }) {
   const [src, setSrc] = useState<string>()
   const [failed, setFailed] = useState(false)
@@ -179,7 +180,7 @@ function ReferenceImage({ image, loadImage, t, onOpen }: {
         className={css.open}
         data-image2-open="reference-thumbnail"
         aria-label={t('gallery.openNamed', { name })}
-        onClick={() => { onOpen(src) }}
+        onClick={() => { onOpen(image, src) }}
       >
         <img className={css.image} src={src} alt={name} decoding="async" />
       </button>

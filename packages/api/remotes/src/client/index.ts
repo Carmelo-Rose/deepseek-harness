@@ -225,7 +225,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       toolResultsRemote,
       messageFeedbackRemote, sessionFeedbackRemote, uiActionLogRemote,
       image2Remote, mediaLibraryRemote, videoGenerationRemote, fileUploadsRemote, fileReferencesRemote, sessionReferencesRemote,
-      permissionPresetsRemote, subagentsRemote, sessionRemote, sessionStatusRemote, jobRemote, workspaceRemote, workspaceFilesRemote, terminalRemote,
+      permissionPresetsRemote, subagentsRemote, sessionRemote, sessionStatusRemote, jobRemote, workspaceRemote,
+      workspaceFilesRemote, terminalRemote,
       officeKitRemote, userQuestionsRemote, webRemote, actionCardsRemote, pluginRecommendationsRemote,
     ]) {
       disposers.push(await ctx.remote.$mount(contribution))

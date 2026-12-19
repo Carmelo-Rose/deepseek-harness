@@ -39,7 +39,9 @@ export function rankPicks(products: PickProductView[], saved: PickProductView[],
       if (trial.key === product.key || ![...groups].some(group => trial.categories.has(group))) continue
       // Same category with a different or unknown price band contributes half a sample.
       const similarity = band !== undefined && band === trial.band ? 1 : 0.5
-      const points = trial.result === 'orders' ? 100 : trial.result === 'clicks' ? Math.max(0, market - 15) : 0
+      let points = 0
+      if (trial.result === 'orders') points = 100
+      else if (trial.result === 'clicks') points = Math.max(0, market - 15)
       total += similarity * points
       weight += similarity
       samples++

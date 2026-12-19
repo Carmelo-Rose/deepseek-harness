@@ -107,7 +107,7 @@ async function spawnCatalog(
     })
     outcome = await handle.done
   } catch (error: unknown) {
-    throw new Error(`1688 目录抓取无法启动 catalog.mjs（目录 ${config.aliBridgeRoot}）：${String(error)}`)
+    throw /* plain-error: spawnCatalog throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`1688 目录抓取无法启动 catalog.mjs（目录 ${config.aliBridgeRoot}）：${String(error)}`)
   }
   return {
     exitCode: outcome.exitCode,

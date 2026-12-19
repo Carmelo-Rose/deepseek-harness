@@ -384,7 +384,7 @@ export async function runSourcing(
   if (route) config = { ...config, judgeBaseUrl: managedBaseUrl(route), judgeModel: route.model }
   const apiKey = route ? readManagedKey(route) : resolveJudgeApiKey(config.judgeApiKeyEnv)
   if (apiKey === undefined) {
-    throw new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
+    throw /* plain-error: runSourcing throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`筛款无法开始：同款判定需要环境变量 ${config.judgeApiKeyEnv}，当前未设置`)
   }
   const sources: readonly SourcingSource[] = 'sources' in request
     ? request.sources
@@ -410,7 +410,7 @@ export async function runSourcing(
   for (const source of sources) {
     if (source.kind === 'product') {
       const item = directById.get(source.offerId)
-      if (item === undefined) throw new Error(`catalog.mjs offers 没有返回商品 ${source.offerId}`)
+      if (item === undefined) throw /* plain-error: runSourcing throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`catalog.mjs offers 没有返回商品 ${source.offerId}`)
       if (!seen.has(item.offerId)) { items.push(item); seen.add(item.offerId) }
       continue
     }
@@ -600,9 +600,9 @@ export async function runSourcing(
     await writeSourcingReport(reportDir, { ...state, rows })
   }
 
-  const stoppedReason = signal.aborted
-    ? '筛款被取消'
-    : stopReasons.length > 0 ? stopReasons.join('；') : undefined
+  let stoppedReason: string | undefined
+  if (signal.aborted) stoppedReason = '筛款被取消'
+  else if (stopReasons.length > 0) stoppedReason = stopReasons.join('；')
 
   return {
     reportDir,

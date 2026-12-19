@@ -185,22 +185,34 @@ export function MediaLibraryPickerOverlay({
     void toggleFavorite(asset)
   }, [toggleFavorite])
 
-  if (request === null) return null
+  const handleUploadFiles = useCallback((files: readonly File[]): void => {
+    setUploading(true)
+    void uploadFiles(files).finally(() => {
+      setUploading(false)
+    })
+  }, [uploadFiles])
 
-  const handleConfirm = (): void => {
-    request.settle(selectedAssets)
-  }
+  const handleClearSelection = useCallback((): void => {
+    setSelectedIds(new Set())
+  }, [])
 
-  const handleCancel = (): void => {
-    request.settle(undefined)
-  }
+  const handleConfirm = useCallback((): void => {
+    request?.settle(selectedAssets)
+  }, [request, selectedAssets])
 
-  const handleOpenFullPage = (): void => {
+  const handleCancel = useCallback((): void => {
+    request?.settle(undefined)
+  }, [request])
+
+  const handleOpenFullPage = useCallback((): void => {
+    if (request === null) return
     const customFullPage = request.options.onOpenFullPage
     request.settle(undefined)
     if (customFullPage !== undefined) customFullPage()
     else openFullPage()
-  }
+  }, [openFullPage, request])
+
+  if (request === null) return null
 
   return (
     <MediaPickerModal
@@ -224,13 +236,8 @@ export function MediaLibraryPickerOverlay({
       onKindFilterChange={setKindFilter}
       onToggleSelect={handleToggleSelect}
       onToggleFavorite={handleToggleFavorite}
-      onUploadFiles={(files) => {
-        setUploading(true)
-        void uploadFiles(files).finally(() => {
-          setUploading(false)
-        })
-      }}
-      onClearSelection={() => { setSelectedIds(new Set()) }}
+      onUploadFiles={handleUploadFiles}
+      onClearSelection={handleClearSelection}
       onOpenFullPage={request.options.showOpenFullPage ? handleOpenFullPage : undefined}
       onConfirm={handleConfirm}
       onCancel={handleCancel}

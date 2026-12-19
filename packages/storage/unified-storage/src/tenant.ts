@@ -78,7 +78,7 @@ export class Tenant implements UnifiedStorage {
       signal: AbortSignal.any([this.stop.signal, AbortSignal.timeout(timeout)]),
     })
     if (result.status === 403 || result.status === 401) throw new AccessDenied()
-    if (!result.ok) throw new Error('Storage publisher unavailable')
+    if (!result.ok) throw /* plain-error: response throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage publisher unavailable')
     return result
   }
 
@@ -111,12 +111,12 @@ export class Tenant implements UnifiedStorage {
         const authority = grant(this.settings)
         const status = await owner.report()
         if (grant(this.settings).stamp !== authority.stamp || !this.history?.ready(task.dataset)
-          || !status.backup || !status.verified) throw new Error('Legacy backup missing or incomplete')
+          || !status.backup || !status.verified) throw /* plain-error: sync throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Legacy backup missing or incomplete')
       }
       if (task.action === 'rebuild') {
         const built = await this.worker.run({ op: 'reindex', file: this.databasePath(task.dataset) })
         if (task.dataset === 'jobs') await this.worker.run({ op: 'reindex', file: this.outputIndexPath() })
-        if (!built) throw new Error('No tenant database is available to reindex')
+        if (!built) throw /* plain-error: sync throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('No tenant database is available to reindex')
       } else await owner.run(task.action, task.batchSize)
       this.completion = { id: task.id, success: true }
     } catch (_error) {
@@ -150,7 +150,7 @@ export class Tenant implements UnifiedStorage {
 
   /** @inheritdoc */
   registerDataset(dataset: Dataset, owner: DatasetOwner): () => void {
-    if (this.owners.has(dataset)) throw new Error('Storage dataset already registered')
+    if (this.owners.has(dataset)) throw /* plain-error: registerDataset throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage dataset already registered')
     this.owners.set(dataset, owner)
     return () => { if (this.owners.get(dataset) === owner) this.owners.delete(dataset) }
   }
@@ -158,7 +158,7 @@ export class Tenant implements UnifiedStorage {
   private async once<T>(key: string, load: () => Promise<T>): Promise<T> {
     const previous = this.pending.get(key)
     if (previous) return previous as Promise<T>
-    if (this.pending.size >= 128 || this.stop.signal.aborted) throw new Error('Storage busy. Retry the request.')
+    if (this.pending.size >= 128 || this.stop.signal.aborted) throw /* plain-error: once throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage busy. Retry the request.')
     const work = load().finally(() => this.pending.delete(key))
     this.pending.set(key, work)
     return work
@@ -169,7 +169,10 @@ export class Tenant implements UnifiedStorage {
     const { stamp } = grant(this.settings)
     const normalized: unknown = JSON.parse(JSON.stringify(request, (_key, value: unknown) => {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
-      return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a === b ? 0 : 1))
+      return Object.fromEntries(Object.entries(value).sort(([a], [b]) => {
+        if (a < b) return -1
+        return a === b ? 0 : 1
+      }))
     }))
     const key = digest([this.settings.environment, this.settings.principal, stamp, dataset, version, normalized])
     const result = await this.once(key, async () => {
@@ -222,7 +225,7 @@ export class Tenant implements UnifiedStorage {
     const bind = (token: string) => digest([stamp, this.settings.principal, token])
     if (request.cursor !== undefined) {
       const token = request.cursor.slice(64)
-      if (bind(token) !== request.cursor.slice(0, 64)) throw new Error('Catalog changed. Refresh the list.')
+      if (bind(token) !== request.cursor.slice(0, 64)) throw /* plain-error: page throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Catalog changed. Refresh the list.')
       request.cursor = token
     }
     const key = digest([scope, stamp, this.settings.principal, request])
@@ -246,7 +249,7 @@ export class Tenant implements UnifiedStorage {
       return pageSchema.parse(await this.worker.run({ op: 'page', file: join(dir, version + '.sqlite'), source, version, scope, request }))
     })
     if (grant(this.settings, root).stamp !== stamp) throw new AccessDenied()
-    if (published(dir).version !== version) throw new Error('Catalog changed. Refresh the list.')
+    if (published(dir).version !== version) throw /* plain-error: page throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Catalog changed. Refresh the list.')
     const { nextCursor, ...rest } = page
     const strip = <T extends { relativePath: string }>(item: T): T => {
       if (!prefix) return item
@@ -339,7 +342,7 @@ export class Tenant implements UnifiedStorage {
     const { stamp, source } = grant(this.settings, root)
     if (!source) return undefined
     if (source.kind === 'templates') throw new AccessDenied()
-    if (this.stop.signal.aborted) throw new Error('Storage busy. Retry the request.')
+    if (this.stop.signal.aborted) throw /* plain-error: originalFiles throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage busy. Retry the request.')
     const credential = this.token()
     const key = digest(resolve(root)) + ':' + digest([
       this.settings.environment, this.settings.principal, stamp, digest(credential), source, identity,
@@ -359,10 +362,10 @@ export class Tenant implements UnifiedStorage {
       }
     } else this.forgetOriginalManifest(key)
 
-    if (this.originalManifestPending.size >= 128) throw new Error('Storage busy. Retry the request.')
+    if (this.originalManifestPending.size >= 128) throw /* plain-error: originalFiles throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage busy. Retry the request.')
     const generation = {}
     const promise: Promise<string> = Promise.resolve().then(() => {
-      if (this.stop.signal.aborted) throw new Error('Storage busy. Retry the request.')
+      if (this.stop.signal.aborted) throw /* plain-error: originalFiles throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Storage busy. Retry the request.')
       return load()
     }).then((value) => {
       this.checkOriginalManifestGrant(root, stamp, credential)

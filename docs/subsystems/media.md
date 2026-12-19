@@ -869,7 +869,7 @@ downloadHref(relativePath: string): string
 @Remote('templateUsage') templateUsage(_request: ProductTemplateUsageRequest): Promise<readonly ProductTemplateUsage[]>
 
 /**
- * Prepare whole-product swatches only when the picker opens.
+ * List original photographs without preparing or classifying the product.
  * @param request - authorized product path and optional detail template.
  * @returns compact photographs and real output positions.
  */

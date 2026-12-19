@@ -12,6 +12,7 @@
 }
 
 /* Native guest input must not consume a docking gesture's window events. */
+/* css-selector-gate: The document root receives the transient docking gesture flag from dockkit, so the guest webview can only detect it through its ancestor. */
 :global(html:has([data-dockkit-pointer])) .webview {
   pointer-events: none;
 }

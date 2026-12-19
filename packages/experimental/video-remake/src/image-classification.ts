@@ -80,10 +80,10 @@ export function registerImageClassification(ctx: Context, config: Config): void 
   const baseUrl = config.visionBaseUrl ?? (process.env.PRODUCT_ANGLE_VISION_BASE_URL || 'https://api.deepseek.com')
   const endpoint = new URL(baseUrl)
   if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname))) {
-    throw new Error('video-remake: vision endpoint must use HTTPS or loopback HTTP')
+    throw /* plain-error: registerImageClassification throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: vision endpoint must use HTTPS or loopback HTTP')
   }
   if (endpoint.username !== '' || endpoint.password !== '' || endpoint.search !== '' || endpoint.hash !== '') {
-    throw new Error('video-remake: vision endpoint cannot contain credentials, query, or fragment')
+    throw /* plain-error: registerImageClassification throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('video-remake: vision endpoint cannot contain credentials, query, or fragment')
   }
   const lifetime = new AbortController()
   ctx.effect(() => {

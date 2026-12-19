@@ -82,7 +82,7 @@ export async function sumProductTemplateUsage(root: string): Promise<{
     for (const record of Object.values(parsed.tables.templates)) {
       const previous = totals.get(record.workflowId)
       const useCount = (previous?.useCount ?? 0) + record.useCount
-      if (!Number.isSafeInteger(useCount)) throw new Error('product-pipeline: template usage total exceeds the safe integer range')
+      if (!Number.isSafeInteger(useCount)) throw /* plain-error: sumProductTemplateUsage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: template usage total exceeds the safe integer range')
       totals.set(record.workflowId, {
         useCount,
         firstUsedAt: Math.min(previous?.firstUsedAt ?? record.firstUsedAt, record.firstUsedAt),

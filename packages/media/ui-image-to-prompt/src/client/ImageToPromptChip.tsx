@@ -43,14 +43,14 @@ export function ImageToPromptChip({
   // the draft is still exactly that request: typed or edited text is the
   // user's. The draft write mirrors into the persisted Conversation draft, so
   // a refresh does not restore the abandoned request.
-  const exit = (): void => {
+  const exit = useCallback((): void => {
     if (draftIsPrefill) inputActions.setDraft('')
     // The picked image belongs to the abandoned request too: leaving it would
     // keep Send enabled for an image with no prompt.
     for (const batch of picked.current) batch.remove()
     picked.current = []
     setFocus(null)
-  }
+  }, [draftIsPrefill, inputActions, setFocus])
 
   // Another composer tool holds the row: it renders alone, so this entry
   // contributes nothing until focus returns to null.

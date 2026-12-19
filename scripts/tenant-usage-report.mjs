@@ -117,7 +117,9 @@ function zstdFrames(buffer) {
     const checksum = (descriptor & 0x04) !== 0
     const dictionaryFlag = descriptor & 0x03
     const dictionaryBytes = dictionaryFlag === 3 ? 4 : dictionaryFlag
-    const contentSizeBytes = contentSizeFlag === 0 ? (singleSegment ? 1 : 0) : 1 << contentSizeFlag
+    let contentSizeBytes
+    if (contentSizeFlag === 0) contentSizeBytes = singleSegment ? 1 : 0
+    else contentSizeBytes = 1 << contentSizeFlag
     offset += (singleSegment ? 0 : 1) + dictionaryBytes + contentSizeBytes
     for (;;) {
       if (buffer.length - offset < 3) return { frames, torn: true }
@@ -240,10 +242,13 @@ function markActive(tenant, time) {
 /** Name a tool call; `skill` calls are split out by the loaded skill. */
 function toolFeature(data) {
   if (data.name === 'skill') {
+    let parsed
     try {
-      const name = JSON.parse(data.arguments ?? '{}').name
-      if (typeof name === 'string') return ['skill', name]
-    } catch { /* fall through to the bare tool */ }
+      parsed = JSON.parse(data.arguments ?? '{}')
+    } catch (_invalidArguments) {
+      /* fall through to the bare tool */
+    }
+    if (parsed !== null && typeof parsed === 'object' && typeof parsed.name === 'string') return ['skill', parsed.name]
   }
   return ['tool', String(data.name)]
 }
@@ -359,7 +364,11 @@ function countProductJobs(tenant, args, warnings) {
     const time = job.startedAt
     if (!inWindow(time, args)) continue
     const failed = job.status === 'failed'
-    add(tenant, time, job.status === 'completed' ? 'productOk' : failed ? 'productFailed' : 'productOther')
+    let bucket
+    if (job.status === 'completed') bucket = 'productOk'
+    else if (failed) bucket = 'productFailed'
+    else bucket = 'productOther'
+    add(tenant, time, bucket)
     bump(tenant, time, 'productTemplate', job.request?.workflowId ?? '?', 1, failed ? 1 : 0)
     bump(tenant, time, 'productRange', job.request?.range ?? '?')
     bump(tenant, time, 'productStatus', job.status ?? '?')

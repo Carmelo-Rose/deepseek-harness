@@ -69,22 +69,22 @@ export function apply(ctx: Context, config: Config): void {
     presentResult: (_args, result) => ({ card: 'generic', title: '商品违禁检测', content: result.content }),
     async execute(args: CheckArguments, exec) {
       exec.signal.throwIfAborted()
-      if (exec.agent === undefined) throw new Error('product_compliance_check requires an owning Session')
+      if (exec.agent === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product_compliance_check requires an owning Session')
       if (args.productId !== undefined || args.ruleId !== undefined) {
-        throw new Error('product_compliance_check does not support productId or ruleId; omit both to inspect the complete batch')
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product_compliance_check does not support productId or ruleId; omit both to inspect the complete batch')
       }
       const drive = args.rootId !== undefined || args.relativePath !== undefined
       const material = args.text !== undefined || args.attachmentIds !== undefined
       if (Number(args.reportId !== undefined) + Number(args.urls !== undefined) + Number(drive) + Number(material) !== 1) {
-        throw new Error('Choose one source: a saved reportId, links, a shared-drive folder, or Session materials')
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Choose one source: a saved reportId, links, a shared-drive folder, or Session materials')
       }
       let source: ComplianceSource
       if (args.reportId !== undefined) {
-        if (args.name !== undefined || args.grouping !== undefined) throw new Error('A saved report retains its product names and grouping; omit name and grouping')
+        if (args.name !== undefined || args.grouping !== undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('A saved report retains its product names and grouping; omit name and grouping')
         source = { kind: 'report', reportId: args.reportId as ComplianceReportId }
       } else if (args.urls !== undefined) source = { kind: 'links', urls: args.urls }
       else if (drive) {
-        if (args.rootId === undefined || args.relativePath === undefined) throw new Error('Both rootId and relativePath are required')
+        if (args.rootId === undefined || args.relativePath === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Both rootId and relativePath are required')
         source = { kind: 'drive', rootId: args.rootId, relativePath: args.relativePath, grouping: args.grouping ?? 'single' }
       } else source = {
         kind: 'session', attachmentIds: (args.attachmentIds ?? []).map(id => id as AttachmentId), grouping: args.grouping ?? 'single',
@@ -110,9 +110,9 @@ export function apply(ctx: Context, config: Config): void {
     presentResult: (_args, result) => ({ card: 'generic', title: '检测报告', content: result.content }),
     async execute(args: ReportArguments, exec) {
       exec.signal.throwIfAborted()
-      if (exec.agent === undefined) throw new Error('product_compliance_report requires an owning Session')
+      if (exec.agent === undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product_compliance_report requires an owning Session')
       if (args.reportId === undefined) {
-        if (args.productId !== undefined || args.ruleId !== undefined) throw new Error('productId and ruleId require reportId')
+        if (args.productId !== undefined || args.ruleId !== undefined) throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('productId and ruleId require reportId')
         return modelReportList(await ctx.productCompliance.list(exec.agent, {}), config.maxReportBytes)
       }
       return modelReport(await ctx.productCompliance.report(exec.agent, {

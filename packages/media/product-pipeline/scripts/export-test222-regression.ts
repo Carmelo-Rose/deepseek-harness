@@ -1,7 +1,7 @@
 /**
  * Export WhiteField V1 + BiRefNet mask PNGs for 测试222 slot3/slot4 gold expansion.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { requestCutoutBytes, resolveCutoutClient } from '../src/cutout.ts'

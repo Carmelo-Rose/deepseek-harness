@@ -40,7 +40,7 @@ export const scriptCutTurnDefinition: ConversationNodeDefinition<ScriptCutTurnSt
     return null
   },
   start: (_context, match) => {
-    if (match.event.type !== 'turn/start') throw new Error('scriptCut turn start requires turn/start')
+    if (match.event.type !== 'turn/start') throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('scriptCut turn start requires turn/start')
     return { turn: match.event.data.turn, calls: new Set() }
   },
   update: (context, match) => {

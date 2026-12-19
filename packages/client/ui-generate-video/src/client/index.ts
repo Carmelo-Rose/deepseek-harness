@@ -143,7 +143,10 @@ export function apply(ctx: Context): void {
               request.references.filter(item => item.source === GENERATE_VIDEO_REFERENCE_SOURCE),
             )
             if (!cited.ok) {
-              const text = cited.reason === 'missing' ? t('mention.missing') : cited.reason === 'extra' ? t('mention.one') : t('materials.videoRequired')
+              let text: string
+              if (cited.reason === 'missing') text = t('mention.missing')
+              else if (cited.reason === 'extra') text = t('mention.one')
+              else text = t('materials.videoRequired')
               return { kind: 'error' as const, text }
             }
           }
@@ -156,9 +159,11 @@ export function apply(ctx: Context): void {
             const ids = inputMode === 'references' && !materials.useImages ? [] : request.attachmentIds
             const encoded = await ctx.conversation.serializeDraftAttachments(ids)
             if (request.signal.aborted || ctx.sessions.binding(sessionId) !== binding) return { kind: 'error' as const, text: t('submit.unavailable') }
-            const images = encoded.attachments.flatMap(part => part.type === 'image' ? [{
-              mediaType: part.mediaType, data: part.data, ...(part.name === undefined ? {} : { name: part.name }),
-            }] : [])
+            const images = encoded.attachments.flatMap((part) => {
+              if (part.type !== 'image') return []
+              const name = part.name === undefined ? {} : { name: part.name }
+              return [{ mediaType: part.mediaType, data: part.data, ...name }]
+            })
             let input: DirectVideoInput
             if (inputMode === 'frames') {
               const firstFrame = images[materials.firstFrameIndex]
@@ -202,7 +207,7 @@ export function apply(ctx: Context): void {
       activate: () => { activate(sessionId) },
       cancel: async (jobId: VideoJobId): Promise<void> => {
         const result = await ctx.remote.videoGeneration.cancel({ sessionId, jobId })
-        if (!result.ok || !result.value.ok) throw new Error(t('stopFailed'))
+        if (!result.ok || !result.value.ok) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(t('stopFailed'))
       },
       recordUiAction,
     }),

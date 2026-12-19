@@ -25,7 +25,10 @@ function repair(input: string, observed: string): string | undefined {
  * @param readings OCR lines from separate resolutions of the same image.
  * @returns Verified and uncertain roles. An unreadable label gives no evidence.
  */
-export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
+export function checkReceipt(
+  input: Partial<Fields>,
+  readings: string[][],
+): { fields: Partial<Fields>; verified: Role[]; uncertain: Role[]; review: boolean; corrected: Role[] } {
   const fields = { ...input }
   const corrected: Role[] = []
   const verified: Role[] = []
@@ -62,7 +65,7 @@ export function checkReceipt(input: Partial<Fields>, readings: string[][]) {
  * @param rows OCR lines prefixed with the first word's x, y and height.
  * @returns Original lines and any unambiguous role-labelled names.
  */
-export function receiptLines(rows: string[]) {
+export function receiptLines(rows: string[]): string[] {
   const cells = rows.flatMap((row) => {
     const parts = /^(\d+),(\d+),(\d+),(.+)$/u.exec(row)
     return parts && Number(parts[3]) > 0 ? [{ x: Number(parts[1]), y: Number(parts[2]), h: Number(parts[3]), text: parts[4] ?? '' }] : []
@@ -120,7 +123,7 @@ function recognize(data: Buffer, signal: AbortSignal): Promise<string[]> {
     const child = execFile(exe, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
       { windowsHide: true, timeout: 10000, maxBuffer: 128 * 1024, signal, encoding: 'utf8', cwd: process.env.SystemRoot },
       (error, stdout) => {
-        if (error) reject(new Error(error.message, { cause: error }))
+        if (error) reject(/* plain-error: local failure; no coded HarnessError contract. */ new Error(error.message, { cause: error }))
         else resolve(receiptLines(stdout.split(/\r?\n/u)))
       })
     child.stdin?.on('error', () => child.kill())

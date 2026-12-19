@@ -3,11 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/test-support/session-snapshot/README.md
 /:
-  en: cb3f91d54eee30e5
-  zh: cb3f91d54eee30e5
-/description-session-log-snapshot-support-for-keyless-profile-tests-manifests-identity-redaction-normalization-workspace-checks-and-protocol-adapters-kind-package-library:
-  en: b0f67fb3861d625c
-  zh: bc72b3a63d8796b8
+  en: 35f64a68381efbd0
+  zh: dd2c508ba263d788
 /deepseek-ai-dsh-session-snapshot:
   en: b184b97e2d1e1fa7
   zh: 7d4b4cc8d73446af
@@ -15,8 +12,8 @@
   en: 6dc7b945256f0972
   zh: 22ff3667ea1c0516
 /deepseek-ai-dsh-session-snapshot/table-of-contents:
-  en: eb6ed279e78f8b65
-  zh: 5583226de8ecca29
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
 /deepseek-ai-dsh-session-snapshot/use-this-package:
   en: 594ad1f3e6f02054
   zh: 7ca4f565976704be
@@ -33,23 +30,23 @@
   en: 4a0f2a1257a682be
   zh: ab2e00e116c753b1
 /deepseek-ai-dsh-session-snapshot/use-this-package/what-can-go-wrong:
-  en: c1bafca9a1f9cefd
-  zh: 2bf6b98c737b23e2
+  en: 0b03592947ca43d6
+  zh: b14a64238c4b5f80
 /deepseek-ai-dsh-session-snapshot/understand-the-implementation:
-  en: a533ec8f2b3392e8
-  zh: 0bb5a1e936e52963
+  en: 18ff76b440fe40da
+  zh: 4dbf2eb5f9ee98a2
 /deepseek-ai-dsh-session-snapshot/understand-the-implementation/design:
   en: 8771607f15c4f4e1
   zh: 7c2cf395f704717c
 /deepseek-ai-dsh-session-snapshot/understand-the-implementation/source-map:
-  en: bbbab62165863768
-  zh: 7b6e59f2df6bfa4a
+  en: 1510b3b09c3bd553
+  zh: 1931fba0891f7d65
 /deepseek-ai-dsh-session-snapshot/understand-the-implementation/data-flow:
   en: a71c8ab2e78798c5
   zh: 419cebed1c023fbf
 /deepseek-ai-dsh-session-snapshot/further-exploration:
-  en: d75faf239e72e7c5
-  zh: c96c9363ca98073f
+  en: 84279d50373a156a
+  zh: fcd600bf386f6efe
 /deepseek-ai-dsh-session-snapshot/model-experience:
   en: 9f12d94ab5e31ade
   zh: 7c75a17565caca1c
@@ -57,8 +54,8 @@
   en: ca75c51c89c2c9b0
   zh: f57cc48a1b5cbfa9
 /deepseek-ai-dsh-session-snapshot/known-limitations-and-deferred-work:
-  en: 639d42056c68125f
-  zh: c63a4de538efbe89
+  en: 42e871839dddaf6d
+  zh: b7ab1d313527612b
 /deepseek-ai-dsh-session-snapshot/known-limitations-and-deferred-work/dev-note:
-  en: 34651d247c0d1bba
-  zh: b8b78bf26d28e4d6
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

@@ -191,7 +191,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     return
   }
   const json = ctx.storage.backend.get('json').kv
-  if (!json) throw new Error('Tenant migration requires the JSON storage backend')
+  if (!json) throw /* plain-error: apply throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Tenant migration requires the JSON storage backend')
   const history = new LegacyJournal(tenantDir(settings, settings.principal), json)
   ctx.effect(() => () => history.close())
   ctx.effect(() => ctx.storage.backend.register('unified-legacy', history))

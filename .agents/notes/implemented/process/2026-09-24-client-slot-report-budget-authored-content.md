@@ -26,7 +26,7 @@ That mix made the budget measure the workspace instead of the documentation. `to
 
 The budget now fails for the two causes its rationale names, and stays quiet as the workspace grows. A report that is legitimately long still earns its lines from prose, owner share, or option docs.
 
-`tool.call.toolview` keeps a subsystem-sized owner share: `ToolCallOwnerProps` composes `ToolCallCommonProps` with a phase union whose `result` arm carries `ToolResultNode`. [Client-derived tool presentation](../architecture/2026-08-23-client-derived-tool-presentation.md) owns that slot's dispatch decision; this note records only that its owner share is oversized and that narrowing it is deferred until a second signal.
+`tool.call.toolview` keeps a subsystem-sized owner share: `ToolCallOwnerProps` composes `ToolCallCommonProps` with a phase union whose `result` arm carries `ToolResultNode`. [Client-derived tool presentation](../../archived/architecture/2026-08-23-client-derived-tool-presentation.md) owns that slot's dispatch decision; this note records only that its owner share is oversized and that narrowing it is deferred until a second signal.
 
 ## Testing
 

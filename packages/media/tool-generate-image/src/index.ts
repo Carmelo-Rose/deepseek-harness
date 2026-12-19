@@ -207,7 +207,7 @@ function resolveAspectRatio(value: string | undefined): AspectRatio {
     case '16:9':
       return value
     default:
-      throw new Error(`generate_image: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}, got ${value}`)
+      throw /* plain-error: resolveAspectRatio throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_image: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}, got ${value}`)
   }
 }
 
@@ -227,7 +227,7 @@ function resolveVariants(value: number | undefined): VariantCount {
     case 8:
       return value
     default:
-      throw new Error(`generate_image: variants must be one of ${VARIANT_COUNTS.join(' / ')}, got ${String(value)}`)
+      throw /* plain-error: resolveVariants throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_image: variants must be one of ${VARIANT_COUNTS.join(' / ')}, got ${String(value)}`)
   }
 }
 
@@ -471,7 +471,7 @@ export function apply(ctx: Context, config: Config): void {
         prompt: args.prompt,
         imageCount: referenceImages.length,
       })
-      if (decision.kind === 'clarify') throw new Error(imageReferenceClarifyText('model', decision.reason))
+      if (decision.kind === 'clarify') throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(imageReferenceClarifyText('model', decision.reason))
       const policy = ctx.get('entitlementPolicy')
       const billedCount = decision.kind === 'each' ? referenceImages.length : variants
       const denial = policy?.check(GENERATE_IMAGE_CHARGES, billedCount)
@@ -481,7 +481,7 @@ export function apply(ctx: Context, config: Config): void {
         // and can say so instead of silently retrying. A quota refusal uses a
         // fixed sentence with no limit and no balance; other refusals keep
         // the policy sentence.
-        throw new Error(`generate_image: ${generateImageDenialText(denial)}`)
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_image: ${generateImageDenialText(denial)}`)
       }
       const images: GeneratedImageRef[] = []
       const failedSlots: FailedSlot[] = []

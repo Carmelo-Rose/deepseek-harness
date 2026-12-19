@@ -24,7 +24,7 @@ async function fixedValueImage(
   const image = await renderProductSvg(svg)
   const { info } = await sharp(image).trim().png().toBuffer({ resolveWithObject: true })
   const right = info.width + Math.abs(info.trimOffsetLeft ?? 0)
-  if (right > layout.width) throw new Error(`product-pipeline: parameter ${field} exceeds page capacity`)
+  if (right > layout.width) throw /* plain-error: fixedValueImage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: parameter ${field} exceeds page capacity`)
   return await sharp(image).extract({ left: 0, top: 0, width: layout.width, height: layout.rowHeight })
     .resize(Math.round(layout.width * scale), Math.round(layout.rowHeight * scale)).png().toBuffer()
 }
@@ -59,15 +59,15 @@ export async function renderParameterPage(
   outputFormat: 'jpeg' | 'png' = 'jpeg',
 ): Promise<void> {
   const layout = layoutProductParameters(parameters, width, height, keepEmptyRows, artwork?.layout)
-  if (!layout.ok) throw new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
+  if (!layout.ok) throw /* plain-error: renderParameterPage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: parameter ${layout.field} exceeds page capacity`)
   const h = height * 790 / width
   const scale = width / 790
   if (artwork !== undefined) {
     const meta = await sharp(artwork.background).metadata()
-    if (meta.width !== width || meta.height !== height) throw new Error('product-pipeline: parameter artwork size differs from page')
+    if (meta.width !== width || meta.height !== height) throw /* plain-error: renderParameterPage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: parameter artwork size differs from page')
     const areas = parameterValueAreas(artwork.layout, width)
     assertImageAreas(areas, width, height, 'parameter value')
-    if (artwork.layout.fontSize + 4 > artwork.layout.rowHeight) throw new Error('product-pipeline: parameter value area exceeds page capacity')
+    if (artwork.layout.fontSize + 4 > artwork.layout.rowHeight) throw /* plain-error: renderParameterPage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: parameter value area exceeds page capacity')
     const values = await Promise.all(layout.rows.filter(row => row.lines.some(line => line.trim() !== '')).map(async row => ({
       input: await fixedValueImage(row.lines, row.field, artwork.layout, scale, row.fontSize ?? artwork.layout.fontSize),
       left: Math.round(artwork.layout.left * scale), top: Math.round((row.baseline - artwork.layout.fontSize) * scale),

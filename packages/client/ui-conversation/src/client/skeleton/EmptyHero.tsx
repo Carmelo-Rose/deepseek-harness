@@ -104,8 +104,10 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
   const [headlineIndex] = useState(() => Math.floor(Math.random() * HERO_HEADLINE_KEYS.length))
   const headlineKey = HERO_HEADLINE_KEYS[headlineIndex] ?? HERO_HEADLINE_KEYS[0]
   const defaultHeadline = <span>{t(headlineKey)}</span>
-  const title = headline !== undefined ? <span>{headline}</span>
-    : standalone ? renderSlot('conversation.hero.headline', {}, { children: defaultHeadline }) : defaultHeadline
+  let title: ReactNode
+  if (headline !== undefined) title = <span>{headline}</span>
+  else if (standalone) title = renderSlot('conversation.hero.headline', {}, { children: defaultHeadline })
+  else title = defaultHeadline
   return (
     <div className={css.root} data-conversation-hero="">
       <div className={css.stack}>

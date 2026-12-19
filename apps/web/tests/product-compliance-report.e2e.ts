@@ -92,9 +92,14 @@ it('opens recorded product findings with their retained image and text evidence'
         { id: textFinding.evidence.assetId, relativePath: titleAsset.relativePath, part: titleAsset.part, kind: 'text', texts: titleAsset.texts },
       ],
       recognition: [{ key: mainAsset.assetId, assetId: mainAsset.assetId, text: '', observations: mainAsset.observations, uncertain: false }],
-      findings: product.findings.map((item, index) => ({ ...item, id: item.ruleId === 'other-brand' ? fixtureIdentity('id', 7)
-        : item.ruleId === 'exaggerated-claim' ? fixtureIdentity('id', 8)
-          : item.ruleId === 'japanese' ? fixtureIdentity('id', 9) : `finding-${index}` })),
+      findings: product.findings.map((item, index) => {
+        let id: string
+        if (item.ruleId === 'other-brand') id = fixtureIdentity('id', 7)
+        else if (item.ruleId === 'exaggerated-claim') id = fixtureIdentity('id', 8)
+        else if (item.ruleId === 'japanese') id = fixtureIdentity('id', 9)
+        else id = `finding-${index}`
+        return { ...item, id }
+      }),
     }, {
       ...folder,
       findings: folder.findings.map((item, index) => ({ ...item, id: `folder-finding-${index}` })),

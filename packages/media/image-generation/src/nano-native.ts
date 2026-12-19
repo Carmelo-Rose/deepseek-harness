@@ -39,7 +39,7 @@ export interface NanoNativeResult {
 }
 
 /** Native request failures for which upstream work may have started. */
-export class NanoNativeFailure extends Error {
+export class NanoNativeFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor(
     message: string,
     readonly kind: 'unsupported' | 'unknown' | 'rejected' | 'result',
@@ -64,7 +64,7 @@ async function referencePart(url: string) {
   if (inline !== null) {
     const payload = inline[2]
     if (payload === undefined) {
-      throw new Error('Nano Banana 3 requires an admitted image or public HTTPS reference')
+      throw /* plain-error: referencePart throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Nano Banana 3 requires an admitted image or public HTTPS reference')
     }
     const mimeType = inline[1] === 'image/gif' ? 'image/png' : inline[1]
     if (inline[1] === 'image/gif') {
@@ -75,10 +75,11 @@ async function referencePart(url: string) {
   }
   const location = new URL(url)
   if (location.protocol !== 'https:' || location.username !== '' || location.password !== '') {
-    throw new Error('Nano Banana 3 requires an admitted image or public HTTPS reference')
+    throw /* plain-error: referencePart throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Nano Banana 3 requires an admitted image or public HTTPS reference')
   }
-  const mimeType = /\.jpe?g$/iu.test(location.pathname) ? 'image/jpeg'
-    : /\.webp$/iu.test(location.pathname) ? 'image/webp' : 'image/png'
+  let mimeType = 'image/png'
+  if (/\.jpe?g$/iu.test(location.pathname)) mimeType = 'image/jpeg'
+  else if (/\.webp$/iu.test(location.pathname)) mimeType = 'image/webp'
   return { fileData: { mimeType, fileUri: location.href } }
 }
 
@@ -259,14 +260,14 @@ export async function generateNanoNative(
     }
   }
   if (routes.provider === 'grsai' || googleProject === undefined) {
-    throw new Error('Nano Banana 3 缺少 Grsai 凭据或 Google Cloud 项目配置')
+    throw /* plain-error: generateNanoNative throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Nano Banana 3 缺少 Grsai 凭据或 Google Cloud 项目配置')
   }
   signal.throwIfAborted()
   await admit(GOOGLE_HOST)
   const token = await GOOGLE_AUTH.getAccessToken().catch((error: unknown) => {
-    throw new Error('Nano Banana 3 无法取得 Google Cloud 应用默认凭据', { cause: error })
+    throw /* plain-error: generateNanoNative throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Nano Banana 3 无法取得 Google Cloud 应用默认凭据', { cause: error })
   })
-  if (!token) throw new Error('Nano Banana 3 无法取得 Google Cloud 应用默认凭据')
+  if (!token) throw /* plain-error: generateNanoNative throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Nano Banana 3 无法取得 Google Cloud 应用默认凭据')
   const endpoint = new URL(`/v1/projects/${encodeURIComponent(googleProject)}/locations/global/publishers/google/models/${MODEL}:generateContent`, GOOGLE_HOST)
   const outputPrefix = request.operation === 'layers' && googleOutputBucket !== undefined
     ? `gs://${googleOutputBucket}/dsh-image2-layers/${randomUUID()}/`

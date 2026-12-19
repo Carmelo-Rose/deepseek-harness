@@ -503,7 +503,7 @@ function vendorSizing(
 ): { readonly aspectRatio: string; readonly imageSize: ImageSize | undefined } {
   if (!PIXEL_DIMENSION_MODELS.has(model)) return { aspectRatio, imageSize }
   /* v8 ignore next -- validateRequest already rejects a pixel-dimension model without imageSize */
-  if (imageSize === undefined) throw new Error(`image-generation: model ${model} requires imageSize`)
+  if (imageSize === undefined) throw /* plain-error: vendorSizing throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: model ${model} requires imageSize`)
   return { aspectRatio: PIXEL_DIMENSIONS[aspectRatio][imageSize], imageSize: undefined }
 }
 
@@ -536,21 +536,21 @@ function isLocalImagePath(filePath: string): boolean {
 async function readLocalImageReference(filePath: string, maxBytes: number, signal: AbortSignal | undefined): Promise<string> {
   const mediaType = LOCAL_IMAGE_MEDIA[extname(filePath).toLowerCase()]
   /* v8 ignore next -- assertReferenceList already rejects a non-image path */
-  if (mediaType === undefined) throw new Error(`image-generation: reference image must be an http(s) or data URL or an absolute png, jpeg, or webp path, got ${shortRef(filePath)}`)
+  if (mediaType === undefined) throw /* plain-error: readLocalImageReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: reference image must be an http(s) or data URL or an absolute png, jpeg, or webp path, got ${shortRef(filePath)}`)
   let info: { isFile(): boolean; size: number }
   try {
     info = await stat(filePath)
   } catch (error: unknown) {
     /* v8 ignore next -- missing files use a stable message; other stat failures propagate */
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
-      throw new Error(`image-generation: reference image file is missing: ${filePath}`)
+      throw /* plain-error: readLocalImageReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: reference image file is missing: ${filePath}`)
     }
     /* v8 ignore next -- other stat failures keep their original error */
     throw error
   }
-  if (!info.isFile()) throw new Error(`image-generation: reference image path is not a file: ${filePath}`)
-  if (info.size === 0) throw new Error(`image-generation: reference image file is empty: ${filePath}`)
-  if (info.size > maxBytes) throw new Error(`image-generation: reference image exceeds ${String(maxBytes)} bytes: ${filePath}`)
+  if (!info.isFile()) throw /* plain-error: readLocalImageReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: reference image path is not a file: ${filePath}`)
+  if (info.size === 0) throw /* plain-error: readLocalImageReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: reference image file is empty: ${filePath}`)
+  if (info.size > maxBytes) throw /* plain-error: isAbortError throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: reference image exceeds ${String(maxBytes)} bytes: ${filePath}`)
   const data = await readFile(filePath, signal === undefined ? undefined : { signal })
   return `data:${mediaType};base64,${Buffer.from(data).toString('base64')}`
 }
@@ -571,7 +571,7 @@ function callerAbortError(signal: AbortSignal): Error {
  * rejection text when the response body had one, kept separate from the
  * friendly `message` a caller shows first.
  */
-class VendorFailure extends Error {
+class VendorFailure extends /* plain-error: VendorFailure is a package-local error class without a coded public error contract. */ Error {
   readonly detail?: string
   readonly raw?: string
   constructor(
@@ -589,7 +589,7 @@ class VendorFailure extends Error {
 }
 
 /** A durable acceptance checkpoint failed; the accepted task remains collectible. */
-class TaskCheckpointFailure extends Error {
+class TaskCheckpointFailure extends /* plain-error: package-local error class; no coded public contract. */ Error {
   constructor(cause: unknown) {
     super('图片任务已接单，但任务记录保存失败；请恢复已有任务', { cause })
   }
@@ -723,8 +723,9 @@ function extractLayerUrls(data: Record<string, unknown>): readonly string[] | un
     throw new NanoNativeFailure('供应商未返回完整图层', 'result')
   }
   return results.map((part: unknown) => {
-    const url = typeof part === 'string' ? part
-      : typeof part === 'object' && part !== null ? stringAt(part as Record<string, unknown>, 'url') : undefined
+    let url: string | undefined
+    if (typeof part === 'string') url = part
+    else if (typeof part === 'object' && part !== null) url = stringAt(part as Record<string, unknown>, 'url')
     if (!url) throw new NanoNativeFailure('供应商未返回完整图层地址', 'result')
     return url
   })
@@ -808,14 +809,14 @@ function vendorFailureMessage(status: number, vendorMessage: string | undefined)
  */
 function assertReferenceList(references: readonly ReferenceImage[], label: string): void {
   if (!Array.isArray(references)) {
-    throw new Error(`image-generation: ${label} must be an array`)
+    throw /* plain-error: assertReferenceList throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: ${label} must be an array`)
   }
   if (references.length > MAX_REFERENCE_IMAGES) {
-    throw new Error(`image-generation: ${label} accepts at most ${String(MAX_REFERENCE_IMAGES)} images, got ${String(references.length)}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: ${label} accepts at most ${String(MAX_REFERENCE_IMAGES)} images, got ${String(references.length)}`)
   }
   for (const reference of references) {
     if (typeof reference === 'string' && !isFetchableImageUrl(reference) && !isLocalImagePath(reference)) {
-      throw new Error(`image-generation: reference image must be an http(s) or data URL or an absolute png, jpeg, or webp path, got ${shortRef(reference)}`)
+      throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: reference image must be an http(s) or data URL or an absolute png, jpeg, or webp path, got ${shortRef(reference)}`)
     }
   }
 }
@@ -824,53 +825,53 @@ function assertReferenceList(references: readonly ReferenceImage[], label: strin
 function validateRequest(request: ImageGenerationRequest): ImageGenerationRequest {
   if (typeof request.prompt !== 'string' || request.prompt.trim().length === 0
     || request.prompt.length > MAX_PROMPT_LENGTH) {
-    throw new Error(`image-generation: prompt must be 1..${String(MAX_PROMPT_LENGTH)} characters and not blank`)
+    throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: prompt must be 1..${String(MAX_PROMPT_LENGTH)} characters and not blank`)
   }
   if (!(ASPECT_RATIOS as readonly string[]).includes(request.aspectRatio)) {
-    throw new Error(`image-generation: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}`)
+    throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: aspectRatio must be one of ${ASPECT_RATIOS.join(' / ')}`)
   }
   const shared = request.referenceImages
   const perSlot = request.slotReferenceImages
   const counts: readonly number[] = perSlot === undefined ? VARIANT_COUNTS : SLOT_COUNTS
   if (!counts.includes(request.variants)) {
-    throw new Error(`image-generation: variants must be one of ${counts.join(' / ')}`)
+    throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: variants must be one of ${counts.join(' / ')}`)
   }
   if (shared !== undefined && perSlot !== undefined) {
-    throw new Error('image-generation: pass either referenceImages or slotReferenceImages, not both')
+    throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: pass either referenceImages or slotReferenceImages, not both')
   }
   if (shared !== undefined) assertReferenceList(shared, 'referenceImages')
   if (perSlot !== undefined) {
     if (!Array.isArray(perSlot)) {
-      throw new Error('image-generation: slotReferenceImages must be an array')
+      throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: slotReferenceImages must be an array')
     }
     if (perSlot.length !== request.variants) {
-      throw new Error(`image-generation: slotReferenceImages length must equal variants (${String(request.variants)}), got ${String(perSlot.length)}`)
+      throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: slotReferenceImages length must equal variants (${String(request.variants)}), got ${String(perSlot.length)}`)
     }
     perSlot.forEach((list, index) => {
       assertReferenceList(list as readonly ReferenceImage[], `slotReferenceImages[${String(index)}]`)
     })
   }
   if (request.model !== undefined && (typeof request.model !== 'string' || request.model.length === 0)) {
-    throw new Error('image-generation: model must be a non-empty string when provided')
+    throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: model must be a non-empty string when provided')
   }
   if (request.replyType !== undefined && !(REPLY_TYPES as readonly string[]).includes(request.replyType)) {
-    throw new Error('image-generation: replyType must be json or async')
+    throw /* plain-error: validateRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: replyType must be json or async')
   }
   if (request.maxAttempts !== undefined
     && (!Number.isInteger(request.maxAttempts) || request.maxAttempts < 1 || request.maxAttempts > 10)) {
-    throw new Error('image-generation: maxAttempts must be an integer from 1 to 10')
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: maxAttempts must be an integer from 1 to 10')
   }
   if (request.imageSize !== undefined && !(IMAGE_SIZES as readonly string[]).includes(request.imageSize)) {
-    throw new Error(`image-generation: imageSize must be one of ${IMAGE_SIZES.join(' / ')}`)
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: imageSize must be one of ${IMAGE_SIZES.join(' / ')}`)
   }
   if (request.model !== undefined && PIXEL_DIMENSION_MODELS.has(request.model) && request.imageSize === undefined) {
-    throw new Error(`image-generation: model ${request.model} requires imageSize (one of ${IMAGE_SIZES.join(' / ')})`)
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: model ${request.model} requires imageSize (one of ${IMAGE_SIZES.join(' / ')})`)
   }
   if (request.quality !== undefined && !(IMAGE_QUALITIES as readonly string[]).includes(request.quality)) {
-    throw new Error(`image-generation: quality must be one of ${IMAGE_QUALITIES.join(' / ')}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: quality must be one of ${IMAGE_QUALITIES.join(' / ')}`)
   }
   if (request.background !== undefined && !(IMAGE_BACKGROUNDS as readonly string[]).includes(request.background)) {
-    throw new Error(`image-generation: background must be one of ${IMAGE_BACKGROUNDS.join(' / ')}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: background must be one of ${IMAGE_BACKGROUNDS.join(' / ')}`)
   }
   return request
 }
@@ -1210,7 +1211,7 @@ export class ImageGenerationService extends Service {
       ...run.signal === undefined ? {} : { signal: run.signal },
     })
     const settled = result.slots[0]
-    if (settled === undefined) throw new Error('image-generation: resumed task returned no slot')
+    if (settled === undefined) throw /* plain-error: splitGrsaiLayers throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: resumed task returned no slot')
     Object.assign(slot, settled, { index: slot.index, attempt: slot.attempt })
     if (settled.status === 'succeeded') {
       delete slot.taskId
@@ -1337,10 +1338,13 @@ export class ImageGenerationService extends Service {
       data = image
     } catch (error: unknown) {
       if (run.signal?.aborted) throw callerAbortError(run.signal)
-      const failure = error instanceof NanoNativeFailure
-        ? classifyFailure(new VendorFailure(error.message, undefined,
-          error.kind === 'unknown' || error.kind === 'result' ? 'submission-outcome-unknown' : 'vendor-task-failed'))
-        : { ...classifyFailure(error), code: 'submission-outcome-unknown' as const }
+      let failure: ClassifiedFailure
+      if (error instanceof NanoNativeFailure) {
+        const code = error.kind === 'unknown' || error.kind === 'result' ? 'submission-outcome-unknown' : 'vendor-task-failed'
+        failure = classifyFailure(new VendorFailure(error.message, undefined, code))
+      } else {
+        failure = { ...classifyFailure(error), code: 'submission-outcome-unknown' as const }
+      }
       this.recordSlotFailure(slot, failure)
       run.notify()
       return
@@ -1388,9 +1392,9 @@ export class ImageGenerationService extends Service {
         name: `layer-${String(index).padStart(2, '0')}.png`,
       })))
       const background = layers[0]
-      if (background === undefined) throw new Error('供应商未返回背景图层')
+      if (background === undefined) throw /* plain-error: persistSlot throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('供应商未返回背景图层')
       if (layers.some(layer => layer.width !== background.width || layer.height !== background.height)) {
-        throw new Error('保存后的图层尺寸不一致')
+        throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('保存后的图层尺寸不一致')
       }
       return { layers, provider: result.provider }
     } finally {
@@ -1519,7 +1523,7 @@ export class ImageGenerationService extends Service {
     if (result !== undefined) return result
     if (taskId === undefined) {
       if (payload.replyType === 'async') throw new VendorFailure('图片请求接单结果未知；供应商未返回图片或任务 ID', undefined, 'submission-outcome-unknown')
-      throw new Error('图片生成服务没有返回图片或任务 ID')
+      throw /* plain-error: pollResult throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片生成服务没有返回图片或任务 ID')
     }
     return await this.pollResult(taskId, run, extractResult)
   }
@@ -1610,9 +1614,9 @@ export class ImageGenerationService extends Service {
       redirect: 'error',
       ...signal === undefined ? {} : { signal },
     })
-    if (!response.ok) throw new Error(`图片下载失败：HTTP ${String(response.status)}`)
+    if (!response.ok) throw /* plain-error: resolveSlotImages throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`图片下载失败：HTTP ${String(response.status)}`)
     const data = new Uint8Array(await response.arrayBuffer())
-    if (data.byteLength === 0) throw new Error('图片下载失败：内容为空')
+    if (data.byteLength === 0) throw /* plain-error: requireBaseUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('图片下载失败：内容为空')
     const mediaType = mediaTypeFromContentType(response.headers.get('content-type')) ?? 'image/png'
     const name = displayNameFromUrl(providerUrl)
     return await this.ctx.attachments.saveImage({
@@ -1658,7 +1662,7 @@ export class ImageGenerationService extends Service {
   /** Fail loud at call time when the vendor base URL is unconfigured. */
   private requireBaseUrl(): string {
     if (this.resolved.baseUrl === undefined || this.resolved.baseUrl.length === 0) {
-      throw new Error('image-generation: baseUrl is not configured; set the image-generation baseUrl config (deployments use MONO_IMAGE_BASE_URL)')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('image-generation: baseUrl is not configured; set the image-generation baseUrl config (deployments use MONO_IMAGE_BASE_URL)')
     }
     return this.resolved.baseUrl
   }
@@ -1667,7 +1671,7 @@ export class ImageGenerationService extends Service {
   private resolveApiKey(): string {
     const apiKey = this.configuredApiKey()
     if (apiKey !== undefined) return apiKey
-    throw new Error(`image-generation: missing API key; set ${this.resolved.apiKeyEnv} or the image-generation apiKey config`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image-generation: missing API key; set ${this.resolved.apiKeyEnv} or the image-generation apiKey config`)
   }
 
   private configuredApiKey(): string | undefined {

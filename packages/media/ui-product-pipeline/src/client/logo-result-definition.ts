@@ -15,7 +15,7 @@ export const logoResultDefinition: ConversationNodeDefinition<LogoRemovalPublica
   kind: 'logo-removal-result', target: 'chat',
   match: event => event.type === 'productPipeline/logo-removal' ? { id: event.data.id, role: 'start' } : null,
   start: (_context, match) => {
-    if (match.event.type !== 'productPipeline/logo-removal') throw new Error('product-pipeline: unexpected logo result')
+    if (match.event.type !== 'productPipeline/logo-removal') throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: unexpected logo result')
     return match.event.data
   },
   update: (context, match) => match.event.type === 'productPipeline/logo-removal' ? match.event.data : context.state,

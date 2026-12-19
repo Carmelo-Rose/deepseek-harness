@@ -35,17 +35,17 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       const clone = new DatabaseSync(temp)
       try {
         if (work.source.kind === 'media' && userVersion(clone) === SCHEMA_VERSION) {
-          throw new Error('Rebuild media identities from the source')
+          throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Rebuild media identities from the source')
         }
         clone.exec('BEGIN IMMEDIATE')
         for (const branch of work.incremental.branches) {
           if (!branch || branch === '..' || branch === '.' || /[\\/]/u.test(branch)
-            || !lstatSync(join(work.source.root, branch)).isDirectory()) throw new Error('Branch unavailable')
+            || !lstatSync(join(work.source.root, branch)).isDirectory()) throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Branch unavailable')
           const range = '(path >= ? AND path < ?)' + (work.source.kind === 'products' ? ' OR path = ?' : '')
           const args = [branch + '/', branch + '0']
           if (work.source.kind === 'products') args.push(branch)
           else if (!clone.prepare("SELECT 1 FROM entries WHERE path=? AND type='folder'").get(branch)) {
-            throw new Error('New folder needs a full scan')
+            throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('New folder needs a full scan')
           }
           clone.prepare('DELETE FROM grams WHERE ' + range).run(...args)
           clone.prepare('DELETE FROM entries WHERE ' + range).run(...args)
@@ -65,7 +65,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
   try {
     const { root, kind, productFolders } = work.source
     const real = realpathSync(root)
-    if (lstatSync(root).isSymbolicLink()) throw new Error('Unexpected root link')
+    if (lstatSync(root).isSymbolicLink()) throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unexpected root link')
     const version = userVersion(db)
     const media = kind === 'media'
     const schema = media ? MEDIA_SCHEMA_VERSION : SCHEMA_VERSION
@@ -88,9 +88,9 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       db.exec(`BEGIN IMMEDIATE; ALTER TABLE entries ADD COLUMN fileRevision TEXT;
         DELETE FROM entries; DELETE FROM grams; DELETE FROM pending; INSERT INTO pending VALUES('',0);
         UPDATE progress SET entries=0,done=0; PRAGMA user_version=${MEDIA_SCHEMA_VERSION}; COMMIT`)
-    } else if (version !== schema) throw new Error('Unknown catalog version')
+    } else if (version !== schema) throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown catalog version')
     const progressRoot = (db.prepare('SELECT root FROM progress').get() as { root: string }).root
-    if (progressRoot !== real) throw new Error('Root changed during scan')
+    if (progressRoot !== real) throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Root changed during scan')
     const push = db.prepare('INSERT INTO pending VALUES(?,?)')
     const insert = db.prepare(media ? 'INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?,?)' : 'INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?)')
     const gram = db.prepare('INSERT INTO grams VALUES(?,?)')
@@ -107,7 +107,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       const absolute = join(root, parent)
       const rel = relative(real, realpathSync(absolute))
       if (rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel) || lstatSync(absolute).isSymbolicLink()) {
-        throw new Error('Source directory escaped its root')
+        throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Source directory escaped its root')
       }
       // An incremental scan may start at a brand above the configured business folders.
       const inScope = !productFolders || productFolders.some(folder => parent === folder || parent.startsWith(folder + '/'))
@@ -136,10 +136,14 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
           if (!info.isDirectory() && !info.isFile()) continue
           if (info.isDirectory()) push.run(path, depth + 1)
           const lower = entry.name.toLowerCase()
-          insert.run(path, parent, entry.name, lower, info.isDirectory() ? 'folder' : 'file',
-            extname(lower), info.size, info.mtimeMs, rank, ...(media ? [info.isFile()
+          let mediaHash: string | null | undefined
+          if (media) {
+            mediaHash = info.isFile()
               ? createHash('sha256').update([info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':')).digest('hex')
-              : null] : []))
+              : null
+          }
+          insert.run(path, parent, entry.name, lower, info.isDirectory() ? 'folder' : 'file',
+            extname(lower), info.size, info.mtimeMs, rank, ...(mediaHash === undefined ? [] : [mediaHash]))
           for (const pair of pairs(lower)) gram.run(pair, path)
           added++
         }
@@ -148,7 +152,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
     }
     db.prepare('UPDATE progress SET done=done+?, entries=entries+?').run(done, added)
     const progress = db.prepare('SELECT done,entries FROM progress').get()
-    if (!progress) throw new Error('Missing scan progress')
+    if (!progress) throw /* plain-error: scan throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Missing scan progress')
     const pendingRow = db.prepare('SELECT COUNT(*) AS n FROM pending').get()
     const pending = Number(pendingRow?.n ?? 0)
     if (!pending) {
@@ -160,7 +164,7 @@ function scan(work: Extract<Work, { op: 'scan' }>) {
       db.exec('CREATE INDEX IF NOT EXISTS by_page ON entries(parent,type,(-mtime),rank,path); CREATE INDEX IF NOT EXISTS by_folder ON entries(parent,type,rank,path)')
     }
     db.exec('COMMIT')
-    if (!pending && quickCheck(db) !== 'ok') throw new Error('Invalid snapshot')
+    if (!pending && quickCheck(db) !== 'ok') throw /* plain-error: page throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid snapshot')
     return { count: Number(progress.entries), done: Number(progress.done), pending }
   } finally { db.close() }
 }
@@ -170,7 +174,7 @@ function page(work: Extract<Work, { op: 'page' }>) {
   try {
     const schema = userVersion(db)
     if (schema !== SCHEMA_VERSION && !(schema === MEDIA_SCHEMA_VERSION && work.source.kind === 'media')) {
-      throw new Error('Unknown catalog version')
+      throw /* plain-error: page throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown catalog version')
     }
     const { cursor, ...filter } = work.request
     const binding = fingerprint([work.scope, work.source.id, work.version, filter])
@@ -203,7 +207,9 @@ function page(work: Extract<Work, { op: 'page' }>) {
     if (cursor !== undefined) {
       const decoded = decodeCursor(cursor, binding)
       const point = db.prepare('SELECT mtime,rank FROM entries WHERE path=?').get(decoded.path)
-      if (!point || decoded.mtime !== point.mtime || decoded.rank !== point.rank) throw new Error(REFRESH)
+      if (!point || decoded.mtime !== point.mtime || decoded.rank !== point.rank) {
+        throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(REFRESH)
+      }
       total = decoded.total
       where += ' AND ((-mtime),rank)>(?,?)'
       values.push(-decoded.mtime, decoded.rank)
@@ -228,14 +234,14 @@ function decodeCursor(cursor: string, binding: string) {
     if (typeof point.path === 'string' && Number.isSafeInteger(point.total) && point.total >= 0
       && fingerprint([binding, point]) === mac) return point
   } catch (error) {
-    throw new Error(REFRESH, { cause: error })
+    throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(REFRESH, { cause: error })
   }
-  throw new Error(REFRESH)
+  throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(REFRESH)
 }
 
 function previews(dir: string, clear: boolean): number {
   if (!existsSync(dir)) return 0
-  if (!lstatSync(dir).isDirectory()) throw new Error('Unexpected preview directory')
+  if (!lstatSync(dir).isDirectory()) throw /* plain-error: previews throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unexpected preview directory')
   let bytes = 0
   for (const shard of readdirSync(dir, { withFileTypes: true })) {
     if (!shard.isDirectory() || !/^[0-9a-f]{2}$/u.test(shard.name)) continue
@@ -258,8 +264,8 @@ function directory(file: string, parent: string) {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
     const schema = userVersion(db)
-    if (schema !== SCHEMA_VERSION && schema !== MEDIA_SCHEMA_VERSION) throw new Error('Unknown directory index version')
-    if (parent && !db.prepare("SELECT 1 FROM entries WHERE path=? AND type='folder'").get(parent)) throw new Error('Unlisted directory')
+    if (schema !== SCHEMA_VERSION && schema !== MEDIA_SCHEMA_VERSION) throw /* plain-error: reindex throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown directory index version')
+    if (parent && !db.prepare("SELECT 1 FROM entries WHERE path=? AND type='folder'").get(parent)) throw /* plain-error: templateRows throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unlisted directory')
     return db.prepare(`SELECT name, CASE WHEN type='folder' THEN 'directory' ELSE 'file' END AS kind
       FROM entries WHERE parent=? ORDER BY type DESC,rank`).all(parent)
   } finally { db.close() }
@@ -270,7 +276,7 @@ function reindex(file: string): boolean {
   const db = new DatabaseSync(file)
   try {
     db.exec('PRAGMA busy_timeout=500; REINDEX; PRAGMA optimize')
-    if (quickCheck(db) !== 'ok') throw new Error('Invalid tenant database')
+    if (quickCheck(db) !== 'ok') throw /* plain-error: runWork throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Invalid tenant database')
     return true
   } finally { db.close() }
 }
@@ -278,7 +284,7 @@ function reindex(file: string): boolean {
 function templateRows(file: string): unknown[] {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    if (userVersion(db) !== SCHEMA_VERSION) throw new Error('Unknown template index version')
+    if (userVersion(db) !== SCHEMA_VERSION) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unknown template index version')
     return db.prepare('SELECT body FROM templates ORDER BY position').all()
       .map((row) => {
         const parsed: unknown = JSON.parse(String(row.body))
@@ -288,13 +294,18 @@ function templateRows(file: string): unknown[] {
 }
 
 const port = parentPort
-if (!port) throw new Error('Unified storage worker requires a parent port')
+if (!port) throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unified storage worker requires a parent port')
+function runWork(work: Work): unknown {
+  if (work.op === 'reindex') return reindex(work.file)
+  if (work.op === 'previews') return previews(work.dir, work.clear)
+  if (work.op === 'directory') return directory(work.file, work.parent)
+  if (work.op === 'templates') return templateRows(work.file)
+  if (work.op === 'scan') return scan(work)
+  return page(work)
+}
 port.on('message', ({ id, work }: { id: number; work: Work }) => {
   try {
-    const result = work.op === 'reindex' ? reindex(work.file)
-      : work.op === 'previews' ? previews(work.dir, work.clear)
-        : work.op === 'directory' ? directory(work.file, work.parent)
-          : work.op === 'templates' ? templateRows(work.file) : work.op === 'scan' ? scan(work) : page(work)
+    const result = runWork(work)
     port.postMessage({ id, result })
   } catch (error) {
     port.postMessage({ id, error: error instanceof Error && error.message === REFRESH

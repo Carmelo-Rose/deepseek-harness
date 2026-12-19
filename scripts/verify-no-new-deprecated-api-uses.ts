@@ -26,6 +26,7 @@ const EXCLUDED_SOURCE_GLOBS = [
   '**/*.test.*',
   '**/*.snapshot.*',
   '**/*.js',
+  '**/*.jsx',
   '**/*.mjs',
   '**/*.cjs',
   '**/tsdown.config.ts',

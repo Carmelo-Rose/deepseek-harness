@@ -46,10 +46,10 @@ function detailRange(template: ProductTemplateChoice): 'images' | 'all' | undefi
 async function fetchExampleImage(imageUrl: string, signal?: AbortSignal): Promise<File> {
   const url = new URL(imageUrl, window.location.href)
   if (url.origin !== window.location.origin || /^[a-z][a-z\d+.-]*:/iu.test(imageUrl) || imageUrl.startsWith('//')) {
-    throw new Error('product-pipeline: example image URL must be same-origin and relative')
+    throw /* plain-error: fetchExampleImage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: example image URL must be same-origin and relative')
   }
   const response = await fetch(imageUrl, { mode: 'same-origin', ...(signal === undefined ? {} : { signal }) })
-  if (!response.ok) throw new Error(`product-pipeline: example image request failed with HTTP ${response.status}`)
+  if (!response.ok) throw /* plain-error: fetchExampleImage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: example image request failed with HTTP ${response.status}`)
   const blob = await response.blob()
   const extension = url.pathname.split('.').at(-1)?.toLowerCase()
   const byExtension: Readonly<Record<string, string>> = {
@@ -60,7 +60,7 @@ async function fetchExampleImage(imageUrl: string, signal?: AbortSignal): Promis
   const generic = declared === '' || declared === 'text/plain' || declared === 'application/octet-stream'
   const type = generic ? byExtension[extension ?? ''] : declared
   if (type === undefined || !EXAMPLE_IMAGE_TYPES.has(type)) {
-    throw new Error('product-pipeline: example image must be PNG, JPEG, WebP, or GIF')
+    throw /* plain-error: fetchExampleImage throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: example image must be PNG, JPEG, WebP, or GIF')
   }
   const name = url.pathname.split('/').at(-1) || 'product-example'
   return new File([blob], name, { type })
@@ -90,7 +90,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   const readColors: NonNullable<ProductPipelineCandidateListing['readColors']> = async (request) => {
     const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
     const response = await remote.colorOptions(request)
-    if (!response.ok) throw new Error(response.error.message)
+    if (!response.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
     return response.value
   }
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
@@ -101,7 +101,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
         colors: import('@deepseek-ai/dsh-product-pipeline/types').ProductColors) => {
         const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
         const response = await remote.start({ sessionId, relativePath, workflowId: 'reuse', sourceJobId, redoFile, colors })
-        if (!response.ok || !response.value.ok) throw new Error('product-pipeline: redo unavailable')
+        if (!response.ok || !response.value.ok) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: redo unavailable')
       },
       prefillRetry: (text: string): 'filled' | 'occupied' => {
         const scope = ctx.sessions.scope(sessionId)
@@ -113,11 +113,11 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       },
       readPreview: async (relativePath: string, signal: AbortSignal) => {
         const response = await fetch(`api/product-pipeline/preview?${new URLSearchParams({ relativePath })}`, { signal })
-        if (!response.ok) throw new Error(`product-pipeline: preview HTTP ${response.status}`)
+        if (!response.ok) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: preview HTTP ${response.status}`)
         const value: unknown = await response.json()
         if (typeof value !== 'object' || value === null || !('directory' in value) || typeof value.directory !== 'string'
           || !('files' in value) || !Array.isArray(value.files) || !value.files.every((file: unknown) => typeof file === 'string')) {
-          throw new Error('product-pipeline: invalid preview response')
+          throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: invalid preview response')
         }
         return { directory: value.directory, files: value.files }
       },
@@ -145,11 +145,11 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       ...(cursor === undefined ? {} : { cursor }),
     })
     if (!response.ok) {
-      throw new Error(response.error.message)
+      throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
     }
     const result = response.value
     if (!result.ok) {
-      throw new Error(result.error.message)
+      throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(result.error.message)
     }
     return result.value
   }
@@ -167,8 +167,12 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     const pending = (async (): Promise<readonly ProductPipelineBrowseEntry[]> => {
       const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
       const response = await remote.listBrowseRoot({ label, relativePath })
-      if (!response.ok) throw new Error(response.error.message)
-      if (!response.value.ok) throw new Error(response.value.error.message)
+      if (!response.ok) {
+        throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
+      }
+      if (!response.value.ok) {
+        throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.value.error.message)
+      }
       const entries = response.value.value.entries
       if (!response.value.value.revalidate) browseCached.set(key, entries)
       return entries
@@ -215,18 +219,18 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     parameterHistory: async (request) => {
       const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
       const response = await remote.parameterHistory(request)
-      if (!response.ok) throw new Error(response.error.message)
+      if (!response.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
       return response.value
     },
     saveParameters: async (request) => {
       const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
       const response = await remote.saveParameters(request)
-      if (!response.ok) throw new Error(response.error.message)
+      if (!response.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
       return response.value
     },
     listTemplateUsage: async (): Promise<{ readonly counts: ReadonlyMap<string, number>; readonly aggregated: boolean }> => {
       const response = await remoteOf().templateUsage({})
-      if (!response.ok) throw new Error(response.error.message)
+      if (!response.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
       const rows: readonly ProductTemplateUsage[] = response.value
       return {
         counts: new Map(rows.map(row => [row.workflowId, row.useCount])),
@@ -239,8 +243,12 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       const pending = (async (): Promise<readonly ProductTemplateChoice[]> => {
         const remote = ctx.get('remote.productPipeline') as TypertRemoteNamespace<'productPipeline'>
         const response = await remote.listTemplates({})
-        if (!response.ok) throw new Error(response.error.message)
-        if (!response.value.ok) throw new Error(response.value.error.message)
+        if (!response.ok) {
+          throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
+        }
+        if (!response.value.ok) {
+          throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.value.error.message)
+        }
         const result = response.value.value
         if (!result.revalidate) templates = result.templates
         return result.templates
@@ -257,7 +265,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     getCachedCandidates: (browseFolder?: string) => cached.get(`${browseFolder ?? ''}\0`) ?? cached.get(browseFolder ?? '') ?? null,
     capabilities: () => {
       capabilities ??= Promise.resolve().then(() => remoteOf().capabilities({})).then((response) => {
-        if (!response.ok) throw new Error(response.error.message)
+        if (!response.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
         return response.value
       })
       // A failed read is retried on the next panel open instead of cached.
@@ -266,7 +274,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
     },
     uploadOriginals: async (code, files, onProgress) => {
       const upload = (await listing.capabilities()).upload
-      if (upload === null) throw new Error('product-pipeline: uploads are not enabled')
+      if (upload === null) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: uploads are not enabled')
       return await uploadOriginals(upload, code, files, {
         post: (url, file) => fetch(url, {
           method: 'POST',
@@ -275,13 +283,17 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
         }),
         commit: async (request) => {
           const response = await remoteOf().commitUpload(request)
-          if (!response.ok) throw new Error(response.error.message)
-          if (!response.value.ok) throw new Error(response.value.error.message)
+          if (!response.ok) {
+            throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
+          }
+          if (!response.value.ok) {
+            throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.value.error.message)
+          }
           return response.value.value.relativePath
         },
         discard: async (request) => {
           const response = await remoteOf().discardUpload(request)
-          if (!response.ok) throw new Error(response.error.message)
+          if (!response.ok) throw /* plain-error: local failure; no coded HarnessError contract. */ new Error(response.error.message)
         },
       }, onProgress)
     },
@@ -321,7 +333,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
   }
   const releaseActionStillCurrent = (expected: SessionId | undefined, signal?: AbortSignal): void => {
     throwIfAborted(signal)
-    if (releaseServiceDisposed) throw new Error('product-pipeline: release entry is no longer active')
+    if (releaseServiceDisposed) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: release entry is no longer active')
     if (ctx.uiWorkspace.currentSessionId() !== expected) {
       throw new DOMException('The selected Session changed before the release action completed', 'AbortError')
     }
@@ -351,27 +363,30 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       if (action.kind !== 'open') {
         selectedTemplate = await templateForReleaseAction(action)
         releaseActionStillCurrent(originalSessionId, signal)
-        if (selectedTemplate === undefined) throw new Error(`product-pipeline: release template is unavailable: ${action.templateId}`)
+        if (selectedTemplate === undefined) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`product-pipeline: release template is unavailable: ${action.templateId}`)
       }
 
       // Fetch before creating the fresh Session so a bad announcement URL does
       // not leave an empty, unopenable conversation behind.
       const exampleFile = action.kind === 'example' ? await fetchExampleImage(action.imageUrl, signal) : undefined
       releaseActionStillCurrent(originalSessionId, signal)
-      const prompt = action.kind === 'example' && selectedTemplate !== undefined
-        ? [
+      let prompt: string | undefined
+      if (action.kind === 'example' && selectedTemplate !== undefined) {
+        prompt = [
           t('prompt.example'),
           t('prompt.range', { label: t(`range.${selectedTemplate.range}`), range: selectedTemplate.range }),
           t('prompt.template', { name: selectedTemplate.template.name[t('template.language') === 'zh' ? 'zh' : 'en'],
             workflowId: selectedTemplate.template.workflowId }),
           t('prompt.parameters', { parameters: JSON.stringify(action.parameters) }),
         ].join('\n')
-        : undefined
+      } else {
+        prompt = undefined
+      }
       const currentScope = action.kind === 'example' || originalSessionId === undefined
         ? undefined : ctx.sessions.scope(originalSessionId)
       let sessionId: SessionId | undefined = currentScope === undefined ? undefined : originalSessionId
       if (currentScope !== undefined && sessionId === undefined) {
-        throw new Error('product-pipeline: current release Session identity is unavailable')
+        throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: current release Session identity is unavailable')
       }
       if (sessionId === undefined) {
         releaseActionStillCurrent(originalSessionId, signal)
@@ -387,18 +402,18 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       }
 
       const scope = ctx.sessions.scope(sessionId)
-      if (scope === undefined) throw new Error('product-pipeline: release Session is no longer available')
+      if (scope === undefined) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: release Session is no longer available')
       if (exampleFile !== undefined) {
         const attachments = ctx.conversation.createDrafts(sessionId, [exampleFile])
         const images = attachments.filter(attachment => attachment.kind === 'image')
         if (images.length !== 1) {
           ctx.conversation.releaseDraftAttachments(attachments)
-          throw new Error('product-pipeline: release example did not create an image attachment')
+          throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: release example did not create an image attachment')
         }
         try {
           releaseActionStillCurrent(sessionId, signal)
           if (!ctx.conversation.input.for(scope).addAttachments(images.map(attachment => attachment.id))) {
-            throw new Error('product-pipeline: release example could not be added to the composer')
+            throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: release example could not be added to the composer')
           }
         } catch (error: unknown) {
           ctx.conversation.releaseDraftAttachments(attachments)
@@ -409,7 +424,7 @@ export async function mountProductPipeline(ctx: Context, contribution: TypertRem
       const request: ProductPipelineReleaseRequest = action.kind === 'open'
         ? { kind: 'open' }
         : (() => {
-          if (selectedTemplate === undefined) throw new Error('product-pipeline: release template could not be resolved')
+          if (selectedTemplate === undefined) throw /* plain-error: mountProductPipeline throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('product-pipeline: release template could not be resolved')
           return action.kind === 'template'
             ? { kind: 'template', templateId: action.templateId, range: selectedTemplate.range }
             : {

@@ -18,8 +18,11 @@ export function forwardFailureText(
   t: (key: ComplianceKey, parameters?: Readonly<Record<string, string | number>>) => string,
   details: ForwardFailureDetails,
 ): string {
-  const detail = details.wecomCode === undefined ? ''
-    : ` (${details.wecomCode}${details.wecomError === undefined || details.wecomError === '' ? '' : ` ${details.wecomError}`})`
+  let detail = ''
+  if (details.wecomCode !== undefined) {
+    const error = details.wecomError === undefined || details.wecomError === '' ? '' : ` ${details.wecomError}`
+    detail = ` (${details.wecomCode}${error})`
+  }
   if (details.reason === 'wecom-rejected' && (details.wecomCode === 81013 || details.wecomError?.startsWith('invaliduser:') === true)) {
     return t('forward.wecomInvalidUser', { detail })
   }

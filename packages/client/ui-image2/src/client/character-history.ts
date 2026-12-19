@@ -58,7 +58,7 @@ function enqueueWrite(work: () => Promise<void>): Promise<void> {
 
 function openDb(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') {
-    return Promise.reject(new Error('character history unavailable'))
+    return Promise.reject(/* plain-error: openDb constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character history unavailable'))
   }
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION)
@@ -72,7 +72,7 @@ function openDb(): Promise<IDBDatabase> {
       }
     }
     request.onsuccess = () => { resolve(request.result) }
-    request.onerror = () => { reject(request.error ?? new Error('character history unavailable')) }
+    request.onerror = () => { reject(request.error ?? /* plain-error: openDb constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character history unavailable')) }
   })
 }
 
@@ -86,7 +86,7 @@ export async function readCharacterHistory(): Promise<readonly CharacterHistoryR
     const rows = await new Promise<CharacterHistoryRecord[]>((resolve, reject) => {
       const request = db.transaction(HISTORY_STORE).objectStore(HISTORY_STORE).getAll()
       request.onsuccess = () => { resolve(request.result as CharacterHistoryRecord[]) }
-      request.onerror = () => { reject(request.error ?? new Error('character history unavailable')) }
+      request.onerror = () => { reject(request.error ?? /* plain-error: readCharacterHistory constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character history unavailable')) }
     })
     db.close()
     return rows.sort((a, b) => b.createdAt - a.createdAt).slice(0, LIMIT)
@@ -119,7 +119,7 @@ export async function writeCharacterHistory(record: CharacterHistoryRecord): Pro
             for (const item of next) store.put(item)
           }
           tx.oncomplete = () => { resolve() }
-          tx.onerror = () => { reject(tx.error ?? new Error('character history unavailable')) }
+          tx.onerror = () => { reject(tx.error ?? /* plain-error: writeCharacterHistory constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character history unavailable')) }
         })
       } finally {
         db.close()
@@ -139,7 +139,7 @@ function mutateHistory(run: (store: IDBObjectStore) => IDBRequest<undefined>): P
         await new Promise<void>((resolve, reject) => {
           const request = run(db.transaction(HISTORY_STORE, 'readwrite').objectStore(HISTORY_STORE))
           request.onsuccess = () => { resolve() }
-          request.onerror = () => { reject(request.error ?? new Error('character history unavailable')) }
+          request.onerror = () => { reject(request.error ?? /* plain-error: mutateHistory constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character history unavailable')) }
         })
       } finally {
         db.close()
@@ -176,7 +176,7 @@ export async function readCharacterDraft(): Promise<CharacterDeskDraft | undefin
     const value = await new Promise<unknown>((resolve, reject) => {
       const request = db.transaction(DRAFT_STORE).objectStore(DRAFT_STORE).get(DRAFT_KEY)
       request.onsuccess = () => { resolve(request.result) }
-      request.onerror = () => { reject(request.error ?? new Error('character draft unavailable')) }
+      request.onerror = () => { reject(request.error ?? /* plain-error: readCharacterDraft constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character draft unavailable')) }
     })
     db.close()
     return parseDraft(value)
@@ -198,7 +198,7 @@ export async function writeCharacterDraft(draft: CharacterDeskDraft): Promise<vo
         await new Promise<void>((resolve, reject) => {
           const request = db.transaction(DRAFT_STORE, 'readwrite').objectStore(DRAFT_STORE).put(draft, DRAFT_KEY)
           request.onsuccess = () => { resolve() }
-          request.onerror = () => { reject(request.error ?? new Error('character draft unavailable')) }
+          request.onerror = () => { reject(request.error ?? /* plain-error: writeCharacterDraft constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('character draft unavailable')) }
         })
       } finally {
         db.close()

@@ -6,7 +6,7 @@
  * @module @deepseek-ai/dsh-ui-product-pipeline/client/ProductUploadForm
  */
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ProductPipelineUploadCapability } from '@deepseek-ai/dsh-product-pipeline/types'
@@ -64,7 +64,7 @@ export function ProductUploadForm({ capability, onUpload, onUploaded, onBusyChan
     return null
   })()
 
-  const submit = (): void => {
+  const submit = useCallback((): void => {
     if (blocker !== null || uploading) return
     const count = files.length
     setStatus({ kind: 'uploading', done: 0, total: count })
@@ -81,12 +81,16 @@ export function ProductUploadForm({ capability, onUpload, onUploaded, onBusyChan
         setStatus({ kind: 'error', message: reason instanceof Error ? reason.message : String(reason) })
       })
       .finally(() => { onBusyChange(false) })
-  }
+  }, [blocker, code, files, onBusyChange, onUpload, onUploaded, uploading])
+  const openFiles = useCallback((): void => { filesInput.current?.click() }, [])
+  const openFolder = useCallback((): void => { folderInput.current?.click() }, [])
 
-  const message = status.kind === 'uploading' ? t('upload.progress', { done: status.done, total: status.total })
-    : status.kind === 'done' ? t('upload.done', { count: status.count })
-      : status.kind === 'error' ? t('upload.failed', { reason: status.message })
-        : files.length > 0 && blocker !== null ? blocker : null
+  let message: string | null
+  if (status.kind === 'uploading') message = t('upload.progress', { done: status.done, total: status.total })
+  else if (status.kind === 'done') message = t('upload.done', { count: status.count })
+  else if (status.kind === 'error') message = t('upload.failed', { reason: status.message })
+  else if (files.length > 0 && blocker !== null) message = blocker
+  else message = null
 
   return (
     <div className={css.form} role="group" aria-label={t('upload.title')}>
@@ -109,9 +113,9 @@ export function ProductUploadForm({ capability, onUpload, onUploaded, onBusyChan
         <input ref={folderInput} className={css.hidden} type="file" multiple {...{ webkitdirectory: '' }}
           aria-label={t('upload.folder')} onChange={(event) => { choose(event.target.files) }} />
         <Button size="sm" variant="outline" disabled={disabled || uploading}
-          onClick={() => { filesInput.current?.click() }}>{t('upload.files')}</Button>
+          onClick={openFiles}>{t('upload.files')}</Button>
         <Button size="sm" variant="outline" disabled={disabled || uploading}
-          onClick={() => { folderInput.current?.click() }}>{t('upload.folder')}</Button>
+          onClick={openFolder}>{t('upload.folder')}</Button>
       </div>
       <div className={css.row}>
         {files.length > 0 && <span className={css.count}>{t('upload.selected', { count: files.length })}</span>}

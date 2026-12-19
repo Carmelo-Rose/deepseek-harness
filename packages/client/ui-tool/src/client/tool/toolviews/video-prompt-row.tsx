@@ -105,14 +105,15 @@ export function VideoPromptRow({ toolName, block, inspect, useDisclosure, t, ren
   // bilingual dump — the modules already show the Chinese product view.
   const showModules = hasSummary && hasStoryboard
   const fallbackText = showModules ? null : output
-  const suffix = card === null || card.shots.length === 0
-    ? null
-    : card.totalSeconds === null
-      ? t('videoPrompt.summary.shots', { count: card.shots.length })
-      : t('videoPrompt.summary.shotsWithDuration', {
-        count: card.shots.length,
-        seconds: card.totalSeconds,
-      })
+  let suffix: string | null
+  if (card === null || card.shots.length === 0) suffix = null
+  else if (card.totalSeconds === null) suffix = t('videoPrompt.summary.shots', { count: card.shots.length })
+  else {
+    suffix = t('videoPrompt.summary.shotsWithDuration', {
+      count: card.shots.length,
+      seconds: card.totalSeconds,
+    })
+  }
   // Image and Video prompt rows flatten their own model into the same ToolRow props; each feature row stays local to its package.
   /* jscpd:ignore-start */
   return (

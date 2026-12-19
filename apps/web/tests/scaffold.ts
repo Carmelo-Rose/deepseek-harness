@@ -640,6 +640,12 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     }
     telemetryPatch = { id: 'session-telemetry-otel', config: telemetryConfig }
   }
+  const connectionHosts: string[] = []
+  if (publicHost !== undefined) connectionHosts.push(publicHost)
+  if (options.remoteAuthority !== undefined) connectionHosts.push(options.remoteAuthority)
+  const connectionPatch: PatchOptions | undefined = connectionHosts.length === 0
+    ? undefined
+    : { id: 'connection', config: { trustedHosts: connectionHosts } }
   // The scaffold's own overrides, above every bundle layer like `--patch` overlays.
   const overlayPatches: PatchOptions[] = [
     // Without HMR the profile applies configuration changes at its next start.
@@ -700,17 +706,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       openBrowser: false, printUrl: false, surfaceContext,
       ...options.releaseMediaDir === undefined ? {} : { releaseMediaDir: options.releaseMediaDir },
     } },
-    ...publicHost === undefined && options.remoteAuthority === undefined
-      ? []
-      : [{
-        id: 'connection',
-        config: {
-          trustedHosts: [
-            ...publicHost === undefined ? [] : [publicHost],
-            ...options.remoteAuthority === undefined ? [] : [options.remoteAuthority],
-          ],
-        },
-      }],
+    ...connectionPatch === undefined ? [] : [connectionPatch],
     { id: 'credentials', config: { dshHome: harnessHome } },
     // The shipped directory-picker row is the -auto chooser, which resolves
     // the interaction from the running host. Ordinary scenarios pin -browse

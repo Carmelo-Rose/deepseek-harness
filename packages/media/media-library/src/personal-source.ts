@@ -231,11 +231,15 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     const count = this.sqlite.isActive
       ? this.sqlite.countAssets()
       : (await this.getDomain()).table('assets').size
+    let progress: number
+    if (complete) progress = 100
+    else if (state.expectedCount === 0) progress = 0
+    else progress = Math.min(99, Math.floor((state.copiedCount / state.expectedCount) * 100))
     return {
       count,
       status: this.sqlite.isActive ? 'active' : state.status,
       checkpoint: state.checkpoint,
-      progress: complete ? 100 : state.expectedCount === 0 ? 0 : Math.min(99, Math.floor((state.copiedCount / state.expectedCount) * 100)),
+      progress,
       error: state.error,
       verified: state.verifiedFingerprint !== null,
       backup: state.verifiedFingerprint !== null || this.sqlite.isActive,
@@ -251,7 +255,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   runMigration(action: DatasetAction, batchSize: number): Promise<void> {
     this.authorize?.()
     if (this.sqlite === undefined) {
-      throw new Error('media-library: unified storage is not mounted for this tenant')
+      throw /* plain-error: runMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: unified storage is not mounted for this tenant')
     }
     const size = Math.max(1, Math.min(10_000, Math.trunc(batchSize)))
     return this.withWriteLock(async () => {
@@ -278,7 +282,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
           return
         case 'rebuild':
           if (this.requireSqlite().isActive) {
-            throw new Error('media-library: rebuilding the active media database requires a separate verified snapshot')
+            throw /* plain-error: runMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: rebuilding the active media database requires a separate verified snapshot')
           }
           await this.startMigration()
           await this.copyMigrationBatch(size)
@@ -600,7 +604,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   async createCollection(name: string): Promise<MediaCollectionRecord> {
     return this.withWriteLock(async () => {
       const trimmed = name.trim()
-      if (trimmed.length === 0) throw new Error('media-library: collection name cannot be empty')
+      if (trimmed.length === 0) throw /* plain-error: createCollection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: collection name cannot be empty')
       const now = Date.now()
       const record: MediaCollectionRecord = {
         id: randomUUID() as MediaCollectionId,
@@ -626,7 +630,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
       const existing = this.sqlite?.isActive === true ? this.sqlite.getCollection(id) : this.collections.get(id)
       if (existing === undefined) return undefined
       const trimmed = name.trim()
-      if (trimmed.length === 0) throw new Error('media-library: collection name cannot be empty')
+      if (trimmed.length === 0) throw /* plain-error: renameCollection throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: collection name cannot be empty')
       const updated: MediaCollectionRecord = {
         ...existing,
         name: trimmed.slice(0, 80),
@@ -738,7 +742,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
 
   private async startMigration(): Promise<void> {
     const sqlite = this.requireSqlite()
-    if (sqlite.isActive) throw new Error('media-library: migration cannot restart after SQLite becomes authoritative')
+    if (sqlite.isActive) throw /* plain-error: startMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: migration cannot restart after SQLite becomes authoritative')
     const domain = await this.getDomain()
     sqlite.clearForMigration(domain.table('assets').keys())
     const state: MediaMigrationState = {
@@ -759,10 +763,10 @@ export class PersonalLibrarySource implements MediaLibrarySource {
 
   private async copyMigrationBatch(batchSize: number): Promise<void> {
     const sqlite = this.requireSqlite()
-    if (sqlite.isActive) throw new Error('media-library: the SQLite dataset is already active')
+    if (sqlite.isActive) throw /* plain-error: copyMigrationBatch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: the SQLite dataset is already active')
     const state = sqlite.migrationState()
     if (state.status !== 'copying' && state.status !== 'paused') {
-      throw new Error(`media-library: cannot copy a migration in state "${state.status}"`)
+      throw /* plain-error: copyMigrationBatch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: cannot copy a migration in state "${state.status}"`)
     }
     const domain = await this.getDomain()
     const checkpoint = state.checkpoint
@@ -787,17 +791,17 @@ export class PersonalLibrarySource implements MediaLibrarySource {
 
   private async verifyMigration(): Promise<void> {
     const sqlite = this.requireSqlite()
-    if (sqlite.isActive) throw new Error('media-library: active SQLite data is already authoritative')
+    if (sqlite.isActive) throw /* plain-error: verifyMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: active SQLite data is already authoritative')
     let state = sqlite.migrationState()
     if (state.status !== 'ready' && state.status !== 'verified' && state.status !== 'rolled-back') {
-      throw new Error('media-library: migration copy is incomplete; resume it before verification')
+      throw /* plain-error: verifyMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: migration copy is incomplete; resume it before verification')
     }
     const { fingerprint: legacyFingerprint, assetCount } = await this.synchronizeSqliteFromLegacy()
     const sqliteFingerprint = sqlite.dataFingerprint()
     if (sqliteFingerprint !== legacyFingerprint) {
       const error = 'The synchronized SQLite data differs from the legacy media snapshot.'
       sqlite.setMigrationState({ ...state, status: 'failed', error, verifiedFingerprint: null })
-      throw new Error(`media-library: ${error}`)
+      throw /* plain-error: verifyMigration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`media-library: ${error}`)
     }
     state = {
       ...state,
@@ -818,7 +822,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     const sqlite = this.requireSqlite()
     const state = sqlite.migrationState()
     if (sqlite.isActive || state.status !== 'verified' || state.verifiedFingerprint === null) {
-      throw new Error('media-library: verified legacy migration is required before switching')
+      throw /* plain-error: switchToSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: verified legacy migration is required before switching')
     }
     const { fingerprint: currentFingerprint, assetCount } = await this.synchronizeSqliteFromLegacy()
     if (currentFingerprint !== state.verifiedFingerprint || sqlite.dataFingerprint() !== state.verifiedFingerprint) {
@@ -832,10 +836,10 @@ export class PersonalLibrarySource implements MediaLibrarySource {
         error: 'Media changed after verification; verify again before switching.',
         verifiedFingerprint: null,
       })
-      throw new Error('media-library: media changed after verification; verify again before switching')
+      throw /* plain-error: switchToSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: media changed after verification; verify again before switching')
     }
     const cutover = this.cutover
-    if (!cutover) throw new Error('media-library: cutover coordinator is unavailable')
+    if (!cutover) throw /* plain-error: switchToSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: cutover coordinator is unavailable')
     await cutover.begin()
     try {
       sqlite.setActive(true, { ...state, status: 'active', checkpoint: 'active', error: null })
@@ -849,7 +853,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
 
   private async rollbackToLegacy(): Promise<void> {
     const sqlite = this.requireSqlite()
-    if (!sqlite.isActive) throw new Error('media-library: SQLite is not active, so rollback is unavailable')
+    if (!sqlite.isActive) throw /* plain-error: rollbackToLegacy throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: SQLite is not active, so rollback is unavailable')
 
     const collections = sqlite.listCollections()
     const dismissed = sqlite.allDismissed()
@@ -860,7 +864,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     for (const id of assetTable.keys()) {
       const record = assetTable.get(id)
       if (record === undefined) continue
-      if (record.id !== id) throw new Error('media-library: legacy asset key does not match its record ID')
+      if (record.id !== id) throw /* plain-error: rollbackToLegacy throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: legacy asset key does not match its record ID')
       if (sqlite.getAsset(record.id) === undefined) await assetTable.delete(id)
     }
     let assetCheckpoint = ''
@@ -881,7 +885,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
     const restoredFingerprint = await this.legacyFingerprint()
     if (restoredFingerprint !== sqlite.dataFingerprint()) {
       sqlite.setMigrationState({ ...state, status: 'failed', error: 'Legacy rollback copy could not be verified.', verifiedFingerprint: null })
-      throw new Error('media-library: legacy rollback copy could not be verified; SQLite remains authoritative')
+      throw /* plain-error: rollbackToLegacy throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: legacy rollback copy could not be verified; SQLite remains authoritative')
     }
     sqlite.setActive(false, { ...state, status: 'rolled-back', checkpoint: 'rolled-back', verifiedFingerprint: null, error: null })
     await this.cutover?.rollback()
@@ -952,7 +956,7 @@ export class PersonalLibrarySource implements MediaLibrarySource {
   }
 
   private requireSqlite(): MediaLibrarySqliteStore {
-    if (this.sqlite === undefined) throw new Error('media-library: unified storage is not mounted for this tenant')
+    if (this.sqlite === undefined) throw /* plain-error: requireSqlite throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: unified storage is not mounted for this tenant')
     return this.sqlite
   }
 

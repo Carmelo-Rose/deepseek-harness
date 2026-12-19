@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { ComplianceAsset, ComplianceAssetId, ComplianceCoverage } from './types.ts'
-import { imageAsset } from './image-asset.ts'
+import { imageAsset, imageMediaType } from './image-asset.ts'
 import { PinduoduoCollectorError, pinduoduoGoodsId, pinduoduoNetworkUrl } from './pinduoduo-policy.ts'
 import { TaobaoCollectorError } from './taobao-policy.ts'
 
@@ -154,9 +154,10 @@ export async function capturePddPreview(
   const buyer = await driver.readBuyerImages?.(signal)
   const matched = buyer?.goodsId === id ? buyer : undefined
   const titleText = title?.goodsId === id ? title.name.trim() : ''
-  const name = titleText !== '' ? titleText.slice(0, 80)
-    : previewName !== '' && !previewName.includes('登录')
-      ? previewName.slice(0, 80) : `拼多多商品 ${id}`
+  let name: string
+  if (titleText !== '') name = titleText.slice(0, 80)
+  else if (previewName !== '' && !previewName.includes('登录')) name = previewName.slice(0, 80)
+  else name = `拼多多商品 ${id}`
   const detail = [...kept.values()].sort((left, right) => left.top - right.top || left.url.localeCompare(right.url))
   const gallery = matched?.main
   const sku = matched?.sku
@@ -200,7 +201,7 @@ export async function capturePddPreview(
       if (downloaded.body.byteLength > limits.maxFileBytes || totalBytes + downloaded.body.byteLength > limits.maxTotalBytes) throw new PinduoduoCollectorError('download-limit')
       totalBytes += downloaded.body.byteLength
       const metadata = await sharp(downloaded.body, { limitInputPixels: limits.maxImagePixels }).metadata()
-      const mediaType = metadata.format === 'jpeg' ? 'image/jpeg' : metadata.format === 'png' ? 'image/png' : metadata.format === 'webp' ? 'image/webp' : undefined
+      const mediaType = imageMediaType(metadata.format)
       if (mediaType === undefined) throw new PinduoduoCollectorError('browser-operation')
       const extension = mediaType === 'image/jpeg' ? 'jpg' : mediaType.split('/')[1]
       const relativePath = `${base.relativePath}.${extension}`
@@ -219,9 +220,8 @@ export async function capturePddPreview(
     const expected = candidates.filter(item => item.part === part).length
     const found = assets.filter(asset => asset.part === part)
     const good = found.filter(asset => asset.kind === 'image').length
-    return verified && expected > 0 && good === expected && found.length === expected
-      ? { part, status: 'complete' }
-      : { part, status: good > 0 ? 'partial' : 'missing', reason }
+    if (verified && expected > 0 && good === expected && found.length === expected) return { part, status: 'complete' }
+    return { part, status: good > 0 ? 'partial' : 'missing', reason }
   }
   const coverage: ComplianceCoverage[] = [
     titleText === '' ? { part: 'title', status: 'missing', reason: '买家预览未能确认同一商品标题，未检测' } : { part: 'title', status: 'complete' },

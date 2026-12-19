@@ -26,7 +26,7 @@ function latestConfirmedId(value: unknown): string {
 // Not `new URL('<relative literal>', import.meta.url)`: a test file that selects jsdom is transformed in
 // Vite's web mode, which rewrites that pattern into a site URL (`http://localhost:3000/…`), so
 // fileURLToPath throws "The URL must be of scheme file" before any test is collected.
-const notes: unknown = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../packages/client/ui-release-notes/src/notes/release-notes.json'), 'utf8'))
+const notes: unknown = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../packages/client/ui-release-notes/src/notes/release-notes.json'), 'utf8'))
 
 /** Newest confirmed id of the bundled notes; it follows the notes file, so adding an entry never leaves a stale copy behind. */
 export const BUNDLED_LATEST_CONFIRMED_ID = latestConfirmedId(notes)

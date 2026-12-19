@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import type { ClientEntryState } from '@deepseek-ai/dsh-client-modules/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { PluginInventorySnapshot } from '@deepseek-ai/dsh-api-remotes/client'
@@ -188,7 +188,7 @@ function PluginCard({
             <IconChevronDownOutlineRegular className={css.chevron} size={12} aria-hidden="true" />
           </span>
         </span>
-        {description === undefined ? null : (
+        {description !== undefined && (
           <span className={css.cardDescription} id={descriptionId}>
             {guide === undefined ? null : (
               <span className={css.guideKind} data-guide-kind={guide.kind}>{t(GUIDE_KIND_KEYS[guide.kind])}</span>
@@ -219,7 +219,7 @@ function CardFacts({ moduleName, moduleLabel, entryId, guide, t, facts }: {
 }): ReactNode {
   return (
     <>
-      {guide === undefined ? null : (
+      {guide !== undefined && (
         <dl className={css.guide} data-plugin-guide>
           <div>
             <dt>{t('guideWhat')}</dt>
@@ -383,19 +383,30 @@ export function PluginInventorySettingsTab(
     setState({ status: 'loading' })
     setRequest(value => value + 1)
   }
-  const toggleRow = (key: string): void => {
+  const toggleRow = useCallback((key: string): void => {
     setExpanded(current => current === key ? null : key)
-  }
+  }, [])
+  const closeSwitcher = useCallback((): void => { setSwitcherOpen(false) }, [])
+  const selectPreset = useCallback((id: string): void => {
+    setSwitcherOpen(false)
+    setChosenPreset(id)
+  }, [])
 
   /** Trailing status and detail facts for one row of the selected preset. */
   const presetRowCard = (preset: AgentPresetGroup, row: AgentPresetRow, index: number): ReactNode => {
     const key = `preset:${preset.id}:${String(index)}`
     const { title, description, guide } = pluginText(row, sources)
     const failed = row.fiberPhase === 'failed'
-    const stateText = failed
-      ? t('failedTag')
-      : row.enabled === true ? t('enabledTag') : row.enabled === false ? t('disabledTag') : t('conditionalTag')
-    const kind = failed ? 'failed' : row.enabled === true ? 'enabled' : row.enabled === false ? 'disabled' : 'conditional'
+    let stateText: string
+    if (failed) stateText = t('failedTag')
+    else if (row.enabled === true) stateText = t('enabledTag')
+    else if (row.enabled === false) stateText = t('disabledTag')
+    else stateText = t('conditionalTag')
+    let kind: EnablementKind
+    if (failed) kind = 'failed'
+    else if (row.enabled === true) kind = 'enabled'
+    else if (row.enabled === false) kind = 'disabled'
+    else kind = 'conditional'
     return (
       <PluginCard
         key={key}
@@ -445,10 +456,27 @@ export function PluginInventorySettingsTab(
     const key = `global:${entry.entryId}`
     const { title, description, guide } = pluginText(entry, sources)
     const failed = entry.fiberPhase === 'failed'
-    const stateText = failed
-      ? t('failedTag')
-      : providers !== undefined ? t('presetEnabledTag') : t(entry.enabled ? 'enabledTag' : 'disabledTag')
-    const kind = failed ? 'failed' : providers !== undefined ? 'preset' : entry.enabled ? 'enabled' : 'disabled'
+    let stateText: string
+    if (failed) stateText = t('failedTag')
+    else if (providers !== undefined) stateText = t('presetEnabledTag')
+    else stateText = entry.enabled ? t('enabledTag') : t('disabledTag')
+    let kind: EnablementKind
+    if (failed) kind = 'failed'
+    else if (providers !== undefined) kind = 'preset'
+    else if (entry.enabled) kind = 'enabled'
+    else kind = 'disabled'
+    let facts: Parameters<typeof CardFacts>[0]['facts']
+    if (providers !== undefined) {
+      facts = [
+        [t('configuration'), t('presetProvidedDetail')],
+        [t('enabledIn'), providers.map(preset => presetName(preset)).join(' · ')],
+      ]
+    } else {
+      facts = [
+        [t('configuration'), t(entry.enabled ? 'enabledTag' : 'disabledTag')],
+        ...entry.enabled ? [[t('runtime'), phaseLabel(entry.fiberPhase, t)] as const] : [],
+      ]
+    }
     return (
       <PluginCard
         key={key}
@@ -479,15 +507,7 @@ export function PluginInventorySettingsTab(
           entryId={entry.entryId}
           guide={guide}
           t={t}
-          facts={providers !== undefined
-            ? [
-              [t('configuration'), t('presetProvidedDetail')],
-              [t('enabledIn'), providers.map(preset => presetName(preset)).join(' · ')],
-            ]
-            : [
-              [t('configuration'), t(entry.enabled ? 'enabledTag' : 'disabledTag')],
-              ...entry.enabled ? [[t('runtime'), phaseLabel(entry.fiberPhase, t)] as const] : [],
-            ]}
+          facts={facts}
         />
       </PluginCard>
     )
@@ -528,7 +548,7 @@ export function PluginInventorySettingsTab(
           <button type="button" onClick={retry}>{t('retry')}</button>
         </div>
       ) : null}
-      {snapshot !== undefined ? (
+      {snapshot !== undefined && (
         <div className={css.catalog}>
           <label className={css.search}>
             <IconSearchOutlineRegular aria-hidden="true" />
@@ -544,7 +564,7 @@ export function PluginInventorySettingsTab(
           {entries.length === 0 && presets.length === 0 ? <p className={css.status}>{t('empty')}</p> : null}
           {nothingMatches ? <p className={css.status}>{t('emptySearch')}</p> : null}
 
-          {hasBusiness ? (
+          {hasBusiness && (
             <section className={css.group} data-plugin-scope="business">
               <div className={css.groupTitleRow}>
                 <button
@@ -559,7 +579,7 @@ export function PluginInventorySettingsTab(
                 </button>
               </div>
               <p className={css.groupSub}>{t('businessSubtitle')}</p>
-              {businessEffectiveOpen && businessCount > 0 ? (
+              {businessEffectiveOpen && businessCount > 0 && (
                 <div id={`${sectionId}-business`} className={css.groupBody}>
                   {businessRows.length > 0 && selected !== undefined ? (
                     <ul className={css.cards}>
@@ -576,11 +596,11 @@ export function PluginInventorySettingsTab(
                     </ul>
                   ) : null}
                 </div>
-              ) : null}
+              )}
             </section>
-          ) : null}
+          )}
 
-          {selected !== undefined ? (
+          {selected !== undefined && (
             <section className={css.group} data-plugin-scope="preset" data-preset-id={selected.id}>
               <div className={css.groupTitleRow}>
                 <button
@@ -596,13 +616,10 @@ export function PluginInventorySettingsTab(
                 <div className={css.headerEnd}>
                   <Menu
                     open={switcherOpen}
-                    onClose={() => { setSwitcherOpen(false) }}
+                    onClose={closeSwitcher}
                     items={presets.map(preset => ({ id: preset.id, label: presetLabel(preset, t, presetName) }))}
                     selectedId={selected.id}
-                    onSelect={(id) => {
-                      setSwitcherOpen(false)
-                      setChosenPreset(id)
-                    }}
+                    onSelect={selectPreset}
                     align="end"
                     portal
                     anchor={(
@@ -622,7 +639,7 @@ export function PluginInventorySettingsTab(
                 </div>
               </div>
               <p className={css.groupSub}>{t('presetSubtitle')}</p>
-              {presetEffectiveOpen ? (
+              {presetEffectiveOpen && (
                 <div id={`${sectionId}-preset`} className={css.groupBody}>
                   {selected.broken !== undefined ? (
                     <p className={css.brokenNote} role="alert">{selected.broken}</p>
@@ -648,11 +665,11 @@ export function PluginInventorySettingsTab(
                     </p>
                   ) : null}
                 </div>
-              ) : null}
+              )}
             </section>
-          ) : null}
+          )}
 
-          {hasGlobal ? (
+          {hasGlobal && (
             <section className={css.group} data-plugin-scope="global">
               <div className={css.groupTitleRow}>
                 <button
@@ -667,7 +684,7 @@ export function PluginInventorySettingsTab(
                 </button>
               </div>
               <p className={css.groupSub}>{t('globalSubtitle')}</p>
-              {globalEffectiveOpen && globalCount > 0 ? (
+              {globalEffectiveOpen && globalCount > 0 && (
                 <ul className={css.cards} id={`${sectionId}-global`}>
                   {infraFailed.map(entry => globalRowCard(entry))}
                   {infraRegular.map(entry => globalRowCard(
@@ -675,11 +692,11 @@ export function PluginInventorySettingsTab(
                     entry.enabled ? undefined : enabledIn.get(entry.moduleName),
                   ))}
                 </ul>
-              ) : null}
+              )}
             </section>
-          ) : null}
+          )}
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

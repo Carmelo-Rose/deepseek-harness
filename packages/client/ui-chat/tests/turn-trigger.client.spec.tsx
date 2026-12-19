@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { IconAgentsOutlineRegular, IconClockOutlineRegular, IconTerminalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconClockOutlineRegular, IconTerminalPromptOutlineRegular, IconUsersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNode } from '../src/client/contract/chat-nodes.ts'
 import { TurnTriggerNodeView } from '../src/client/chat/TurnTriggerNodeView.tsx'
 import { turnTriggerDetails } from '../src/client/chat/turn-trigger.ts'
@@ -94,7 +94,7 @@ describe('Turn trigger notices', () => {
     const node = trigger({ kind: 'tool-jobs' })
     const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(locale)} />)
     expect(view.getByRole('button').textContent).toContain(title)
-    const reference = render(<IconTerminalOutlineRegular size={14} />)
+    const reference = render(<IconTerminalPromptOutlineRegular size={14} />)
     expect(view.getByRole('button').querySelector('svg')?.outerHTML)
       .toBe(reference.container.querySelector('svg')?.outerHTML)
   })
@@ -112,7 +112,7 @@ describe('Turn trigger notices', () => {
     const view = render(<TurnTriggerNodeView node={node} t={makeTranslate(en)} />)
     expect(view.getByRole('button').textContent).toContain(english)
     expect(view.getByRole('button').textContent).not.toContain(' · ')
-    const reference = render(<IconAgentsOutlineRegular size={14} />)
+    const reference = render(<IconUsersOutlineRegular size={14} />)
     expect(view.getByRole('button').querySelector('svg')?.outerHTML)
       .toBe(reference.container.querySelector('svg')?.outerHTML)
     view.rerender(<TurnTriggerNodeView node={node} t={makeTranslate(zh)} />)

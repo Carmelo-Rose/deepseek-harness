@@ -489,14 +489,14 @@ describe('Web session model selection', () => {
     ctx.agents.setFactory({
       async createAgent(ownerCtx, options) {
         const cwd = options.meta?.cwd
-        const session = await createLiveSession(ownerCtx, { id: options.sessionId, ...(cwd === undefined ? {} : { meta: { cwd } }) })
+        const session = await createLiveSession(ctx, { id: options.sessionId, ...(cwd === undefined ? {} : { meta: { cwd } }) })
         const agentOptions = options.agentOptions ?? {}
         const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
         const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
         const agent: Agent = { ...template, id: session.id, session, ctx: ownerCtx, options: agentOptions, model }
         const commit = await options.setup?.(ownerCtx, agent)
         commit?.commit()
-        const unregister = await registerTestAgent(ownerCtx, agent)
+        const unregister = await registerTestAgent(ctx, agent)
         return { agent, dispose: async () => { await unregister() } }
       },
       resume: () => Promise.reject(new Error('unexpected resume')),

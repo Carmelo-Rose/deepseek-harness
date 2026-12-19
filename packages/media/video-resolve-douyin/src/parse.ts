@@ -129,14 +129,17 @@ function safeDecodeURIComponent(value: string): string {
  */
 export function extractDouyinAwemeId(value: unknown): string {
   const text = textOf(value)
+  let parsed: URL | undefined
   try {
-    const parsed = new URL(text)
+    parsed = new URL(text)
+  } catch (_notUrl) {
+    // Not a URL: fall through to the text scan below.
+  }
+  if (parsed !== undefined) {
     const modalId = parsed.searchParams.get('modal_id') ?? parsed.searchParams.get('aweme_id')
     if (modalId !== null && /^\d{8,}$/.test(modalId)) return modalId
     const pathMatch = /\/(?:video|note)\/(\d{8,})/i.exec(parsed.pathname)
     if (pathMatch?.[1] !== undefined) return pathMatch[1]
-  } catch {
-    // Not a URL: fall through to the text scan below.
   }
   const fallback = /(?:aweme_id|modal_id|\/video\/|\/note\/)["'=:/?&]+(\d{8,})/i.exec(text)
   return fallback?.[1] ?? ''
@@ -154,7 +157,10 @@ export function extractBalancedJson(text: string, startIndex: number): string {
   let i = startIndex
   while (i < text.length && /\s/.test(text[i] as string)) i += 1
   const opener = text[i]
-  const closer = opener === '{' ? '}' : opener === '[' ? ']' : ''
+  let closer: string
+  if (opener === '{') closer = '}'
+  else if (opener === '[') closer = ']'
+  else closer = ''
   if (closer === '') return ''
 
   let depth = 0

@@ -279,11 +279,10 @@ describe('sessions.list cold merge', () => {
       inspect,
     })
     ctx.provide('sessionProjectionCache', {
-      cachedSnapshot: () => ({
-        asOfSeq: 1,
-        values: { sessionListMetadata: listMetadata },
-      }),
-      cachedPredecessorTitle: () => undefined,
+      checkpointRowsForHeader: (header: SessionHeader, options?: { acceptLowerFormatVersion?: boolean }) =>
+        header.id === sessionId && options?.acceptLowerFormatVersion !== true
+          ? { sessionListMetadata: { ver: 9, seq: SessionSeq(1), val: listMetadata } }
+          : undefined,
     } as never)
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
 

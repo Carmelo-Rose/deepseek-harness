@@ -77,9 +77,13 @@ export function groupImage2History(
     }
     const created: Image2HistoryItem[] = [item]
     byDate.set(date, created)
+    let day: Image2HistoryDay
+    if (date === today) day = 'today'
+    else if (date === yesterday) day = 'yesterday'
+    else day = 'older'
     groups.push({
       date,
-      day: date === today ? 'today' : date === yesterday ? 'yesterday' : 'older',
+      day,
       items: created,
     })
   }

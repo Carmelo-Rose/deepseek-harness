@@ -163,8 +163,8 @@ describe('current directory resolution', () => {
 
 describe('registration', () => {
   it.each([
-    { config: { read: false }, tools: ['edit', 'write'], sections: ['tool:edit', 'tool:write'] },
-    { config: { write: false }, tools: ['edit', 'read'], sections: ['tool:edit', 'tool:read'] },
+    { config: { read: false }, tools: ['apply_patch', 'edit', 'write'], sections: ['tool:apply_patch', 'tool:edit', 'tool:write'] },
+    { config: { write: false }, tools: ['apply_patch', 'edit', 'read'], sections: ['tool:apply_patch', 'tool:edit', 'tool:read'] },
     { config: { edit: false }, tools: ['read', 'write'], sections: ['tool:read', 'tool:write'] },
     { config: { applyPatch: false }, tools: ['edit', 'read', 'write'], sections: ['tool:edit', 'tool:read', 'tool:write'] },
     { config: { edit: false, applyPatch: true }, tools: ['apply_patch', 'read', 'write'], sections: ['tool:apply_patch', 'tool:read', 'tool:write'] },
@@ -186,14 +186,14 @@ describe('registration', () => {
     expect((await ToolFs.Config['~standard'].validate(config)).issues).toBeDefined()
   })
 
-  it('registers read, write, and edit by default', async () => {
+  it('registers read, write, edit, and apply_patch, which follows edit unless set', async () => {
     const { ctx } = await setup()
-    expect(ctx.tools.getAll().map(s => s.name).sort()).toEqual(['edit', 'read', 'write'])
+    expect(ctx.tools.getAll().map(s => s.name).sort()).toEqual(['apply_patch', 'edit', 'read', 'write'])
   })
 
   it('declares every file tool bound to the machine its call runs on', async () => {
     const { ctx } = await setup()
-    for (const name of ['read', 'write', 'edit']) expect(ctx.tools.get(name)?.host).toBe('bound')
+    for (const name of ['read', 'write', 'edit', 'apply_patch']) expect(ctx.tools.get(name)?.host).toBe('bound')
   })
 
   it.each([
@@ -256,13 +256,14 @@ describe('registration', () => {
     const fiber = await ctx.plugin(ToolFs)
     // Each tool contributes BOTH a schema and a prompt section; disposal must
     // withdraw both, not just the schemas.
-    expect(ctx.tools.getAll()).toHaveLength(3)
-    const sectionNames = (a: { sections: { name: string }[] }) => a.sections.map(s => s.name).sort()
-    expect(sectionNames(await ctx.systemPrompt.assemble())).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix', 'harness:identity', 'harness:interaction-preference', 'tool:edit', 'tool:read', 'tool:write'])
+    expect(ctx.tools.getAll()).toHaveLength(4)
+    const sectionNames = (a: { sections: { name: string; retire?: boolean }[] }) => a.sections
+      .filter(s => !s.retire).map(s => s.name).sort()
+    expect(sectionNames(await ctx.systemPrompt.assemble())).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix', 'harness:identity', 'tool:apply_patch', 'tool:edit', 'tool:read', 'tool:write'])
     await fiber.dispose()
     expect(ctx.tools.getAll()).toHaveLength(0)
     // Only the system-prompt plugin's own built-in sections remain.
-    expect(sectionNames(await ctx.systemPrompt.assemble())).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix', 'harness:identity', 'harness:interaction-preference'])
+    expect(sectionNames(await ctx.systemPrompt.assemble())).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix', 'harness:identity'])
   })
 })
 

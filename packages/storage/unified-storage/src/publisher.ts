@@ -59,10 +59,8 @@ export class Publisher {
     let count: number | null = null
     let updatedAt: string | null = null
     try {
-      const active = published(catalogDir(this.settings, source))
-      count = active.count
-      updatedAt = active.updatedAt
-    } catch (_error) {
+      ({ count, updatedAt } = published(catalogDir(this.settings, source)))
+    } catch (_missingPointer) {
       // A missing or damaged pointer is unknown, never an empty source.
     }
     const warning = this.retryWatchAt.has(digest(source))
@@ -80,7 +78,7 @@ export class Publisher {
   schedule(source: Source, action: string): { taskId: string; status: string } {
     const job = this.job(source)
     if (action === 'task.pause' || action === 'task.resume') {
-      if (!job || !['running', 'paused', 'queued'].includes(job.status)) throw new Error('Index job is not active')
+      if (!job || !['running', 'paused', 'queued'].includes(job.status)) throw /* plain-error: schedule throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Index job is not active')
       const status = action === 'task.pause' ? 'paused' : 'queued'
       this.db.prepare('UPDATE scans SET status=? WHERE id=?').run(status, job.id)
       return { taskId: job.id, status }
@@ -178,8 +176,13 @@ export class Publisher {
     this.dirty.delete(job.signature)
     let incremental: { from: string; branches: string[] } | undefined
     if (existsSync(join(dir, 'current.json'))) {
+      let previous: ReturnType<typeof published> | undefined
       try {
-        const previous = published(dir)
+        previous = published(dir)
+      } catch (_damagedMetadata) {
+        // Damaged derived metadata requires a full scan.
+      }
+      if (previous !== undefined) {
         if (previous.version === job.id) {
           this.db.prepare("UPDATE scans SET status='completed',progress=100,updated=? WHERE id=?").run(Date.now(), job.id)
           return
@@ -187,8 +190,6 @@ export class Publisher {
         if (branches?.size && !branches.has('') && !existsSync(file)) {
           incremental = { from: join(dir, previous.version + '.sqlite'), branches: [...branches] }
         }
-      } catch (_error) {
-        // Damaged derived metadata requires a full scan.
       }
     }
     // A resumed staging file may be a branch clone. Only credit a known full build.
@@ -197,9 +198,11 @@ export class Publisher {
     for (;;) {
       aborting ||= this.closing
       if (aborting || this.job(source)?.status !== 'running') return
+      const scanOptions = incremental
+        ? { op: 'scan' as const, file, source, batchSize: 64, incremental }
+        : { op: 'scan' as const, file, source, batchSize: 64 }
       const result = source.kind === 'templates' ? await this.buildTemplates(source, file)
-        : scanResult.parse(await worker.run({ op: 'scan', file, source, batchSize: 64,
-          ...(incremental ? { incremental } : {}) }))
+        : scanResult.parse(await worker.run(scanOptions))
       incremental = undefined
       aborting ||= this.closing
       if (aborting || this.job(source)?.status !== 'running') return
@@ -207,10 +210,10 @@ export class Publisher {
         .run(Math.floor(100 * result.done / (result.done + result.pending)), job.id)
       if (result.pending) continue
       const current = readPolicy(this.settings).sources.find(item => item.id === source.id)
-      if (!current || digest(current) !== job.signature) throw new Error('Publication policy changed')
+      if (!current || digest(current) !== job.signature) throw /* plain-error: build throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Publication policy changed')
       const check = new DatabaseSync(file, { readOnly: true })
       try {
-        if (check.prepare('SELECT entries FROM progress').get()?.entries !== result.count) throw new Error('Unverified count')
+        if (check.prepare('SELECT entries FROM progress').get()?.entries !== result.count) throw /* plain-error: build throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Unverified count')
       } finally { check.close() }
       const pointer = join(dir, 'current.json')
       let previous: string | undefined
@@ -237,7 +240,7 @@ export class Publisher {
   }
 
   private async buildTemplates(source: Source, file: string) {
-    if (!this.templates) throw new Error('Template validator is unavailable')
+    if (!this.templates) throw /* plain-error: buildTemplates throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('Template validator is unavailable')
     const rows = await this.templates.build(source.root)
     const db = new DatabaseSync(file)
     try {

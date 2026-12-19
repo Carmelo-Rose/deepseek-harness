@@ -65,12 +65,13 @@ export class PluginInventoryGateway extends TypertRemoteService {
    * preset's composition rows, because those rows — not the Loader's own
    * entries — are where a deployment that mounts the roster runs its
    * model-facing plugins.
+   * @param statusOf Exact module names for a status-only lookup. Omit for the full inventory.
    * @returns Current non-group Loader entries in Loader order, with optional display metadata
    * and per-preset compositions when a roster is composed.
    */
   @Remote('list')
-  async list(): Promise<PluginInventorySnapshot> {
-    return readPluginInventory(this.ctx, (specifier, parentURL) => this.ctx.get('pluginPackages')?.metaOf(specifier, parentURL))
+  async list(statusOf?: string[]): Promise<PluginInventorySnapshot> {
+    return readPluginInventory(this.ctx, (specifier, parentURL) => this.ctx.get('pluginPackages')?.metaOf(specifier, parentURL), statusOf)
   }
 }
 
@@ -79,21 +80,24 @@ export default PluginInventoryGateway
 /** Read current Loader entries and optional preset compositions.
  * @param ctx Context with the Loader service.
  * @param metaOf Display metadata for a module specifier and resolution base, or undefined when there is none.
+ * @param statusOf Restrict to live status for these exact module names, without package or preset reads.
  * @returns Current entry states, read from the Loader on every call, with the display metadata `metaOf` supplies.
  */
 export async function readPluginInventory(
   ctx: Context,
   metaOf: (specifier: string, parentURL: string) => PluginLocalizedMeta | undefined,
+  statusOf?: readonly string[],
 ): Promise<PluginInventorySnapshot> {
+  const names = statusOf === undefined ? undefined : new Set(statusOf)
   const entries: PluginInventoryEntry[] = []
   for (const entry of ctx.loader.entries()) {
-    if (entry.options.group) continue
+    if (entry.options.group || (names !== undefined && !names.has(entry.options.name))) continue
     const base = entry.parent.tree.ctx.baseUrl
-    const meta = base === undefined ? undefined : metaOf(entry.options.name, base)
+    const meta = names !== undefined || base === undefined ? undefined : metaOf(entry.options.name, base)
     const fiber = entry.fiber
     const fiberPhase = fiber === undefined ? null : FIBER_PHASE[fiber.state]
     let diagnostic: string | undefined
-    if (fiber !== undefined && fiberPhase === 'failed') {
+    if (names === undefined && fiber !== undefined && fiberPhase === 'failed') {
       try { await fiber.await() } catch (error) { diagnostic = error instanceof Error ? error.message : String(error) }
     }
     entries.push({
@@ -105,6 +109,7 @@ export async function readPluginInventory(
       ...meta === undefined ? {} : { meta },
     })
   }
+  if (names !== undefined) return { entries }
   const presets = ctx.get('agentPresets')
   const management = ctx.get('pluginManager') === undefined ? {} : { managementAvailable: true }
   if (presets === undefined) return { entries, ...management }

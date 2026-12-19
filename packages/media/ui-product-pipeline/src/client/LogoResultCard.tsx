@@ -65,8 +65,14 @@ export function LogoResultCard({ node, readStatus, t }:
     ? `${LOGO_REMOVAL_PATH}?${new URLSearchParams({ op: 'zip', batch: data.id, ids: downloadable.map(item => item.id).join(',') }).toString()}`
     : null
   const terminal = data.phase === 'done'
-  const heading = !terminal ? 'logo.outcome.running' : incomplete > 0 ? 'logo.outcome.partial' : 'logo.outcome.repaired'
-  const percent = data.totalCount > 0 ? Math.min(100, Math.round(data.completedCount / data.totalCount * 100)) : terminal ? 100 : 0
+  let heading: 'logo.outcome.running' | 'logo.outcome.partial' | 'logo.outcome.repaired'
+  if (!terminal) heading = 'logo.outcome.running'
+  else if (incomplete > 0) heading = 'logo.outcome.partial'
+  else heading = 'logo.outcome.repaired'
+  let percent: number
+  if (data.totalCount > 0) percent = Math.min(100, Math.round(data.completedCount / data.totalCount * 100))
+  else if (terminal) percent = 100
+  else percent = 0
   return <section className={css.card}>
     <h3 className={css.title}>
       {terminal && incomplete === 0 && <span className={css.titleMark} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>}

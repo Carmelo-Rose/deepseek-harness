@@ -5,7 +5,6 @@
  *     <v1.png> <mask.png> [preset-id]
  */
 import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import {

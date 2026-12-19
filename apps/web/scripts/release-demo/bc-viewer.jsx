@@ -20,8 +20,10 @@ function Preview({ edition, surface }) {
   const demos = useMemo(() => ({
     releases: new Map([[edition.date, { mode:surface === 'history' ? edition.layout : surface, pages:edition.pages }]]),
     available: async () => true,
-    launch: async action => setHint(action.kind === 'open' ? '打开商品套图' :
-      (action.kind === 'template' ? '选中模板 · ' : '新建独立示例会话 · ') + action.templateId),
+    launch: async action => {
+      if (action.kind === 'open') return setHint('打开商品套图')
+      return setHint((action.kind === 'template' ? '选中模板 · ' : '新建独立示例会话 · ') + action.templateId)
+    },
   }), [edition, surface])
   const latest = { id:edition.date,confirmed:true,features:edition.pages.map(page => page.title),improvements:[],fixes:[] }
   return <>

@@ -92,12 +92,12 @@ export async function attachImageAsReference(
 ): Promise<void> {
   const file = await referenceFile(ctx, sessionId, ref)
   const actx = ctx.sessions.scope(sessionId)
-  if (actx === undefined) throw new Error('session scope is gone')
+  if (actx === undefined) throw /* plain-error: attachImageAsReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('session scope is gone')
   const drafts = ctx.conversation.createDrafts(sessionId, [file]).filter(isImageDraft)
-  if (drafts.length === 0) throw new Error('reference image was not admitted')
+  if (drafts.length === 0) throw /* plain-error: attachImageAsReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('reference image was not admitted')
   if (!ctx.conversation.input.for(actx).addAttachments(drafts.map(draft => draft.id))) {
     ctx.conversation.releaseDraftAttachments(drafts)
-    throw new Error('reference image was not admitted')
+    throw /* plain-error: attachImageAsReference throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('reference image was not admitted')
   }
 }
 

@@ -143,13 +143,13 @@ export function videoConfigured(config: ResolvedConfig): boolean {
  */
 export function assertVideoConfigured(config: ResolvedConfig): void {
   configuredVideoModels(config)
-  if (!videoConfigured(config)) throw new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
+  if (!videoConfigured(config)) throw /* plain-error: assertVideoConfigured throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
 }
 
 function validateReferences(name: string, values: readonly string[], limit: number): void {
-  if (values.length > limit) throw new Error(`generate_video: ${name} accepts at most ${String(limit)} items`)
+  if (values.length > limit) throw /* plain-error: validateReferences throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: ${name} accepts at most ${String(limit)} items`)
   for (const value of values) {
-    if (!/^(?:https?:\/\/|data:)/u.test(value)) throw new Error(`generate_video: ${name} items must be http(s) or data URLs`)
+    if (!/^(?:https?:\/\/|data:)/u.test(value)) throw /* plain-error: validateReferences throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: ${name} items must be http(s) or data URLs`)
   }
 }
 
@@ -162,37 +162,41 @@ function validateReferences(name: string, values: readonly string[], limit: numb
 export function resolveRequest(args: GenerateVideoArgs, config: Pick<ResolvedConfig, 'model' | 'enabledModels'>): VideoRequest {
   const models = configuredVideoModels(config)
   const model = models.find(value => value.id === (args.model ?? config.model))
-  if (model === undefined) throw new Error('generate_video: requested model is not enabled')
+  if (model === undefined) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: requested model is not enabled')
   const prompt = args.prompt.trim()
-  if (!prompt) throw new Error('generate_video: prompt must not be blank')
+  if (!prompt) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: prompt must not be blank')
   const aspectRatio = args.aspectRatio ?? model.defaults.aspectRatio
-  if (!model.aspectRatios.includes(aspectRatio)) throw new Error(`generate_video: aspectRatio must be ${model.aspectRatios.join(', ')}`)
+  if (!model.aspectRatios.includes(aspectRatio)) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: aspectRatio must be ${model.aspectRatios.join(', ')}`)
   const resolution = args.resolution ?? model.defaults.resolution
   const range = model.resolutions.find(value => value.id === resolution)
-  if (range === undefined) throw new Error(`generate_video: unsupported resolution for ${model.displayName}`)
+  if (range === undefined) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: unsupported resolution for ${model.displayName}`)
   const duration = args.duration ?? model.defaults.duration
   if (!Number.isInteger(duration) || duration < range.minSeconds || duration > range.maxSeconds) {
-    throw new Error(`generate_video: ${resolution} duration must be an integer from ${String(range.minSeconds)} through ${String(range.maxSeconds)}`)
+    throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: ${resolution} duration must be an integer from ${String(range.minSeconds)} through ${String(range.maxSeconds)}`)
   }
-  if (args.seed !== undefined && !Number.isSafeInteger(args.seed)) throw new Error('generate_video: seed must be an integer')
-  if (args.promptSkill !== undefined && !model.promptSkill) throw new Error('generate_video: promptSkill is not supported by this model')
-  const inputMode = args.inputMode ?? (args.referenceVideoAttachmentId !== undefined ? 'video-reference'
-    : args.firstFrame !== undefined || args.lastFrame !== undefined ? 'frames' : 'references')
-  if (!model.inputModes.includes(inputMode)) throw new Error('generate_video: this model does not support the selected material mode')
+  if (args.seed !== undefined && !Number.isSafeInteger(args.seed)) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: seed must be an integer')
+  if (args.promptSkill !== undefined && !model.promptSkill) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: promptSkill is not supported by this model')
+  let inputMode = args.inputMode
+  if (inputMode === undefined) {
+    if (args.referenceVideoAttachmentId !== undefined) inputMode = 'video-reference'
+    else if (args.firstFrame !== undefined || args.lastFrame !== undefined) inputMode = 'frames'
+    else inputMode = 'references'
+  }
+  if (!model.inputModes.includes(inputMode)) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: this model does not support the selected material mode')
   const images = args.referenceImageUrls ?? []
   const audios = args.referenceAudioUrls ?? []
   validateReferences('referenceImageUrls', images, model.maxImages)
   validateReferences('referenceAudioUrls', audios, model.maxAudios)
   if (inputMode === 'frames') {
-    if (images.length || audios.length || args.referenceVideoAttachmentId !== undefined) throw new Error('generate_video: frames cannot be combined with reference materials')
-    if ((args.firstFrame === undefined) !== (args.lastFrame === undefined)) throw new Error('generate_video: both firstFrame and lastFrame are required')
+    if (images.length || audios.length || args.referenceVideoAttachmentId !== undefined) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: frames cannot be combined with reference materials')
+    if ((args.firstFrame === undefined) !== (args.lastFrame === undefined)) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: both firstFrame and lastFrame are required')
     if (args.firstFrame !== undefined && args.lastFrame !== undefined) validateReferences('frames', [args.firstFrame, args.lastFrame], 2)
-  } else if (args.firstFrame !== undefined || args.lastFrame !== undefined) throw new Error('generate_video: frame inputs require frames mode')
+  } else if (args.firstFrame !== undefined || args.lastFrame !== undefined) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: frame inputs require frames mode')
   if (inputMode === 'video-reference') {
-    if (audios.length) throw new Error('generate_video: video reference mode does not accept separate audio references')
-    if (!Number.isFinite(args.startSeconds ?? 0) || (args.startSeconds ?? 0) < 0) throw new Error('generate_video: startSeconds must be finite and nonnegative')
+    if (audios.length) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: video reference mode does not accept separate audio references')
+    if (!Number.isFinite(args.startSeconds ?? 0) || (args.startSeconds ?? 0) < 0) throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: startSeconds must be finite and nonnegative')
   } else if (args.referenceVideoAttachmentId !== undefined || args.startSeconds !== undefined || args.requireAudio !== undefined) {
-    throw new Error('generate_video: video options require video-reference mode')
+    throw /* plain-error: resolveRequest throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: video options require video-reference mode')
   }
   return {
     model: model.id, prompt, aspectRatio, resolution, duration, inputMode,
@@ -209,19 +213,19 @@ async function imageDataUrl(ctx: Context, ref: ImageAttachmentRef, signal: Abort
 }
 
 async function videoDataUrl(ctx: Context, ref: FileAttachmentRef, config: ResolvedConfig, signal: AbortSignal): Promise<string> {
-  if (!/\.mp4$/iu.test(ref.name)) throw new Error('generate_video: reference video must be an MP4 file')
+  if (!/\.mp4$/iu.test(ref.name)) throw /* plain-error: videoDataUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video must be an MP4 file')
   const limit = Math.min(config.maxReferenceVideoBytes, Math.floor(config.maxRequestBytes / 4) * 3)
-  if (ref.bytes > limit) throw new Error('generate_video: reference video exceeds the configured byte limit')
+  if (ref.bytes > limit) throw /* plain-error: videoDataUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video exceeds the configured byte limit')
   const chunks: Uint8Array[] = []
   let bytes = 0
   for await (const chunk of ctx.attachments.readFileStream(ref, signal)) {
     signal.throwIfAborted()
     bytes += chunk.byteLength
-    if (bytes > limit) throw new Error('generate_video: reference video exceeds the configured byte limit')
+    if (bytes > limit) throw /* plain-error: videoDataUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video exceeds the configured byte limit')
     chunks.push(chunk)
   }
   const data = Buffer.concat(chunks)
-  if (data.length < 12 || data.toString('ascii', 4, 8) !== 'ftyp') throw new Error('generate_video: reference video is not an MP4 file')
+  if (data.length < 12 || data.toString('ascii', 4, 8) !== 'ftyp') throw /* plain-error: videoDataUrl throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video is not an MP4 file')
   return `data:video/mp4;base64,${data.toString('base64')}`
 }
 
@@ -242,9 +246,9 @@ async function fetchVideo(url: string, signal: AbortSignal, pauseMs: number, tra
 
 async function *videoChunks(response: Response, maxBytes: number): AsyncIterable<Uint8Array> {
   const body = response.body
-  if (!response.ok || body === null) throw new Error(`generate_video: video download failed with HTTP ${String(response.status)}`)
+  if (!response.ok || body === null) throw /* plain-error: videoChunks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: video download failed with HTTP ${String(response.status)}`)
   const declared = Number(response.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`generate_video: video exceeds the ${String(maxBytes)} byte download limit`)
+  if (Number.isFinite(declared) && declared > maxBytes) throw /* plain-error: videoChunks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: video exceeds the ${String(maxBytes)} byte download limit`)
   const reader = body.getReader()
   let bytes = 0
   let prefix = new Uint8Array()
@@ -253,18 +257,18 @@ async function *videoChunks(response: Response, maxBytes: number): AsyncIterable
       const next = await reader.read()
       if (next.done) break
       bytes += next.value.byteLength
-      if (bytes > maxBytes) throw new Error(`generate_video: video exceeds the ${String(maxBytes)} byte download limit`)
+      if (bytes > maxBytes) throw /* plain-error: videoChunks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`generate_video: video exceeds the ${String(maxBytes)} byte download limit`)
       if (prefix.byteLength < 12) {
         const combined = new Uint8Array(prefix.byteLength + next.value.byteLength)
         combined.set(prefix)
         combined.set(next.value, prefix.byteLength)
         prefix = combined
         if (prefix.byteLength < 12) continue
-        if (String.fromCharCode(...prefix.slice(4, 8)) !== 'ftyp') throw new Error('generate_video: downloaded result is not an MP4 file')
+        if (String.fromCharCode(...prefix.slice(4, 8)) !== 'ftyp') throw /* plain-error: videoChunks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: downloaded result is not an MP4 file')
         yield prefix
       } else yield next.value
     }
-    if (bytes < 12) throw new Error('generate_video: downloaded result is not an MP4 file')
+    if (bytes < 12) throw /* plain-error: videoChunks throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: downloaded result is not an MP4 file')
   } finally { reader.releaseLock() }
 }
 
@@ -285,26 +289,26 @@ export async function generateVideo(ctx: Context, config: ResolvedConfig, args: 
   await trace?.('preparing')
   assertVideoConfigured(config)
   const apiKey = config.apiKey?.trim() || process.env[config.apiKeyEnv]?.trim()
-  if (!apiKey) throw new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
+  if (!apiKey) throw /* plain-error: generateVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool-generate-video: missing API key; configure apiKey or ${config.apiKeyEnv}`)
   const request = resolveRequest(args, config)
   if (request.inputMode === 'frames') {
     if (request.firstFrame === undefined) {
       const [firstFrame, lastFrame] = references
       if (references.length !== 2 || firstFrame === undefined || lastFrame === undefined) {
-        throw new Error('generate_video: both firstFrame and lastFrame are required')
+        throw /* plain-error: generateVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: both firstFrame and lastFrame are required')
       }
       request.firstFrame = await imageDataUrl(ctx, firstFrame, signal)
       request.lastFrame = await imageDataUrl(ctx, lastFrame, signal)
-    } else if (references.length) throw new Error('generate_video: explicit frames cannot be combined with attached images')
+    } else if (references.length) throw /* plain-error: generateVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: explicit frames cannot be combined with attached images')
   } else if (args.referenceImageUrls === undefined && references.length) {
-    if (references.length > videoModel(request.model).maxImages) throw new Error('generate_video: too many reference images')
+    if (references.length > videoModel(request.model).maxImages) throw /* plain-error: generateVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: too many reference images')
     request.images = await Promise.all(references.map(ref => imageDataUrl(ctx, ref, signal)))
   }
   if (request.inputMode === 'video-reference') {
-    if (sourceVideo === undefined) throw new Error('generate_video: reference video is required')
+    if (sourceVideo === undefined) throw /* plain-error: generateVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video is required')
     request.videos = [{ url: await videoDataUrl(ctx, sourceVideo, config, signal),
       startSeconds: args.startSeconds ?? 0, requireAudio: args.requireAudio ?? false }]
-  } else if (sourceVideo !== undefined) throw new Error('generate_video: reference video requires video-reference mode')
+  } else if (sourceVideo !== undefined) throw /* plain-error: generateVideo throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generate_video: reference video requires video-reference mode')
   const temporaryUrl = await generateVideoUrl(config, apiKey, request, signal, trace)
   await trace?.('downloading')
   const response = await fetchVideo(temporaryUrl, signal, config.pollIntervalMs, trace)

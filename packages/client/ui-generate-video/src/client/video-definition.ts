@@ -15,10 +15,13 @@ export interface VideoChatData {
 
 function directData(data: VideoJobData | VideoJobDataV2, seq: SessionSeq, time: number): VideoChatData {
   const remake = 'remake' in data ? data.remake : undefined
-  const modelSettings = 'model' in data ? { model: data.model, inputMode: data.inputMode,
-    ...(data.input.kind === 'video-reference' ? { startSeconds: data.input.startSeconds, requireAudio: data.input.requireAudio } : {}),
-    ...(data.seed === undefined ? {} : { seed: data.seed }),
-    ...(data.promptSkill === undefined ? {} : { promptSkill: data.promptSkill }) } : {}
+  const modelSettings = (() => {
+    if (!('model' in data)) return {}
+    return { model: data.model, inputMode: data.inputMode,
+      ...(data.input.kind === 'video-reference' ? { startSeconds: data.input.startSeconds, requireAudio: data.input.requireAudio } : {}),
+      ...(data.seed === undefined ? {} : { seed: data.seed }),
+      ...(data.promptSkill === undefined ? {} : { promptSkill: data.promptSkill }) }
+  })()
   const argsRaw = JSON.stringify({
     prompt: data.prompt, aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration, ...modelSettings,
     ...(remake === undefined ? {} : { templateId: remake.templateId }),
@@ -30,8 +33,15 @@ function directData(data: VideoJobData | VideoJobDataV2, seq: SessionSeq, time: 
     block: { phase: 'start', callId: data.jobId, name: 'generate_video', argsRaw, args, turn: 0, step: 0, time, subCalls: [] },
   }
   const files = data.content.flatMap(block => block.type === 'file' ? [block.attachment] : [])
-  const resultFiles = 'model' in data ? data.status === 'succeeded' ? [data.output] : []
-    : remake === undefined ? files : files.slice(-1)
+  const resultFiles = (() => {
+    if ('model' in data) return data.status === 'succeeded' ? [data.output] : []
+    return remake === undefined ? files : files.slice(-1)
+  })()
+  const errorPart = (() => {
+    if (data.status === 'stopped') return { error: { name: 'VideoStopped', code: 'interrupted' } }
+    if (data.status === 'failed') return { error: { name: 'VideoFailed', code: 'video-failed', reason: data.error } }
+    return {}
+  })()
   return {
     directJobId: data.jobId,
     ...(remake === undefined ? {} : { remake }),
@@ -40,8 +50,7 @@ function directData(data: VideoJobData | VideoJobDataV2, seq: SessionSeq, time: 
       name: 'generate_video', args, call: { name: 'generate_video', argsRaw }, content: [], isError: data.status !== 'succeeded',
       meta: { aspectRatio: data.aspectRatio, resolution: data.resolution, duration: data.duration, ...modelSettings,
         ...(remake === undefined ? {} : { remake }), files: resultFiles },
-      ...data.status === 'stopped' ? { error: { name: 'VideoStopped', code: 'interrupted' } }
-        : data.status === 'failed' ? { error: { name: 'VideoFailed', code: 'video-failed', reason: data.error } } : {},
+      ...errorPart,
       subCalls: [],
     },
   }
@@ -69,7 +78,7 @@ export const videoDefinition: ConversationNodeDefinition<VideoChatData> = {
   },
   start: (_context, match) => {
     if (match.event.type === 'video/generation' || match.event.type === 'video/generation-v2') return directData(match.event.data, match.event.seq, match.event.time)
-    if (match.event.type !== 'tool/call') throw new Error('generated-video: start requires a video tool call')
+    if (match.event.type !== 'tool/call') throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('generated-video: start requires a video tool call')
     const { callId, name, arguments: argsRaw, turn, step } = match.event.data
     return { block: {
       phase: 'start', callId: String(callId), name, argsRaw, args: PartialArguments.fromText(argsRaw),

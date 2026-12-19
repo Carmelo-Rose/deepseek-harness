@@ -64,6 +64,6 @@ export const IMAGE2_BUILTIN_INSPIRATION: readonly Image2BuiltinInspiration[] = [
  */
 export function image2BuiltinInspiration(id: string): Image2BuiltinInspiration {
   const found = IMAGE2_BUILTIN_INSPIRATION.find(item => item.id === id)
-  if (found === undefined) throw new Error(`image2: unknown builtin inspiration template ${id}`)
+  if (found === undefined) throw /* plain-error: image2BuiltinInspiration throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`image2: unknown builtin inspiration template ${id}`)
   return found
 }

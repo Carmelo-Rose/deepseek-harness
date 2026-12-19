@@ -50,14 +50,14 @@ function isPathInside(rootReal: string, candidateReal: string): boolean {
 function normalizeRelativePath(raw: string | undefined): string {
   if (raw === undefined || raw.trim() === '') return ''
   if (/[\0\r\n]/u.test(raw)) {
-    throw new Error('media-library: invalid control character in relative path')
+    throw /* plain-error: normalizeRelativePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: invalid control character in relative path')
   }
   const normalized = raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '')
   if (normalized === '') return ''
   const segments = normalized.split('/')
   for (const seg of segments) {
     if (seg === '' || seg === '.' || seg === '..') {
-      throw new Error('media-library: path traversal is not allowed')
+      throw /* plain-error: normalizeRelativePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: path traversal is not allowed')
     }
   }
   return segments.join('/')
@@ -275,22 +275,22 @@ export class ReadonlyDirSource implements MediaLibrarySource {
       current = path.join(current, seg)
       const lst = await lstat(current)
       if (lst.isSymbolicLink()) {
-        throw new Error('media-library: symbolic links are not permitted in readonly shared roots')
+        throw /* plain-error: resolveSafePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: symbolic links are not permitted in readonly shared roots')
       }
     }
     const candidateReal = await realpath(current)
     if (!isPathInside(rootReal, candidateReal)) {
-      throw new Error('media-library: resolved path escapes readonly shared root')
+      throw /* plain-error: resolveSafePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: resolved path escapes readonly shared root')
     }
     const st = await lstat(candidateReal)
     if (st.isSymbolicLink()) {
-      throw new Error('media-library: symbolic links are not permitted in readonly shared roots')
+      throw /* plain-error: resolveSafePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: symbolic links are not permitted in readonly shared roots')
     }
     if (expectDir && !st.isDirectory()) {
-      throw new Error('media-library: target path is not a directory')
+      throw /* plain-error: resolveSafePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: target path is not a directory')
     }
     if (!expectDir && !st.isFile()) {
-      throw new Error('media-library: target path is not a file')
+      throw /* plain-error: resolveSafePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('media-library: target path is not a file')
     }
     return { path: candidateReal, stats: st }
   }

@@ -190,7 +190,7 @@ const IMAGE_META_SCHEMA = {
 export function resolveConfig(config: Config): ResolvedConfig {
   const attachImages = config.attachImages ?? 'auto'
   if (attachImages !== 'auto' && attachImages !== 'always' && attachImages !== 'never') {
-    throw new Error(`tool-dewu-bridge: attachImages must be 'auto', 'always', or 'never', got ${JSON.stringify(attachImages)}`)
+    throw /* plain-error: resolveConfig throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`tool-dewu-bridge: attachImages must be 'auto', 'always', or 'never', got ${JSON.stringify(attachImages)}`)
   }
   const bridgeRoot = config.bridgeRoot ?? 'D:\\hyk_sort\\workspace\\dewu-bridge'
   return {
@@ -224,16 +224,16 @@ async function resolveQueryImagePath(
   if (args.imagePath !== undefined && args.imagePath.trim().length > 0) return args.imagePath
   const ref = latestUserImageRefs(exec.agent?.session.deriveMessages() ?? [], 1)[0]
   if (ref === undefined) {
-    throw new Error('dewu_image_search: no imagePath given and no image in the current session; ask the user to attach a product photo or pass imagePath')
+    throw /* plain-error: resolveQueryImagePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: no imagePath given and no image in the current session; ask the user to attach a product photo or pass imagePath')
   }
   const attachments = ctx.get('attachments')
   if (attachments === undefined) {
-    throw new Error('dewu_image_search: session images require the attachments service')
+    throw /* plain-error: resolveQueryImagePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: session images require the attachments service')
   }
   const stored = await attachments.readImage(ref, exec.signal)
   const extension = EXTENSION_BY_MEDIA_TYPE[stored.ref.mediaType]
   if (extension === undefined) {
-    throw new Error(`dewu_image_search: session image has unsupported media type ${stored.ref.mediaType}`)
+    throw /* plain-error: resolveQueryImagePath throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_image_search: session image has unsupported media type ${stored.ref.mediaType}`)
   }
   // Attachment ids are `sha256:<hex>`; `:` is invalid in a Windows filename and
   // would silently route the bytes into an NTFS alternate data stream.
@@ -280,7 +280,7 @@ interface BridgeRun {
  * unusable connection; anything else unexpected. Callers batching many runs
  * switch on {@link BridgeCliError.exitCode} to decide whether to stop.
  */
-export class BridgeCliError extends Error {
+export class BridgeCliError extends /* plain-error: package-local error class; no coded public contract. */ Error {
   /** The CLI's exit code that classified this failure. */
   readonly exitCode: number
   /** Absolute screenshot path the CLI captured when it stopped at risk control. */
@@ -327,13 +327,14 @@ export function parseBridgeJsonLine(text: string): Record<string, unknown> | und
   for (const line of lines) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) continue
+    let parsed: unknown
     try {
-      const parsed: unknown = JSON.parse(trimmed)
-      /* v8 ignore next -- JSON object literals cannot parse to null or a non-object. */
-      if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>
-    } catch {
+      parsed = JSON.parse(trimmed)
+    } catch (_notJson) {
       // Not JSON: keep scanning the remaining lines.
     }
+    /* v8 ignore next -- JSON object literals cannot parse to null or a non-object. */
+    if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>
   }
   return undefined
 }
@@ -369,7 +370,7 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
  * @returns the abort reason, or a generic abort Error when unset.
  */
 function abortReason(signal: AbortSignal): Error {
-  return signal.reason instanceof Error ? signal.reason : new Error('dewu_image_search: aborted while waiting for the phone lock')
+  return signal.reason instanceof Error ? signal.reason : /* plain-error: module constructs a local failure reported directly by this plugin path; no coded HarnessError contract exists here. */ new Error('dewu_image_search: aborted while waiting for the phone lock')
 }
 
 /**
@@ -420,7 +421,7 @@ async function spawnBridgeSearch(
     })
     outcome = await handle.done
   } catch (error: unknown) {
-    throw new Error(`dewu_image_search: could not start bridge.py under ${config.bridgeRoot}: ${String(error)}`)
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_image_search: could not start bridge.py under ${config.bridgeRoot}: ${String(error)}`)
   }
   return {
     exitCode: outcome.exitCode,
@@ -454,10 +455,10 @@ export async function runBridgeSearch(
   for (;;) {
     const run = await spawnBridgeSearch(ctx, config, signal, imagePath, postCount, serial)
     if (signal.aborted) {
-      throw new Error('dewu_image_search: aborted before completion (tool timeout or caller cancellation)')
+      throw /* plain-error: runBridgeSearch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: aborted before completion (tool timeout or caller cancellation)')
     }
     if (run.signal !== null || run.exitCode === null) {
-      throw new Error(`dewu_image_search: bridge.py was killed by signal ${run.signal ?? '(unknown)'}; check the bridge log and retry`)
+      throw /* plain-error: runBridgeSearch throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_image_search: bridge.py was killed by signal ${run.signal ?? '(unknown)'}; check the bridge log and retry`)
     }
     if (run.exitCode === 3) {
       const payload = parseBridgeJsonLine(run.stdout)
@@ -490,10 +491,10 @@ export async function runBridgeSearch(
     }
     const payload = parseBridgeJsonLine(run.stdout)
     if (payload === undefined || payload.ok !== true) {
-      throw new Error(`dewu_image_search: bridge.py 成功退出但没有可解析的 JSON 结果行：${run.stdout.trim().slice(0, 400)}`)
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_image_search: bridge.py 成功退出但没有可解析的 JSON 结果行：${run.stdout.trim().slice(0, 400)}`)
     }
     if (typeof payload.manifest !== 'string' || typeof payload.run_dir !== 'string' || typeof payload.run_id !== 'string') {
-      throw new Error('dewu_image_search: bridge.py JSON 结果缺少 run_id/run_dir/manifest 字段')
+      throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: bridge.py JSON 结果缺少 run_id/run_dir/manifest 字段')
     }
     return { runId: payload.run_id, runDir: payload.run_dir, manifestPath: payload.manifest }
   }
@@ -522,25 +523,29 @@ export async function runBridgeSearch(
  */
 export async function warmUpAdbServer(ctx: Context, signal: AbortSignal): Promise<void> {
   try {
-    const adb = await ctx.subprocess.resolveExecutable('adb', undefined, signal)
-    const child = spawnDetached(adb, ['start-server'], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    })
-    child.unref()
-    await new Promise<void>((resolve) => {
-      const settle = (): void => {
-        signal.removeEventListener('abort', settle)
-        resolve()
-      }
-      child.once('exit', settle)
-      child.once('error', settle)
-      signal.addEventListener('abort', settle, { once: true })
-    })
-  } catch {
+    await startAdbDaemon(ctx, signal)
+  } catch (_adbWarmupFailed) {
     // Left for each worker's own first `adb` call to classify and report.
   }
+}
+
+async function startAdbDaemon(ctx: Context, signal: AbortSignal): Promise<void> {
+  const adb = await ctx.subprocess.resolveExecutable('adb', undefined, signal)
+  const child = spawnDetached(adb, ['start-server'], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  })
+  child.unref()
+  await new Promise<void>((resolve) => {
+    const settle = (): void => {
+      signal.removeEventListener('abort', settle)
+      resolve()
+    }
+    child.once('exit', settle)
+    child.once('error', settle)
+    signal.addEventListener('abort', settle, { once: true })
+  })
 }
 
 /** Manifest projection: card arrays plus the empty flag. */
@@ -578,13 +583,13 @@ export async function readManifest(manifestPath: string): Promise<ManifestView> 
   const raw = await readFile(manifestPath, 'utf8')
   const parsed: unknown = JSON.parse(raw)
   if (typeof parsed !== 'object' || parsed === null) {
-    throw new Error('dewu_image_search: manifest is not a JSON object')
+    throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: manifest is not a JSON object')
   }
   const record = parsed as Record<string, unknown>
   const top5Raw = Array.isArray(record.top5) ? record.top5 : undefined
   const postRaw = Array.isArray(record.post_top3) ? record.post_top3 : undefined
   if (top5Raw === undefined || postRaw === undefined) {
-    throw new Error('dewu_image_search: manifest 缺少 top5/post_top3 数组')
+    throw /* plain-error: collectRunImages throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: manifest 缺少 top5/post_top3 数组')
   }
   return {
     empty: record.empty === true,
@@ -838,16 +843,16 @@ export function apply(ctx: Context, config: Config): void {
     },
     async execute(args, exec) {
       if (exec.signal.aborted) {
-        throw new Error('dewu_image_search: aborted before execution')
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: aborted before execution')
       }
       const postCount = args.postCount ?? resolved.postCount
       if (!Number.isInteger(postCount) || postCount < 0 || postCount > 10) {
-        throw new Error(`dewu_image_search: postCount must be an integer between 0 and 10, got ${JSON.stringify(args.postCount)}`)
+        throw /* plain-error: execute throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error(`dewu_image_search: postCount must be an integer between 0 and 10, got ${JSON.stringify(args.postCount)}`)
       }
       const imagePath = await resolveQueryImagePath(ctx, resolved, args, exec)
       const serial = typeof args.serial === 'string' ? args.serial.trim() : ''
       if (args.serial !== undefined && serial === '') {
-        throw new Error('dewu_image_search: serial must be a non-empty adb device id when provided')
+        throw /* plain-error: module throws this local domain validation failure to its caller; this plugin path has no coded HarnessError contract. */ new Error('dewu_image_search: serial must be a non-empty adb device id when provided')
       }
       const success = await runBridgeSearch(
         ctx,

@@ -119,15 +119,16 @@ it('adds the business skin-texture wording only to packaged person photographs',
     // hat-fairwhale-v1 ships with no `person` marks: its approvedPromptHashes cover prompts without the
     // skin-texture wording. Marking pages 01-03 and 05-06 changes those prompts and needs new prompt
     // acceptance, so that product decision is tracked in #184 and this records the shipped state.
-    const portraits = entry.name === 'hat-fairwhale-v1' ? []
-      : entry.name.startsWith('scarf-fairwhale-') ? ['01', '02', '03', '04', '05']
-        : entry.name.startsWith('hat-') ? Object.keys(template.modelSlots)
-          : entry.name === 'scarf-universal-v1' ? ['01', '04', '05', '07']
-            : entry.name === 'scarf-pierre-cardin-v1' ? ['01', '04', '05', '06']
-              : entry.name.startsWith('miniso-') ? MINISO_PERSON[entry.name]!
-                : entry.name.startsWith('fairwhale-') ? SHEET_PERSON[entry.name]!
-                  : entry.name.startsWith('pierre-cardin-') ? PIERRE_PERSON[entry.name]!
-                    : (() => { throw new Error(`no person-page list for ${entry.name}`) })()
+    let portraits: readonly string[]
+    if (entry.name === 'hat-fairwhale-v1') portraits = []
+    else if (entry.name.startsWith('scarf-fairwhale-')) portraits = ['01', '02', '03', '04', '05']
+    else if (entry.name.startsWith('hat-')) portraits = Object.keys(template.modelSlots)
+    else if (entry.name === 'scarf-universal-v1') portraits = ['01', '04', '05', '07']
+    else if (entry.name === 'scarf-pierre-cardin-v1') portraits = ['01', '04', '05', '06']
+    else if (entry.name.startsWith('miniso-')) portraits = MINISO_PERSON[entry.name]!
+    else if (entry.name.startsWith('fairwhale-')) portraits = SHEET_PERSON[entry.name]!
+    else if (entry.name.startsWith('pierre-cardin-')) portraits = PIERRE_PERSON[entry.name]!
+    else throw new Error(`no person-page list for ${entry.name}`)
     for (const [id, slot] of Object.entries(template.modelSlots)) {
       const person = portraits.includes(id)
       expect(slot.person === true, `${entry.name}/${id}`).toBe(person)
@@ -308,37 +309,42 @@ it('offers the packaged cap and scarf shelves and leaves the eleven-page legacy 
   expect(choices.find(choice => choice.release === 'stable')?.supportedRanges).toEqual(['images', 'all'])
   for (const choice of choices) {
     expect([choice.paidCount, choice.informationCount]).toEqual(shelf[choice.workflowId])
-    const brandId = choice.workflowId === 'scarf-universal-v1' ? 'universal'
-      : choice.workflowId === 'scarf-pierre-cardin-v1' || choice.workflowId.startsWith('pierre-cardin-') ? 'pierre-cardin'
-        : choice.workflowId.startsWith('miniso-') ? 'miniso'
-          : choice.workflowId.includes('fairwhale') ? 'mark-fairwhale' : 'shomarne'
-    const categoryId = choice.workflowId.startsWith('scarf-') ? 'scarf'
-      : choice.workflowId === 'pierre-cardin-striped-scarf-v1' ? 'scarf'
-        : choice.workflowId.startsWith('pierre-cardin-gloves-') ? 'gloves'
-          : choice.workflowId.startsWith('pierre-cardin-baseball-cap-') ? 'baseball-cap'
-            : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')
-              ? MINISO_CATEGORY[choice.workflowId]!
-              : choice.workflowId === 'hat-fairwhale-v1' ? 'hat'
-                : choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-') ? 'it-cap' : 'cap'
+    let brandId = 'shomarne'
+    if (choice.workflowId === 'scarf-universal-v1') brandId = 'universal'
+    else if (choice.workflowId === 'scarf-pierre-cardin-v1' || choice.workflowId.startsWith('pierre-cardin-')) brandId = 'pierre-cardin'
+    else if (choice.workflowId.startsWith('miniso-')) brandId = 'miniso'
+    else if (choice.workflowId.includes('fairwhale')) brandId = 'mark-fairwhale'
+    let categoryId = 'cap'
+    if (choice.workflowId.startsWith('scarf-')) categoryId = 'scarf'
+    else if (choice.workflowId === 'pierre-cardin-striped-scarf-v1') categoryId = 'scarf'
+    else if (choice.workflowId.startsWith('pierre-cardin-gloves-')) categoryId = 'gloves'
+    else if (choice.workflowId.startsWith('pierre-cardin-baseball-cap-')) categoryId = 'baseball-cap'
+    else if (choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-')) categoryId = MINISO_CATEGORY[choice.workflowId]!
+    else if (choice.workflowId === 'hat-fairwhale-v1') categoryId = 'hat'
+    else if (choice.workflowId === 'hat-closeup-ulzzang-v2' || choice.workflowId.startsWith('hat-it-')) categoryId = 'it-cap'
     expect([choice.brand.id, choice.category.id]).toEqual([brandId, categoryId])
     expect((await sharp(Buffer.from(choice.preview.split(',')[1]!, 'base64')).metadata()).format).toBe('jpeg')
-    const sampleCount = ['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId) ? 9
-      : choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('hat-it-') || choice.workflowId.startsWith('pierre-cardin-')
-        ? shelf[choice.workflowId]![0]
-        : 1
+    let sampleCount = 1
+    if (['scarf-universal-v1', 'scarf-pierre-cardin-v1', 'hat-fairwhale-v1', 'scarf-fairwhale-v2'].includes(choice.workflowId)) sampleCount = 9
+    else if (choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('hat-it-') || choice.workflowId.startsWith('pierre-cardin-')) {
+      sampleCount = shelf[choice.workflowId]![0]
+    }
     expect(choice.previews).toHaveLength(sampleCount)
     expect(Buffer.from(choice.preview.split(',')[1]!, 'base64')
       .equals(await readFile(join(templates, choice.workflowId, 'preview.jpg')))).toBe(true)
     if (sampleCount === 1) expect(choice.previews[0]).toBe(choice.preview)
-    const sampleNames = choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('pierre-cardin-')
-      || choice.workflowId === 'hat-it-knit-beanie-v1' || choice.workflowId === 'hat-it-studio-cap-v1'
-      ? choice.previews.map((_, index) => `source-image${index + 1}.jpg`)
-      : choice.workflowId === 'hat-it-street-style-v1'
-        ? ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
-        : sampleCount > 1
-          ? choice.previews.map((_, index) => choice.workflowId === 'hat-fairwhale-v1' && index === 0
-            ? 'preview.jpg' : `preview-${String(index + 1).padStart(2, '0')}.jpg`)
-          : []
+    let sampleNames: string[]
+    if (choice.workflowId.startsWith('miniso-') || choice.workflowId.startsWith('fairwhale-') || choice.workflowId.startsWith('pierre-cardin-')
+      || choice.workflowId === 'hat-it-knit-beanie-v1' || choice.workflowId === 'hat-it-studio-cap-v1') {
+      sampleNames = choice.previews.map((_, index) => `source-image${index + 1}.jpg`)
+    } else if (choice.workflowId === 'hat-it-street-style-v1') {
+      sampleNames = ['source-image1.png', 'source-image5.png', 'source-image2.png', 'source-image6.png', 'source-image3.png', 'source-image4.png']
+    } else if (sampleCount > 1) {
+      sampleNames = choice.previews.map((_, index) => choice.workflowId === 'hat-fairwhale-v1' && index === 0
+        ? 'preview.jpg' : `preview-${String(index + 1).padStart(2, '0')}.jpg`)
+    } else {
+      sampleNames = []
+    }
     for (const [index, name] of sampleNames.entries()) {
       const url = choice.previews[index]!
       expect(url.startsWith(name.endsWith('.png') ? 'data:image/png;base64,' : 'data:image/jpeg;base64,')).toBe(true)
