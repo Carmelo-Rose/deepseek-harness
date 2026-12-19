@@ -8,7 +8,8 @@ import type { ServerResponse } from 'node:http'
 import { isAbsolute } from 'node:path'
 import { stat } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
-import { readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
+import { isLoopbackHost, readBoundedBody } from '@deepseek-ai/dsh-host-webserver'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { launchedThroughSsh, launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
 import z from '@deepseek-ai/schemastery'
@@ -33,6 +34,11 @@ export const inject = ['webServer', 'subprocess']
 /** Open-in-app host configuration. */
 export interface Config {
   /**
+   * Disable native catalog probing and launching when set to `false`.
+   * Defaults to `true` for local non-SSH loopback deployments.
+   */
+  readonly enabled?: boolean
+  /**
    * Per-command deadline in milliseconds for catalog-resolution host
    * commands (`xcode-select`, the Windows registry reads).
    */
@@ -54,6 +60,7 @@ export interface Config {
 const boundedMs = (): z<number> => z.number().step(1).min(1).max(600_000).required()
 
 export const Config: z<Config> = z.object({
+  enabled: z.boolean().default(true),
   probeTimeoutMs: boundedMs(),
   iconTimeoutMs: boundedMs(),
   launchWatchMs: boundedMs(),
@@ -94,9 +101,15 @@ function parseOpenBody(text: string): { app: string; path: string } | null {
 /** Register owner-only apps, icon, and open routes. */
 export function apply(ctx: Context, config: Config): void {
   const ssh = launchedThroughSsh(launchEnvironmentOf(ctx))
+  const isDisabled = (): boolean => (
+    config.enabled === false
+    || ssh
+    || ctx.get('connection')?.allowsRemoteAuthorities === true
+    || !isLoopbackHost(ctx.webServer.host)
+  )
   /** Test-seam facts completed with the composition's PATH resolver. */
   const catalogInternals = (): OpenInAppInternals => ({
-    ssh,
+    ssh: isDisabled(),
     resolveExecutable: async (name) => {
       try {
         return await ctx.subprocess.resolveExecutable(name)
@@ -110,8 +123,10 @@ export function apply(ctx: Context, config: Config): void {
   })
   /** Lazy once-per-plugin-life resolution; the map is the mutable authority. */
   let resolutions: Promise<Map<string, OpenInAppResolvedLaunch>> | undefined
-  const availability = (): Promise<Map<string, OpenInAppResolvedLaunch>> =>
-    resolutions ??= resolveOpenInAppApps(config.probeTimeoutMs, catalogInternals())
+  const availability = (): Promise<Map<string, OpenInAppResolvedLaunch>> => {
+    if (isDisabled()) return Promise.resolve(new Map())
+    return resolutions ??= resolveOpenInAppApps(config.probeTimeoutMs, catalogInternals())
+  }
   /** Per-app icon promise cache (null = resolved as unavailable). */
   const icons = new Map<string, Promise<OpenInAppIcon | null>>()
   const iconOf = (app: OpenInAppApp, resolved: OpenInAppResolvedLaunch): Promise<OpenInAppIcon | null> => {

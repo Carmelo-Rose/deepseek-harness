@@ -6,6 +6,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { OPEN_IN_APP_ICON_PREFIX_ROUTE } from '@deepseek-ai/dsh-host-open-in-app/shared'
 import { APP_LABEL_KEY } from './applications.ts'
 import type { OpenInAppController } from './controller.ts'
+import type { OpenInAppPathController } from './open-path.ts'
 import type { OpenInAppToastSource } from './open-toast.tsx'
 
 /**
@@ -14,15 +15,18 @@ import type { OpenInAppToastSource } from './open-toast.tsx'
  * @param controller - directory application catalog and launcher.
  * @param t - localized action labels.
  * @param report - app-wide native operation feedback; launch failures resolve without registry feedback.
+ * @param paths - optional desktop availability carrier; hides Session launch menus when Host desktop is disabled.
  */
 export function registerSessionOpenWith(
   ctx: Context,
   controller: OpenInAppController,
   t: PropsLocale<'open-in-app'>['t'],
   report: OpenInAppToastSource['report'],
+  paths?: OpenInAppPathController,
 ): void {
   const resolve = ({ sessionId }: ContextMenuTargetMap['sessionHeader']): readonly MenuAction[] => {
     if (!ctx.uiConversation.developerAccess.getSnapshot()) return []
+    if (paths?.desktop.getSnapshot() === false) return []
     const directory = ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd
     const applications = (controller.apps.getSnapshot() ?? []).flatMap((id) => {
       const key = APP_LABEL_KEY[id]
@@ -47,7 +51,10 @@ export function registerSessionOpenWith(
   for (const target of ['session', 'sessionHeader'] as const) {
     ctx.effect(() => ctx.contextMenus.register({
       id: 'open-in-app.openWith', target, order: 500,
-      observe: () => [controller.apps, controller.operation, ctx.sessions.list, ctx.locale, ctx.uiConversation.developerAccess],
+      observe: () => [
+        controller.apps, controller.operation, ctx.sessions.list, ctx.locale, ctx.uiConversation.developerAccess,
+        ...(paths === undefined ? [] : [paths.desktop]),
+      ],
       resolve: value => resolve(value).map(action => target === 'sessionHeader' ? { ...action, separatorBefore: true } : action),
     }), `open-in-app: ${target} directory menu`)
   }

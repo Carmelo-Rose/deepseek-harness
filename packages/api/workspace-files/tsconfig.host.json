@@ -7,6 +7,7 @@
   },
   "files": [
     "src/desktop-files.ts",
+    "src/downloads.ts",
     "src/index.ts",
     "src/types.ts",
     "src/changes.ts",
@@ -15,6 +16,8 @@
   ],
   "references": [
     { "path": "../../util/native-command" },
+    { "path": "../../client/connection/tsconfig.host.json" },
+    { "path": "../../host/webserver/tsconfig.host.json" },
     {
       "path": "../../../vendor/cordis"
     },

@@ -249,3 +249,19 @@ it('returns bounded query failures and classifies cancellation through the Remot
     ok: false, error: { code: 'gateway/cancelled' },
   })
 })
+
+it('refuses open() server-side when nativeOpen is false and disables default open in remote deployments', async () => {
+  const openPath = vi.fn(async () => {})
+  const disabled = createDesktopFiles(await context(), { nativeOpen: false, openPath })
+  await expect(disabled.open({ path: '/report.txt' }, new AbortController().signal))
+    .rejects.toMatchObject({ code: 'gateway/bad-request', message: 'Host desktop opening is disabled' })
+  expect(openPath).not.toHaveBeenCalled()
+
+  const remoteCtx = await context()
+  remoteCtx.provide('connection', { allowsRemoteAuthorities: true } as never)
+  const remoteDesktop = new DesktopFiles(remoteCtx, {}, { openPath })
+  expect(remoteDesktop.canOpen()).toBe(false)
+  await expect(remoteDesktop.open({ path: '/report.txt' }, new AbortController().signal))
+    .rejects.toMatchObject({ code: 'gateway/bad-request', message: 'Host desktop opening is disabled' })
+  expect(openPath).not.toHaveBeenCalled()
+})

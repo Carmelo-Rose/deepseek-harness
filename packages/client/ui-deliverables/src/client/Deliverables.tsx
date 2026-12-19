@@ -128,7 +128,6 @@ export function Deliverables({
         <span>{t('presented.hostError')}</span>
         <Button size="sm" onClick={retryPresentedHost}>{t('presented.retry')}</Button>
       </div>}
-      {host !== null && host !== 'error' && !host.available && <span className={css.hostStatus}>{t('presented.unavailable')}</span>}
       <div className={css.presented} data-presented-files-row data-single={matched.presented.length === 1 ? true : undefined}>
         {presented.map(file => <PresentedFileRow key={`${file.seq}:${file.index}`} file={file} cwd={cwd}
           phase={states[presentedFileUrl(sessionId, file.seq, file.index)]}
@@ -139,6 +138,7 @@ export function Deliverables({
             available: host !== null && host !== 'error' && host.available,
             pending: states[presentedFileUrl(sessionId, file.seq, file.index)] === 'opening'
               || states[presentedFileUrl(sessionId, file.seq, file.index)] === 'revealing',
+            downloadPath: file.path,
             onAction: (action, application) => openPresented(sessionId, file.seq, file.index, action, application),
           })} />)}
       </div>

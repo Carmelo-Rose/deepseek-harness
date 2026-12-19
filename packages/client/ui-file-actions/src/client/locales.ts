@@ -14,6 +14,14 @@ export const zh = {
   'menu.downloadStarted': '已开始下载',
   'menu.downloaded': '下载完成',
   'path.revealError': '无法显示文件位置，请重试',
+  'action.downloadFile': '下载文件',
+  'action.downloadZip': '打包下载',
+  'action.openLocal': '在本机打开',
+  'action.openFolderLocal': '在本机文件夹打开',
+  'action.openingLocal': '正在在本机打开…',
+  'action.openLocalFailed': '本机打开失败，请确认本机打开助手已运行或改用下载',
+  'action.preparingZip': '正在打包下载…',
+  'action.zipFailed': '打包下载失败，请重试',
 } satisfies Record<string, string>
 
 /** File-action dictionary keys. */
@@ -33,6 +41,14 @@ export const en = {
   'menu.downloadStarted': 'Download started',
   'menu.downloaded': 'Download complete',
   'path.revealError': 'Could not show the file location. Try again.',
+  'action.downloadFile': 'Download file',
+  'action.downloadZip': 'Download ZIP',
+  'action.openLocal': 'Open on this device',
+  'action.openFolderLocal': 'Open folder on this device',
+  'action.openingLocal': 'Opening on this device…',
+  'action.openLocalFailed': 'Could not open locally. Check that the local opener is running or download instead.',
+  'action.preparingZip': 'Preparing ZIP download…',
+  'action.zipFailed': 'Could not download ZIP archive. Try again.',
 } satisfies Record<FileActionKey, string>
 
 /** ja file-action labels. */
@@ -49,6 +65,14 @@ export const ja = {
   'menu.downloadStarted': 'ダウンロードを開始しました',
   'menu.downloaded': 'ダウンロードしました',
   'path.revealError': 'ファイルの場所を表示できませんでした。もう一度お試しください。',
+  'action.downloadFile': 'ファイルをダウンロード',
+  'action.downloadZip': 'ZIPをダウンロード',
+  'action.openLocal': 'この端末で開く',
+  'action.openFolderLocal': 'この端末でフォルダーを開く',
+  'action.openingLocal': 'この端末で開いています…',
+  'action.openLocalFailed': 'ローカルで開けませんでした。ローカルオープナーが起動しているか確認するか、ダウンロードしてください。',
+  'action.preparingZip': 'ZIPダウンロードを準備中…',
+  'action.zipFailed': 'ZIPのダウンロードに失敗しました。再試行してください。',
 } satisfies Record<FileActionKey, string>
 
 /** es file-action labels. */
@@ -65,6 +89,14 @@ export const es = {
   'menu.downloadStarted': 'Descarga iniciada',
   'menu.downloaded': 'Descarga completada',
   'path.revealError': 'No se pudo mostrar la ubicación del archivo. Intentar otra vez.',
+  'action.downloadFile': 'Descargar archivo',
+  'action.downloadZip': 'Descargar ZIP',
+  'action.openLocal': 'Abrir en este dispositivo',
+  'action.openFolderLocal': 'Abrir carpeta en este dispositivo',
+  'action.openingLocal': 'Abriendo en este dispositivo…',
+  'action.openLocalFailed': 'No se pudo abrir localmente. Comprueba que el asistente local esté ejecutándose o descarga el archivo.',
+  'action.preparingZip': 'Preparando descarga ZIP…',
+  'action.zipFailed': 'No se pudo descargar el archivo ZIP. Inténtalo de nuevo.',
 } satisfies Record<FileActionKey, string>
 
 /** fr file-action labels. */
@@ -81,6 +113,14 @@ export const fr = {
   'menu.downloadStarted': 'Téléchargement démarré',
   'menu.downloaded': 'Téléchargement terminé',
   'path.revealError': "Impossible d'afficher l'emplacement du fichier. Essayer à nouveau.",
+  'action.downloadFile': 'Télécharger le fichier',
+  'action.downloadZip': 'Télécharger en ZIP',
+  'action.openLocal': 'Ouvrir sur cet appareil',
+  'action.openFolderLocal': 'Ouvrir le dossier sur cet appareil',
+  'action.openingLocal': 'Ouverture sur cet appareil…',
+  'action.openLocalFailed': "Impossible d'ouvrir localement. Vérifiez que l'assistant local est démarré ou téléchargez le fichier.",
+  'action.preparingZip': 'Préparation du ZIP…',
+  'action.zipFailed': 'Impossible de télécharger le ZIP. Réessayez.',
 } satisfies Record<FileActionKey, string>
 
 /** de file-action labels. */
@@ -97,6 +137,14 @@ export const de = {
   'menu.downloadStarted': 'Download gestartet',
   'menu.downloaded': 'Download abgeschlossen',
   'path.revealError': 'Der Dateispeicherort konnte nicht angezeigt werden. Versuchen Sie es erneut.',
+  'action.downloadFile': 'Datei herunterladen',
+  'action.downloadZip': 'Als ZIP herunterladen',
+  'action.openLocal': 'Auf diesem Gerät öffnen',
+  'action.openFolderLocal': 'Ordner auf diesem Gerät öffnen',
+  'action.openingLocal': 'Wird auf diesem Gerät geöffnet…',
+  'action.openLocalFailed': 'Lokales Öffnen fehlgeschlagen. Prüfen Sie, ob der lokale Helfer läuft, oder laden Sie die Datei herunter.',
+  'action.preparingZip': 'ZIP-Download wird vorbereitet…',
+  'action.zipFailed': 'ZIP-Download fehlgeschlagen. Bitte erneut versuchen.',
 } satisfies Record<FileActionKey, string>
 
 /** ru file-action labels. */
@@ -113,6 +161,14 @@ export const ru = {
   'menu.downloadStarted': 'Скачивание началось',
   'menu.downloaded': 'Скачивание завершено',
   'path.revealError': 'Не удалось показать местоположение файла. Попробуйте еще раз.',
+  'action.downloadFile': 'Скачать файл',
+  'action.downloadZip': 'Скачать ZIP',
+  'action.openLocal': 'Открыть на этом устройстве',
+  'action.openFolderLocal': 'Открыть папку на этом устройстве',
+  'action.openingLocal': 'Открытие на этом устройстве…',
+  'action.openLocalFailed': 'Не удалось открыть локально. Проверьте, запущен ли локальный помощник, или скачайте файл.',
+  'action.preparingZip': 'Подготовка ZIP-архива…',
+  'action.zipFailed': 'Не удалось скачать ZIP-архив. Попробуйте еще раз.',
 } satisfies Record<FileActionKey, string>
 
 /** pt file-action labels. */
@@ -129,4 +185,12 @@ export const pt = {
   'menu.downloadStarted': 'Download iniciado',
   'menu.downloaded': 'Download concluído',
   'path.revealError': 'Não foi possível mostrar o local do arquivo. Tente novamente.',
+  'action.downloadFile': 'Baixar arquivo',
+  'action.downloadZip': 'Baixar ZIP',
+  'action.openLocal': 'Abrir neste dispositivo',
+  'action.openFolderLocal': 'Abrir pasta neste dispositivo',
+  'action.openingLocal': 'Abrindo neste dispositivo…',
+  'action.openLocalFailed': 'Não foi possível abrir localmente. Verifique se o assistente local está em execução ou baixe o arquivo.',
+  'action.preparingZip': 'Preparando download ZIP…',
+  'action.zipFailed': 'Não foi possível baixar o arquivo ZIP. Tente novamente.',
 } satisfies Record<FileActionKey, string>

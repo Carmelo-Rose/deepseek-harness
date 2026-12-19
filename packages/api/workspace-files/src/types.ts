@@ -238,4 +238,10 @@ export interface DesktopFileOpenValue {
   readonly opened: true
 }
 
+/** Authenticated streaming download route for one Session-resolved regular file. */
+export const WORKSPACE_FILE_DOWNLOAD_PATH = '/api/workspace-files/download'
+
+/** Authenticated streaming ZIP archive route for one directory inside a Session workspace. */
+export const WORKSPACE_DIRECTORY_ARCHIVE_PATH = '/api/workspace-files/archive'
+
 export type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'

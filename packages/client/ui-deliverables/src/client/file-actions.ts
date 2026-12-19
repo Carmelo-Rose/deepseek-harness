@@ -13,6 +13,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         readonly actionUrl: string
         readonly available: boolean
         readonly pending: boolean
+        /** Session-resolvable file path for browser-side streaming download when Host desktop is unavailable. */
+        readonly downloadPath?: string
         /** Execute the selected native action, publish status on the owning file surface, and report what settled. */
         readonly onAction: (action: PresentedAction, application?: string) => Promise<PresentedOpenOutcome>
       }

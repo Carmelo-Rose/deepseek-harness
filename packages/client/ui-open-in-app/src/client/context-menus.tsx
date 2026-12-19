@@ -79,12 +79,15 @@ export function registerContextMenus(
   }
   ctx.effect(() => ctx.contextMenus.register({
     id: 'open-in-app.workspace', target: 'workspace', order: 200,
-    observe: () => [ctx.uiConversation.developerAccess],
+    observe: () => [ctx.uiConversation.developerAccess, paths.desktop],
     resolve: async ({ path }, signal) => {
       if (!ctx.uiConversation.developerAccess.getSnapshot()) return []
+      await paths.load()
+      if (paths.desktop.getSnapshot() === false) return []
       await directories.load()
       signal.throwIfAborted()
       const manager = directories.apps.getSnapshot()?.find(id => ['finder', 'explorer', 'filemanager'].includes(id))
+      if (manager === undefined && paths.desktop.getSnapshot() !== true) return []
       return [{ id: 'reveal', icon: { key: 'open-in-app.reveal' }, label: fileManager(), disabled: manager === undefined,
         failureLabel: t('path.revealError'),
         ...manager === undefined ? {} : { run: async () => {
@@ -96,15 +99,16 @@ export function registerContextMenus(
   }), 'open-in-app: Workspace context menu')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'open-in-app.directory', target: 'directory', order: 100,
-    observe: () => [ctx.uiConversation.developerAccess],
+    observe: () => [ctx.uiConversation.developerAccess, paths.desktop],
     resolve: async ({ sessionId, path }, signal) => {
       const developerAccess = ctx.uiConversation.developerAccess.getSnapshot()
       if (developerAccess) await paths.load()
       const cwd = ctx.sessions.list.getSnapshot().byId[sessionId]?.cwd
       const absolutePath = resolveWorkspacePath(cwd, path)
       signal.throwIfAborted()
+      const desktop = paths.desktop.getSnapshot() === true
       return [
-        ...developerAccess ? [{ id: 'reveal', icon: { key: 'open-in-app.reveal' }, label: fileManager(), disabled: paths.desktop.getSnapshot() !== true,
+        ...developerAccess && desktop ? [{ id: 'reveal', icon: { key: 'open-in-app.reveal' }, label: fileManager(), disabled: false,
           run: () => {
             if (!ctx.uiConversation.developerAccess.getSnapshot()) return
             return open(absolutePath, 'reveal')
@@ -119,7 +123,8 @@ export function registerContextMenus(
   const fileMenu = (target: ContextMenuTargetMap['file'], absolutePath: string | undefined): MenuAction[] => {
     const { sessionId, path, line } = target
     const available = absolutePath !== undefined
-    const desktop = paths.desktop.getSnapshot() === true && available
+    const desktopAvailable = paths.desktop.getSnapshot() === true
+    const desktop = desktopAvailable && available
     // Undefined until the Host first answers for this file type; the row then opens through the association.
     const apps = desktop ? paths.cachedApplications(absolutePath) : []
     const application = apps?.find(app => app.default)
@@ -136,11 +141,13 @@ export function registerContextMenus(
     return [
       { id: 'sidebar', icon: { key: 'open-in-app.sidebar' }, label: t('menu.openInSidebar'), disabled: !available, run: openIn('sidebar') },
       { id: 'float', icon: { key: 'open-in-app.float' }, label: t('menu.openInFloat'), disabled: !available, run: openIn('float') },
-      { id: 'reveal', icon: { key: 'open-in-app.reveal' }, label: fileManager(), disabled: !desktop,
-        ...absolutePath === undefined ? {} : { run: () => open(absolutePath, 'reveal') } },
-      { id: 'open', label: application ? t('open.title', { app: application.name }) : t('menu.defaultApp'),
-        icon: { key: 'open-in-app.application', ...application?.icon ? { src: application.icon } : {} },
-        disabled: openApplication === undefined, ...openApplication === undefined ? {} : { run: openApplication } },
+      ...desktopAvailable ? [
+        { id: 'reveal', icon: { key: 'open-in-app.reveal' }, label: fileManager(), disabled: !desktop,
+          ...absolutePath === undefined ? {} : { run: () => open(absolutePath, 'reveal') } },
+        { id: 'open', label: application ? t('open.title', { app: application.name }) : t('menu.defaultApp'),
+          icon: { key: 'open-in-app.application', ...application?.icon ? { src: application.icon } : {} },
+          disabled: openApplication === undefined, ...openApplication === undefined ? {} : { run: openApplication } },
+      ] : [],
       { id: 'copyPath', icon: { key: 'open-in-app.copy' }, label: t('menu.copyPath'),
         run: () => copy(absolutePath ?? resolveWorkspacePath(selectSessionDirectory(ctx.sessions.list.getSnapshot(), sessionId), path)) },
     ]
@@ -211,7 +218,8 @@ export function registerContextMenus(
     resolve: async (target, signal) => {
       const { sessionId, path } = target
       await paths.load()
-      const local = path !== undefined && sessionId !== undefined && paths.desktop.getSnapshot() === true
+      if (paths.desktop.getSnapshot() !== true) return []
+      const local = path !== undefined && sessionId !== undefined
         ? await resolvePath(sessionId, path, signal) : undefined
       signal.throwIfAborted()
       return [
