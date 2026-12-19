@@ -1567,8 +1567,8 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     key: 'conversation.hero.headline',
     kind: 'hoc',
     scope: 'root',
-    summary: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children` replaces that text, and the preview badge still follows it.',
-    doc: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`\nreplaces that text, and the preview badge still follows it. An owner `headline` and embedded occurrences\nrender outside this slot.',
+    summary: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children` replaces that text.',
+    doc: 'Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`\nreplaces that text. An owner `headline` and embedded occurrences\nrender outside this slot.',
     registerOptions: [
       {
         name: 'id',
@@ -1617,7 +1617,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'wraps-owner-content',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.hero.headline\', () => ctx.slots.register(\n      { name: \'conversation.hero.headline\', id: \'my-layer\', order: 100 },\n      ({ children }) => React.createElement(\'div\', null, children),\n    ))\n  },\n}',
-    source: 'packages/client/ui-conversation/src/client/contract/slots.ts:306',
+    source: 'packages/client/ui-conversation/src/client/contract/slots.ts:371',
   },
   {
     key: 'conversation.hero.options',

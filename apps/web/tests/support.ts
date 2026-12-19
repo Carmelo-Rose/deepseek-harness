@@ -266,8 +266,7 @@ export async function startWithSessionPanelHidden(page: Page): Promise<void> {
   }, SESSION_PANEL_DOCKING_KEY)
 }
 
-/** The title span is separate from the preview badge, so tests can address the
- * per-visit randomized headline without depending on its localized wording.
+/** Locate the per-visit randomized headline without depending on its localized wording.
  * @param page - page rendering the homepage hero.
  * @returns the hero headline locator.
  */
