@@ -63,7 +63,7 @@ Web 的 standard 和 PTC 预设包含此插件。在 BC 中把 `finance.root` �
 
 #### 模型看到的内容
 
-财务模式下，`invoice_uploads` 列出最近上传的附件。将附件序号传给 `invoice_receipt_preview` 即可在聊天中放大回单图片，无需运行命令或转换文件。`invoice_fetch_pdf` 取回原件。登记后用 `invoice_reconcile` 自动匹配，`invoice_confirm_batch` 集中确认。`invoice_allocate` 和 `invoice_correct` 在财务确认后执行分配或更正。`invoice_query`、`invoice_history`、`invoice_original` 和 `invoice_export` 分别查询余额、查阅历史、提取原件和导出。独立演示工具返回工作簿路径、工作表和行号。
+财务模式下，`invoice_uploads` 列出最近上传的附件。将附件序号传给 `invoice_receipt_preview` 即可在聊天中放大回单图片，无需运行命令或转换文件。`invoice_fetch_pdf` 取回原件。登记后用 `invoice_reconcile` 自动匹配，`invoice_confirm_batch` 集中确认。`invoice_allocate` 和 `invoice_correct` 在财务确认后执行分配或更正。`invoice_query`、`invoice_history`、`invoice_original` 和 `invoice_export` 分别查询余额、查阅历史、提取原件和导出。单张新发票仅在 `invoice_reconcile.automatic` 包含该发票的匹配时才可说明对应回单。候选和部分匹配不作为已完成匹配回复。登记回复保持简短，需复核或失败时说明实际状态。独立演示工具返回工作簿路径、工作表和行号。
 
 #### Token 影响
 
