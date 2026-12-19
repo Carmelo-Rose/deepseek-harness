@@ -16,6 +16,7 @@ export interface OpenInAppActionInjected extends OpenTargetReporter {
     openInAppLaunch: ObservableSnapshot<OpenInAppLaunchState>
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
     developerAccess: ObservableSnapshot<boolean>
+    openInAppDesktop?: ObservableSnapshot<boolean | null>
   }
   launch: (appId: string, path: string) => Promise<OpenInAppOutcome>
   choose: (appId: string) => void
@@ -40,6 +41,7 @@ export function OpenInAppAction(props: OpenInAppActionProps): React.JSX.Element 
   const operation = props.useOpenInAppLaunch(value => value)
   const shortcut = props.useShortcuts(rows => rows.find(row => row.id === 'workspace.openLocal'))
   const developerAccess = props.useDeveloperAccess(value => value)
+  const desktop = props.useOpenInAppDesktop?.(value => value)
   const apps = (available ?? []).flatMap((id) => {
     const key = APP_LABEL_KEY[id]
     return key === undefined ? [] : [{ id, name: t(key), icon: props.iconUrl(id) }]
@@ -53,7 +55,7 @@ export function OpenInAppAction(props: OpenInAppActionProps): React.JSX.Element 
     if (outcome.kind === 'opened' && gesture.kind === 'application') choose(id)
     return outcome
   }, [absolutePath, choose, launch, preferred])
-  if (!developerAccess || preferred === undefined) return null
+  if (!developerAccess || desktop === false || preferred === undefined) return null
   return (
     <OpenTargetButton
       key={absolutePath} kind="directory" applications={apps} defaultId={preferred.id} failed={false} t={t}

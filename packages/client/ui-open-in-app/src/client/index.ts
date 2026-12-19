@@ -57,6 +57,7 @@ export function apply(ctx: ClientContext): void {
   const controller = new OpenInAppController()
   void controller.load()
   const paths = new OpenInAppPathController(ctx.remote)
+  void paths.load()
   ctx.effect(() => () => { paths.dispose() }, 'open-in-app: association refreshes')
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'open-in-app: dictionaries')
   const t = ctx.locale.bind(NS)
@@ -70,7 +71,7 @@ export function apply(ctx: ClientContext): void {
     yield ctx.slots.register({ name: 'contextMenu.icon', key: 'open-in-app.application' }, ContextMenuApplicationIcon)
   })
   registerContextMenus(ctx, paths, t, controller, announcement.report)
-  registerSessionOpenWith(ctx, controller, t, announcement.report)
+  registerSessionOpenWith(ctx, controller, t, announcement.report, paths)
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'open-in-app.toast', locale: NS,
     inject: () => ({ hooks: announcement.hooks, dismiss: announcement.dismiss }),
@@ -95,6 +96,7 @@ export function apply(ctx: ClientContext): void {
     regions: ['page', 'editable'], modals: [],
     resolve: () => {
       if (!ctx.uiConversation.developerAccess.getSnapshot()) return { status: 'blocked', reason: t('shortcut.unavailable') }
+      if (paths.desktop.getSnapshot() === false) return { status: 'blocked', reason: t('shortcut.unavailable') }
       if (controller.operation.getSnapshot().phase === 'busy') return { status: 'blocked', reason: t('shortcut.busy') }
       const selected = target()
       if (selected === undefined) return { status: 'blocked', reason: t('shortcut.unavailable') }
@@ -110,6 +112,7 @@ export function apply(ctx: ClientContext): void {
       openInAppLaunch: controller.operation,
       shortcuts: ctx.shortcuts.catalog,
       developerAccess: ctx.uiConversation.developerAccess,
+      openInAppDesktop: paths.desktop,
     },
     launch: (appId, path) => controller.launch(appId, path),
     report: announcement.report,

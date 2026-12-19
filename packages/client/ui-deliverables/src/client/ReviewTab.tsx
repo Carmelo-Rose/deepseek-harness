@@ -158,6 +158,7 @@ export function ReviewTab({
           {file !== undefined && renderSlot('deliverables.review.file.actions', {
             actionUrl: changedFileUrl(sessionId, seq, index), available: native,
             pending: phase === 'opening' || phase === 'revealing',
+            downloadPath: resolveWorkspacePath(turnCwd, file.path),
             onAction: (action, application) => openChanged(sessionId, seq, index, action, application),
           })}
         </span>

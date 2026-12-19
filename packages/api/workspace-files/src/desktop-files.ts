@@ -3,6 +3,8 @@ import { hostname } from 'node:os'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-fs'
+import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import { canOpenNativePath, nativeFileManager, nativeFileApplications, openNativeFileApplication, openNativeAssociatedPath, revealNativePath } from '@deepseek-ai/dsh-native-command'
 import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
@@ -29,6 +31,13 @@ export interface DesktopFileIntegrations {
   readonly canOpenPath?: () => boolean
 }
 
+/** Whether a literal bind host stays on loopback. */
+function isLoopbackBindHost(host: string): boolean {
+  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
+  const lower = bare.toLowerCase()
+  return lower === 'localhost' || lower === '::1' || /^127(?:\.\d{1,3}){3}$/.test(lower)
+}
+
 /** Shared native desktop bindings used by the desktopFiles Remote and legacy Session routes. */
 export class DesktopFileBindings {
   private readonly openPath: (path: string, signal: AbortSignal) => Promise<void>
@@ -52,7 +61,14 @@ export class DesktopFileBindings {
     this.openPath = internals.openPath ?? openNativeAssociatedPath
     this.revealPath = internals.revealPath ?? revealNativePath
     this.canOpenPath = internals.canOpenPath
-      ?? (() => config.nativeOpen ?? (internals.openPath !== undefined || canOpenNativePath()))
+      ?? (() => {
+        if (config.nativeOpen !== undefined) return config.nativeOpen
+        const bindHost = ctx.get('webServer')?.host
+        const remote = ctx.get('connection')?.allowsRemoteAuthorities === true
+          || (bindHost !== undefined && !isLoopbackBindHost(bindHost))
+        if (remote) return false
+        return internals.openPath !== undefined || canOpenNativePath()
+      })
   }
 
   /**
@@ -83,6 +99,9 @@ export class DesktopFileBindings {
     request: DesktopFileOpenRequest,
     signal: AbortSignal,
   ): Promise<DesktopFileOpenValue> {
+    if (!this.canOpenPath()) {
+      throw new RemoteError('gateway/bad-request', 'Host desktop opening is disabled', {})
+    }
     try {
       const path = await this.verifyDesktopPath(request.path, signal)
       if (request.action === 'reveal') await this.revealPath(path, signal)

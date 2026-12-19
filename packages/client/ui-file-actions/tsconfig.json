@@ -24,6 +24,21 @@
       "path": "../ui-context-menu"
     },
     {
+      "path": "../store"
+    },
+    {
+      "path": "../ui-deliverables/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-session"
+    },
+    {
+      "path": "../ui-sidebar-documentpreview/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-sidebar-files"
+    },
+    {
       "path": "../../api/workspace-files/tsconfig.client.json"
     },
     {

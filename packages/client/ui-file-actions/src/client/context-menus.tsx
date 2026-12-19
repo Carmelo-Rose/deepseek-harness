@@ -7,23 +7,57 @@ import type { FileActions, FileActionSource } from '../types.ts'
 import { fileMediaUrl } from '@deepseek-ai/dsh-util-workspace-path'
 import mime from 'mime'
 import type { FileActionKey } from './locales.ts'
+import {
+  pathLeafName,
+  triggerStreamingDownload,
+  workspaceArchiveUrl,
+  workspaceDownloadUrl,
+  type LocalOpenerBridge,
+} from './local-opener.ts'
+
+class TooLargeForMemoryDownload extends Error {
+  constructor(readonly sessionId: SessionId, readonly path: string) {
+    super('File exceeds in-memory read limit')
+  }
+}
 
 /**
  * Register original-byte operations without requiring an application-opening plugin.
  * @param ctx - menu and authorized file-read services.
  * @param actions - file-action owner.
  * @param t - localized labels and feedback.
+ * @param opener - optional local-opener bridge for directory ZIP and local-device open actions.
  */
-export function registerFileMenus(ctx: Context, actions: FileActions, t: (key: FileActionKey) => string): void {
+export function registerFileMenus(
+  ctx: Context,
+  actions: FileActions,
+  t: (key: FileActionKey) => string,
+  opener?: LocalOpenerBridge,
+): void {
   const lifetime = new AbortController()
   ctx.effect(() => () => { lifetime.abort() }, 'file actions: feedback lifetime')
   const read = (sessionId: SessionId, path: string, mediaType: string, error: string) => async (signal: AbortSignal): Promise<Blob> => {
     const result = await ctx.remote.workspaceFiles.readBytes(sessionId, path, {}, signal)
-    if (!result.ok) throw new Error(error)
+    if (!result.ok) {
+      if (result.error.code === 'workspace-file/too-large') {
+        throw new TooLargeForMemoryDownload(sessionId, path)
+      }
+      throw new Error(error)
+    }
     return new Blob([new Uint8Array(result.value.data)], { type: mediaType })
   }
   const save = async (source: FileActionSource, mode: 'download' | 'saveAs'): Promise<void> => {
-    const result = await actions.save(source, mode)
+    let result
+    try {
+      result = await actions.save(source, mode)
+    } catch (error: unknown) {
+      if (mode === 'download' && error instanceof TooLargeForMemoryDownload) {
+        triggerStreamingDownload(workspaceDownloadUrl(document.baseURI, error.sessionId, error.path))
+        ctx.contextMenus.notify(t('menu.downloadStarted'), true, undefined)
+        return
+      }
+      throw error
+    }
     lifetime.signal.throwIfAborted()
     if (result.status === 'cancelled') return
     ctx.contextMenus.notify(
@@ -104,4 +138,36 @@ export function registerFileMenus(ctx: Context, actions: FileActions, t: (key: F
       ]
     },
   }), 'file actions: image menu')
+  if (opener !== undefined) {
+    ctx.effect(() => ctx.contextMenus.register({
+      id: 'file-actions.directory', target: 'directory', order: 200,
+      observe: () => [opener.available],
+      resolve: async ({ sessionId, path }) => {
+        const hasOpener = await opener.probe()
+        const archiveUrl = workspaceArchiveUrl(document.baseURI, sessionId, path)
+        const dirName = pathLeafName(path, 'workspace')
+        return [
+          ...hasOpener ? [{
+            id: 'openLocal',
+            icon: { key: 'file-actions.download' },
+            label: t('action.openFolderLocal'),
+            failureLabel: t('action.openLocalFailed'),
+            run: async () => {
+              await opener.openDirectory(archiveUrl, dirName, sessionId, lifetime.signal)
+            },
+          }] : [],
+          {
+            id: 'downloadZip',
+            icon: { key: 'file-actions.download' },
+            label: t('action.downloadZip'),
+            failureLabel: t('action.zipFailed'),
+            run: () => {
+              triggerStreamingDownload(archiveUrl)
+              ctx.contextMenus.notify(t('menu.downloadStarted'), true, undefined)
+            },
+          },
+        ]
+      },
+    }), 'file actions: directory menu')
+  }
 }

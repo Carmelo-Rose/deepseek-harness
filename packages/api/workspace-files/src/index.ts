@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { WorkspaceChangeFeed } from './changes.ts'
 import { DesktopFiles } from './desktop-files.ts'
 import { workspaceDescent } from './descent.ts'
+import { registerWorkspaceDownloadRoutes, type WorkspaceArchiveLimits, type WorkspaceDownloadLimits } from './downloads.ts'
 import { searchWorkspace, type SearchLimits } from './search.ts'
 import type {
   WorkspaceByteRange,
@@ -103,6 +104,10 @@ export interface Config {
   readonly maxEntries: number
   /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
   readonly search: SearchLimits
+  /** Byte cap for one streaming single-file download. */
+  readonly download: WorkspaceDownloadLimits
+  /** File-count and cumulative-byte caps for one streaming directory ZIP archive. */
+  readonly archive: WorkspaceArchiveLimits
 }
 
 /** One page cut from a decoded text stream. */
@@ -217,6 +222,13 @@ export class WorkspaceFiles extends TypertRemoteService {
       timeoutMs: z.number().step(1).min(1).max(2147483647).default(30000),
       stderrMaxBytes: z.number().step(1).min(1).default(65536),
     }),
+    download: z.object({
+      maxFileBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER - 1).default(1024 * 1024 * 1024),
+    }),
+    archive: z.object({
+      maxFiles: z.number().step(1).min(1).default(5000),
+      maxBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER - 1).default(1024 * 1024 * 1024),
+    }),
   })
 
   private readonly feed: WorkspaceChangeFeed
@@ -228,6 +240,7 @@ export class WorkspaceFiles extends TypertRemoteService {
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'workspaceFiles')
     ctx.plugin(DesktopFiles, config)
+    registerWorkspaceDownloadRoutes(ctx, this, config)
     this.feed = new WorkspaceChangeFeed(ctx)
     ctx.inject(['sessions', 'typert'], (scope) => {
       scope.typert.lookups.register('workspaceFileScope', {
