@@ -43,6 +43,7 @@ await build({ ...browser, config: false, outDir, plugins: [{ name: 'review-local
         + JSON.stringify(entry) + ',' + JSON.stringify(review.manifest) + '); return }\nconst store = createReleaseNotesStore()')
     code = replace(code, 'decideReleasePrompt(fetch, signal, bundledLatestConfirmedId, localStorage)',
       "Promise.resolve({ scope: {kind:'browser'}, prompt: true })")
+    code = replace(code, 'await accountDemos(catalog, signal)', 'catalog')
     return replace(code, 'writeSeen(localStorage, scope, id)', 'void id') + '\n' + overlay
   }
 }}, ...browser.plugins] })
