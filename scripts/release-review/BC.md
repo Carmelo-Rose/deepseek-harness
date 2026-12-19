@@ -7,6 +7,29 @@ description: "将本机 DSH 演示选题同步到 Baoluo Console，读取返工�
 
 [本机选题与录制](README.zh.md)生成制作项目，BC 保存正式选题、排序、文案、素材、审核记录和当前结论。两边不互相覆盖审核状态。
 
+## 已确认成片入库
+
+只查是否已经入库时，用 `pnpm demo:bc lookup PROJECT ID`。Windows 也可用 `.\scripts\release-review\bc-ready.ps1 -Lookup -Project PROJECT -Id ID -SshTarget user@host.example -RemotePort 8090`。它只登录、读取公告列表并退出，不上传、不修改审核或版本。结果中的 `references` 是同一视频在各批次和版本中的引用次数。`needs-review` 表示有相关记录但未确认完全一致，`not-found` 表示没有找到相关记录。
+
+发布者已看过并明确采用某条成片，且要求放入 BC「待发布」时，使用 `ready`。它只写制作批次，不能关联发版日期、部署或标记已发布。仅需提交待审样片时使用下方的 `upload`。
+
+从 `pnpm demo:review status PROJECT` 获取功能 ID 和完整制作摘要。确认它对应发布者看过的视频、封面、公告文案和体验入口。不要把 BC 队列摘要当成制作摘要。若素材有变动，先重新导入并请发布者确认。
+
+```sh
+pnpm demo:bc ready PROJECT ID --confirmed DIGEST
+```
+
+命令使用下文的 BC 环境变量。Windows 制作机也可以通过 SSH 连接访问 BC。首次配置时，在自己的 Windows 会话中输入有「版本公告」权限的专用账号。脚本用 Windows DPAPI 保护密码，文件位于当前用户的 `%LOCALAPPDATA%\Baoluo\DemoStudio\bc.credential.xml`。更换账号时重新配置。
+
+```powershell
+.\scripts\release-review\bc-ready.ps1 -Configure
+.\scripts\release-review\bc-ready.ps1 -Project PROJECT -Id ID -Confirmed DIGEST -SshTarget user@host.example -RemotePort 8090
+```
+
+第二条命令打开临时 SSH 隧道，完成后关闭。用实际 SSH 目标和服务器上的 BC 端口替换示例值。首次使用前需核实主机密钥并配置免密 SSH。不要把密码写进命令或聊天。
+
+成功时返回 `ready` 和 BC 制作批次、修订号。相同成片已在库时返回 `already-ready`，已发布时返回 `already-shipped`。若上次只保存了相同素材，重新执行会继续记录已确认的结论。遇到选题冲突、返工意见或修订号变化时，先在 BC 核对，不要覆盖或改用新批次绕过审核。
+
 ## 同步选题
 
 在制作机进程中配置 `BC_URL`、`BC_USER` 和 `BC_PASSWORD`。地址使用 HTTPS 根地址或本机回环地址。凭据通过本机安全配置提供，避免写进脚本、聊天、命令行参数或项目文件。BC 账号需要「版本公告」访问权限。命令通过 BC 登录接口获取临时会话，结束时退出。

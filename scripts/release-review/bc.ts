@@ -1,4 +1,4 @@
-/** Agent handoff. BC alone owns the selection and verdicts. No deployment or approval commands. */
+/** BC studio handoff. No version selection, deployment or shipment receipts. */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -6,24 +6,17 @@ import { z } from 'zod'
 import { inspect, json, mediaDir, project, root, save, sha256, topicsSchema, type Project } from './model.ts'
 import { choose } from './review.ts'
 import { commit, contains } from './topics.ts'
+import { confirmedTake, draft, edition, lookupReady, overview, ready, type Remote, type Row } from './bc-ready.ts'
 
-const itemSchema = z.object({
-  id:z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/), title:z.string(), summary:z.string(), source:z.string(),
-  digest:z.string().regex(/^[a-f0-9]{64}$/), selected:z.boolean(), mode:z.enum(['draft','live','reuse']),
-  recipe:z.string(), video:z.string().nullable(), poster:z.string().nullable(),
-  decision:z.object({ verdict:z.enum(['approve','skip','rework']), comment:z.string(), at:z.string() }).loose().nullable(),
-}).loose()
-const edition = z.object({
-  date:z.union([z.iso.date(),z.string().regex(/^studio-[a-z0-9-]+$/)]), candidate:z.string(), base:z.string(), revision:z.number().int(),
-  layout:z.enum(['card','dialog']), items:z.array(itemSchema),
-})
-type Remote = z.infer<typeof edition>
-type Row = Remote['items'][number]
 const [cmd, folder, id, ...args] = process.argv.slice(2)
 const dir = resolve(folder || '.')
 let cookie = ''
 let origin = ''
 async function request(path: string, method='GET', data?: object | Buffer) {
+  if (cmd === 'lookup' && !(method === 'GET' && path === 'announcements') &&
+      !(method === 'POST' && (path === 'auth/login' || path === 'auth/logout'))) {
+    throw Error('只读查重禁止写入 BC')
+  }
   const binary = Buffer.isBuffer(data)
   const res = await fetch(origin + '/api/' + path, {
     redirect:'error', method, signal:AbortSignal.timeout(120000),
@@ -35,7 +28,8 @@ async function request(path: string, method='GET', data?: object | Buffer) {
   return res
 }
 async function login() {
-  const url = new URL(process.env.BC_URL || '')
+  if (!process.env.BC_URL) throw Error('请配置 BC_URL，或使用 Windows 入库脚本')
+  const url = new URL(process.env.BC_URL)
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
     (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(url.hostname)))) {
     throw Error('BC_URL 需要 HTTPS 站点或本机回环地址')
@@ -53,10 +47,6 @@ async function put(doc: Remote, items: object[]) {
   const saved = edition.parse(await res.json())
   console.log('已写入 BC', saved.date, '修订', saved.revision)
 }
-function draft(row: Row) {
-  const { decision: _decision, digest: _digest, ...fields } = row
-  return fields
-}
 function needsTake(row: Row) {
   return row.selected && (row.decision?.verdict === 'rework' || (!row.decision && (!row.video || !row.poster)))
 }
@@ -64,19 +54,22 @@ function topic(row: Row, p: Project) {
   return topicsSchema.parse(json(join(dir,'topics.json'))).find(t=>t.id===row.id && t.access && t.commit===row.source &&
     t.mode===row.mode && t.recipe===row.recipe && contains(t.commit,p.candidate))
 }
+function uploader(path: string, id: string, files: Record<string, string>) {
+  return async (name:string) => {
+    const bytes = readFileSync(join(path,name))
+    if (sha256(bytes)!==files[name]) throw Error('读取时素材已变化')
+    const res = await request('announcements/media?name='+encodeURIComponent(id+'-'+name),'POST',bytes)
+    const file = z.object({ hash:z.string() }).parse(await res.json())
+    if (file.hash!==files[name]) throw Error('远端素材校验不符')
+    return file.hash
+  }
+}
 async function deliver(doc:Remote, row:Row, p:Project, take:string) {
   const local = topic(row,p)
   if (!local) throw Error('本机选题、模式或来源与 BC 不符，请核对选题')
   const current = inspect(p,{ topic:local,take,revision:1,state:'pending' })
   const path = mediaDir(take,p.date,row.id)
-  const upload = async (name:string) => {
-    const bytes = readFileSync(join(path,name))
-    if (sha256(bytes)!==current.files[name]) throw Error('读取时素材已变化')
-    const res = await request('announcements/media?name='+encodeURIComponent(row.id+'-'+name),'POST',bytes)
-    const file = z.object({ hash:z.string() }).parse(await res.json())
-    if (file.hash!==current.files[name]) throw Error('远端素材校验不符')
-    return file.hash
-  }
+  const upload = uploader(path, row.id, current.files)
   const page = current.page
   const next = { ...draft(row), video:await upload(page.video), poster:await upload(page.poster),
     summary:row.summary || page.summary.zh, titleEn:row.titleEn || page.title.en || '', summaryEn:row.summaryEn || page.summary.en || '' }
@@ -86,16 +79,41 @@ async function deliver(doc:Remote, row:Row, p:Project, take:string) {
   await put(doc,doc.items.map(item=>item.id===row.id ? next : draft(item)))
 }
 async function run() {
-  if (!folder || !['suggest','queue','work','produce','upload','export'].includes(cmd || '')) {
-    throw Error('pnpm demo:bc suggest|queue|work|produce|upload|export PROJECT [ID ...]')
+  if (!folder || !['suggest','queue','work','produce','upload','export','ready','lookup'].includes(cmd || '')) {
+    throw Error('pnpm demo:bc suggest|queue|work|produce|upload|export|ready|lookup PROJECT [ID ...]')
   }
   const p = project.parse(json(join(dir,'project.json')))
   const batch = join(dir,'batch.json')
   const key = existsSync(batch) ? z.object({ key:z.string().regex(/^studio-[a-z0-9-]+$/) }).parse(json(batch)).key : p.date
   if (cmd==='export' && key!==p.date) throw Error('请在 BC 待发布列表中将成片加入具体版本后再导出')
+  let take: ReturnType<typeof confirmedTake> | undefined
+  if (cmd === 'lookup') {
+    const digest = p.items.find(row => row.topic.id === id)?.identity
+    if (!id || !digest || args.length) throw Error('用法：pnpm demo:bc lookup PROJECT ID')
+    take = confirmedTake(p, key, id, digest)
+  } else if (cmd === 'ready') {
+    if (!id || args.length !== 2 || args[0] !== '--confirmed' || !args[1]) {
+      throw Error('仅限发布者明确采用后执行 pnpm demo:bc ready PROJECT ID --confirmed DIGEST')
+    }
+    take = confirmedTake(p, key, id, args[1])
+    if (!contains(take.feature.source, p.candidate)) throw Error('录制基准不包含功能来源提交')
+  }
   await login()
-  const data = z.object({ versions:z.array(edition) }).parse(await (await request('announcements')).json())
-  const existing = data.versions.find(d=>d.date===key)
+  const response: unknown = await (await request('announcements')).json()
+  if (cmd === 'lookup' && take) {
+    const data = overview.parse(response)
+    const result = lookupReady(take, data)
+    const matches = data.versions.flatMap(doc => doc.items).filter(row => row.video === take?.feature.video)
+    console.log(JSON.stringify({ ...result, video: take.feature.video, references: matches.length }))
+    return
+  }
+  if (take) {
+    const { snapshot, feature } = take
+    const upload = uploader(mediaDir(take.take, p.date, feature.id), feature.id, snapshot.files)
+    console.log(JSON.stringify(await ready(take, overview.parse(response), request, upload)))
+    return
+  }
+  const existing = z.object({ versions:z.array(edition) }).parse(response).versions.find(d=>d.date===key)
   if (existing && existing.candidate!==p.candidate) throw Error('BC 候选版本与本机不一致，未改动任何选题')
   if (cmd==='suggest') {
     const list = topicsSchema.parse(json(join(dir,'recommendations.json')))

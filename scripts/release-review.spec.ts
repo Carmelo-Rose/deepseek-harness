@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { json, project, save, type Item, type Topic } from './release-review/model.ts'
 import { attach, choose, decide, refresh, snapshot } from './release-review/review.ts'
+import { confirmedTake, edition, ready } from './release-review/bc-ready.ts'
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'review-'))
@@ -34,6 +35,67 @@ function fixture() {
   }
   return { p, topics, dir, take, preview }
 }
+
+function studioFixture() {
+  const { p, topics, take } = fixture()
+  choose(p, topics, ['a'])
+  const row = p.items[0]!
+  const clip = take('a')
+  attach(p, row, clip.folder)
+  const key = 'studio-test'
+  const approved = confirmedTake(p, key, 'a', row.identity!)
+  const draft = edition.parse({
+    date: key, candidate: p.candidate, base: p.base, layout: p.layout, revision: 1,
+    items: [{ ...approved.feature, digest: 'd'.repeat(64), decision: null }],
+  })
+  const decision = { verdict: 'approve', digest: draft.items[0]!.digest, at: 'now', comment: '' }
+  const saved = edition.parse({ ...draft, revision: 2, items: [{ ...draft.items[0], decision }] })
+  return { p, row, key, clip, approved, draft, saved }
+}
+
+it('only accepts a confirmed, unchanged take for a studio batch', () => {
+  const { p, key, row, clip } = studioFixture()
+  expect(() => confirmedTake(p, p.date, 'a', row.identity!)).toThrow(/制作批次/)
+  expect(() => confirmedTake(p, key, 'a', 'c'.repeat(64))).toThrow(/摘要/)
+  clip.page.summary.zh = 'changed'
+  clip.write()
+  expect(() => confirmedTake(p, key, 'a', row.identity!)).toThrow(/摘要/)
+})
+
+it('uploads just the reviewed assets, records the BC digest and reads the decision back', async () => {
+  const { approved, draft, saved } = studioFixture()
+  const uploads: string[] = []
+  const calls: string[] = []
+  const result = await ready(approved, { versions: [], shipped: [] }, async (path, method, body) => {
+    calls.push((method ?? 'GET') + ' ' + path)
+    if (method === 'PUT') {
+      expect(body).toMatchObject({ revision: 0, items: [approved.feature] })
+      return Response.json(draft)
+    }
+    if (method === 'POST') {
+      expect(body).toMatchObject({ revision: 1, digest: draft.items[0]!.digest, verdict: 'approve' })
+      return Response.json(saved)
+    }
+    return Response.json({ versions: [saved], shipped: [] })
+  }, async name => {
+    uploads.push(name)
+    return approved.snapshot.files[name]!
+  })
+  expect(result.state).toBe('ready')
+  expect(uploads.sort()).toEqual(['cover.jpg', 'demo.mp4', 'sample.jpg'])
+  expect(calls).toEqual(['PUT announcements/studio-test', 'POST announcements/studio-test/decisions/a', 'GET announcements'])
+})
+
+it('never overwrites a conflicting take or re-approves ready or shipped media', async () => {
+  const { approved, draft, saved } = studioFixture()
+  const unexpected = async (): Promise<never> => { throw Error('Unexpected write') }
+  const data = { versions: [saved], shipped: [] }
+  expect((await ready(approved, data, unexpected, unexpected)).state).toBe('already-ready')
+  const shipped = [{ digests: { a: saved.items[0]!.digest } }]
+  expect((await ready(approved, { ...data, shipped }, unexpected, unexpected)).state).toBe('already-shipped')
+  draft.items[0]!.summary = 'edited in BC'
+  await expect(ready(approved, { ...data, versions: [draft] }, unexpected, unexpected)).rejects.toThrow(/未覆盖/)
+})
 
 it('retains only the ordered selection, resumes the same decisions, and excludes all private material', () => {
   const { p, topics, dir, take, preview } = fixture()
