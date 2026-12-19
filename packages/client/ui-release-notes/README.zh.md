@@ -55,6 +55,8 @@ releaseDemos([{
 
 省略 `action` 会隐藏按钮。商品套图支持 `open`、带 `templateId` 的 `template`，以及带 `templateId`、同目录图片文件名 `imageUrl` 和字符串键值对 `parameters` 的 `example`。示例会创建独立草稿，不自动发送。模板要求见[商品套图入口](../../media/ui-product-pipeline/README.zh.md)。
 
+向所有账号展示的演示页面 id 在 `src/client/audience.ts` 中登记。其他演示按对应功能权限展示。没有映射或商品体验入口的生成页面保持隐藏。演示需要权限时，插件使用浏览器会话向同源的 `__gw/release-features` 请求功能权限。权限缺失或无法读取时隐藏对应卡片。该设置只控制展示，静态媒体地址仍可直接访问。停用插件可停止请求。
+
 -----
 
 <a id="understand-the-implementation"></a>

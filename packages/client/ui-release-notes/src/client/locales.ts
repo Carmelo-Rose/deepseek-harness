@@ -3,6 +3,9 @@
 /** Simplified Chinese dictionary; owns the complete key set. */
 export const zh = {
   watch: '查看演示',
+  demoHeading: '功能更新',
+  allDemos: '全部演示 · {count}',
+  collapseDemos: '收起',
   all: '查看全部更新',
   tryNow: '立即体验',
   launchFailed: '暂时无法打开，请重试',
@@ -36,6 +39,9 @@ export type ReleaseNoteKey = keyof typeof zh
 /** English dictionary checked against the Chinese key set. */
 export const en = {
   watch: 'Watch demo',
+  demoHeading: 'Feature updates',
+  allDemos: 'All demos · {count}',
+  collapseDemos: 'Collapse',
   all: 'View all updates',
   tryNow: 'Try it now',
   launchFailed: 'Could not open this feature. Try again.',

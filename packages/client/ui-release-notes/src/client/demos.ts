@@ -10,6 +10,8 @@ export interface DemoPage {
   readonly summary: ReleaseNoteItem
   readonly video: string
   readonly poster: string
+  /** Gateway catalog id required for this demonstration. */
+  readonly requiredFeature?: string
   readonly action?: ReleaseExperience
 }
 
