@@ -17,6 +17,7 @@ import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { markdownLabels } from '../markdown-labels.ts'
 import { TurnNavigator } from './TurnNavigator.tsx'
 import { ChatAside } from './ChatAside.tsx'
+import { HiddenTurnsSessionProvider, useHiddenTurns } from './hidden-turns.ts'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useTextInteraction } from './text-interaction.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
@@ -98,9 +99,11 @@ export function ChatView({
   // conversation snapshot never carries projection values). A folded
   // Conversation keeps the whole-log outline out: it points into the withheld history.
   const turnOutline = useProjection('turnOutline')
+  const hiddenTurns = useHiddenTurns(sessionId)
   const railItems = useMemo(
-    () => mergeTurnRailItems(turnNavigationItems, inheritedFolded ? undefined : turnOutline),
-    [turnNavigationItems, turnOutline, inheritedFolded],
+    () => mergeTurnRailItems(turnNavigationItems, inheritedFolded ? undefined : turnOutline)
+      .filter(item => !hiddenTurns.has(item.turn)),
+    [turnNavigationItems, turnOutline, inheritedFolded, hiddenTurns],
   )
   const inbox = useProjection('inbox') as InboxState | undefined
   // Workspace root off the session list row: path summaries display relative to it.
@@ -294,10 +297,12 @@ export function ChatView({
               fileImages={fileImages}
               renderCode={renderCode}
             >
-              {renderSlot('conversation.chat.flow', {
-                entries, pendingInputs, lastInputTurn, deferCollapse,
-                cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
-              }, { hookContext: flowContext })}
+              <HiddenTurnsSessionProvider value={sessionId}>
+                {renderSlot('conversation.chat.flow', {
+                  entries, pendingInputs, lastInputTurn, deferCollapse,
+                  cwd, openFile: requestOpenFile, inspectCall, inspectRequest, forkAt, loadImage,
+                }, { hookContext: flowContext })}
+              </HiddenTurnsSessionProvider>
             </MarkdownDelegateProvider>
             <div ref={interactionSurfaceRef} className={css.textInteraction} data-text-interaction-surface=""
               aria-hidden={textInteraction.active === null}>
