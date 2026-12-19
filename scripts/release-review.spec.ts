@@ -77,7 +77,7 @@ it('uploads just the reviewed assets, records the BC digest and reads the decisi
       return Response.json(saved)
     }
     return Response.json({ versions: [saved], shipped: [] })
-  }, async name => {
+  }, async (name) => {
     uploads.push(name)
     return approved.snapshot.files[name]!
   })

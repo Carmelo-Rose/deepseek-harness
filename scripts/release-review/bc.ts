@@ -103,7 +103,7 @@ async function run() {
   if (cmd === 'lookup' && take) {
     const data = overview.parse(response)
     const result = lookupReady(take, data)
-    const matches = data.versions.flatMap(doc => doc.items).filter(row => row.video === take?.feature.video)
+    const matches = data.versions.flatMap(doc => doc.items).filter(row => row.video === take.feature.video)
     console.log(JSON.stringify({ ...result, video: take.feature.video, references: matches.length }))
     return
   }
