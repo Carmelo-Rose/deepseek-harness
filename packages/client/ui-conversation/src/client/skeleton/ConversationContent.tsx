@@ -22,7 +22,7 @@ function NoConversationWidthControls() {
 export function ConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
-    useWorkspaces, useInput, useComposerBlock, useWorkspaceMark, renderSlot, renderSlotChain,
+    useWorkspaces, useInput, useComposerBlock, useWorkspaceMark, useHideHeroWorkspace, renderSlot, renderSlotChain,
     moveDraft, t, useFactorySlot,
   } = props
   const session = useSession(snapshot => snapshot)
@@ -38,10 +38,12 @@ export function ConversationContent(props: ConversationContentProps) {
   // send; its reason is already localized by whoever raised it.
   const composerBlock = useComposerBlock(block => block)
   const marked = useWorkspaceMark(registered => registered)
+  const hideHeroWorkspace = useHideHeroWorkspace(hidden => hidden)
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pendingWorkspaceId, setPendingWorkspaceId] = useState<WorkspaceId | undefined>()
   const pickerAnchor = useRef<HTMLButtonElement>(null)
+  const fallbackPickerAnchor = useRef<HTMLDivElement>(null)
 
   // Publishes the two live measurements floating View chrome reads off the
   // scroll body: the seat's height as --dsh-composer-height, so controls clear
@@ -133,32 +135,34 @@ export function ConversationContent(props: ConversationContentProps) {
     : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
 
   const toggleWorkspacePicker = useCallback((): void => { setPickerOpen(open => !open) }, [])
+  const heroWorkspacePicker = renderSlot('conversation.hero.workspace', {
+    open: pickerOpen,
+    anchorRef: hideHeroWorkspace ? fallbackPickerAnchor : pickerAnchor,
+    selectedId: pendingWorkspaceId ?? sessionWorkspace?.workspaceId,
+    onPick: (workspaceId) => {
+      setPickerOpen(false)
+      setPendingWorkspaceId(workspaceId)
+      void props.onWorkspaceSelected(workspaceId, moveDraft).catch(() => {
+        setPendingWorkspaceId(current => current === workspaceId ? undefined : current)
+      })
+    },
+    onClose: () => { setPickerOpen(false) },
+  })
   const heroWorkspaceRow = (
-    <div className={css.heroWorkspaceRow}>
-      <WorkspaceChip
-        buttonRef={pickerAnchor}
-        label={chipTitle}
-        renderSlot={renderSlot}
-        // A mark describes this Session, so it shows only while the control names this Session's workspace: not on
-        // the placeholder, and not while a picked workspace is waiting for its own Session.
-        marked={marked && sessionId !== undefined && chipTitle !== undefined && pendingWorkspace === undefined}
-        menuOpen={pickerOpen}
-        onClick={toggleWorkspacePicker}
-        t={t}
-      />
-      {renderSlot('conversation.hero.workspace', {
-        open: pickerOpen,
-        anchorRef: pickerAnchor,
-        selectedId: pendingWorkspaceId ?? sessionWorkspace?.workspaceId,
-        onPick: (workspaceId) => {
-          setPickerOpen(false)
-          setPendingWorkspaceId(workspaceId)
-          void props.onWorkspaceSelected(workspaceId, moveDraft).catch(() => {
-            setPendingWorkspaceId(current => current === workspaceId ? undefined : current)
-          })
-        },
-        onClose: () => { setPickerOpen(false) },
-      })}
+    <div className={css.heroWorkspaceRow} data-hide-workspace={hideHeroWorkspace ? '' : undefined}>
+      {!hideHeroWorkspace && (
+        <WorkspaceChip
+          buttonRef={pickerAnchor}
+          label={chipTitle}
+          renderSlot={renderSlot}
+          // A mark describes this Session, so it shows only while the control names this Session's workspace: not on
+          // the placeholder, and not while a picked workspace is waiting for its own Session.
+          marked={marked && sessionId !== undefined && chipTitle !== undefined && pendingWorkspace === undefined}
+          menuOpen={pickerOpen}
+          onClick={toggleWorkspacePicker}
+          t={t}
+        />
+      )}
       {renderSlot('conversation.hero.agentPreset', {})}
       {sessionId === undefined ? null : <div className={css.heroOptions}>{renderSlot('conversation.hero.options', {})}</div>}
     </div>
@@ -198,8 +202,9 @@ export function ConversationContent(props: ConversationContentProps) {
   })
 
   const composerBar = (
-    <div className={clsx(css.composerStack, hero && css.composerHero)}>
+    <div ref={fallbackPickerAnchor} className={clsx(css.composerStack, hero && css.composerHero)}>
       {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} standalone={props.variant !== 'embedded'} />}
+      {hero && <div className={css.heroWorkspacePickerHost}>{heroWorkspacePicker}</div>}
       {hero && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}

@@ -5,4 +5,6 @@ import type { Volatile } from '@deepseek-ai/cordis'
 export interface WorkspaceNavigationConfig {
   /** Recently viewed Sessions needing no attention kept loaded besides the main-view Session. */
   recentViewLimit: Volatile<number>
+  /** Automatically open or reuse an ungrouped blank Session at startup when no Workspace is available. */
+  autoStartScratch: Volatile<boolean>
 }

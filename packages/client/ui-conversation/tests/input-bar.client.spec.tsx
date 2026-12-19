@@ -137,6 +137,8 @@ interface BenchOptions {
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   requiresImage?: boolean
   toolPlaceholder?: string | null
+  heroComposerEffect?: 'none' | 'snow'
+  heroEffectEnabled?: boolean
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -188,6 +190,7 @@ function bench(over?: BenchOptions) {
   if (over?.attachments !== undefined) shell.addAttachments(over.attachments.map(attachment => attachment.id))
   const stop = vi.fn()
   const retry = vi.fn()
+  const setHeroEffectEnabled = vi.fn<(enabled: boolean) => void>()
   const removeAttachment = vi.fn((id: DraftAttachmentId) => { shell.removeAttachment(id) })
   const menuLauncher = createSnapshotStore<string | null>(over?.commandMenuOpen === true ? 'command' : null)
   const busyEnter = createSnapshotStore<'queue' | 'steer'>(over?.busyEnter ?? 'queue')
@@ -257,6 +260,9 @@ function bench(over?: BenchOptions) {
     useToolPlaceholder: bindSnapshotSelector(createSnapshotStore<string | null>(
       over?.toolPlaceholder === undefined ? null : over.toolPlaceholder,
     )),
+    useHeroComposerEffect: bindSnapshotSelector(createSnapshotStore(over?.heroComposerEffect ?? 'none')),
+    useHeroEffectEnabled: bindSnapshotSelector(createSnapshotStore(over?.heroEffectEnabled ?? true)),
+    setHeroEffectEnabled,
     stop,
     // Mirrors the real lookup chain (conversation namespace, then common).
     t: over?.t ?? makeTranslate(zh, commonZh),
@@ -302,7 +308,7 @@ function bench(over?: BenchOptions) {
   const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
   return {
     view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
-    menuLauncher, busyEnter, stopShortcut, retry,
+    menuLauncher, busyEnter, stopShortcut, retry, setHeroEffectEnabled,
     steerQueue: over?.steerQueue,
     get placeholder() { return placeholderOf(view.container) },
     get inputDisabled() { return textarea.getAttribute('aria-disabled') === 'true' },
@@ -2553,4 +2559,33 @@ it('places context usage below the composer and hides it until the activity clos
   fireEvent.click(view.getByRole('button', { name: '上下文已用 25%' }))
   expect(view.getByRole('dialog', { name: '上下文已用' })).toBeTruthy()
   expect(view.getByRole('button', { name: '发送消息' })).toBeTruthy()
+})
+
+it('shows hero snowfall and inner corner frost, melts frost when typing, and dismisses via hide pill', () => {
+  const image: ComposerAttachment = {
+    kind: 'image',
+    id: 'img-1' as DraftAttachmentId,
+    file: new File([Uint8Array.of(1)], 'ref.png', { type: 'image/png' }),
+    previewUrl: 'blob:ref',
+  }
+  const { view, shell, setHeroEffectEnabled } = bench({
+    variant: 'hero',
+    heroComposerEffect: 'snow',
+    heroEffectEnabled: true,
+    attachments: [image],
+  })
+  expect(view.container.querySelector('[data-hero-snow-canvas]')).not.toBeNull()
+  const frost = view.container.querySelector('[data-hero-frost-layer]')!
+  expect(frost).not.toBeNull()
+  // Attachments alone keep the empty-draft corner frost visible.
+  expect(frost.hasAttribute('data-melted')).toBe(false)
+
+  act(() => { shell.setDraft('a') })
+  expect(frost.hasAttribute('data-melted')).toBe(true)
+
+  act(() => { shell.setDraft('') })
+  expect(frost.hasAttribute('data-melted')).toBe(false)
+
+  fireEvent.click(view.getByRole('button', { name: zh['hero.snow.hide'] }))
+  expect(setHeroEffectEnabled).toHaveBeenCalledWith(false)
 })

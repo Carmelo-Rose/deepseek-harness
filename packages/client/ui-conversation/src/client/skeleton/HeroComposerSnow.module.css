@@ -1,0 +1,114 @@
+/* Seasonal top-edge snowfall, snow accumulation ridge, and inner corner frost condensation. */
+
+.snowStage {
+  --dsh-snow-flake-rgb: 140, 186, 234;
+  --dsh-snow-pile-top: rgba(206, 227, 246, 0.92);
+  --dsh-snow-pile-mid: rgba(176, 209, 241, 0.72);
+  --dsh-snow-pile-edge: rgba(164, 198, 234, 0.50);
+
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 2px);
+  height: 84px;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+
+:global(body[data-ds-dark-theme]) .snowStage {
+  --dsh-snow-flake-rgb: 218, 236, 255;
+  --dsh-snow-pile-top: rgba(232, 244, 255, 0.72);
+  --dsh-snow-pile-mid: rgba(196, 222, 252, 0.38);
+  --dsh-snow-pile-edge: rgba(162, 202, 248, 0.28);
+}
+
+.snowCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hideZone {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  width: 120px;
+  height: 44px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.hideButton {
+  padding: 3px 9px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-overlay);
+  box-shadow: var(--dsw-elevation-soft);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--dsw-font-family);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 160ms ease, transform 160ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .hideZone:hover .hideButton,
+  .hideButton:focus-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .hideButton:hover {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+@media (hover: none) {
+  .hideButton {
+    opacity: 0.78;
+    transform: none;
+  }
+}
+
+/* Inner corner windowpane frost: tucked inside the card's rounded corners beneath text and controls. */
+.frostLayer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 1;
+  transition: opacity 420ms ease-in;
+}
+
+.frostLayer[data-melted] {
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+
+.frostCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hideButton,
+  .frostLayer,
+  .frostLayer[data-melted] {
+    transition: none;
+  }
+}

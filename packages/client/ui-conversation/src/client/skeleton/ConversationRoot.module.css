@@ -436,6 +436,7 @@
      .root variables above so takeover siblings match the stack. */
   --dsh-composer-stack-gap: 6px;
 
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--dsh-composer-stack-gap);
@@ -778,6 +779,8 @@
 }
 
 .heroWorkspaceRow {
+  position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -787,6 +790,23 @@
      closer to the card's inner controls below; right keeps the trailing
      preset seat off the card edge. */
   padding: 0 16px 0 20px;
+}
+
+.heroWorkspaceRow[data-hide-workspace]:not(:has(button, a, input, select, [role], [tabindex])) {
+  display: none;
+}
+
+.composerHero:has(> .heroWorkspaceRow[data-hide-workspace]:not(:has(button, a, input, select, [role], [tabindex]))) > :global([data-conversation-hero]) {
+  margin-bottom: 20px;
+}
+
+/* Keeps the hero workspace picker slot mounted without taking flex space when the chip is hidden. */
+.heroWorkspacePickerHost {
+  position: absolute;
+  top: 0;
+  left: 20px;
+  width: 0;
+  height: 0;
 }
 
 /* Plugin options share the row, pushed to its right edge. */

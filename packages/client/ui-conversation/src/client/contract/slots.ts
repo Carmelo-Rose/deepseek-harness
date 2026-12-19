@@ -19,6 +19,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { ComposerAttachmentPresentation } from './attachment-presentation.ts'
+import type { HeroComposerEffect } from '../../types.ts'
 import type { ComposerBlock } from './composer-blocks.ts'
 import type { DraftAttachmentId, InputActions, InputNotice, InputState } from './input.ts'
 import type { ComposerKeyboard, DraftSnapshot, EditSelection } from './draft-editor.ts'
@@ -632,6 +633,8 @@ export interface ConversationInjected {
     composerBlock: ObservableSnapshot<ComposerBlock | undefined>
     /** True while a mark is registered for the New Session workspace control. */
     workspaceMark: ObservableSnapshot<boolean>
+    /** True when deployment configuration hides the blank-home workspace switcher chip. */
+    hideHeroWorkspace: ObservableSnapshot<boolean>
   }
 }
 
@@ -769,6 +772,8 @@ export interface ComposerBarInjected {
    * @param failureSeq - sequence of the displayed failed turn/end.
    */
   retry: ((failureSeq: SessionSeq) => void) | undefined
+  /** Persist the browser-local toggle for the homepage composer ambient effect. */
+  setHeroEffectEnabled: (enabled: boolean) => void
   hooks: {
     /** Readable sequence while the fixed Stop command is registered. */
     stopShortcut: ObservableSnapshot<readonly string[]>
@@ -795,6 +800,10 @@ export interface ComposerBarInjected {
     toolPlaceholder: ObservableSnapshot<string | null>
     /** Attachment requirements supplied by the active composer tool. */
     attachmentPresentation: ObservableSnapshot<ComposerAttachmentPresentation>
+    /** Deployment-configured ambient effect for the standalone blank-home composer. */
+    heroComposerEffect: ObservableSnapshot<HeroComposerEffect>
+    /** Browser-local user toggle tracking whether the homepage ambient effect is enabled. */
+    heroEffectEnabled: ObservableSnapshot<boolean>
   }
 }
 
