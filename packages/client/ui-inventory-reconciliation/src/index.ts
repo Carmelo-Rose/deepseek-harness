@@ -28,7 +28,7 @@ export function apply(ctx: Context, config: Config): void {
         return { kind: 'error', text: 'Drop an .xlsx workbook into the composer.' }
       }
       const titles = ctx.get('sessionTitle')
-      if (input.summary !== undefined && titles !== undefined && titles.get(agent.session) === undefined) {
+      if (titles !== undefined && titles.get(agent.session) === undefined) {
         const date = new Date()
         const month = String(date.getMonth() + 1).padStart(2, '0')
         const day = String(date.getDate()).padStart(2, '0')

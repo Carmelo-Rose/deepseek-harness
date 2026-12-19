@@ -10,6 +10,7 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { turnProcessOpen } from '../stores.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
+import { hideTurn, useHiddenTurns, useHiddenTurnsSession } from './hidden-turns.ts'
 import { stepRunsGrouped } from './step-process.ts'
 import css from './ChatView.module.css'
 
@@ -57,6 +58,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const node = useChatNode(nodeKey)
   const routedNode = node as ChatNode | undefined
   const turn = turnOf(routedNode)
+  const sessionId = useHiddenTurnsSession()
+  const hiddenTurns = useHiddenTurns(sessionId)
+  const turnHidden = turn !== undefined && hiddenTurns.has(turn)
   const processPresentation = useChatNodeProcess(nodeKey)
   const processSpec = processPresentation?.spec
   const storedOpen = useStore(state => processSpec !== undefined
@@ -153,12 +157,13 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
     loadImage, turnProcess, stepRunsGroupedHere,
   ])
-  if (routedNode === undefined || owner === null) return null
+  if (routedNode === undefined || owner === null || turnHidden) return null
   // Runtime dispatch owns the correlation: every Node's discriminant is the
   // keyed-slot entry passed alongside that same Node. TypeScript does not
   // distribute an object containing a union into a union of objects itself.
   const routedOwner = { ...owner, node: routedNode } as RoutedChatNodeOwner
   const flowKey = groupPart === undefined || groupPart === 'response' ? routedNode.key : JSON.stringify([routedNode.key, groupPart])
+  const canHideTurn = sessionId !== undefined && routedNode.kind === 'user' && turn !== undefined && !turnOpen
   return (
     <div
       ref={wrapperRef}
@@ -173,6 +178,16 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       data-turn-process-member={processMember || undefined}
       data-turn-process-hidden={processHidden || undefined}
     >
+      {canHideTurn && (
+        <button
+          type="button"
+          className={css.hideTurnButton}
+          aria-label={t('message.hideTurn')}
+          onClick={() => { hideTurn(sessionId, turn) }}
+        >
+          ×
+        </button>
+      )}
       {renderSlot('conversation.chat.node', routedOwner, {
         entryKey: routedNode.kind,
         hookContext,
