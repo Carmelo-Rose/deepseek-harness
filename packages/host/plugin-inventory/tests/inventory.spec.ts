@@ -8,7 +8,7 @@ import { PluginPackages, readPluginMeta, type RuntimeResolution } from '@deepsee
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import type { AgentPresetRegistry } from '@deepseek-ai/dsh-agent-preset-registry'
-import PluginInventoryGateway from '../src/index.ts'
+import PluginInventoryGateway, { readPluginInventory } from '../src/index.ts'
 
 const contexts: Context[] = []
 const roots: string[] = []
@@ -66,6 +66,22 @@ function metadataFixture(mode: 'native' | 'runtime') {
 }
 
 describe('PluginInventoryGateway', () => {
+  it('reads only requested live statuses without resolving package metadata or presets', async () => {
+    const { ctx, inventory } = await harness(pathToFileURL(join(tmpdir(), 'entry.mjs')).href)
+    const id = await ctx.loader.create({ name: 'cordis:active' })
+    await ctx.loader.create({ name: 'cordis:pending' })
+    await ctx.loader.create({ name: 'cordis:active', group: true, config: [] })
+    const unexpected = (): never => { throw new Error('status lookup requested display data') }
+    ctx.provide('agentPresets', { compositionInventory: unexpected } as unknown as AgentPresetRegistry)
+    const names = ['cordis:active', 'cordis:missing']
+    expect(await readPluginInventory(ctx, unexpected, names)).toEqual({
+      entries: [{ entryId: id, moduleName: 'cordis:active', enabled: true, fiberPhase: 'active' }],
+    })
+    await ctx.loader.update(id, { disabled: true })
+    expect((await inventory.list(names)).entries).toMatchObject([{ entryId: id, enabled: false }])
+    expect(await inventory.list([])).toEqual({ entries: [] })
+  })
+
   it.each(['native', 'runtime'] as const)('reads local metadata while the package entry remains disabled with %s resolution', async (mode) => {
     const { dir, baseUrl, resolution, expectUnlinked } = metadataFixture(mode)
     mkdirSync(join(dir, 'locale'), { recursive: true })
