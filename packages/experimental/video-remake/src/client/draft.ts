@@ -224,7 +224,15 @@ export function createRemakeDraft(
       const current = state.getSnapshot()
       if (current.pendingVideo === pendingVideo && !failed) return
       const { submitError: _previous, ...base } = current
-      state.set({ ...base, pendingVideo, ...(failed ? { submitError: t('studioVideoFailed') } : {}) })
+      if (failed) {
+        remove(current.materials.filter(item => item.role === 'source'))
+        attempt = undefined
+      }
+      state.set({
+        ...base, pendingVideo,
+        materials: failed ? current.materials.filter(item => item.role !== 'source') : current.materials,
+        ...(failed ? { submitError: t('studioVideoFailed') } : {}),
+      })
     },
   )
   const pickVideo = async (asset: RemakeLibraryAsset): Promise<void> => {
