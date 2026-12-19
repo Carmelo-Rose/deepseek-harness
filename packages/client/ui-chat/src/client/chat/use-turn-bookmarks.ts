@@ -33,7 +33,7 @@ function snapshotFor(sessionId: string | undefined): BookmarkSnapshot {
   let snapshot = EMPTY
   try {
     snapshot = decode(window.localStorage.getItem(STORAGE_PREFIX + sessionId))
-  } catch {
+  } catch (_storageUnavailable) {
     // Browser storage can be unavailable in restricted contexts.
   }
   snapshots.set(sessionId, snapshot)
