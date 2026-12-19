@@ -232,12 +232,12 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     memberLock,
   )
   const hideHeroWorkspace = {
-    getSnapshot: () => config.hideHeroWorkspace?.get() ?? true,
-    subscribe: (listener: () => void) => config.hideHeroWorkspace?.subscribe(listener) ?? (() => {}),
+    getSnapshot: () => config.hideHeroWorkspace.get() ?? true,
+    subscribe: (listener: () => void) => config.hideHeroWorkspace.subscribe(listener),
   }
   const heroComposerEffect = {
-    getSnapshot: (): HeroComposerEffect => config.heroComposerEffect?.get() ?? 'snow',
-    subscribe: (listener: () => void) => config.heroComposerEffect?.subscribe(listener) ?? (() => {}),
+    getSnapshot: (): HeroComposerEffect => config.heroComposerEffect.get() ?? 'snow',
+    subscribe: (listener: () => void) => config.heroComposerEffect.subscribe(listener),
   }
   const heroEffectDisabled = {
     getSnapshot: () => heroComposerEffect.getSnapshot() === 'none',

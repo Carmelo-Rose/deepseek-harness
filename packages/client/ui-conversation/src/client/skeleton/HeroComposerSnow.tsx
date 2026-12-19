@@ -184,7 +184,7 @@ export function HeroComposerSnowOverlay({ reducedMotion, hideLabel, onHide }: He
     if (ctx === null) return
 
     let width = Math.max(240, stage.clientWidth || 680)
-    let height = STAGE_HEIGHT
+    const height = STAGE_HEIGHT
     let dpr = Math.min(window.devicePixelRatio || 1, 2)
     let pile = seedPile(width)
     let flakes = Array.from({ length: FLAKE_COUNT }, () => spawnFlake(width, true))
@@ -217,8 +217,7 @@ export function HeroComposerSnowOverlay({ reducedMotion, hideLabel, onHide }: He
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000))
       lastTime = now
 
-      for (let i = 0; i < flakes.length; i++) {
-        const flake = flakes[i]!
+      for (const [i, flake] of flakes.entries()) {
         flake.phase += dt * 1.8
         flake.x += (flake.vx + Math.sin(flake.phase) * 9) * dt
         flake.y += flake.vy * dt
@@ -265,8 +264,9 @@ export function HeroComposerSnowOverlay({ reducedMotion, hideLabel, onHide }: He
         palette = readPalette(canvas)
         drawFrame(ctx, width, height, pile, flakes, palette)
       })
-    if (document.body !== null) {
-      themeObserver?.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+    const body = document.querySelector('body')
+    if (body !== null) {
+      themeObserver?.observe(body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
     }
 
     document.addEventListener('visibilitychange', onVisibilityChange)
@@ -545,7 +545,7 @@ export function HeroComposerFrostOverlay({ melted }: HeroComposerFrostOverlayPro
       drawnWidth = width
       drawnHeight = height
       const radius = Number.parseFloat(getComputedStyle(layer).borderTopRightRadius) || 28
-      const dark = document.body?.hasAttribute('data-ds-dark-theme') ?? false
+      const dark = document.querySelector('body')?.hasAttribute('data-ds-dark-theme') ?? false
       drawFrostCanvas(canvas, width, height, radius, dark)
     }
 
@@ -557,8 +557,9 @@ export function HeroComposerFrostOverlay({ melted }: HeroComposerFrostOverlayPro
     const themeObserver = typeof MutationObserver === 'undefined'
       ? undefined
       : new MutationObserver(() => { draw(true) })
-    if (document.body !== null) {
-      themeObserver?.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
+    const body = document.querySelector('body')
+    if (body !== null) {
+      themeObserver?.observe(body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] })
     }
 
     return () => {

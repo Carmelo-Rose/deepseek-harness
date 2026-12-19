@@ -163,8 +163,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const uiWorkspace = new UiWorkspaceService(
     ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit,
     {
-      getSnapshot: () => config.autoStartScratch?.get() ?? false,
-      subscribe: (listener: () => void) => config.autoStartScratch?.subscribe(listener) ?? (() => {}),
+      getSnapshot: () => config.autoStartScratch.get() ?? false,
+      subscribe: (listener: () => void) => config.autoStartScratch.subscribe(listener),
     },
   )
   ctx.slots.provideRoot({
